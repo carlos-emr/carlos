@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -109,17 +108,27 @@ public class DemographicUpdate2Action extends ActionSupport {
      * Validates session and privileges, then applies all update logic extracted
      * from the former {@code demographicupdatearecord.jsp} scriptlets.
      *
-     * @return {@code "success"}, {@code "duplicate"}, or {@code "methodNotAllowed"},
+     * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, or {@code "methodNotAllowed"},
      *         {@code NONE} after an HTTP 409 for a waiting list that is no longer
      *         selectable, or {@code null} when a redirect has been issued
      * @throws SecurityException if the session is missing or the provider lacks
      *         {@code _demographic} write privilege
      */
+    @Override
+    public String execute() throws IOException {
+        try {
+            return updateRecord();
+        } catch (DemographicConsentInput.InvalidChoiceException invalid) {
+            request.setAttribute("invalidConsent", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
-    public String execute() throws IOException {
+    private String updateRecord() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";
         }
@@ -282,8 +291,8 @@ public class DemographicUpdate2Action extends ActionSupport {
 
                     // The form is applied to the locked row, not to the copy read before the lock, so a
                     // column the form does not write keeps the value the row holds now.
-                    applyForm(current, proNo);
                     writeConsents(loggedInInfo, current);
+                    applyForm(current, proNo);
 
                     // Each extension row is matched to the patient's existing row by key, never by an
                     // id the form posted: a form rendered before the rows existed posts no ids and
@@ -521,43 +530,15 @@ public class DemographicUpdate2Action extends ActionSupport {
             return;
         }
         PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-        List<ConsentType> consentTypes = patientConsentManager.getActiveConsentTypes();
-        boolean explicitConsent = Boolean.TRUE;
-        for (ConsentType consentType : consentTypes) {
-            String type = consentType.getType();
-            String consentRecord = request.getParameter(type);
-            // Read (and logged when malformed) before the record, as before this method was split.
-            int deleteme = postedDeleteConsent(type);
-            if (consentRecord != null) {
-                patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
-                        consentType.getId(), explicitConsent, isOptOut(consentRecord));
-            } else if (deleteme == 1) {
-                patientConsentManager.deleteConsent(loggedInInfo, demographic.getDemographicNo(), consentType.getId());
+        var choices = DemographicConsentInput.parse(patientConsentManager.getActiveConsentTypes(),
+                request::getParameterValues, true);
+        for (DemographicConsentInput input : choices) {
+            if (input.choice() == DemographicConsentInput.Choice.CLEAR) {
+                patientConsentManager.deleteConsent(loggedInInfo, demographic.getDemographicNo(), input.typeId());
+            } else if (!patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
+                    input.typeId(), true, input.choice() == DemographicConsentInput.Choice.OPT_OUT)) {
+                throw new IllegalStateException("Consent was not recorded during patient update");
             }
-        }
-    }
-
-    /** The posted {@code deleteConsent_<type>} flag; 0 when it is absent or not a number. */
-    private int postedDeleteConsent(String type) {
-        String deleteConsentParam = request.getParameter("deleteConsent_" + type);
-        if (org.apache.commons.lang3.StringUtils.isEmpty(deleteConsentParam)) {
-            return 0;
-        }
-        try {
-            return Integer.parseInt(deleteConsentParam);
-        } catch (NumberFormatException _) {
-            logger.warn("DemographicUpdate2Action: invalid deleteConsent_{} value={}, defaulting to 0", type, LogSafe.sanitize(deleteConsentParam));
-            return 0;
-        }
-    }
-
-    /** Whether a posted consent record opts out ({@code 1}); false when it is not a number. */
-    private static boolean isOptOut(String consentRecord) {
-        try {
-            return Integer.parseInt(consentRecord) == 1;
-        } catch (NumberFormatException _) {
-            logger.warn("DemographicUpdate2Action: invalid consent record value={}, defaulting to false", LogSafe.sanitize(consentRecord));
-            return false;
         }
     }
 

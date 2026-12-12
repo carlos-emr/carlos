@@ -64,6 +64,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -327,6 +328,59 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.commits).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"fixture", "deleteConsent_fixture", "duplicate"})
+    void shouldRejectInvalidConsentBeforeAnyWrite(String field) throws Exception {
+        databaseAfterAnotherSave();
+        var first = new ConsentType();
+        first.setId(1);
+        first.setType("valid");
+        var second = new ConsentType();
+        second.setId(2);
+        second.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(first, second));
+        request.setParameter("valid", "1");
+        if ("duplicate".equals(field)) {
+            request.setParameter("fixture", new String[]{"0", "1"});
+        } else {
+            request.setParameter(field, "invalid");
+        }
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("validationError");
+        }
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(consents, never()).addEditConsentRecord(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
+        verify(consents, never()).deleteConsent(any(), anyInt(), anyInt());
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+    }
+
+    @Test
+    void shouldRollBackUpdate_whenConsentCannotBeRecorded() {
+        databaseAfterAnotherSave();
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, true)).thenReturn(false);
+        request.setParameter("fixture", "1");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DemographicUpdate2Action().execute())
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
+        }
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
     @Test
     void shouldRetainConsentProcessing_whenReopeningIsUnavailableAfterCommit() throws Exception {
         databaseAfterAnotherSave();
@@ -338,13 +392,15 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
             types.add(type);
         }
         when(consents.getActiveConsentTypes()).thenReturn(types);
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, false)).thenReturn(true);
+        when(consents.addEditConsentRecord(info, PATIENT, 2, true, true)).thenReturn(true);
         when(merges.findHead(PATIENT)).thenReturn(null);
         request.setParameter("usSignedOrig", "0");
         request.setParameter("fixture1", "0");
         request.setParameter("fixture2", "1");
         request.setParameter("deleteConsent_fixture3", "1");
-        request.setParameter("deleteConsent_fixture4", "invalid");
-        request.setParameter("fixture5", "invalid");
+        request.setParameter("deleteConsent_fixture4", "0");
+        request.setParameter("deleteConsent_fixture2", "1");
         var config = mock(CarlosProperties.class);
         when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
         try (var properties = mockStatic(CarlosProperties.class)) {
@@ -355,8 +411,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
         verify(consents).deleteConsent(info, PATIENT, 3);
         verify(consents, never()).deleteConsent(info, PATIENT, 4);
-        // Characterize the existing parser fallback separately from the result routing.
-        verify(consents).addEditConsentRecord(info, PATIENT, 5, true, false);
+        verify(consents, never()).addEditConsentRecord(info, PATIENT, 5, true, false);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(transactions.commits).isEqualTo(1);
     }

@@ -113,7 +113,10 @@
     %>
 
     <%-- HIN duplicate result --%>
-    <% if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
+    <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
+        <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
+        <button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button>
+    <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
     <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
     <ul>
         <% for (String validationError : fieldLengthValidationErrors) { %>
