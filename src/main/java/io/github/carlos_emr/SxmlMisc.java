@@ -126,6 +126,19 @@ public class SxmlMisc extends Properties {
         return xml;
     }
 
+    /**
+     * A missing element can be appended. A partial tag pair or a pair spanning another element
+     * cannot be safely edited by position. Preserve any subsequent complete duplicates.
+     */
+    public static boolean canReplaceXmlText(String xml, String tag) {
+        if (xml == null) return true;
+        String opening = "<" + tag + ">";
+        int start = xml.indexOf(opening);
+        int end = xml.indexOf("</" + tag + ">");
+        if (start < 0) return end < 0;
+        return end >= start + opening.length() && xml.indexOf('<', start + opening.length()) == end;
+    }
+
     /** Splices the first literal tag pair. Unchanged values retain their original XML spelling. */
     public static String replaceXmlContent(String xml, String tag, String typed) {
         return replaceXmlContent(xml, tag, typed, true);
@@ -139,6 +152,10 @@ public class SxmlMisc extends Properties {
     private static String replaceXmlContent(String xml, String tag, String typed, boolean assignPhone) {
         if (tag == null || !ELEMENT_NAME.matcher(tag).matches()) {
             throw new IllegalArgumentException("Invalid XML element name");
+        }
+        if (!canReplaceXmlText(xml, tag)) {
+            // Preserve ambiguous text in snapshots and when editing unrelated fields.
+            return xml;
         }
         String opening = "<" + tag + ">";
         String closing = "</" + tag + ">";

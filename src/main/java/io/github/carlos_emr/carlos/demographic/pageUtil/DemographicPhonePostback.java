@@ -47,6 +47,8 @@ import org.jsoup.parser.Parser;
  * Source positions keep the surrounding legacy page, scripts and other forms byte-for-byte intact. */
 public final class DemographicPhonePostback extends SimpleTagSupport {
     private record Edit(int start, int end, String html) {}
+    private static final Map<String, String> PREFERRED_NUMBERS = Map.of(
+            "homePreferred", "phone", "workPreferred", "phone2", "cellPreferred", "demo_cell");
     private static final Set<String> FIXED = Set.of("demographic_no", "homePhoneBinding",
             FormSubmissionGuard.PARAMETER, DemographicEditVersion.PARAMETER, "dboperation");
     // These hidden parts are the submitted backing values for the patient editors' date controls.
@@ -85,6 +87,8 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
             throw new IllegalStateException("Missing patient editor on refusal");
         }
         List<Edit> edits = new ArrayList<>();
+        boolean hasPreference = PREFERRED_NUMBERS.keySet().stream().anyMatch(key -> request.getParameter(key) != null);
+        boolean preferenceErrorShown = false;
         for (Element control : form.elements()) {
             String name = control.attr("name");
             if (name.isEmpty() || name.equals(csrfName) || FIXED.contains(name)
@@ -103,9 +107,16 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 continue;
             }
             String message = errors.get(name);
-            if (message == null && values != null
-                    && Set.of("homePreferred", "workPreferred", "cellPreferred").contains(name)) {
-                message = errors.get(DemographicPhoneForm.PREFERENCE);
+            String numberInput = PREFERRED_NUMBERS.get(name);
+            if (numberInput != null) {
+                // A partial or older form omitted the preference controls. Absence in that case
+                // is not an explicit uncheck of the current preference.
+                if (!hasPreference && (request.getParameter("phonePreferenceControls") == null
+                        || request.getParameter(numberInput) == null)) continue;
+                if (message == null && values != null) {
+                    message = errors.get(DemographicPhoneForm.PREFERENCE);
+                    preferenceErrorShown |= message != null;
+                }
             }
             if (control.normalName().equals("textarea") && values != null) {
                 // In jsoup the textarea end range spans the whole RCDATA element.
@@ -134,6 +145,13 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 }
                 replaceOpening(edits, control, error);
             }
+        }
+        // A typed star selects a preference even when the browser script did not tick its box.
+        String preferenceError = errors.get(DemographicPhoneForm.PREFERENCE);
+        if (preferenceError != null && !preferenceErrorShown) {
+            int position = form.sourceRange().endPos();
+            edits.add(new Edit(position, position, "<div role=\"alert\" class=\"text-danger\">"
+                    + SafeEncode.forHtmlContent(preferenceError) + "</div>"));
         }
         if ("updatedelete".equals(formId)) {
             Map.of("editDemographic", "table", "viewDemographics2", "none", "updateButton", "block",

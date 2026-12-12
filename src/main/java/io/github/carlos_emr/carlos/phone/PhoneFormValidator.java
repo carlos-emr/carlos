@@ -74,11 +74,11 @@ public final class PhoneFormValidator {
 
         boolean hasExt = value.extensionInputName() != null;
         boolean extensionChanged = hasExt && value.extensionPosted() != null
-                && !PhoneColumn.unchanged(value.extensionShown(), value.extensionPosted(), PhoneFieldKind.EXTENSION);
+                && !PhoneColumn.unchangedOnForm(value.extensionShown(), value.extensionPosted(), PhoneFieldKind.EXTENSION);
         if (extensionChanged) {
             checkExtension(companionField(field), value.extensionInputName(), value.extensionShown(), value.extensionPosted());
             // Even when an edit only changes the companion, an embedded extension remains authoritative.
-            if (!value.present() || PhoneColumn.unchanged(value.shown(), value.posted(), field.kind())) {
+            if (!value.present() || PhoneColumn.unchangedOnForm(value.shown(), value.posted(), field.kind())) {
                 String separate = toStore.get(value.extensionInputName());
                 String inline = PhoneNumberParser.read(value.shown(),
                         PhoneReadContext.of(field.kind(), PhoneRoute.FORM)).number().extension();
@@ -94,9 +94,9 @@ public final class PhoneFormValidator {
         String previous = newHome ? null : value.shown();
         if (newHome && newPatientHomeSource == NewPatientHomeSource.CLINIC_DEFAULT
                 && value.shown() != null && !value.shown().isBlank()
-                && PhoneColumn.unchanged(value.shown(), value.posted(), field.kind())) {
+                && PhoneColumn.unchangedOnForm(value.shown(), value.posted(), field.kind())) {
             toStore.put(value.inputName(), "");
-        } else if (!PhoneColumn.unchanged(previous, value.posted(), field.kind())) {
+        } else if (!PhoneColumn.unchangedOnForm(previous, value.posted(), field.kind())) {
             checkNumber(value, previous);
         }
         if (value.preferredName() != null) {
@@ -105,7 +105,7 @@ public final class PhoneFormValidator {
                 ticks.add(value);
                 String effective = toStore.getOrDefault(value.inputName(), previous);
                 PhoneReading reading = PhoneNumberParser.read(effective, PhoneReadContext.of(field.kind(), PhoneRoute.FORM));
-                tickedPreference = reading.outcome() == PhoneReading.Outcome.EMPTY ? "" : value.preferredName();
+                tickedPreference = reading.outcome() == PhoneReading.Outcome.NUMBER ? value.preferredName() : "";
             }
         }
     }
@@ -153,7 +153,7 @@ public final class PhoneFormValidator {
     }
 
     private void checkExtension(PhoneField field, String name, String shown, String posted) {
-        if (PhoneColumn.unchanged(shown, posted, PhoneFieldKind.EXTENSION)) {
+        if (PhoneColumn.unchangedOnForm(shown, posted, PhoneFieldKind.EXTENSION)) {
             return;
         }
         ExtensionReading reading = PhoneNumberParser.readExtension(posted, PhoneRoute.FORM);

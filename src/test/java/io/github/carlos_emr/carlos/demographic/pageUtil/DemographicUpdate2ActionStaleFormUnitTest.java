@@ -408,6 +408,24 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         verify(extensions).saveEntity(selected);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldLeaveASelectedLegacyPlaceholderAlone_untilTheNumberIsExplicitlyCleared(boolean clear) throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "cell");
+        var cell = new DemographicExt(80, "999998", PATIENT, "demo_cell", "old text");
+        ReflectionTestUtils.setField(cell, "value", "none");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected, cell));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("cellPreferred", "on");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("demo_cell", clear ? "" : "none");
+
+        new DemographicUpdate2Action().execute();
+        verify(extensions, org.mockito.Mockito.times(clear ? 1 : 0)).saveEntity(selected);
+        assertThat(selected.getValue()).isEqualTo(clear ? "" : "cell");
+    }
+
     @Test
     void shouldKeepAPreferredCell_whenItsNumberAndCheckboxWereDisabled() throws Exception {
         databaseAfterAnotherSave();

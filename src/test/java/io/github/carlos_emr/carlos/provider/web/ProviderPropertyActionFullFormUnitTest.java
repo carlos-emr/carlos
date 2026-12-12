@@ -212,29 +212,81 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     @Test
-    void shouldArchiveThePhysicalValue_whenDatabaseCollationMatchesAnotherSpelling() {
-        var row = new UserProperty();
-        row.setId(37);
-        row.setName("RXPHONE");
-        row.setProviderNo("999998");
-        row.setValue("legacy");
-        when(dao.getProp("999998", "rxPhone")).thenReturn(row);
+    void shouldNotClearAnUnrelatedKey_whenTheBulkFormDidNotShowItsValue() {
+        var unrelated = property(37, "RXPHONE", "legacy");
+        when(dao.getProp("999998", "rxPhone")).thenReturn(unrelated);
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("rxPhone", UserProperty.displayedValues(List.of(unrelated)).getOrDefault("rxPhone", ""));
+        save();
+        assertThat(unrelated.storedValue()).isEqualTo("legacy");
+        verify(dao, Mockito.never()).saveProp(ArgumentMatchers.any(UserProperty.class));
+    }
+
+    @Test
+    void shouldArchiveTheNewPhysicalRow_whenDatabaseCollationMatchesAnotherSpelling() {
+        var unrelated = property(37, "RXPHONE", "legacy");
+        when(dao.getProp("999998", "rxPhone")).thenReturn(unrelated);
+        Mockito.doAnswer(call -> {
+            UserProperty saved = call.getArgument(0);
+            assertThat(saved.getName()).isEqualTo("rxPhone");
+            assertThat(saved.storedValue()).isEqualTo("+16045550123");
+            saved.setId(38);
+            return null;
+        }).when(dao).saveProp(ArgumentMatchers.any(UserProperty.class));
         var originals = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
-        var phones = new ProviderPhoneProperties(dao, "999998");
-        phones.add("rxPhone", "rxPhone", "604_555_0123", null);
-        var result = phones.check();
-        assertThat(result.refused()).isFalse();
-        assertThat(result.serverFixes()).hasSize(1);
+        saveFix("rxPhone", "604_555_0123", originals);
+        assertThat(unrelated.storedValue()).isEqualTo("legacy");
+        verify(originals).save(ArgumentMatchers.argThat(rows -> rows.size() == 1
+                && "+16045550123".equals(rows.getFirst().after())), ArgumentMatchers.eq("38"));
+    }
+
+    @Test
+    void shouldSaveAndArchiveEquivalentFaxes_withoutReplacingOtherNumbersOrKeys() {
+        var first = property(1, "faxnumber", "416-555-0100");
+        var same = property(2, "faxnumber", "+14165550100");
+        var other = property(3, "faxnumber", "+14165550101");
+        var unrelated = property(4, "FAXNUMBER", "+14165550100");
+        when(dao.getProp("999998", "faxnumber")).thenReturn(first);
+        when(dao.getAllProperties("faxnumber", List.of("999998"))).thenReturn(List.of(unrelated, same, first, other));
+        var originals = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        saveFix("faxnumber", "604_555_0123", originals);
+        verify(dao).saveProp(first);
+        verify(dao).saveProp(same);
+        verify(dao, Mockito.never()).saveProp(other);
+        verify(dao, Mockito.never()).saveProp(unrelated);
+        assertThat(first.storedValue()).isEqualTo("+16045550123");
+        assertThat(same.storedValue()).isEqualTo(first.storedValue());
+        for (String key : List.of("1", "2")) {
+            verify(originals).save(ArgumentMatchers.argThat(rows -> rows.size() == 1
+                    && key.equals(rows.getFirst().rowKey()) && first.storedValue().equals(rows.getFirst().after())),
+                    ArgumentMatchers.eq(key));
+        }
+    }
+
+    private static UserProperty property(int id, String key, String value) {
+        var row = new UserProperty();
+        row.setId(id);
+        row.setName(key);
+        row.setProviderNo("999998");
+        row.setValue(value);
+        return row;
+    }
+
+    private void saveFix(String key, String posted, io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao originals) {
+        request.setParameter("rx_page_size", "full");
+        request.setParameter(key, posted);
         try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
                     .thenReturn(new RecordingTransactionManager());
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class))
                     .thenReturn(originals);
+            var phones = ProviderPropertyAction.fullFormPhones(request, "999998");
+            var result = phones.check();
+            assertThat(result.refused()).isFalse();
+            assertThat(result.serverFixes()).hasSize(1);
             phones.save(result);
         }
-        assertThat(row.storedValue()).isEqualTo("+16045550123");
-        verify(originals).save(ArgumentMatchers.argThat(rows -> rows.size() == 1
-                && row.storedValue().equals(rows.getFirst().after())), ArgumentMatchers.eq("37"));
     }
 
     @Test
