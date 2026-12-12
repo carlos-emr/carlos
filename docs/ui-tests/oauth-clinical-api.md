@@ -33,6 +33,21 @@ together.
   accepted for the measurement read.
 
 The eForm endpoints manage templates, not completed patient eForm instances.
+
+## Creating a measurement
+
+For example, a client can submit this reading for a type configured with
+the sitting instruction. Reuse the entire body if the response is lost.
+
+```json
+{
+  "type": "BP",
+  "dataField": "122/80",
+  "measuringInstruction": "sitting position",
+  "dateObserved": 1770000000000
+}
+```
+
 New patient measurements use `POST /ws/services/measurements/{demographicNo}/new`
 with a measurement `type` (1–50 printable characters) and `dataField` (1–255
 characters), plus optional `comments` (0–255 characters),
@@ -56,7 +71,8 @@ canonical spelling of the `type` and `measuringInstruction`.
 seconds (`DATETIME(0)`) in the persistence timezone (`AD` years `1000..9999`). A
 `dateObserved` more than five minutes ahead of the server clock is refused with
 `DATE_OBSERVED_IN_FUTURE`, because the latest reading is shown as the patient's
-current one. Repeating a request with the same `demographicNo`, canonical
+current one. An omitted or null `dateObserved` creates a new reading on
+every call. Repeating a dated request with the same `demographicNo`, canonical
 `type`, `dataField`, canonical `measuringInstruction`, exact `comments`
 (case- and trailing-space-sensitive), and whole-second `dateObserved` returns
 the already-stored reading instead of inserting a duplicate, so a client that
@@ -146,7 +162,8 @@ read and new-measurement write checks. The `.read` and `.write` selectors run on
 that operation group; the write group also verifies that a token without
 `measurement.write` is refused without writing a row, reads the saved result back (including
 `measuringInstruction` and truncated `dateObserved`), verifies dated-request retry
-idempotency, checks the patient-scoped audit entry, verifies invalid BP
+idempotency, checks that the patient has one create audit before retrying
+and exactly one create and one retry audit afterward, verifies invalid BP
 rejection (`400 VALUE_REJECTED`), and probes the unrouted `PUT` update endpoint.
 When multiple `BP` measuring instructions are configured, the write check selects
 `sitting position` if present (or the first unambiguous configured instruction),
