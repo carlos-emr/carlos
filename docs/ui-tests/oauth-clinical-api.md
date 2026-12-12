@@ -21,8 +21,13 @@ together.
   measurement tables, the patient audit entry and the history returned by the API.
 - Free-text reports of exactly 4,000 characters must survive creation, retry, history,
   correction and archival. Two reports that differ only in case must stay distinct.
-  A 4,001-character submission must return HTTP 400 with `INVALID_VALUE` and leave
-  the stored rows unchanged.
+  The browser checks the complete report in history and its shortened eChart preview.
+  It pages forward and back through 52 readings and verifies each tied timestamp
+  is ordered by measurement ID without losing or duplicating a report. History shows
+  up to 50 readings per page. Print Page prints the displayed page, including its
+  page number when the history spans multiple pages.
+  Both views must display embedded markup as text. A 4,001-character submission must
+  return HTTP 400 with `INVALID_VALUE` and leave the stored rows unchanged.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
