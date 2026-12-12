@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -765,14 +766,13 @@ public class Contact2Action extends ActionSupport {
 
         boolean editing = id != null && !id.isEmpty() && !"0".equals(id);
         Contact row = editing ? contactDao.find(Integer.parseInt(id)) : new Contact();
-        if (row != null) {
-            String error = saveDirectoryContact("contact.", contact, row, () -> {
-                if (editing) contactDao.merge(row);
-                else contactDao.persist(row);
-            });
-            if (error != null) return error;
-            if (!editing) id = String.valueOf(row.getId());
-        }
+        if (row == null) return missingDirectoryContact();
+        String error = saveDirectoryContact("contact.", contact, row, () -> {
+            if (editing) contactDao.merge(row);
+            else contactDao.persist(row);
+        });
+        if (error != null) return error;
+        if (!editing) id = String.valueOf(row.getId());
 
         // slingshot the DemographicContact details back to the request.
         // the saveManage method is to difficult to re-engineer
@@ -929,13 +929,11 @@ public class Contact2Action extends ActionSupport {
             } else {
 
                 ProfessionalContact savedContact = proContactDao.find(contactId);
-                if (savedContact != null) {
-
-                    String error = saveDirectoryContact("pcontact.", contact, savedContact,
-                            () -> proContactDao.merge(savedContact));
-                    if (error != null) return error;
-                    contactRole = savedContact.getSpecialty();
-                }
+                if (savedContact == null) return missingDirectoryContact();
+                String error = saveDirectoryContact("pcontact.", contact, savedContact,
+                        () -> proContactDao.merge(savedContact));
+                if (error != null) return error;
+                contactRole = savedContact.getSpecialty();
             }
 
             // Otherwise this is a new contact
@@ -1011,6 +1009,16 @@ public class Contact2Action extends ActionSupport {
         return "pForm";
     }
 
+
+    private String missingDirectoryContact() {
+        // Do not return a successful popup result or link an association to a missing row.
+        try {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Contact not found. Changes were not saved.");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return NONE;
+    }
 
     private String saveDirectoryContact(String prefix, Contact bound, Contact row, Runnable write) {
         var phones = new PhoneColumnForm(request, "Contact", "demographic.contactForm.note");

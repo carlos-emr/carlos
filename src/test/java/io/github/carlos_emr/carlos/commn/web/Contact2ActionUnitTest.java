@@ -434,10 +434,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
-    void shouldSaveTheStoredForm_forEachUsualStyle(String typed, String stored) {
+    @CsvSource({",6045550100,+16045550100", "'',(604) 555-0100,+16045550100", "0,1-604-555-0100 x22,+16045550100;ext=22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String newId, String typed, String stored) {
         registerContactActionBeans();
         addRequestParameter("method", "saveContact");
+        if (newId != null) addRequestParameter("contact.id", newId);
         addRequestParameter("contact.cellPhone", typed);
         withStaticWriteDependencies(() -> {
             doAnswer(call -> {
@@ -452,6 +453,76 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             var written = ArgumentCaptor.forClass(Contact.class);
             verify(mockContactDao).persist(written.capture());
             assertThat(ReflectionTestUtils.getField(written.getValue(), "cellPhone")).isEqualTo(stored);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"contact", "pcontact"})
+    void shouldReportNoSave_whenTheDirectoryRowNoLongerExists(String prefix) {
+        registerContactActionBeans();
+        boolean professional = "pcontact".equals(prefix);
+        addRequestParameter("method", professional ? "saveProContact" : "saveContact");
+        addRequestParameter(prefix + ".id", "37");
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_CONTACT));
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            if (professional) {
+                var posted = new ProfessionalContact();
+                posted.setId(37);
+                action.setPcontact(posted);
+            } else {
+                var posted = new Contact();
+                posted.setId(37);
+                action.setContact(posted);
+            }
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(404);
+            assertThat(mockResponse.getErrorMessage()).contains("not saved");
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+            if (professional) verify(mockProfessionalContactDao).find((Object) 37);
+            else verify(mockContactDao).find(37);
+            verifyNoMoreInteractions(mockContactDao, mockProfessionalContactDao, mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldPropagateTheWriteFailure_whenTheMissingContactResponseCannotBeSent() throws java.io.IOException {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact.id", "37");
+        var response = mock(jakarta.servlet.http.HttpServletResponse.class);
+        var failure = new java.io.IOException("Response closed");
+        org.mockito.Mockito.doThrow(failure).when(response).sendError(eq(404), any());
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.response = response;
+            assertThatThrownBy(action::execute).isInstanceOf(java.io.UncheckedIOException.class).hasCause(failure);
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+        });
+    }
+
+    @Test
+    void shouldPreserveTheSavedContact_whenAnEditedPhoneNumberIsRefused() {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveProContact");
+        addRequestParameter("pcontact.workPhone", "604-555-0100 (mom)");
+        var stored = new ProfessionalContact();
+        stored.setId(37);
+        stored.setLastName("Original");
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            var posted = new ProfessionalContact();
+            posted.setId(37);
+            posted.setLastName("Changed");
+            action.setPcontact(posted);
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+            assertThat(stored.getLastName()).isEqualTo("Original");
+            assertThat(posted.getId()).isEqualTo(37);
+            verify(mockProfessionalContactDao).find((Object) 37);
+            verifyNoMoreInteractions(mockProfessionalContactDao, mockDemographicContactDao);
         });
     }
 
@@ -1029,6 +1100,22 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("contact")).isSameAs(details);
             assertThat(mockRequest.getAttribute("ecRelationship")).isEqualTo("Mother");
             assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo(71);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"workPhone", "residencePhone", "cellPhone", "fax"})
+    void shouldSearchBothDirectoriesByNumber_whenAPhoneFieldIsSelected(String mode) {
+        registerContactActionBeans();
+        withStaticWriteDependencies(() -> {
+            String number = "604-555-0100";
+            var saved = new ProfessionalContact();
+            saved.setId(37);
+            saved.setLastName("FAKE-Directory");
+            when(mockProfessionalContactDao.search(mode, "c.lastName", number)).thenReturn(List.of(saved));
+            assertThat(Contact2Action.searchAllContacts(mode, "c.lastName", number)).containsExactly(saved);
+            verify(mockProfessionalSpecialistDao).findByContactNumber(mode, number);
+            verify(mockProfessionalSpecialistDao, never()).search(any());
         });
     }
 
