@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java",
   "kind": "floor",
   "floor": {
-    "lines": 27.272727272727273,
-    "instructions": 29.807692307692307,
-    "branches": 16.666666666666668,
-    "sourceBlob": "8e031f0db05e4dc253d54d9d52861b846babea4b"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 83.33333333333333,
+    "sourceBlob": "440390085528c927ecd5eae58f49977fbd42dcc7"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "25ea4429c3ad6f799b58400890788668fd8b6d299260f0ca9c204e16148074a2"
 }
