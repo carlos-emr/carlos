@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -58,7 +60,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -197,6 +203,27 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
         assertThat(page().chart().legacyUrl()).contains("&chartContext=" + context);
     }
 
+    private String executeWithPrograms(boolean enabled) throws Exception {
+        CarlosProperties settings = spy(CarlosProperties.getInstance());
+        doReturn(enabled).when(settings).isProgramsEnabled();
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            return executeAction(chartAction());
+        }
+    }
+
+    @Test
+    @DisplayName("should use program zero without consulting the provider when Programs is disabled")
+    void shouldIgnoreProgramSelection_whenProgramsDisabled() throws Exception {
+        addRequestParameter("demographicNo", "2");
+        addRequestParameter("programId", "99");
+        allowPrivilege("_eChart", "r");
+
+        assertThat(executeWithPrograms(false)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(ChartProgramContext.resolve(mockRequest)).isEqualTo("0");
+        verifyNoInteractions(programs);
+    }
+
     @Test
     @DisplayName("should keep the schedule provider's default program for a chart opened from their schedule")
     void shouldUseScheduleProvidersDefault_whenOpenedFromTheirSchedule() throws Exception {
@@ -204,7 +231,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("providerNo", "999997");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithPrograms(true)).isEqualTo(ActionSupport.SUCCESS);
         assertThat(page().chart().context()).isNotNull();
         org.mockito.Mockito.verify(programs).getDefaultProgramId("999997");
     }
@@ -216,7 +243,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("providerNo", "FAKE provider");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithPrograms(true)).isEqualTo(ActionSupport.SUCCESS);
         org.mockito.Mockito.verify(programs).getDefaultProgramId("999998");
         org.mockito.Mockito.verify(programs, org.mockito.Mockito.never()).getDefaultProgramId("FAKE provider");
     }
@@ -228,7 +255,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("programId", "99");
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(chartAction())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeWithPrograms(true)).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(page()).isNull();
     }
