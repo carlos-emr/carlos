@@ -14665,8 +14665,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
-      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance.",
+      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
@@ -19596,8 +19597,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
-      "reason": "Exercise the two projected chart contact columns in BillingmasterDAO.PatientPhones before WCB formatting. Verify that remittance and payment reports only join local payments to patient and invoice rows.",
+      "reason": "Exercise the two projected chart contact columns in BillingmasterDAO.PatientPhones before WCB formatting. Verify that remittance and payment reports only join local payments to patient and invoice rows. Roll back the locked claim status and service units together when a WCB correction fails.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/BillingmasterDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],

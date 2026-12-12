@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
@@ -42,6 +41,7 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -72,6 +72,8 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 /**
  * The BC WCB claim correction route (#4439 D11): the simulation's claim links open the correction page
@@ -92,6 +94,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     private MockedConstruction<BillingHistoryDAO> billingHistoryConstruction;
     private MockedConstruction<ProviderData> providerConstruction;
 
+    @Mock private PlatformTransactionManager transactions;
+    @Mock private TransactionStatus transaction;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private BillingDao mockBillingDao;
     @Mock private WcbDao mockWcbDao;
@@ -101,6 +105,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private BillingHistoryDao mockBillingHistoryDao;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
+    private Billingmaster lockedClaim;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -115,12 +120,18 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
+        registerMock(PlatformTransactionManager.class, transactions);
+        when(transactions.getTransaction(any())).thenReturn(transaction);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingDao.class, mockBillingDao);
         registerMock(WcbDao.class, mockWcbDao);
         registerMock(DemographicManager.class, mockDemographicManager);
         // The save's MSPReconcile and BillingHistoryDAO look these up when they are built.
         registerMock(BillingmasterDAO.class, mockBillingmasterDao);
+        lockedClaim = new Billingmaster();
+        lockedClaim.setBillingNo(40);
+        lockedClaim.setBillingstatus("O");
+        when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(lockedClaim);
         registerMock(BillRecipientsDao.class, mockBillRecipientsDao);
         registerMock(BillingHistoryDao.class, mockBillingHistoryDao);
         createAndRegisterMock(BillingServiceDao.class);
@@ -234,13 +245,11 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should settle the bill when Settle Bill is posted, then reopen its correction page")
     void shouldSettleBill_whenSettleBillButtonPosted() throws Exception {
-        Billingmaster billingmaster = new Billingmaster();
-        billingmaster.setBillingstatus("O");
-        when(mockBillingmasterDao.getBillingmaster(41)).thenReturn(billingmaster);
 
         assertThat(postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE).execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(mockBillingmasterDao).update(argThat((Billingmaster b) -> "S".equals(b.getBillingstatus())));
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
     }
 
@@ -264,7 +273,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(mockBillingDao).find(40);
-        verify(mockBillingmasterDao).updateBillingUnitForBillingNumber("", 40);
+        verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
         assertThat(action.getId()).isEqualTo("41");
         assertThat(action.getBillingNo()).isEqualTo("40");
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
@@ -273,23 +282,86 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSettleHeaderAndClaim_whenPreviouslyNotSubmitted() throws Exception {
         TeleplanCorrectionActionWCB2Action action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
-        action.setStatus(io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile.NOTSUBMITTED);
-        Billingmaster master = new Billingmaster();
-        when(mockBillingmasterDao.getBillingmaster(41)).thenReturn(master);
+        action.setStatus(MSPReconcile.NOTSUBMITTED);
         Billing header = new Billing();
         when(mockBillingDao.find(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(master.getBillingstatus()).isEqualTo("S");
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         assertThat(header.getStatus()).isEqualTo("S");
+        verify(transactions).commit(transaction);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRollBackBeforeWritingHistory_whenClaimIsMissingOrMoved(boolean missing) throws Exception {
+        lockedClaim.setBillingNo(42);
+        if (missing) when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(null);
+        assertThat(postedSave("Settle Bill").execute()).isEqualTo(ActionSupport.NONE);
+        verify(transactions).rollback(transaction);
+        verifyNoInteractions(mockBillingDao, mockWcbDao);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, -2.75", "0, 2.75"})
+    void shouldCommitTheSignedAdjustmentAndReopenedClaimTogether(String type, double expected) throws Exception {
+        var action = postedSave("Submit");
+        action.setStatus(MSPReconcile.NOTSUBMITTED);
+        action.setAdjType(type);
+        action.setAdjAmount("2.75");
+        var header = new Billing();
+        when(mockBillingDao.find(40)).thenReturn(header);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
+        assertThat(header.getStatus()).isEqualTo("W");
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA));
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"121, 0, 0, 0", "0, 161, 0, 0", "0, 0, 241, 0", "0, 0, 0, 26"})
+    void shouldRefuseOversizedNotesBeforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {
+        var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
+        action.setW_diagnosis("D".repeat(diagnosis));
+        action.setW_problem("P".repeat(problem));
+        action.setW_capreason("R".repeat(reason));
+        action.setW_ftreatment("T".repeat(treatment));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @Test
+    void shouldRollBackSettlementAndHistory_whenLoadingTheFormFails() throws Exception {
+        var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
+        action.setW_diagnosis("D".repeat(120));
+        action.setW_problem("P".repeat(160));
+        action.setW_capreason(null);
+        when(mockBillingDao.find(40)).thenReturn(new Billing());
+        when(mockWcbDao.findByBillingNo(40)).thenThrow(new IllegalStateException("Cannot read form"));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41"));
+        verify(mockBillingDao).merge(any(Billing.class));
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getRedirectedUrl()).isNull();
     }
 
     @Test
     void shouldReportSaveFailure_whenPersistenceThrows() throws Exception {
         TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
         org.mockito.Mockito.doThrow(new IllegalStateException("Database unavailable"))
-                .when(mockBillingmasterDao).updateBillingUnitForBillingNumber("", 40);
+                .when(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -302,7 +374,11 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         header.setStatus("O");
         when(mockBillingDao.find(40)).thenReturn(header);
 
-        assertThat(postedSave("Submit").execute()).isEqualTo(ActionSupport.NONE);
+        var action = postedSave("Submit");
+        action.setAdjAmount("");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41"));
         assertThat(header.getStatus()).isEqualTo("O");
         verify(mockBillingDao, never()).merge(any(Billing.class));
     }

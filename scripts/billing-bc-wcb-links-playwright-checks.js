@@ -315,6 +315,18 @@ async function runScenario(s) {
   });
 
   await s.step(STEP.settle, async () => {
+    const form = correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]');
+    const fields = await form.evaluate(el => Object.fromEntries(new FormData(el)));
+    const invalid = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
+      form: { ...fields, submit: 'Settle Bill', w_diagnosis: 'D'.repeat(121) },
+    });
+    h.assert(invalid.status() === 400, 'The correction must reject a diagnosis longer than the WCB field');
+    h.assert(sql.value(`SELECT COUNT(*) FROM billing b JOIN billingmaster m ON m.billing_no=b.billing_no
+        WHERE b.billing_no=${claim.billingNo} AND m.billingmaster_no=${claim.billingmasterNo}
+        AND b.status='O' AND m.billingstatus='O' AND NOT EXISTS
+        (SELECT 1 FROM billing_history WHERE billingmaster_no=m.billingmaster_no)`) === '1',
+    'The refused correction must leave the invoice and claim open without a history entry');
+
     await Promise.all([
       correction.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
       correction.locator('input[type="submit"][value="Settle Bill"]').click(),

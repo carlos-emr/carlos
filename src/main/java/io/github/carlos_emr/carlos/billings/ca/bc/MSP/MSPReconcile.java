@@ -2068,6 +2068,11 @@ public class MSPReconcile {
      * @param billingmasterNo String
      */
     public void settleIfBalanced(String billingmasterNo) {
+        settleIfBalanced(billingmasterNo, status -> updateBillingMasterStatus(billingmasterNo, status));
+    }
+
+    /** A correction can apply the result to its locked claim instead of opening an independent update. */
+    public void settleIfBalanced(String billingmasterNo, java.util.function.Consumer<String> setStatus) {
         BillingDao dao = SpringUtils.getBean(BillingDao.class);
         for (Object[] o : dao.findByBillingMasterNo(ConversionUtils.fromIntString(billingmasterNo))) {
             Billingmaster b = (Billingmaster) o[0];
@@ -2078,9 +2083,9 @@ public class MSPReconcile {
             double amountOwing = Double.parseDouble(strOwing);
             if (amountOwing <= 0) {
                 if (MSPReconcile.BILLTYPE_PRI.equals(b1.getBillingtype())) { // Warning: This was probably a bug, as row[0] referred to bill amount...
-                    this.updateBillingMasterStatus(billingmasterNo, MSPReconcile.PAIDPRIVATE);
+                    setStatus.accept(MSPReconcile.PAIDPRIVATE);
                 } else {
-                    this.updateBillingMasterStatus(billingmasterNo, MSPReconcile.SETTLED);
+                    setStatus.accept(MSPReconcile.SETTLED);
                 }
             } else {
                 log.debug("amount owing is less than or equal to 0");
