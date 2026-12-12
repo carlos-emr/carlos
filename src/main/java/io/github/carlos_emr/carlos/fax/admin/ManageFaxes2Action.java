@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import java.text.ParseException;
 import java.util.ArrayList;
@@ -116,8 +117,7 @@ public class ManageFaxes2Action extends Fax2Action {
      * Cancels an outbound fax through the provider-abstracted {@code cancelFax} operation.
      *
      * <p>Behavior change from the legacy implementation: a SENT (in-progress at provider) job
-     * with a provider job id is now cancelled AT THE PROVIDER (SRFax {@code Stop_Fax},
-     * middleware HTTP PUT) instead of being silently marked cancelled locally, and the
+     * with a provider job id is now cancelled at SRFax via {@code Stop_Fax} instead of being silently marked cancelled locally, and the
      * provider's own outcome — including "already transmitted, could not cancel" — is
      * reflected back. A WAITING job that never reached the provider is cancelled locally.</p>
      */
@@ -144,6 +144,18 @@ public class ManageFaxes2Action extends Fax2Action {
         }
 
         FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
+        String localOnly = request.getParameter("localOnly");
+        if (localOnly != null) {
+            // A stale migration screen must never fall through to a remote cancellation.
+            boolean cancelled = "true".equals(localOnly) && faxJobDao.cancelBlockedWaitingJob(faxJobRowId);
+            result.put("success", cancelled);
+            if (cancelled) result.put("message", FaxJobDao.LOCAL_CANCELLATION_MESSAGE);
+            log.info("Local cancellation for blocked fax row {} succeeded={}",
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJobRowId),
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(cancelled));
+            JSONUtil.jsonResponse(response, result);
+            return NONE;
+        }
         FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
         FaxJob faxJob = faxJobDao.find(faxJobRowId);
         if (faxJob == null) {
@@ -158,6 +170,8 @@ public class ManageFaxes2Action extends Fax2Action {
             // FaxJob.getId() returns an Integer, not request text.
             // nosemgrep: carlos.crlf-injection-logs
             log.error("Could not find faxConfig while processing fax id: {} Has the fax number changed?", faxJob.getId());
+        } else if (!FaxRouting.supported(faxConfig)) {
+            result.put("message", "Fax account disabled. Verify delivery and cancellation manually before migration.");
         } else if (faxConfig.isActive()) {
 
             boolean cancellableStatus = FaxJob.STATUS.WAITING.equals(faxJob.getStatus())

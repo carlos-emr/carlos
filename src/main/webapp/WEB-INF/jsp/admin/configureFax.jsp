@@ -41,7 +41,7 @@
  *       wrong account number or password is reported before saving</li>
  *   <li>Real-time scheduler health status polling</li>
  *   <li>Encrypted credential storage with auto-migration from legacy plain text</li>
- *   <li>Legacy middleware relay fields retained but hidden (SRFax is the only UI provider)</li>
+ *   <li>Only SRFax accounts are editable</li>
  *   <li>Unsaved changes warning on page navigation</li>
  * </ul>
  *
@@ -91,7 +91,22 @@
     // Declare Java variables at page scope before any HTML/JavaScript
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
-    List<FaxConfig> faxConfigList = faxManager.getFaxConfigurationAccounts(loggedInInfo);
+    List<FaxConfig> allAccounts = faxManager.getFaxConfigurationAccounts(loggedInInfo);
+    List<FaxConfig> faxConfigList = io.github.carlos_emr.carlos.fax.provider.FaxRouting.supportedAccounts(allAccounts);
+
+    String requestedAccount = request.getParameter("faxAccountId");
+    FaxConfig selectedAccount = null;
+    if (requestedAccount == null) {
+        if (!faxConfigList.isEmpty()) selectedAccount = faxConfigList.get(0);
+    } else if (!"-1".equals(requestedAccount)) {
+        for (FaxConfig available : faxConfigList) {
+            if (String.valueOf(available.getId()).equals(requestedAccount)) selectedAccount = available;
+        }
+        if (selectedAccount == null) {
+            response.sendError(400);
+            return;
+        }
+    }
 
     QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
     HashMap<Integer,String> queueMap = queueDao.getHashMapOfQueues();
@@ -201,38 +216,29 @@
         var originalAjaxSuccess = function(data) {
             if (data.success) {
                 $("#submit").prop("disabled", true); // Re-disable submit button after save
+                if (data.accountId && $("#id").val() === "-1") {
+                    // Further edits target the newly created row, even after a reload.
+                    $("#id").val(String(data.accountId));
+                    const target = new URL(window.location.href);
+                    target.searchParams.set("faxAccountId", String(data.accountId));
+                    history.replaceState(null, "", target);
+                }
                 $("#msg").text(data.message || configureFaxSaved);
-                $('.alert').removeClass('alert-danger');
-                $('.alert').addClass('alert-success');
-                $('.alert').show();
+                $("#msg").removeClass('alert-danger');
+                $("#msg").addClass('alert-success');
+                $("#msg").show();
             } else {
                 $("#msg").text(data.message || configureFaxSaveProblem);
-                $('.alert').removeClass('alert-success');
-                $('.alert').addClass('alert-danger');
-                $('.alert').show();
+                $("#msg").removeClass('alert-success');
+                $("#msg").addClass('alert-danger');
+                $("#msg").show();
             }
         };
 
-        $(document).keypress(function (e) {
-            // Enter/Space on the Test button is not an edit: it must not arm Save (and the
-            // unsaved-changes prompt) for a form whose values have not changed.
-            if (e.target && e.target.id === "testSrfaxConnectionBtn") {
-                return;
-            }
-            $("#submit").prop("disabled", false);
-            $(this).off();
-        });
-
-
         $(document).ready(function () {
-
-            $("select").change(function () {
+            // Track every edit, including paste and edits after the first successful save.
+            $("#configFrm").on("input change", "input:not([type=submit]), select", function () {
                 $("#submit").prop("disabled", false);
-                // Check if this is a provider type dropdown
-                if ($(this).attr("name") === "providerType") {
-                    updateMiddlewareFieldsVisibility();
-                }
-                $(this).off();
             });
 
             $("#submit").click(function (e) {
@@ -249,9 +255,9 @@
                     success: originalAjaxSuccess,
                     error: function(jqXHR, textStatus, errorThrown) {
                         $("#msg").text(configureFaxSaveFailed + " " + (errorThrown || textStatus));
-                        $('.alert').removeClass('alert-success');
-                        $('.alert').addClass('alert-danger');
-                        $('.alert').show();
+                        $("#msg").removeClass('alert-success');
+                        $("#msg").addClass('alert-danger');
+                        $("#msg").show();
                     }
                 });
 
@@ -263,10 +269,9 @@
             });
 
             // Any edit to the credentials makes a displayed connection-test result stale.
-            $("#faxUser, #faxPasswd, #providerType").on("input change", invalidateTestConnectionResult);
+            $("#faxUser, #faxPasswd").on("input change", invalidateTestConnectionResult);
 
             getFaxSchedularStatus();
-            updateMiddlewareFieldsVisibility();
             getPendingIncomingFaxes();
 
         });
@@ -325,25 +330,6 @@
             });
         }
 
-        function updateMiddlewareFieldsVisibility() {
-            var providerType = $("#providerType").val();
-
-            if (providerType === "MIDDLEWARE") {
-                $("#middlewareFields").show();
-                $("#srfaxUrlInfo").hide();
-                $("#faxServiceUser").prop("required", true);
-                $("#faxServicePasswd").prop("required", true);
-                $("#faxUrl").prop("required", true);
-            } else {
-                $("#middlewareFields").hide();
-                $("#srfaxUrlInfo").show();
-                $("#faxServiceUser").prop("required", false);
-                $("#faxServicePasswd").prop("required", false);
-                $("#faxUrl").prop("required", false);
-                $("#faxUrl").val("");
-            }
-        }
-
         function setState(elem) {
             // Update hidden state fields when radio buttons change
             if (elem.id.startsWith("download")) {
@@ -393,46 +379,37 @@
             });
         }
 
+        function showPendingIncomingFaxes(data) {
+            const hasFileList = data != null && Array.isArray(data.faxes);
+            const files = hasFileList ? data.faxes : [];
+            const complete = hasFileList && data.success === true && data.count === files.length;
+            $("#pendingFaxesUnavailable").toggle(!complete);
+            $("#pendingFaxesNone").toggle(complete && files.length === 0);
+            $("#pendingFaxBadge").text(complete ? files.length : "").toggle(complete && files.length > 0);
+
+            const tbody = $("#pendingFaxesTableBody").empty();
+            $.each(files, function(i, fax) {
+                const sizeKb = Math.round((fax.sizeBytes || 0) / 1024);
+                const dateStr = fax.lastModifiedMs > 0 ? new Date(fax.lastModifiedMs).toLocaleString() : "Unknown";
+                const row = $("<tr></tr>");
+                row.append($("<td></td>").text(fax.fileName));
+                row.append($("<td></td>").text(sizeKb + " KB"));
+                row.append($("<td></td>").text(dateStr));
+                row.append($("<td></td>").text("Config #" + fax.configId));
+                tbody.append(row);
+            });
+            $("#pendingFaxesTable").toggle(files.length > 0);
+            $("#pendingFaxesSection").show();
+        }
+
         function getPendingIncomingFaxes() {
             $.ajax({
                 url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
                 method: 'POST',
                 data: 'method=getPendingIncomingFaxes',
-                success: function (data) {
-                    if (!data.success) {
-                        $("#pendingFaxesSection").hide();
-                        return;
-                    }
-
-                    var count = data.count || 0;
-                    $("#pendingFaxCount").text(count);
-                    if (count === 0) {
-                        $("#pendingFaxBadge").hide();
-                        $("#pendingFaxesTable").hide();
-                        $("#pendingFaxesNone").show();
-                    } else {
-                        $("#pendingFaxBadge").show().text(count);
-                        $("#pendingFaxesNone").hide();
-
-                        var tbody = $("#pendingFaxesTableBody");
-                        tbody.empty();
-                        $.each(data.faxes, function(i, fax) {
-                            var sizeKb = Math.round((fax.sizeBytes || 0) / 1024);
-                            var dateStr = fax.lastModifiedMs > 0 ? new Date(fax.lastModifiedMs).toLocaleString() : "Unknown";
-                            var row = $("<tr></tr>");
-                            row.append($("<td></td>").text(fax.fileName));
-                            row.append($("<td></td>").text(sizeKb + " KB"));
-                            row.append($("<td></td>").text(dateStr));
-                            row.append($("<td></td>").text("Config #" + fax.configId));
-                            tbody.append(row);
-                        });
-                        $("#pendingFaxesTable").show();
-                    }
-                    $("#pendingFaxesSection").show();
-                },
-                error: function() {
-                    $("#pendingFaxesSection").hide();
-                }
+                dataType: 'json',
+                success: showPendingIncomingFaxes,
+                error: function() { showPendingIncomingFaxes(null); }
             });
         }
 
@@ -491,6 +468,9 @@
                     </small>
                 </div>
                 <div class="col-md-12">
+                    <div id="pendingFaxesUnavailable" class="alert alert-warning" role="status" style="display:none;">
+                        <fmt:message key="admin.configureFax.pendingIncomingUnavailable"/>
+                    </div>
                     <div id="pendingFaxesNone" style="display:none; margin-bottom: 14px;">
                         <span style="color: #059669;"><i class="fas fa-check-circle"></i> <fmt:message key="admin.configureFax.allImported"/></span>
                     </div>
@@ -507,7 +487,51 @@
                     </table>
                 </div>
             </div>
+
+        <%
+            var blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
+            if (!blockedAccounts.isEmpty()) {
+        %>
+            <section class="alert alert-warning" id="faxMigration" aria-labelledby="faxMigrationTitle">
+                <h5 id="faxMigrationTitle"><fmt:message key="admin.configureFax.migration.title"/></h5>
+                <p><fmt:message key="admin.configureFax.migration.help"/></p>
+                <table class="table table-sm">
+                    <thead><tr>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.id"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.waiting"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.unconfirmed"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.errors"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.unknownDirection"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.files"/></th>
+                    </tr></thead>
+                    <tbody>
+                    <% for (var blocked : blockedAccounts) { %>
+                        <tr data-account-id="<carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="htmlAttribute"/>">
+                            <th scope="row"><carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="html"/></th>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unconfirmed()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().errors()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unknownDirectionErrors()) %>' context="html"/></td>
+                            <td><% if (blocked.pendingFiles() == null) { %><fmt:message key="admin.configureFax.migration.unavailable"/><% } else { %><carlos:encode value='<%= String.valueOf(blocked.pendingFiles()) %>' context="html"/><% } %></td>
+                        </tr>
+                    <% } %>
+                    </tbody>
+                </table>
+            </section>
+        <% } %>
         </security:oscarSec>
+
+        <% if (!faxConfigList.isEmpty()) { %>
+        <div class="d-flex flex-wrap gap-2 mb-3" id="faxAccountPicker">
+            <% for (FaxConfig available : faxConfigList) { %>
+                <a class="btn btn-outline-secondary" href="?faxAccountId=<carlos:encode value='<%= String.valueOf(available.getId()) %>' context="htmlAttribute"/>">
+                    <carlos:encode value='<%= available.getAccountName() %>' context="html"/>
+                    (<carlos:encode value='<%= available.getFaxNumber() %>' context="html"/>)
+                </a>
+            <% } %>
+            <a id="addFaxAccount" class="btn btn-outline-primary" href="?faxAccountId=-1"><fmt:message key="admin.configureFax.addAccount"/></a>
+        </div>
+        <% } %>
 
         <!-- Fax Gateway Configuration -->
         <div class="row">
@@ -548,9 +572,9 @@
                             // Current UI supports configuring one fax account at a time.
                             // Backend array-based save infrastructure is preserved for potential future multi-account support.
 
-                            // Get first config or create defaults for empty config
+                            // Load only the selected SRFax account. New accounts start blank.
                             // Note: "config" is a JSP implicit object (ServletConfig), so use "faxCfg" instead
-                            FaxConfig faxCfg = faxConfigList.isEmpty() ? null : faxConfigList.get(0);
+                            FaxConfig faxCfg = selectedAccount;
                             String configId = faxCfg != null ? String.valueOf(faxCfg.getId()) : "-1";
                             String faxUser = faxCfg != null ? faxCfg.getFaxUser() : "";
                             String faxPassword = faxCfg != null ? ConfigureFax2Action.maskPasswordForDisplay(faxCfg.getFaxPasswd()) : "";
@@ -561,61 +585,9 @@
                             // SRFax is the supported provider; new/blank configurations default to it.
                             boolean isActive = faxCfg != null && faxCfg.isActive();
                             boolean isDownload = faxCfg != null && faxCfg.isDownload();
-                            String faxUrl = faxCfg != null ? faxCfg.getUrl() : "";
-                            String siteUser = faxCfg != null ? faxCfg.getSiteUser() : "";
-                            String sitePasswd = faxCfg != null ? ConfigureFax2Action.maskPasswordForDisplay(faxCfg.getPasswd()) : "";
                         %>
-
-                        <!-- Provider Type Selection -->
-                        <div class="row">
-                            <div class="col-md-6">
-                                <label for="providerType"><fmt:message key="admin.configureFax.faxProvider"/></label>
-                                <select class="form-select" id="providerType" name="providerType">
-                                    <%-- SRFax is the only provider offered in the UI. MIDDLEWARE is
-                                         intentionally NOT rendered here; its transport code, enum, and
-                                         relay fields are retained and remain usable only via direct
-                                         configuration/DB. A stored MIDDLEWARE row shows SRFAX selected
-                                         and migrates to SRFAX on the next save through this page. --%>
-                                    <option value="SRFAX" selected><fmt:message key="admin.configureFax.provider.srfaxDirectApi"/></option>
-                                </select>
-                                <small class="fax-muted"><i class="fas fa-info-circle"></i> <fmt:message key="admin.configureFax.chooseConnection"/></small>
-                            </div>
-                        </div>
-
-                        <!-- Middleware Relay Fields (shown only for Middleware provider) -->
-                        <div id="middlewareFields" style="display:none;">
-                            <div class="row">
-                                <div class="col-md-12">
-                                    <h6 style="color: #0d6efd; margin-top: 12px; margin-bottom: 8px;"><fmt:message key="admin.configureFax.middlewareRelayServer"/></h6>
-                                    <small class="fax-muted" style="display: block; margin-bottom: 12px;">
-                                        <i class="fas fa-info-circle"></i> <fmt:message key="admin.configureFax.configureRelay"/>
-                                    </small>
-                                </div>
-                                <div class="col-md-12">
-                                    <label for="faxUrl"><i class="fas fa-link"></i> <fmt:message key="admin.configureFax.middlewareRelayUrl"/></label>
-                                    <input class="form-control" id="faxUrl" type="text" name="faxUrl" placeholder="<fmt:message key='admin.configureFax.middlewareRelayUrlPlaceholder'/>"
-                                           value="<carlos:encode value='<%= faxUrl %>' context="htmlAttribute"/>"/>
-                                    <small class="fax-muted"><fmt:message key="admin.configureFax.middlewareRelayUrlHelp"/></small>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <label for="faxServiceUser"><i class="fas fa-user"></i> <fmt:message key="admin.configureFax.middlewareUsername"/></label>
-                                    <input class="form-control" id="faxServiceUser" type="text" name="siteUser"
-                                           value="<carlos:encode value='<%= siteUser %>' context="htmlAttribute"/>"/>
-                                    <small class="fax-muted"><fmt:message key="admin.configureFax.middlewareUsernameHelp"/></small>
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="faxServicePasswd"><i class="fas fa-key"></i> <fmt:message key="admin.configureFax.middlewarePassword"/></label>
-                                    <input class="form-control" id="faxServicePasswd" type="password" name="sitePasswd"
-                                           value="<carlos:encode value='<%= sitePasswd %>' context="htmlAttribute"/>"/>
-                                    <small class="fax-muted"><fmt:message key="admin.configureFax.middlewarePasswordHelp"/></small>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- SRFax API Endpoint (read-only, shown only for SRFax provider) -->
-                        <div id="srfaxUrlInfo" style="display:none;">
+                        <input type="hidden" name="providerType" value="SRFAX"/>
+                        <div id="srfaxUrlInfo">
                             <div class="row">
                                 <div class="col-md-12">
                                     <h6 style="color: #0d6efd; margin-top: 12px; margin-bottom: 8px;"><fmt:message key="admin.configureFax.srfaxApiEndpoint"/></h6>

@@ -32,10 +32,13 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
-import jakarta.persistence.Query;
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxConfigDao {
@@ -45,23 +48,48 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
     }
 
 
-    public FaxConfig getConfigByNumber(String number) {
-        Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number");
-
-        String accountNumber = FaxDestination.accountNumber(number);
-        if (accountNumber == null) return null;
-        query.setParameter("number", accountNumber);
-
-        return getSingleResultOrNull(query);
+    /**
+     * Serialize the ownership check with the write, including new lines with no row to lock yet.
+     * Existing conflicts stay readable for reconciliation. A blanket unique constraint would
+     * prevent upgrading installations which already contain a shared line.
+     */
+    @Override
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public FaxConfig saveEntity(FaxConfig account) {
+        var lines = FaxRouting.storedForms(account.getFaxNumber());
+        if (!lines.isEmpty()) {
+            var owners = entityManager.createQuery(
+                    "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
+                    .setParameter("lines", lines)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getResultList();
+            for (FaxConfig owner : owners) {
+                if (!owner.getId().equals(account.getId()) || !FaxRouting.supported(owner)) {
+                    throw new IllegalArgumentException("Fax line already assigned. Reload Configure Fax.");
+                }
+            }
+        }
+        return super.saveEntity(account);
     }
 
-    public FaxConfig getActiveConfigByNumber(String number) {
-        Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number and config.active = true");
-
+    @Override
+    public FaxConfig getConfigByNumber(String number) {
         String accountNumber = FaxDestination.accountNumber(number);
         if (accountNumber == null) return null;
-        query.setParameter("number", accountNumber);
+        var accounts = entityManager.createQuery(
+                "select config from FaxConfig config where config.faxNumber in :lines", FaxConfig.class)
+                .setParameter("lines", FaxRouting.storedForms(accountNumber)).getResultList();
+        // Status and cancellation must see the retired account even when an SRFax row
+        // was added for the same line outside Configure Fax.
+        for (FaxConfig account : accounts) {
+            if (!FaxRouting.supported(account)) return account;
+        }
+        return accounts.size() == 1 ? accounts.getFirst() : null;
+    }
 
-        return getSingleResultOrNull(query);
+    @Override
+    public FaxConfig getActiveConfigByNumber(String number) {
+        FaxConfig account = getConfigByNumber(number);
+        return FaxRouting.supported(account) && account.isActive() ? account : null;
     }
 }
