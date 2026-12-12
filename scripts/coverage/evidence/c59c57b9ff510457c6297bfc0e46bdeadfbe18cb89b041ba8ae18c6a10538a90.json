@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "101723ac00a11bd3368ffb9c4f0abf738b56cbeb",
+  "comparisonSha256": "09974135d4d9822cfa537b2676684feb3f49b93d76e0ffef109d52186991d79d",
+  "baselineCommit": "62caa9692eb8c90600f633d119ab44d3f6bb60e1",
+  "baselineTestRunCommit": "62caa9692eb8c90600f633d119ab44d3f6bb60e1",
+  "baselineSourceTree": "101723ac00a11bd3368ffb9c4f0abf738b56cbeb",
+  "baselineReportSha256": "306d6372f390cf8770d518ea75cb8f2f435c0b15b57cd5fbbf4616544e0f8219",
+  "baselineLane": "Focused synthetic PMM dispatch and refusal, billing/method routing and diagnosis-title suite with Temurin 25.0.5+8 and JaCoCo 0.8.16 in one Surefire fork. Full release coverage union is separate.",
+  "baselineTestCounts": {
+    "tests": 679,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "545467af8195dbb54e04581c49fd2ec7f4b4bebe400c2d8ca3f27475f269692a",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea4b4038a2cf829944345c9ebbc0e3f451b16ea2"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

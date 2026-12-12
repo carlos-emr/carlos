@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2c9c86fda115ed1d624ebcb648d6a633575cca84",
+  "comparisonSha256": "a447e8fcac20aedd6d9fcdbb2f5dca4cc976fccc1840417dfb0b764d5111a9bd",
+  "baselineCommit": "a58d8063ff3ed7d374ab04637cfd1899500c3b98",
+  "baselineSourceTree": "2c9c86fda115ed1d624ebcb648d6a633575cca84",
+  "baselineReportSha256": "d1c770cfb1b20c97fa41ef887a35cfa702a46059965cd8b15b93db91fbedb435",
+  "baselineLane": "Focused local CARLOS #7130 measurement of three source paths on the reviewed private release merge. Temurin 25.0.5+8, Maven 3.8.7, JaCoCo 0.8.16 and a single Surefire fork. Seven existing suites exercise the two PMM actions, the shared method guard and the release invoice action. The complete release-lane coverage union remains a separate check.",
+  "baselineTestCounts": {
+    "tests": 610,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "3c214f56de739f612a5c8f2919b258fa0c8575822f159cc4514e759166180cb4",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire XML manifest, one sha256sum-style '<sha256>  <file name>' line per original report",
+  "baselineTestRunCommit": "a58d8063ff3ed7d374ab04637cfd1899500c3b98",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
+      "lines": 75.0,
+      "instructions": 81.3953488372093,
+      "branches": 83.33333333333333,
+      "sourceBlob": "0b3dca1b50c53e41fbf2958431310057a73c298a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManagerView2Action.java": {
+      "lines": 72.72727272727273,
+      "instructions": 59.32203389830509,
+      "branches": 75.0,
+      "sourceBlob": "d04baa62be67ed1625f000e9d86fc140a7e896b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2aa56a63bc1b59b980aee50aa7d15e69d6149a63"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

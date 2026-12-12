@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -34,6 +35,7 @@ import java.util.GregorianCalendar;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -93,6 +95,17 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ClientManager2Action extends ActionSupport {
+    /**
+     * The {@code method} values that write: admissions, discharges, referrals, service
+     * restrictions and joint admissions. Each is refused unless the request is a POST. GET can
+     * open {@code edit}, the program pickers and the admission and referral detail views. Callers
+     * opening the client page with GET should use {@code edit}. Although {@code save} and
+     * {@code update} delegate to {@code edit}, the HTTP method filter refuses GET for those names.
+     */
+    static final Set<String> POST_ONLY_METHODS = Set.of(
+            "admit", "discharge", "discharge_community", "refer", "service_restrict",
+            "terminate_early", "override_restriction", "save_joint_admission", "remove_joint_admission");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -124,12 +137,25 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pmm_management", "w", null)) {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
 
         String method = request.getParameter("method");
+        // A write must arrive as a POST: CSRFGuard checks no token on GET or HEAD, so a GET that
+        // reached one of these methods could be sent from a link. HttpMethodGuardFilter lists the
+        // same values for this route as a backstop; the action refuses on its own regardless.
+        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            try {
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            } catch (IOException e) {
+                logger.warn("Could not send 405 for a client write sent as {}", LogSafe.sanitize(request.getMethod()));
+            }
+            return NONE;
+        }
+
         if ("admit".equals(method)) {
             return admit();
         } else if ("admit_select_program".equals(method)) {
@@ -185,7 +211,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String admit() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
 
         Admission admission = this.getAdmission();
         Program program = this.getProgram();
@@ -378,7 +404,7 @@ public class ClientManager2Action extends ActionSupport {
         ClientReferral referral = this.getReferral();
 
         int clientId = Integer.parseInt(request.getParameter("id"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
 
         Program p1 = this.getProgram();
 
@@ -524,7 +550,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String service_restrict() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
 
         ProgramClientRestriction restriction = this.getServiceRestriction();
         Integer days = this.getServiceRestrictionLength();
@@ -594,7 +620,7 @@ public class ClientManager2Action extends ActionSupport {
     public String terminate_early() {
 
         int programClientRestrictionId = Integer.parseInt(request.getParameter("restrictionId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
         clientRestrictionManager.terminateEarly(programClientRestrictionId, loggedInInfo.getLoggedInProviderNo());
 
         return edit();
@@ -602,7 +628,7 @@ public class ClientManager2Action extends ActionSupport {
 
     public String override_restriction() {
         ProgramClientRestriction restriction = this.getServiceRestriction();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
 
         ClientReferral referral = this.getReferral();
 
@@ -752,7 +778,7 @@ public class ClientManager2Action extends ActionSupport {
 
     /** As {@link #setEditAttributes(HttpServletRequest, String)}, with the client already loaded. */
     private void setEditAttributes(HttpServletRequest request, String demographicNo, Demographic client) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireActiveSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         Integer facilityId = loggedInInfo.getCurrentFacility().getId();
@@ -812,7 +838,7 @@ public class ClientManager2Action extends ActionSupport {
 
 
             // CDS
-            populateCdsData(request, Integer.parseInt(demographicNo), facilityId);
+            populateCdsData(request, Integer.parseInt(demographicNo), facilityId, providerNo);
         }
 
         /* history */
@@ -1069,7 +1095,15 @@ public class ClientManager2Action extends ActionSupport {
     }
 
 
-    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId) {
+    private static LoggedInInfo requireActiveSession(HttpServletRequest request) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException("missing required sec object (_pmm_management)");
+        }
+        return loggedInInfo;
+    }
+
+    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId, String providerNo) {
         List<Admission> admissions = admissionDao.getAdmissions(demographicNo);
         List<Program> domain = null;
 
@@ -1078,7 +1112,7 @@ public class ClientManager2Action extends ActionSupport {
 
         boolean restrict = "true".equals(CarlosProperties.getInstance().getProperty("caisi.cds.restrict_by_program_domain", "false"));
         if (restrict) {
-            domain = programManager.getProgramDomain(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+            domain = programManager.getProgramDomain(providerNo);
         }
 
         for (Admission admission : admissions) {

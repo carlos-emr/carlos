@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManagerView2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 72.72727272727273,
+    "instructions": 59.32203389830509,
+    "branches": 75.0,
+    "sourceBlob": "d04baa62be67ed1625f000e9d86fc140a7e896b8"
+  },
+  "evidenceSha256": "338216782ff23502dbc520661c3fedf8840238308da08c37aa5df7c84aaae300"
+}
