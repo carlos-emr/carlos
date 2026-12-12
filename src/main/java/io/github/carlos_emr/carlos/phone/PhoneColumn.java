@@ -160,6 +160,15 @@ public final class PhoneColumn {
                 && was.number().sameNumberAndExtensionAs(now.number());
     }
 
+    /** Single-line HTML inputs remove line endings from their initial value before submitting it. */
+    static boolean unchangedOnForm(String shown, String posted, PhoneFieldKind kind) {
+        if (shown != null && posted != null && (shown.indexOf('\r') >= 0 || shown.indexOf('\n') >= 0)
+                && comparable(shown.replace("\r", "").replace("\n", "")).equals(comparable(posted))) {
+            return true;
+        }
+        return unchanged(shown, posted, kind);
+    }
+
     private static PhoneReading read(String value, PhoneFieldKind kind) {
         return PhoneNumberParser.read(value, PhoneReadContext.of(kind, PhoneRoute.SETTER));
     }

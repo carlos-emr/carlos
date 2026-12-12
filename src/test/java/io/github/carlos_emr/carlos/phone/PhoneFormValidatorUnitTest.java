@@ -168,6 +168,16 @@ class PhoneFormValidatorUnitTest {
     }
 
     @Test
+    void shouldNotAssignAPreference_toAnUncallableLegacyValue() {
+        var value = new PhoneFormValue(HOME, "home", true, "old desk", "old desk",
+                null, null, null, "home", true);
+        var checked = check(value);
+        assertThat(checked.refused()).isFalse();
+        assertThat(checked.preferred()).isEmpty();
+        assertThat(checked.toStore()).isEmpty();
+    }
+
+    @Test
     void shouldRemoveThePreference_whenItsNumberIsEmptied() {
         var value = new PhoneFormValue(HOME, "home", true, STORED, "none", null, null, null, "home", true);
         assertThat(check(value).preferred()).isEqualTo("");
@@ -279,4 +289,15 @@ class PhoneFormValidatorUnitTest {
         }
     }
 
+    @Test
+    void shouldLeaveLegacyValuesAlone_whenSingleLineInputsRemoveLineBreaks() {
+        for (String legacy : List.of("604\n5550123", "call\rmom", "call\r\nmom")) {
+            var result = check(home(legacy, legacy.replace("\r", "").replace("\n", "")));
+            assertThat(result.refused()).isFalse();
+            assertThat(result.toStore()).isEmpty();
+        }
+        assertThat(check(home("604\n5550123", "6045550124")).toStore()).containsEntry("home", "+16045550124");
+        var field = new PhoneFormValue(HOME, "home", true, READABLE, READABLE, "ext", "1\r\n2", "12", "home", false);
+        assertThat(check(field).toStore()).isEmpty();
+    }
 }

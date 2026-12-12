@@ -861,11 +861,10 @@ public class ProgramManager2Action extends ActionSupport {
         Program program = this.getProgram();
 
         Program stored = program.getId() == null ? null : programManager.getProgram(program.getId());
-        program.restorePhoneColumns(stored);
         var phones = new PhoneColumnForm(request, "program", null);
-        phones.add("phone", "program.phone", "appointment.addappointment.msgPhone", program.getPhone(),
+        phones.add("phone", "program.phone", "appointment.addappointment.msgPhone", stored == null ? null : stored.getPhone(),
                 program::setPhone, () -> program.phoneAsNumber().stored());
-        phones.add("fax", "program.fax", "admin.provider.formFax", program.getFax(),
+        phones.add("fax", "program.fax", "admin.provider.formFax", stored == null ? null : stored.getFax(),
                 program::setFax, () -> program.faxAsNumber().stored());
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
@@ -925,6 +924,9 @@ public class ProgramManager2Action extends ActionSupport {
             return editResult();
         }
 
+        // A business-rule refusal redisplays the bound program, including the user's phone edits.
+        // Restore native columns only when we are ready to apply the checked changes.
+        program.restorePhoneColumns(stored);
         phones.save(checked, () -> saveProgram(request, program), program::getId);
         addActionMessage(getText("program.saved", program.getName()));
 

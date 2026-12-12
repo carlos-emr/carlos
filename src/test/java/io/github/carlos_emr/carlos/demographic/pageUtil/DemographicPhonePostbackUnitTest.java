@@ -154,4 +154,41 @@ class DemographicPhonePostbackUnitTest {
         assertThat(restored.selectFirst("input[name=workPreferred]").attr("aria-invalid")).isEqualTo("true");
         assertThat(restored.selectFirst("[role=alert]").text()).isEqualTo("Conflicting chart field");
     }
+
+    @Test
+    void shouldRetainAnExistingPreference_whenAPartialOrOlderPostDidNotSubmitIt() {
+        String html = """
+                <form id="updatedelete"><input name="phone"><input type="checkbox" name="homePreferred" checked>
+                <input name="phone2"><input type="checkbox" name="workPreferred">
+                <input type="hidden" name="phonePreferenceControls" value="true"></form>
+                """;
+        var request = new MockHttpServletRequest();
+        request.setParameter("phone2", "oops");
+        for (boolean currentForm : java.util.List.of(false, true)) {
+            request.removeParameter("phone");
+            if (currentForm) request.setParameter("phonePreferenceControls", "true");
+            else request.setParameter("phone", "604-555-0123");
+            var doc = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                    "csrf", Map.of("phone2", "Invalid number")));
+            assertThat(doc.selectFirst("[name=homePreferred]").hasAttr("checked")).isTrue();
+        }
+        request.setParameter("phone", "604-555-0123");
+        var cleared = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "csrf", Map.of("phone2", "Invalid number")));
+        assertThat(cleared.selectFirst("[name=homePreferred]").hasAttr("checked")).isFalse();
+    }
+
+    @Test
+    void shouldShowThePreferenceConflict_whenAStarWasSubmittedWithoutATick() {
+        String html = """
+                <form id="updatedelete"><input name="phone"><input type="checkbox" name="homePreferred">
+                <input name="phone2"><input type="checkbox" name="workPreferred"></form>
+                """;
+        var request = new MockHttpServletRequest();
+        request.setParameter("phone2", "604-555-0123*");
+        var doc = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "csrf", Map.of("phone_preference", "Conflicting chart field")));
+        assertThat(doc.select("[role=alert]").eachText()).containsExactly("Conflicting chart field");
+        assertThat(doc.selectFirst("[name=phone2]").val()).isEqualTo("604-555-0123*");
+    }
 }

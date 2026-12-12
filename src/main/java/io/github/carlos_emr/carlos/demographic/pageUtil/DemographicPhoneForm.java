@@ -113,7 +113,8 @@ final class DemographicPhoneForm {
         if (preferred == null || preferred.isEmpty()) {
             boolean clearedNumber = "".equals(result.toStore().get(chosenNumber));
             boolean submittedPreference = request.getParameter("phonePreferenceControls") != null
-                    && !chosenNumber.isEmpty() && request.getParameter(chosenNumber) != null;
+                    && !chosenNumber.isEmpty() && request.getParameter(chosenNumber) != null
+                    && request.getParameter(previous + "Preferred") == null;
             // Disabled controls are omitted. Unchecking the previous editable number clears it
             // even when another phone is disabled.
             preferred = clearedNumber || submittedPreference ? "" : null;
