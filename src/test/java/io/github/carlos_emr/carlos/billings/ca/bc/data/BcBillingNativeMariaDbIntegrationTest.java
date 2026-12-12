@@ -1,7 +1,17 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -29,6 +39,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO dao;
     @Autowired private TeleplanC12Dao refusals;
+    @Autowired private PlatformTransactionManager transactions;
+    @TempDir private Path documents;
     @Autowired private BillingServiceDao billingServiceDao;
     @Autowired private DataSource dataSource;
     @Autowired private io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao historyDao;
@@ -136,18 +148,43 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 95546, String.valueOf(MASTER), "91234", "81234", paymentDate, paid, "0000042");
     }
 
+    private static String summary(String payee) {
+        return "S21T99990000001202610161" + payee + "999999" + " ".repeat(25) + "0".repeat(45) + " ".repeat(61);
+    }
+
+    private void upload(String... records) throws Exception {
+        String filename = "test-refusals.txt";
+        Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
+        request.setAttribute("filename", filename);
+        var properties = CarlosProperties.getInstance();
+        Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
+        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            new GenTa2Action().execute();
+        } finally {
+            if (previous == null) properties.remove("DOCUMENT_DIR");
+            else properties.put("DOCUMENT_DIR", previous);
+        }
+    }
+
     @Test
-    void shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide() {
+    void shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide() throws Exception {
         String folio = String.valueOf(MASTER);
-        remittance("0012345", "20261016");
-        jdbc.update("UPDATE teleplanS00 SET t_s00type='S00', t_exp1='HS' WHERE s21_id=95546");
+        String moved = "S00A1234000000220261016P8123412345691234"
+                + "20260422ABTEST" + " ".repeat(14) + "9012372173002026042100"
+                + "00201001000023467" + "0010200101" + "0012345" + folio
+                + "HS" + " ".repeat(12 + 63 + 10) + "O00000000" + " ".repeat(2 + 8 + 31);
+        upload(summary("81234"), moved);
+        String header = jdbc.queryForObject("SELECT s21_id FROM teleplanS00 WHERE t_officeno=? AND t_s00type='S00'",
+                String.class, folio);
         var reconcile = new MSPReconcile(true);
         assertThat(reconcile.getAmountPaid(folio, "MSP")).isZero();
         assertThat(reconcile.getAmountOwing(folio, "10.00", "MSP")).isEqualTo(10.0);
         assertThat(reconcile.getS00Map()).doesNotContainKey(folio);
         assertThat(dao.findBillStatus(folio)).isEqualTo("O");
         assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, true, false)).isEmpty();
-        assertThat(dao.findBcRemittance("81234", "95546")).isEmpty();
+        assertThat(dao.findBcRemittance("81234", header)).isEmpty();
 
         remittance("0000321", "20261016");
         jdbc.update("UPDATE teleplanS00 SET t_s00type='S02' WHERE s21_id=95546 AND t_paidamt='0000321'");
@@ -166,18 +203,31 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         row.setDataSeq(sequence);
         row.setPayeeNo("81234");
         row.setPractitionerNo("91234");
+        row.setExp1("HA");
+        row.setExp2("DR");
+        row.setExp3("FX");
+        row.setExp4("AB");
+        row.setExp5("CD");
+        row.setExp6("XY");
+        row.setExp7("ZZ");
+        row.setFiller(" ".repeat(24));
         row.setOfficeFolioClaimNo(String.valueOf(master));
         return row;
     }
 
     @Test
-    void shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange() {
+    void shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange() throws Exception {
         jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
-        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        upload(summary("54321"));
+        String refusalLine = "C12T999900000058123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        String[] mixed = {summary("81234"), summary("54321"), refusalLine};
+        upload(mixed);
+        assertThat(jdbc.queryForList("SELECT s.t_payeeno FROM teleplanC12 c JOIN teleplanS21 s ON s.s21_id=c.s21_id"
+                + " WHERE c.t_officefolioclaimno=?", String.class, String.valueOf(MASTER))).containsExactly("81234");
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
         jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
         entityManager.clear();
-        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        upload(mixed);
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
@@ -201,10 +251,15 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived() {
-        jdbc.update("UPDATE billingmaster SET paymentMethod='' WHERE billingmaster_no=?", MASTER);
-        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
-                .isInstanceOf(NumberFormatException.class);
-        assertThat(org.springframework.test.context.transaction.TestTransaction.isFlaggedForRollback()).isTrue();
+        // Remove the parent so the history lookup fails after the refusal and status have been flushed.
+        jdbc.update("DELETE FROM billing WHERE billing_no=?", BILL);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(status.isRollbackOnly()).isFalse();
+            assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
+                    .hasMessageContaining("Archive Not Created");
+            assertThat(status.isRollbackOnly()).isTrue();
+            status.setRollbackOnly();
+        });
     }
 
     @Test

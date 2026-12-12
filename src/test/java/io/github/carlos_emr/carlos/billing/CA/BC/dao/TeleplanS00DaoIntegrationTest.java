@@ -72,6 +72,7 @@ public class TeleplanS00DaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.findAll()).contains(moved);
         assertThat(dao.search_taS00(41, "S01", "PR1")).contains(moved);
         assertThat(dao.findByOfficeNumber("0000123")).isEmpty();
+        assertThat(dao.findByBillingNo("CTL1")).isEmpty();
         assertThat(dao.findBgs()).doesNotContain(moved);
 
         TeleplanS00 local = createEntity("CTL2", "0000123", "PR1", 41, "S02");

@@ -85,6 +85,22 @@ class BcRemittanceExportDaoUnitTest {
     }
 
     @Test
+    void shouldKeepUnparsedLocalPaymentsVisible_whenAMovedFolioSharesTheSameNumber() throws Exception {
+        try (var db = database(); var st = db.createStatement()) {
+            st.execute("UPDATE billing SET demographic_name = NULL");
+            st.execute("UPDATE teleplanS00 SET t_paidamt = 'BAD' WHERE t_s00type='S02'");
+            var output = new ByteArrayOutputStream();
+            var exporter = new BcRemittanceExportDao(db);
+            exporter.writeBilled(output, "001", "1");
+            var rows = CSVFormat.DEFAULT.parse(new StringReader(output.toString(StandardCharsets.UTF_8))).getRecords();
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(1)).contains("S02", "(1)", "Unparsed Teleplan amount: BAD");
+            assertThatThrownBy(() -> exporter.writeSummary(new ByteArrayOutputStream(), "999"))
+                    .isInstanceOf(java.sql.SQLException.class).hasMessageContaining("Remittance not available");
+        }
+    }
+
+    @Test
     void shouldDecodeTeleplanOverpunch_withoutLoggingOrRoundingInput() {
         assertThat(TeleplanAmount.decode("12345J")).isEqualTo("-1234.51");
         assertThat(TeleplanAmount.decode("12345}")).isEqualTo("-1234.50");
