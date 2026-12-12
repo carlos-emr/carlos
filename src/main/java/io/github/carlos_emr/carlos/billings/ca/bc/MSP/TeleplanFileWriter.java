@@ -436,7 +436,8 @@ public class TeleplanFileWriter {
     }
 
     public String getClaimDetailRecord(Billingmaster bm, String logNo) {
-        if (!CheckBillingData.checkIcbcClaimNumber(bm.getIcbcClaimNo()).isEmpty()) {
+        String icbcClaimNo = StringUtils.defaultIfBlank(bm.getIcbcClaimNo(), "00000000");
+        if (!CheckBillingData.checkIcbcClaimNumber(icbcClaimNo).isEmpty()) {
             throw new IllegalArgumentException(TeleplanExportErrors.INVALID_ICBC_NUMBER);
         }
         StringBuilder dLine = new StringBuilder();
@@ -475,7 +476,7 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardSpace(bm.getCorrespondenceCode(), 1));             //p56   1
         dLine.append(TeleplanClaimFields.shortComment(bm));        //p58  20
         dLine.append(Misc.forwardSpace(bm.getMvaClaimCode(), 1));                    //p60   1
-        dLine.append(Misc.forwardZero(bm.getIcbcClaimNo(), 8));                     //p62   8
+        dLine.append(Misc.forwardZero(icbcClaimNo, 8));                             //p62   8
         dLine.append(Misc.forwardZero(bm.getOriginalClaim(), 20));                 //p64  20
         dLine.append(Misc.forwardZero(bm.getFacilityNo(), 5));                      //p70   5
         dLine.append(Misc.forwardZero(bm.getFacilitySubNo(), 5));                   //p72   5

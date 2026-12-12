@@ -404,7 +404,16 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"L1005214", "LU00521-3", "12345678"})
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "  ", "\t", "0", "00000000"})
+    void shouldWriteEightZeros_whenIcbcClaimNumberIsUnused(String number) {
+        Billingmaster bill = claim();
+        bill.setIcbcClaimNo(number);
+        field(format(bill), "P62", 169, "00000000");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"L1005214", "LU00521-3", "12345678", " L1005213"})
     void shouldSkipInvalidIcbcNumbersInPreview_andRefuseTheWholeInvoiceOnExport(String number) throws Exception {
         Billingmaster invalid = claim();
         invalid.setIcbcClaimNo(number);
