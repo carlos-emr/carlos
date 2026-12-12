@@ -71,9 +71,13 @@ class PackageLifecycleTest(unittest.TestCase):
             'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
         }
         transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
+        migration_digest = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))['migration_digest']
         for province, previous in beta10.items():
             with self.subTest(province=province):
-                target = contract_digest(root / (province + '.json'))
+                # Even a SQL-only edit that preserves the physical tables changes the migration digest.
+                contract = root / (province + '.json')
+                self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
+                target = contract_digest(contract)
                 matches = [step for step in transitions if step['province'] == province
                            and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
                 self.assertEqual(len(matches), 1)
