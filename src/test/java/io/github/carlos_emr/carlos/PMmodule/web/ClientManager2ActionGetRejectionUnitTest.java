@@ -56,13 +56,16 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientManagerFormBean;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
@@ -212,6 +215,71 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAdmitToTheSelectedProgram_whenAnAuthenticatedUserPosts() throws Exception {
+        ClientManager2Action action = prepareAuthenticatedPost("admit");
+        Admission admission = new Admission();
+        admission.setDischargeNotes("FAKE discharge notes");
+        admission.setAdmissionNotes("FAKE admission notes");
+        action.setAdmission(admission);
+        Program program = action.getProgram();
+        when(programManager.getProgram("10")).thenReturn(program);
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        verify(admissionManager).processAdmission(20, "999998", program,
+                "FAKE discharge notes", "FAKE admission notes", false);
+    }
+
+    @Test
+    void shouldAttributeTheReferralToTheSignedInProvider_whenAnAuthenticatedUserPosts() throws Exception {
+        ClientManager2Action action = prepareAuthenticatedPost("refer");
+        ClientReferral referral = new ClientReferral();
+        action.setReferral(referral);
+        when(programManager.getProgram(10)).thenReturn(action.getProgram());
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        verify(clientManager).processReferral(referral);
+        assertThat(referral.getProviderNo()).isEqualTo("999998");
+        assertThat(referral.getClientId()).isEqualTo(20L);
+        assertThat(referral.getProgramId()).isEqualTo(10L);
+    }
+
+    @Test
+    void shouldSaveTheRestrictionForTheSelectedClientAndProgram_whenAnAuthenticatedUserPosts() throws Exception {
+        ClientManager2Action action = prepareAuthenticatedPost("service_restrict");
+        ProgramClientRestriction restriction = new ProgramClientRestriction();
+        action.setServiceRestriction(restriction);
+        action.setServiceRestrictionLength(2);
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        verify(clientRestrictionManager).saveClientRestriction(restriction);
+        assertThat(restriction.getProviderNo()).isEqualTo("999998");
+        assertThat(restriction.getDemographicNo()).isEqualTo(20);
+        assertThat(restriction.getProgramId()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldOverrideTheRestriction_whenTheSignedInProviderHasThatPermission() throws Exception {
+        CaseManagementManager caseManager = createAndRegisterMock(CaseManagementManager.class);
+        when(caseManager.hasAccessRight("Service restriction override on referral", "access", "999998", "20", "10"))
+                .thenReturn(true);
+        ClientManager2Action action = prepareAuthenticatedPost("override_restriction");
+        ProgramClientRestriction restriction = new ProgramClientRestriction();
+        restriction.setDemographicNo(20);
+        restriction.setProgramId(10);
+        action.setServiceRestriction(restriction);
+        ClientReferral referral = new ClientReferral();
+        referral.setClientId(20L);
+        action.setReferral(referral);
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        verify(clientManager).processReferral(referral, true);
+    }
+
+    @Test
     void shouldRejectAPostBeforeDispatch_whenTheSessionHasNoLoggedInUser() {
         request.setMethod("POST");
         request.setParameter("method", "terminate_early");
@@ -302,6 +370,21 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         Demographic client = new Demographic();
         when(clientManager.getClientByDemographicNo("20")).thenReturn(client);
         return client;
+    }
+
+    private ClientManager2Action prepareAuthenticatedPost(String method) {
+        prepareClientForEdit();
+        request.setMethod("POST");
+        request.setParameter("method", method);
+        Program program = new Program();
+        program.setId(10);
+        program.setType(Program.SERVICE_TYPE);
+        ClientManagerFormBean view = new ClientManagerFormBean();
+        view.setTab("Forms");
+        ClientManager2Action action = new ClientManager2Action();
+        action.setProgram(program);
+        action.setView(view);
+        return action;
     }
 
     @Test
