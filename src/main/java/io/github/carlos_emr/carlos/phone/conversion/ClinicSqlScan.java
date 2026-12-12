@@ -48,6 +48,8 @@ public final class ClinicSqlScan {
         return find(connection, ConversionSchema.read(connection, null));
     }
 
+    // S2077: Only the fixed SOURCES entries select quoted catalogue identifiers. Stored SQL is read as data.
+    @SuppressWarnings("java:S2077")
     static List<Finding> find(Connection db, ConversionSchema schema) throws SQLException {
         List<Finding> findings = new ArrayList<>();
         for (Source source : SOURCES) {

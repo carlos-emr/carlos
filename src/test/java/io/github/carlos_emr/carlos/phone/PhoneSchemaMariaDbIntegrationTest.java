@@ -45,6 +45,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
 
     private static final String MIGRATION = "db/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql";
+    private static final String ADOPTED = "db/migration/common/V1.0.59.71.1__complete_adopted_phone_columns.sql";
     private static final String STRICT = "STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION";
 
     /** Every table the migration converts or widens. */
@@ -163,6 +164,23 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(column(connection, "formLabReq10", "phoneNumber")).containsEntry("COLUMN_TYPE", "varchar(40)");
             assertThat(scalar(connection, "SELECT COUNT(*) FROM information_schema.TABLES"
                     + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_number_original'")).isEqualTo("1");
+        });
+    }
+
+    @Test
+    void shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb() throws Exception {
+        withFixture(connection -> {
+            applyMigration(connection);
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE Institution ENGINE=MyISAM");
+            }
+            applyMigration(connection, ADOPTED);
+            assertThat(scalar(connection, "SELECT ENGINE FROM information_schema.TABLES"
+                    + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Institution'")).isEqualTo("InnoDB");
+            assertThat(scalar(connection, "SELECT COUNT(*) FROM Institution WHERE phone = '519-555-0104'")).isEqualTo("1");
+            Map<String, String> first = showCreateAll(connection);
+            applyMigration(connection, ADOPTED);
+            assertThat(showCreateAll(connection)).isEqualTo(first);
         });
     }
 
@@ -301,9 +319,13 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
 
     /** Runs the migration's statements as Flyway does, honouring its DELIMITER blocks. */
     private static void applyMigration(Connection connection) throws SQLException, IOException {
+        applyMigration(connection, MIGRATION);
+    }
+
+    private static void applyMigration(Connection connection, String resource) throws SQLException, IOException {
         String sql;
-        try (InputStream in = PhoneSchemaMariaDbIntegrationTest.class.getClassLoader().getResourceAsStream(MIGRATION)) {
-            assertThat(in).as("migration %s on the classpath", MIGRATION).isNotNull();
+        try (InputStream in = PhoneSchemaMariaDbIntegrationTest.class.getClassLoader().getResourceAsStream(resource)) {
+            assertThat(in).as("migration %s on the classpath", resource).isNotNull();
             sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         String delimiter = ";";
@@ -324,6 +346,9 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
                 }
                 try (Statement query = connection.createStatement()) {
                     query.execute(executable);
+                    if (executable.startsWith("CALL carlos_contact_engine_711(")) {
+                        assertThat((Throwable) query.getWarnings()).as("engine lookup should be quiet").isNull();
+                    }
                 }
             }
         }

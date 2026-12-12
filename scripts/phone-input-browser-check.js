@@ -180,6 +180,15 @@ async function main() {
         assert.equal(preferred.homePreferred, undefined);
         assert.equal(preferred.cell, '416-555-0101');
         assert.equal(preferred.cellPreferred, 'on');
+        // A user can change their mind after a marked number was formatted. Rechecking
+        // the form must not resurrect the mark or select another phone on their behalf.
+        await page.locator('[name=cellPreferred]').uncheck();
+        assert.equal(await page.evaluate(() => carlosPhoneInput.check(document)), true);
+        const cleared = await page.evaluate(() => Object.fromEntries(new FormData(document.forms[0])));
+        assert.equal(cleared.cell, '416-555-0101');
+        assert.equal(cleared.homePreferred, undefined);
+        assert.equal(cleared.workPreferred, undefined);
+        assert.equal(cleared.cellPreferred, undefined);
         await page.evaluate(() => {
             const input = document.createElement('input');
             input.dataset.carlosPhone = 'phone';

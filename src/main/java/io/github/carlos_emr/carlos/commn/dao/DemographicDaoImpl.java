@@ -1888,8 +1888,9 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             outOfDomain, true);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
+    // S2077: getOrderField returns a fixed sort expression. IDs and statuses are bound.
+    @SuppressWarnings({"unchecked", "java:S2077"})
     public List<Demographic> findDemographicByDemographicNoAndStatus(String demographicNoStr, List<String> statuses,
                                                                      int limit, int offset, String orderBy, String providerNo, boolean outOfDomain, boolean ignoreStatuses) {
         String queryString = "From Demographic d where 1 = 1 ";
@@ -2814,6 +2815,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
     // from DemographicData
     @Override
+    // S2077: Only the fixed map keys select predicates. Names, email and search digits are bound.
+    @SuppressWarnings("java:S2077")
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email) {
 

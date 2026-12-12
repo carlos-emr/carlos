@@ -32,7 +32,7 @@ class WcbContactPhoneUnitTest {
     }
 
     @Test
-    void shouldKeepClaimBytesAndBilledCentsUnchangedWhenCorrectingTheWorkerPhone() {
+    void shouldKeepClaimBytesAndBilledCentsUnchanged_whenCorrectingTheWorkerPhone() {
         var manager = mock(DemographicManager.class);
         var info = mock(LoggedInInfo.class);
         var patient = new Demographic();
@@ -60,7 +60,7 @@ class WcbContactPhoneUnitTest {
     }
 
     @Test
-    void shouldKeepWorkerAndEmployerFieldsInBothTeleplanNoteLayouts() {
+    void shouldKeepWorkerAndEmployerFields_inBothTeleplanNoteLayouts() {
         var worker = WcbContactPhone.home("604-555-0123 ext. 001");
         var employer = WcbContactPhone.read("+12505550199;ext=002");
         Wcb form = new Wcb();

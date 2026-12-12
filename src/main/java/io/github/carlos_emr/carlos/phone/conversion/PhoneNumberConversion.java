@@ -213,6 +213,8 @@ public final class PhoneNumberConversion {
         return names.stream().distinct().filter(table::has).toList();
     }
 
+    // S2077: ConversionSchema quotes registry-selected identifiers. The cursor and offset are bound.
+    @SuppressWarnings("java:S2077")
     private void walk(String name, Table table, List<PhoneField> fields) throws SQLException {
         var selected = columns(name, table, fields);
         boolean keyed = table.keys().size() == 1;
@@ -234,10 +236,12 @@ public final class PhoneNumberConversion {
         long offset = 0;
         while (true) {
             String limit = keyed ? (last == null ? "" : " AND " + pk + ">?") + " ORDER BY " + pk
-                    + " LIMIT " + PAGE : " LIMIT " + PAGE + " OFFSET " + offset;
+                    + " LIMIT " + PAGE : " LIMIT " + PAGE + " OFFSET ?";
             List<Row> page = new ArrayList<>();
             try (var query = db.prepareStatement(source + limit)) {
-                if (keyed && last != null) {
+                if (!keyed) {
+                    query.setLong(1, offset);
+                } else if (last != null) {
                     query.setString(1, last);
                 }
                 try (var rows = query.executeQuery()) {
@@ -271,6 +275,8 @@ public final class PhoneNumberConversion {
                 && hasKey(ext, "id");
     }
 
+    // S2077: Only the quoted extra table, placeholder count and fixed ordering vary. All IDs are bound.
+    @SuppressWarnings("java:S2077")
     private Map<String, List<Row>> histories(List<Row> page) throws SQLException {
         var ext = schema.table(EXTRA);
         Map<String, List<Row>> result = new HashMap<>();
@@ -455,6 +461,8 @@ public final class PhoneNumberConversion {
                 "note-added", null, Map.of("fields", values.stream().map(PhoneConversionValue::name).toList()));
     }
 
+    // S2077: Both statements use the quoted extra table from ConversionSchema and bind every row value.
+    @SuppressWarnings("java:S2077")
     private String insertExtra(String patient, String key, String text) throws SQLException {
         var ext = schema.table(EXTRA);
         if (!ext.columns().get("value").fits(text)) {
@@ -497,6 +505,8 @@ public final class PhoneNumberConversion {
         }
     }
 
+    // S2077: ConversionSchema quotes the table, columns and automatic stamps. All keys and images are bound.
+    @SuppressWarnings("java:S2077")
     private boolean update(String tableName, String name, String id, String before, String after) throws SQLException {
         var table = schema.table(tableName);
         String column = table.column(name);
@@ -528,6 +538,8 @@ public final class PhoneNumberConversion {
         }
     }
 
+    // S2077: The readback uses only quoted catalogue identifiers and a bound row key.
+    @SuppressWarnings("java:S2077")
     private void record(PhoneConversionValue value) throws SQLException {
         long residual = residual(value.field, value.after);
         if ("changed meanwhile".equals(value.detail.get("reason"))) {

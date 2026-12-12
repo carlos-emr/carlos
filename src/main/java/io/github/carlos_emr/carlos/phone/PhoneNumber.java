@@ -36,7 +36,7 @@ public final class PhoneNumber {
     static final String STORED_EXTENSION_SHAPE = "[0-9]{1,10}";
 
     /** The stored grammar: ASCII digits only, the whole string. */
-    private static final Pattern STORED = Pattern.compile(STORED_SHAPE);
+    private static final Pattern STORED_PATTERN = Pattern.compile(STORED_SHAPE);
 
     /** The stored form of an extension field, the whole string. */
     private static final Pattern STORED_EXTENSION = Pattern.compile(STORED_EXTENSION_SHAPE);
@@ -98,7 +98,7 @@ public final class PhoneNumber {
      * @return true when the text is exactly a stored number
      */
     public static boolean isStoredShape(String text) {
-        return text != null && STORED.matcher(text).matches();
+        return text != null && STORED_PATTERN.matcher(text).matches();
     }
 
     /**

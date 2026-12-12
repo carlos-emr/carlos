@@ -28,7 +28,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 @Tag("unit")
-class PhoneReview2ActionTest {
+class PhoneReview2ActionUnitTest {
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final PhoneReviewDao dao = mock(PhoneReviewDao.class);

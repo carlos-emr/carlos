@@ -163,10 +163,13 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
             if (PHONE.equals(propertyName) || WORK_PHONE.equals(propertyName)) {
                 var term = io.github.carlos_emr.carlos.phone.PhoneNumberParser.searchTerm((String) value);
                 if (term.digits().isEmpty()) return List.of();
-                return entityManager().createQuery("from SecProvider p where cast(function('regexp_replace', p."
-                                + propertyName + ", '[^0-9]', '') as String) like :digits", SecProvider.class)
+                boolean home = PHONE.equals(propertyName);
+                String query = home
+                        ? "from SecProvider p where cast(function('regexp_replace', p.phone, '[^0-9]', '') as String) like :digits"
+                        : "from SecProvider p where cast(function('regexp_replace', p.workPhone, '[^0-9]', '') as String) like :digits";
+                return entityManager().createQuery(query, SecProvider.class)
                         .setParameter("digits", "%" + term.digits() + "%").getResultList().stream()
-                        .filter(p -> term.matches((PHONE.equals(propertyName) ? p.phoneAsNumber()
+                        .filter(p -> term.matches((home ? p.phoneAsNumber()
                                 : p.workPhoneAsNumber()).stored(), () -> "")).toList();
             }
             return JpqlQueryHelper.find(entityManager(),

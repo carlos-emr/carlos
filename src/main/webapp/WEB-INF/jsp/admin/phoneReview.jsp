@@ -10,7 +10,7 @@
 <c:set var="list" value="${q.list().name()}"/>
 <c:url var="review" value="/admin/phoneReview"/>
 <!doctype html>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,7 +56,8 @@
                 <input type="hidden" name="list" value="<carlos:encode value='${list}' context='htmlAttribute'/>">
                 <div class="d-flex align-items-center flex-wrap gap-3 mb-3">
                     <c:if test="${list eq 'toReview' and empty q.record()}">
-                        <select name="table" class="form-select w-auto">
+                        <label for="phoneReviewTable" class="visually-hidden"><fmt:message key="admin.eformReportTool.tableName"/></label>
+                        <select id="phoneReviewTable" name="table" class="form-select w-auto">
                             <option value=""><fmt:message key="phone.review.all"/></option>
                             <c:forEach var="table" items="${model.tables()}">
                                 <option ${q.table() eq table ? 'selected' : ''}><c:out value="${table}"/></option>

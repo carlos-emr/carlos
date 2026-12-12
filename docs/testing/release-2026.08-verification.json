@@ -5475,6 +5475,72 @@
             {
               "name": "shouldCollateLegacyPreferenceSpelling_onThePublishedUniqueIndex",
               "container": ""
+            },
+            {
+              "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "rollbackRepeatOriginalsAndPatientHistory",
+              "container": ""
+            },
+            {
+              "name": "failBeforeWritingWhenPhysicalIdentifiersWouldPointToAnotherChart",
+              "container": ""
+            },
+            {
+              "name": "preflightCountsAnnotatedLocalNumbersAndMigratesUnicodeSpaces",
+              "container": ""
+            },
+            {
+              "name": "cliRollsBackStaleCleanupAndOnlyRemovesRunOriginalsOnTheFirstImport",
+              "container": ""
+            },
+            {
+              "name": "refuseAfterImageSubstitutionEvenWhenTheUpdateReportedSuccess",
+              "container": ""
+            },
+            {
+              "name": "keepCompoundColumnsIntactAndOnlyUseExactDirectoryKeys",
+              "container": ""
+            },
+            {
+              "name": "refuseNonTransactionalWritesAndNeverTruncateOnANonStrictConnection",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.phone.review.PhoneReviewDaoMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldFilterByFlagWithoutTreatingFalseAsAReviewItem",
+              "container": ""
+            },
+            {
+              "name": "shouldAcknowledgeInIdOrderKeepingHistoryAndRecordsIntact",
+              "container": ""
+            },
+            {
+              "name": "shouldListCompletedValuesOnlyUntilEdited",
+              "container": ""
+            },
+            {
+              "name": "shouldMatchTheSignedPhysicalClinicAndDuplicateCompanyNames",
+              "container": ""
+            },
+            {
+              "name": "shouldCheckTheCompletedFragmentEvenIfAnotherEntryChanged",
+              "container": ""
+            },
+            {
+              "name": "shouldReadLiveValuesWithExactKeysDeletedRowsAndChartRestrictions",
+              "container": ""
             }
           ]
         },
@@ -5648,7 +5714,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5711,8 +5777,10 @@
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 8,
-        "PhoneStorageCheckMariaDbIntegrationTest": 5
+        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneStorageCheckMariaDbIntegrationTest": 5,
+        "PhoneNumberConversionMariaDbIntegrationTest": 7,
+        "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5742,7 +5810,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5798,8 +5866,10 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 8,
-        "PhoneStorageCheckMariaDbIntegrationTest": 5
+        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneStorageCheckMariaDbIntegrationTest": 5,
+        "PhoneNumberConversionMariaDbIntegrationTest": 7,
+        "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -19597,6 +19667,21 @@
         "T20"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "reason": "Check the standalone import context for its phone archive writer and round-trip a merged chart through the actual CLI services.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliProtocolUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": {
       "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
@@ -21067,7 +21152,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2Action.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -21084,7 +21169,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -21101,7 +21186,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModel.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -21118,7 +21203,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssembler.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -21135,7 +21220,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -21638,7 +21723,7 @@
     "src/main/webapp/WEB-INF/classes/struts-admin.xml": {
       "reason": "Exercise review page authorization, chart permission boundaries and POST requirements for state changes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -21795,7 +21880,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/phoneReview.jsp": {
       "reason": "Check authorization and the template view model for the administrator phone review page. JSP compilation checks the template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
       "checks": [
@@ -21893,7 +21978,7 @@
     "src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf": {
       "reason": "Check the administrator access required by the review page linked from the administration menu. Menu navigation still requires browser verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
       "checks": [

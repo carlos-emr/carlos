@@ -122,6 +122,8 @@ public class PhoneReviewDao {
             return "`" + name.replace("`", "``") + "`";
         }
 
+        // S2077: The registry selects quoted catalogue identifiers. Keys, record ID and cursor are bound.
+        @SuppressWarnings("java:S2077")
         private void live(PhoneReviewViewModelAssembler output, String name, Query query) throws SQLException {
             Table table = tables.get(name);
             if (table == null || table.pk == null) return;
@@ -194,6 +196,8 @@ public class PhoneReviewDao {
             }
         }
 
+        // S2077: The list enum selects a fixed predicate. Both cursor and JSON key are bound.
+        @SuppressWarnings("java:S2077")
         private void archive(PhoneReviewViewModelAssembler output, Query query) throws SQLException {
             ListName list = query.list();
             long previous = list.notes() && !query.history() ? seen(list) : 0;
@@ -235,6 +239,8 @@ public class PhoneReviewDao {
         }
 
         /** Extension access follows the current physical row. Missing ownership fails closed. */
+        // S2077: Only quoted catalogue spellings of the two fixed link tables vary. IDs are bound.
+        @SuppressWarnings("java:S2077")
         boolean chartsAllowed(String table, String id, Predicate<String> access) throws SQLException {
             if ("demographic".equals(table)) return id != null && access.test(id);
             if ("demographicExt".equals(table)) {
@@ -261,6 +267,8 @@ public class PhoneReviewDao {
             return true;
         }
 
+        // S2077: Only quoted catalogue and registry identifiers vary. Both the row ID and property key are bound.
+        @SuppressWarnings("java:S2077")
         boolean unchanged(PhoneField field, PhoneOriginalRow archive, int entry, String expected) throws SQLException {
             Table table = tables.get(field.table());
             if (table == null || table.pk == null || !table.columns.contains(field.column())) return false;

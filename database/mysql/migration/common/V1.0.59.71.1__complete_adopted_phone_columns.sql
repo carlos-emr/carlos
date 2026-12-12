@@ -9,9 +9,11 @@ CREATE PROCEDURE carlos_contact_engine_711(IN tbl VARCHAR(64))
 SQL SECURITY INVOKER
 BEGIN
     DECLARE physical VARCHAR(64);
-    SELECT TABLE_NAME INTO physical FROM information_schema.TABLES
-     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(tbl)
-       AND TABLE_TYPE = 'BASE TABLE' AND ENGINE <> 'InnoDB';
+    -- Absent or already InnoDB is normal. A scalar subquery returns NULL without
+    -- warning 1329 for those cases and still fails on ambiguous physical names.
+    SET physical = (SELECT TABLE_NAME FROM information_schema.TABLES
+                     WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(tbl)
+                       AND TABLE_TYPE = 'BASE TABLE' AND ENGINE <> 'InnoDB');
     IF physical IS NOT NULL THEN
         SET @engine_711 = CONCAT('ALTER TABLE `', REPLACE(physical, '`', '``'), '` ENGINE=InnoDB');
         PREPARE engine_stmt_711 FROM @engine_711;

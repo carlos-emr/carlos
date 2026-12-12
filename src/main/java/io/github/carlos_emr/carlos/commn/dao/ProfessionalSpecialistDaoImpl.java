@@ -287,6 +287,8 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
     }
 
     @Override
+    // S2077: The switch maps to four fixed model attributes. The search term is bound.
+    @SuppressWarnings("java:S2077")
     public List<ProfessionalSpecialist> findByContactNumber(String field, String term) {
         String column = switch (field) {
             case "workPhone" -> "x.phoneNumber";

@@ -84,12 +84,12 @@ public class DemographicExtService2Action extends ActionSupport {
         String value = request.getParameter("value");
         // The database collation decides which stored key a request matches. Lock before
         // looking it up so every spelling that resolves to the cell row uses the same transaction.
-        DemographicExt row = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
-            if (SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null) return null;
-            return writeExtension(demographicNo, requestedKey, value, providerNo);
+        String id = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
+            if (SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null) return "";
+            DemographicExt row = writeExtension(demographicNo, requestedKey, value, providerNo);
+            // An omitted or unchanged blank contact can legitimately have no physical row.
+            return row == null ? "" : row.getId().toString();
         });
-
-        String id = row == null ? "" : row.getId().toString();
         String json = objectMapper.writeValueAsString(new LabelValueBean("id", id));
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
