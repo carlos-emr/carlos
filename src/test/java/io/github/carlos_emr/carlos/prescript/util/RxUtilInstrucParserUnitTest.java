@@ -832,6 +832,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet PO (twice daily) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (2 times daily) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (BID) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (in the morning daily) x 7 days | PO | OD | 7",
+                "(Take 1 tablet PO twice daily) x 7 days | PO | BID | 14",
                 "1 drop OD QID x 7 days | OD | QID | 28",
                 "1 drop OD QID x 7 days; check pressure daily | OD | QID | 28",
                 "1 drop QID OD x 7 days | OD | QID | 28",
@@ -1090,6 +1095,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"Take 1 tablet PO 3 times a week for 4 weeks",
+                "7 tablets (1 daily) x 7 days", "14 tablets (one BID) for 7 days",
+                "14 tablets (1 tablet PO twice daily) x 7 days",
                 "Take 1 tablet PO 2-3 times daily as needed", "Take 1 tablet PO once or twice daily as needed",
                 "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly",
                 "Take 1 tablet PO every Monday for 4 weeks (check blood pressure twice weekly)",

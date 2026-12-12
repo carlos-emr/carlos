@@ -1221,6 +1221,9 @@ public class RxUtil {
         }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
+        if (frequency != null && !eyeOrOd && hasSeparateParenthesizedDose(instructions, frequency.start())) {
+            return new DirectionSchedule(route, null, null);
+        }
         String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
         // A written schedule without a matching code can still be dispensed manually.
         // Never infer a frequency from its last word or waive an ambiguous eye direction.
@@ -1245,6 +1248,15 @@ public class RxUtil {
         }
         if (canMeanRightEye) return new DirectionSchedule("OD", frequency, null);
         return new DirectionSchedule(route, null, CLARIFY_OD);
+    }
+
+    // In "7 tablets (1 daily)" the first count may be the supply. Do not multiply it by the
+    // schedule of the second amount. A count in "(2 times daily)" belongs to the frequency itself.
+    private static boolean hasSeparateParenthesizedDose(String instructions, int frequencyStart) {
+        int open = instructions.lastIndexOf('(', frequencyStart - 1);
+        if (open <= instructions.lastIndexOf(')', frequencyStart - 1)) return false;
+        Matcher number = DOSE_NUMBER.matcher(instructions);
+        return number.region(open + 1, frequencyStart).find() && number.region(0, open).find();
     }
 
     private static boolean isEyeDirection(String instructions, String drugForm) {

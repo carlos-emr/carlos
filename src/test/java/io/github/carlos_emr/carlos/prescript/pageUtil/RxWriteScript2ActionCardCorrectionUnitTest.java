@@ -333,6 +333,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet PO 3 times a week for 4 weeks | 12",
+            "7 tablets (1 daily) x 7 days | 7",
             "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
             "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7",
             "Take 1 tablet PO 2-3 times daily as needed | 12"})
@@ -443,6 +444,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | 17",
             "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | 34",
             "Take 1 tablet PO 3 times a week for 4 weeks | 12",
+            "7 tablets (1 daily) x 7 days | 7",
             "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
             "Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily | 7",
             "Take 1 tablet PO 2-3 times daily as needed | 12",
