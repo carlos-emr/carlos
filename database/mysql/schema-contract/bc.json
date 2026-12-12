@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "af1314e7c464b0322dc70b0d35fc2e0ead94c66205b0a8594e7d099f0ecf9aae",
+ "migration_sha256": "5499e5ac474236f5da7d039746b06f3fe41593219c7cb82ca992acfcf7273082",
  "province": "bc",
  "schema": {
   "checks": [
@@ -169034,6 +169034,30 @@
    ],
    [
     "mobile_authorization",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "mobile_authorization",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    11
+   ],
+   [
+    "mobile_authorization",
     "scopes",
     "varchar(160)",
     "NO",
@@ -169118,6 +169142,30 @@
    ],
    [
     "mobile_client",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "mobile_client",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    7
+   ],
+   [
+    "mobile_client",
     "redirect_uri",
     "varchar(512)",
     "NO",
@@ -169150,7 +169198,7 @@
     null,
     null,
     null,
-    9
+    10
    ],
    [
     "mobile_device",
@@ -169162,7 +169210,7 @@
     null,
     null,
     null,
-    7
+    8
    ],
    [
     "mobile_device",
@@ -169174,7 +169222,19 @@
     null,
     null,
     null,
-    6
+    7
+   ],
+   [
+    "mobile_device",
+    "assignment_id",
+    "char(43)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    2
    ],
    [
     "mobile_device",
@@ -169186,7 +169246,7 @@
     "ascii",
     "ascii_bin",
     null,
-    2
+    3
    ],
    [
     "mobile_device",
@@ -169198,7 +169258,7 @@
     null,
     null,
     null,
-    8
+    9
    ],
    [
     "mobile_device",
@@ -169210,7 +169270,7 @@
     null,
     null,
     null,
-    5
+    6
    ],
    [
     "mobile_device",
@@ -169226,6 +169286,30 @@
    ],
    [
     "mobile_device",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "mobile_device",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    11
+   ],
+   [
+    "mobile_device",
     "provider_no",
     "varchar(6)",
     "NO",
@@ -169234,7 +169318,7 @@
     "ascii",
     "ascii_bin",
     null,
-    4
+    5
    ],
    [
     "mobile_device",
@@ -169246,7 +169330,7 @@
     null,
     null,
     null,
-    3
+    4
    ],
    [
     "mobile_proof",
@@ -169259,6 +169343,30 @@
     null,
     null,
     2
+   ],
+   [
+    "mobile_proof",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "mobile_proof",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    3
    ],
    [
     "mobile_proof",
@@ -169307,6 +169415,30 @@
     null,
     null,
     5
+   ],
+   [
+    "mobile_revocation",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "mobile_revocation",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    7
    ],
    [
     "mobile_revocation",
@@ -190475,6 +190607,17 @@
    ],
    [
     "mobile_device",
+    "assignment_id",
+    0,
+    1,
+    "assignment_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mobile_device",
     "mobile_device_client",
     1,
     1,
@@ -197799,6 +197942,15 @@
     "PRIMARY",
     1,
     "jkt",
+    null,
+    null,
+    null
+   ],
+   [
+    "mobile_device",
+    "assignment_id",
+    1,
+    "assignment_id",
     null,
     null,
     null

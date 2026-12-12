@@ -1,0 +1,40 @@
+-- Disposable mobile test database only. Run after the common and provincial migrations.
+-- Supply @clinic_today when the database and the Toronto clinic have different dates.
+DELIMITER //
+BEGIN NOT ATOMIC
+    IF EXISTS (SELECT 1 FROM demographic) OR EXISTS (SELECT 1 FROM appointment)
+       OR EXISTS (SELECT 1 FROM Facility WHERE id=2)
+       OR NOT EXISTS (SELECT 1 FROM program WHERE id=10032)
+       OR NOT EXISTS (SELECT 1 FROM security WHERE security_no=128 AND provider_no='999998') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected a fresh isolated mobile fixture';
+    END IF;
+END //
+DELIMITER ;
+SET @clinic_today=COALESCE(@clinic_today,CURRENT_DATE);
+INSERT INTO Facility(id,name,hic,disabled,orgId,sectorId,enableHealthNumberRegistry,enableDigitalSignatures,enableOcanForms,enableCbiForm,enableAnonymous,enablePhoneEncounter,lastUpdated,enableEncounterTime,enableEncounterTransportationTime,rxInteractionWarningLevel,displayAllVacancies)
+VALUES(2,'Other synthetic clinic',0,0,0,0,0,0,0,0,0,0,now(),0,0,0,0);
+UPDATE program SET facilityId=2 WHERE id=10032;
+INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_of_birth,date_of_birth,patient_status,chart_no,hin,provider_no,lastUpdateDate)
+VALUES (7217,'Example','Test','1984','02','','AC','CH7217','SYNTHETIC','999998',now()),(7218,'Other','Example','1991','','','AC','EXCLUDED','SYNTHETIC','999998',now());
+INSERT INTO appointment_status (status,description,active) SELECT lpad(seq,2,'0'),'unmapped synthetic',0 FROM seq_1_to_99;
+INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status,notes,reason,billing)
+SELECT '999998',@clinic_today-INTERVAL 1 DAY,'10:00:00','10:15:00',7217,if(seq%2=0,10032,10001),if(seq=1,'H','t'),'excluded','excluded','excluded' FROM seq_1_to_50;
+INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status) VALUES
+('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'t'),
+('999998',@clinic_today,'09:30:00','09:45:00',7218,10032,'H'),
+('999998',@clinic_today,'09:30:00','09:45:00',0,0,'E'),
+('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'C'),
+('999998',@clinic_today,'09:30:00','09:45:00',7217,0,'CS'),
+('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'D'),
+('999998',@clinic_today,'09:30:00','09:45:00',7217,10001,'N'),
+('999999',@clinic_today,'09:30:00','09:45:00',7217,10001,'B'),
+('999998',@clinic_today+INTERVAL 2 DAY,'09:30:00','09:45:00',7217,0,'t'),
+('999998',@clinic_today+INTERVAL 3 DAY,'09:30:00','09:45:00',7217,10001,'z');
+INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,demographic_no,program_id,status)
+SELECT '999998',@clinic_today+INTERVAL 1 DAY,'10:00:00','10:15:00',7217,10001,'t' FROM seq_1_to_26;
+
+-- The legacy appointment page expects these display fields to be initialized.
+UPDATE appointment SET name=IF(demographic_no=0,'','Synthetic visit'), notes=IFNULL(notes,''),
+       reason=IFNULL(reason,''),location='',type='',style='',billing=IFNULL(billing,''),
+       resources='',createdatetime=now(),updatedatetime=now()
+WHERE provider_no IN ('999998','999999') AND demographic_no IN (7217,7218,0);
