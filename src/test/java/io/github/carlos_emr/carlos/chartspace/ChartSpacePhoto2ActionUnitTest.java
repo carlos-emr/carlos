@@ -123,7 +123,9 @@ class ChartSpacePhoto2ActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("id").asInt()).isEqualTo(77);
+        // The widget counts a photo as filed only on a positive JSON integer id (chartspace-photo.js).
+        assertThat(body.get("id").isInt()).isTrue();
+        assertThat(body.get("id").intValue()).isEqualTo(77);
         assertThat(body.get("description").asText()).isEqualTo("Photo 2026-12-07 10:00");
         assertThat(upload).doesNotExist();
     }
@@ -141,7 +143,7 @@ class ChartSpacePhoto2ActionUnitTest {
 
     @Test
     @DisplayName("should file a replayed POST only once and accept a separate choice of the same file")
-    void shouldRejectReplayAndAllowNewUpload() throws Exception {
+    void shouldRejectReplay_whileAcceptingNewUploadId() throws Exception {
         Document document = new Document();
         document.setDocumentNo(77);
         when(persister.save(any(), anyInt(), any())).thenReturn(Optional.of(document));
@@ -161,7 +163,7 @@ class ChartSpacePhoto2ActionUnitTest {
 
     @Test
     @DisplayName("should keep a claim when the first save has an unknown outcome")
-    void shouldRejectReplayAfterStorageError() throws Exception {
+    void shouldRejectReplay_afterStorageError() throws Exception {
         when(persister.save(any(), anyInt(), any())).thenThrow(new IOException("FAKE"));
         String id = "c".repeat(32);
 
@@ -175,7 +177,7 @@ class ChartSpacePhoto2ActionUnitTest {
 
     @Test
     @DisplayName("should decline a malformed upload ID before writing")
-    void shouldRejectMalformedId() throws Exception {
+    void shouldRejectUpload_withMalformedId() throws Exception {
         submit("invalid");
 
         assertThat(response.getStatus()).isEqualTo(409);
@@ -184,7 +186,7 @@ class ChartSpacePhoto2ActionUnitTest {
 
     @Test
     @DisplayName("should retain only the most recent upload IDs in this session")
-    void shouldBoundUploadHistory() throws Exception {
+    void shouldForgetOldestUploadId_whenHistoryIsFull() throws Exception {
         when(persister.save(any(), anyInt(), any())).thenReturn(Optional.empty());
         for (int i = 0; i <= 64; i++) {
             submit("%032x".formatted(i));
