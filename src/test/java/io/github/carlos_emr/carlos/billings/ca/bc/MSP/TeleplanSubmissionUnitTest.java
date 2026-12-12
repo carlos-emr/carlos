@@ -38,6 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +51,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Regression tests for the legacy billing-ID CSV embedded in submission diagnostics. */
 @Tag("unit")
@@ -131,5 +134,52 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     private TeleplanSubmission submission(ArrayList<String> ids, ArrayList<?> masterIds) {
         return new TeleplanSubmission("msp", "html", 0, ids, masterIds,
                 BigDecimal.ZERO, new ArrayList<>(), 0);
+    }
+
+    @Test
+    void shouldWriteBothNamedFilesInsideTheOutputDirectory_whenUsingTheDirectoryOverloads(
+            @TempDir java.nio.file.Path home) throws Exception {
+        var batch = submission(new ArrayList<>(), new ArrayList<>());
+        batch.writeFile("HL0001", home.toFile());
+        batch.writeHtml("HL0001.html", home.toFile());
+        assertThat(home.resolve("HL0001")).hasContent("msp");
+        assertThat(home.resolve("HL0001.html")).hasContent("html");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"directory", "HL0001", "HL0001.html"})
+    void shouldStopBeforeMarkingBillsOrAdvancingSequence_whenEitherOutputCannotBeWritten(
+            String blocked, @TempDir java.nio.file.Path home) throws Exception {
+        BillingmasterDAO masters = createAndRegisterMock(BillingmasterDAO.class);
+        var batch = submission(new ArrayList<>(List.of("41")), new ArrayList<>(List.of("123")));
+        // File/directory collisions also fail under the root user in CI.
+        boolean invalidDirectory = blocked.equals("directory");
+        String destination = invalidDirectory ? java.nio.file.Files.createFile(home.resolve(blocked)).toString()
+                : home.toString();
+        if (!invalidDirectory) java.nio.file.Files.createDirectory(home.resolve(blocked));
+        try (var activity = mockConstruction(BillActivityDAO.class);
+             var logs = mockConstruction(TeleplanLogDAO.class);
+             var sequence = mockConstruction(TeleplanSequenceDAO.class)) {
+            assertThatThrownBy(() -> batch.commit("HL0001", destination, "L", "1", "100001"))
+                    .hasMessageStartingWith(invalidDirectory ? "Could not open file" : "Could not write to file")
+                    .hasCauseInstanceOf(Exception.class);
+            assertThat(activity.constructed()).isEmpty();
+            assertThat(logs.constructed()).isEmpty();
+            assertThat(sequence.constructed()).isEmpty();
+            verifyNoInteractions(masters);
+        }
+    }
+
+    @Test
+    void shouldSaveOnlyTheProvidedLogEntries_whenCommittingTheLogSeparately() {
+        var entries = new ArrayList<>();
+        var batch = new TeleplanSubmission("msp", "html", 3, new ArrayList<>(), new ArrayList<>(),
+                BigDecimal.TEN, entries, 1);
+        try (var logs = mockConstruction(TeleplanLogDAO.class);
+             var sequence = mockConstruction(TeleplanSequenceDAO.class)) {
+            batch.commitLog();
+            verify(logs.constructed().getFirst()).save(org.mockito.ArgumentMatchers.same(entries));
+            assertThat(sequence.constructed()).isEmpty();
+        }
     }
 }

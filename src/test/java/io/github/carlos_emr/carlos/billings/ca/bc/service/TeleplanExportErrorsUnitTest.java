@@ -29,4 +29,21 @@ class TeleplanExportErrorsUnitTest {
         assertThat(safe.getSuppressed()).hasSize(1);
         assertThat(safe.getSuppressed()[0].getMessage()).contains("java.io.IOException").doesNotContain("FAKE-PATIENT");
     }
+
+    @Test
+    void shouldTerminateWithoutLeakingDetails_whenCausesAndSuppressedErrorsFormCycles() {
+        var first = new IllegalStateException();
+        var second = new IllegalArgumentException("FAKE-CLAIM", first);
+        first.initCause(second);
+        first.addSuppressed(second);
+        second.addSuppressed(first);
+
+        assertThat(TeleplanExportErrors.describe(first).status()).isEqualTo(500);
+        var safe = TeleplanExportErrors.diagnostic(first);
+        assertThat(safe.getMessage()).doesNotContain("FAKE-CLAIM");
+        assertThat(safe.getCause().getMessage()).doesNotContain("FAKE-CLAIM");
+        assertThat(safe.getCause().getCause()).isNull();
+        assertThat(safe.getSuppressed()).isEmpty();
+        assertThat(safe.getCause().getSuppressed()).isEmpty();
+    }
 }

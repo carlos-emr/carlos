@@ -52,6 +52,10 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(refusal.getT_officefolioclaimno()).isEqualTo(FOLIO);
         assertThat(refusal.getBillingMasterNo()).isEqualTo("123");
         assertThat(refusal.getT_filler()).hasSize(24);
+        assertThat(refusal.getParams("batch", "41")).containsExactly("41", "batch", "A1234", "0000042",
+                "81234", PRACTITIONER, "HA", "DR", "FX", "  ", "  ", "  ", "  ", FOLIO, " ".repeat(24));
+        assertThat(refusal.getParams("batch")).containsExactly("batch", "A1234", "0000042", "", "",
+                "81234", "", "", "", "", "", "", "", "", "D");
     }
 
     @Test
@@ -75,6 +79,13 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(paid.t_icbcwcb).isEqualTo("L1005213");
         assertThat(paid.t_insurercode).isEqualTo("IP");
         assertThat(paid.t_filler).hasSize(29);
+        String[] columns = paid.getParam("batch", "41");
+        assertThat(columns).hasSize(54).startsWith("41", "batch", "S01", "A1234", "0000042", "20260515",
+                "P", "81234", "654321", PRACTITIONER, "20260422");
+        assertThat(java.util.Arrays.copyOfRange(columns, 11, 24)).containsOnly("");
+        assertThat(columns[24]).isEqualTo("0023467");
+        assertThat(columns[25]).isEqualTo(FOLIO);
+        assertThat(columns).endsWith("07", "000150R", "  ", "", "", "", "L1005213", "IP", " ".repeat(29));
     }
 
     @ParameterizedTest
@@ -113,6 +124,15 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(detail.t_insurercode).isEqualTo("IP");
         assertThat(detail.t_icbcwcb).isEqualTo("L1005213");
         assertThat(detail.t_filler).hasSize(31);
+        // Verify the legacy storage projection independently of the parser's field getters.
+        assertThat(detail.getParam("batch", "41")).containsExactly("41", "batch", type, "A1234",
+                "0000042", "20260515", code, "81234", "654321", PRACTITIONER, "20260422",
+                "AB", "TEST" + " ".repeat(14), "9012372173", "00", "20260421", "00",
+                "002", "01", "00100", "0023467", "001", "02", "00101", amount, FOLIO,
+                "HA", "DR", "FX", "  ", "  ", "  ", "  ",
+                "01", "0000111", "02", "0000222", "03", "0000333", "04", "0000444",
+                "05", "0000555", "06", "0000666", "07", "000150R", "", "1234567890", source,
+                "20260430", "L1005213", "IP", " ".repeat(31));
     }
 
     @Test
@@ -131,6 +151,13 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(hold.t_icbcwcb).isEqualTo("L1005213");
         assertThat(hold.t_insurercode).isEqualTo("IP");
         assertThat(hold.t_filler).hasSize(87);
+        String[] columns = hold.getParams("batch", "41");
+        assertThat(columns).hasSize(54).startsWith("41", "batch", "S04", "A1234", "0000042", "20260515",
+                "H", "81234", "654321", PRACTITIONER, "20260422");
+        assertThat(java.util.Arrays.copyOfRange(columns, 11, 25)).containsOnly("");
+        assertThat(java.util.Arrays.copyOfRange(columns, 25, 33))
+                .containsExactly(FOLIO, "HA", "DR", "FX", "  ", "  ", "  ", "  ");
+        assertThat(columns).endsWith("L1005213", "IP", " ".repeat(87));
     }
 
     @Test
@@ -150,6 +177,9 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(TeleplanAmount.decode(totals.getT_cheque())).isEqualTo("1234552.39");
         assertThat(TeleplanAmount.decode(totals.getT_newbalance())).isEqualTo("0.50");
         assertThat(totals.getT_filler()).hasSize(61);
+        assertThat(totals.getParam("batch")).containsExactly("batch", "A1234", "0000000", "20260515",
+                "Z", "81234", "654321", "TEST PAYEE" + " ".repeat(15), "999999999", "123456789",
+                "00000150}", "123455239", "000000050", " ".repeat(61), "N");
     }
 
     @Test
@@ -184,6 +214,9 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(totals.t_amtbilled).isEqualTo("000023467");
         assertThat(totals.t_amtpaid).isEqualTo("000012345");
         assertThat(totals.t_filler).hasSize(83);
+        assertThat(totals.getParams("batch", "41")).containsExactly("41", "batch", "S22",
+                "A1234", "0000000", "20260515", "Y", "81234", "654321", PRACTITIONER,
+                "TEST NAME" + " ".repeat(16), "000023467", "000012345", " ".repeat(83));
     }
 
     @ParameterizedTest
@@ -209,6 +242,10 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(TeleplanAmount.decode(adjustment.t_adjmade)).isEqualTo("-15.00");
         assertThat(adjustment.t_adjoutstanding).isEqualTo("000000200");
         assertThat(adjustment.t_filler).hasSize(32);
+        assertThat(adjustment.getParams("batch", "41")).containsExactly("41", "batch", type,
+                "A1234", "0000000", "20260515", code, "81234", "654321", "05", identifier,
+                "MSP DEDUCTION" + " ".repeat(7), "G", "01000", "00500", "000010000", "000001000",
+                "000000500", "000000100", "00000150}", "000000200", " ".repeat(32));
     }
 
     @Test
@@ -222,5 +259,21 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(broadcast.t_practitionerno).isEqualTo(PRACTITIONER);
         assertThat(broadcast.t_message).isEqualTo(message);
         assertThat(broadcast.t_filler).hasSize(46);
+        assertThat(broadcast.getParams("batch", "41")).containsExactly("41", "batch", "S25",
+                "A1234", "0000000", "20260515", "B", "81234", "654321", PRACTITIONER, message,
+                " ".repeat(46));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"S01,166,137", "S00,268,237", "S02,268,237", "S03,268,237", "S04,166,79",
+            "S21,166,105", "S22,166,83", "S23,166,134", "S24,166,134", "S25,166,120"})
+    void shouldPreserveReservedColumnsAndRejectTruncation_forEveryRemittanceLayout(
+            String type, int width, int start) {
+        String line = type + " ".repeat(start - 3);
+        int size = width - start;
+        assertThat(TeleplanRemittanceFields.filler(line + " ".repeat(size))).hasSize(size);
+        assertThat(TeleplanRemittanceFields.filler(line + " ".repeat(size - 1))).hasSize(size - 1);
+        assertThatThrownBy(() -> TeleplanRemittanceFields.filler(line + " ".repeat(size - 2)))
+                .isInstanceOf(IndexOutOfBoundsException.class);
     }
 }

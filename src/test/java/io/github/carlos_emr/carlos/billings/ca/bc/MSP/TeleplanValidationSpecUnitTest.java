@@ -33,7 +33,7 @@ class TeleplanValidationSpecUnitTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"9012372174", "8012372173", "90123721A3", "90123721730", "618622659"})
+    @ValueSource(strings = {"9012372174", "8012372173", "90123721A3", "90123721730", "618622659", "61862X658"})
     void shouldFlagP14_forInvalidRegistrationNumbers(String id) {
         assertThat(checker.checkMSPPHN(id, "")).contains("C02:P14");
     }
@@ -211,5 +211,39 @@ class TeleplanValidationSpecUnitTest {
             "150N,-15.05", "150O,-15.06", "150P,-15.07", "150Q,-15.08", "150R,-15.09", "01202548,12025.48"})
     void shouldDecodeSignedCents_forThePublishedOverpunchTable(String encoded, String dollars) {
         assertThat(TeleplanAmount.decode(encoded)).isEqualTo(dollars);
+    }
+
+    @Test
+    void shouldCheckVendorAndSequenceWidths_forVS1() {
+        assertThat(checker.checkVS1DataCenterSeq("0000001")).isEmpty();
+        assertThat(checker.checkVS1DataCenterSeq("9999999")).isEmpty();
+        assertThat(checker.checkVS1VendorsMSPDCNum("V6242")).isEmpty();
+        assertThat(checker.checkVS1DataCenterSeq("123456")).contains("VS1:P03");
+        assertThat(checker.checkVS1DataCenterSeq("10000000")).contains("VS1:P03");
+        assertThat(checker.checkVS1VendorsMSPDCNum(null)).contains("VS1:P04");
+        assertThat(checker.checkVS1VendorsMSPDCNum("V12345")).contains("VS1:P04");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'','',true", "0,00000,true", "0,'',true", "B,12345,true", "T,99996,true",
+            "'',12345,false", "0,12345,false", "X,12345,false", "B,'',false", "T,12-34,false"})
+    void shouldCheckReferralFlagsTogetherWithPractitioners_forP41AndP42(String flag, String number, boolean valid) {
+        assertThat(checker.checkReferral(flag, number, "Referral 1").isEmpty()).isEqualTo(valid);
+    }
+
+    @Test
+    void shouldRejectMalformedBirthAndSexFields_forLocalAndOtherInsurerClaims() {
+        assertThat(checker.checkBirthDate("")).isEmpty();
+        assertThat(checker.checkBirthDate("00000000")).isEmpty();
+        assertThat(checker.checkBirthDate("20000229")).isEmpty();
+        assertThat(checker.checkBirthDate("2000022")).contains("C02:P52");
+        assertThat(checker.checkBirthDate(null)).contains("C02:P52");
+        assertThat(checker.checkOinBirthDate("19800229")).isEmpty();
+        assertThat(checker.checkOinBirthDate("1980-02-29")).contains("C02:P104");
+        assertThat(checker.checkOinBirthDate(null)).contains("C02:P104");
+        assertThat(checker.checkOinSexCode("F")).isEmpty();
+        assertThat(checker.checkOinSexCode("M")).isEmpty();
+        assertThat(checker.checkOinSexCode("MF")).contains("C02:P112");
+        assertThat(checker.checkOinSexCode(null)).contains("C02:P112");
     }
 }

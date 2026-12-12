@@ -37,6 +37,9 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -363,13 +366,18 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     private TeleplanSubmission submission(boolean preview, Billingmaster... rows) throws Exception {
+        return submissionFor("MSP", null, preview, rows);
+    }
+
+    private TeleplanSubmission submissionFor(String type, DemographicManager charts, boolean preview,
+                                             Billingmaster... rows) throws Exception {
         Property last = new Property();
         last.setValue("9999997");
         when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
         when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
         Billing invoice = mock(Billing.class);
         when(invoice.getId()).thenReturn(41);
-        when(invoice.getBillingtype()).thenReturn("MSP");
+        when(invoice.getBillingtype()).thenReturn(type);
         when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
         when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
@@ -379,6 +387,129 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
         TeleplanFileWriter writer = new TeleplanFileWriter();
         writer.setBillingmasterDAO(masters);
-        return writer.getSubmission(new LoggedInInfo(), preview, new ProviderData[]{provider}, "A1234");
+        writer.setDemographicManager(charts);
+        // Repeated provider selections must not bill the same invoice twice.
+        return writer.getSubmission(new LoggedInInfo(), preview, new ProviderData[]{provider, provider}, "A1234");
+    }
+
+    @Test
+    void shouldDisplayTheRegistrationInsteadOfTheLocalPhn_forAnOtherInsurerInvoice() throws Exception {
+        Billingmaster row = claim();
+        row.setOinInsurerCode("AB");
+        row.setOinRegistrationNo("001234567890");
+        var batch = submission(false, row);
+        assertThat(batch.getHtmlFile()).contains("001234567890").doesNotContain("9012372173");
+        assertThat(batch.getNumClaims()).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Pri", "OTHER"})
+    void shouldLeaveUnrecognizedInvoicesOutOfTheBatch_whenReturnedByTheDao(String type) throws Exception {
+        var batch = submissionFor(type, null, false, claim());
+        assertThat(batch.getNumClaims()).isZero();
+        assertThat(batch.getBigTotal()).isZero();
+        assertThat(batch.getMspFile()).doesNotContain("C02", "N01");
+    }
+
+    @Test
+    void shouldRefuseAnUnlinkedWcbLine_beforeReadingAnyForm() {
+        assertThatThrownBy(() -> submissionFor("WCB", null, false, claim()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("one open form");
+        org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).getWCBForm(org.mockito.ArgumentMatchers.any());
+    }
+
+    private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview) throws Exception {
+        Billingmaster row = claim();
+        row.setWcbId(12);
+        row.setBillingCode(fee);
+        row.setBillingUnit(units);
+        row.setBillingmasterNo(folio);
+        WCB form = new WCB();
+        form.setW_servicedate(java.sql.Date.valueOf("2026-04-21"));
+        form.setW_doi(java.sql.Date.valueOf("2026-04-20"));
+        form.setW_estimatedate(java.sql.Date.valueOf("2026-04-27"));
+        form.setW_workdate(java.sql.Date.valueOf("2026-04-28"));
+        form.setW_reporttype("P");
+        form.setW_problem("TEST PROBLEM");
+        form.setW_clinicinfo("A".repeat(400) + "CONTINUATION");
+        form.setW_wcbno("12345678");
+        when(masters.getWCBForm("12")).thenReturn(form);
+        DemographicManager charts = mock(DemographicManager.class);
+        Demographic worker = new Demographic();
+        worker.setFirstName("ALPHA");
+        worker.setLastName("TEST");
+        worker.setHin("9012372173");
+        worker.setSex("F");
+        when(charts.getDemographic(org.mockito.ArgumentMatchers.any(LoggedInInfo.class),
+                org.mockito.ArgumentMatchers.anyString())).thenReturn(worker);
+        return submissionFor("WCB", charts, preview, row);
+    }
+
+    @Test
+    void shouldAlternateClaimsAndWorkSafeNotes_whenTheFeeRequiresAForm() throws Exception {
+        var batch = compensation("19937", "1.01", 123, false);
+        assertThat(batch.getNumClaims()).isOne();
+        assertThat(batch.getBigTotal()).isEqualByComparingTo("234.67");
+        String[] lines = (batch.getMspFile() + "\n").split("\r\n");
+        assertThat(lines).hasSize(9);
+        assertThat(lines[0]).startsWith("VS1A12349999998");
+        assertThat(lines[1].substring(41, 44)).isEqualTo("002");
+        assertThat(lines[1].substring(56, 63)).isEqualTo("0023467");
+        for (int i = 1; i <= 8; i++) {
+            String sequence = i == 1 ? "9999999" : "000000" + (i - 1);
+            assertThat(lines[i].substring(8, 25)).isEqualTo(sequence + "8123491234");
+        }
+        assertWorkSafePairs(lines, 1, "19937", "0000123");
+    }
+
+    /** Teleplan §§2.4–2.5 and Appendix B. A WSBC note has type W and a 400-byte body. */
+    static void assertWorkSafePairs(String[] records, int start, String firstFee, String folio) {
+        String[] fees = {firstFee, "19333", "19334", "19335"};
+        for (int i = 0; i < fees.length; i++) {
+            String claim = records[start + 2 * i];
+            String note = records[start + 2 * i + 1];
+            assertThat(claim).hasSize(424).startsWith("C02");
+            assertThat(claim.substring(51, 56)).isEqualTo(fees[i]);
+            if (i > 0) assertThat(claim.substring(56, 63)).isEqualTo("0000000");
+            assertThat(claim.substring(139, 147)).isEqualTo(folio + "N");
+            assertThat(claim.substring(264, 266)).isEqualTo("WC");
+            assertThat(note).hasSize(426).startsWith("N01");
+            assertThat(note.substring(15, 26)).isEqualTo(claim.substring(15, 25) + "W");
+        }
+        assertThat(records[start + 3].substring(26)).startsWith("TEST PROBLEM");
+        assertThat(records[start + 5].substring(26)).isEqualTo("A".repeat(400));
+        assertThat(records[start + 7].substring(26).stripTrailing()).isEqualTo("CONTINUATION");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "0", "1000", "999.1"})
+    void shouldRejectInvalidQuantities_whenExportingWorkSafeClaims(String units) {
+        assertThatThrownBy(() -> compensation("19950", units, 123, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("billing unit");
+    }
+
+    @Test
+    void shouldRefuseAnOversizedWorkSafeFolio_beforeExportingTheForm() {
+        assertThatThrownBy(() -> compensation("19937", "1", 10_000_001, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("office folio");
+    }
+
+    @Test
+    void shouldReportTheInvalidLineWithoutWritingAClaim_whenPreviewingBadWorkSafeUnits() throws Exception {
+        var preview = compensation("19937", "1000", 123, true);
+        assertThat(preview.getNumClaims()).isZero();
+        assertThat(preview.getBigTotal()).isZero();
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "between 1 and 999");
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+    }
+
+    @Test
+    void shouldPreserveTheMaximumUnitsAndFolio_whenNoWorkSafeFormIsRequired() throws Exception {
+        var batch = compensation("19950", "999", 9_999_999, false);
+        String[] records = (batch.getMspFile() + "\n").split("\r\n");
+        assertThat(records).hasSize(2);
+        assertThat(records[1]).hasSize(424);
+        field(records[1], "P20", 42, "999");
+        field(records[1], "P54/P56", 140, "99999990");
     }
 }

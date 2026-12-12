@@ -54,11 +54,12 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     private static final int P58_WIDTH = 20;
 
     private BillingmasterDAO masters;
+    private LogTeleplanTxDao logs;
     private BillingServiceDao services;
 
     @BeforeEach
     void registerExtractDaos() {
-        createAndRegisterMock(LogTeleplanTxDao.class);
+        logs = createAndRegisterMock(LogTeleplanTxDao.class);
         createAndRegisterMock(BillingDao.class);
         // The C02 checker validates the service location against the configured visit types.
         services = createAndRegisterMock(BillingServiceDao.class);
@@ -75,7 +76,11 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     private static ExtractClaimRow claim(String claimComment, String correspondence) {
-        return new ExtractClaimRow("123.45", 7654321, "9876543210", "20261015", "00100", "250", "401", "4660",
+        return claim(claimComment, correspondence, 7654321, "00100");
+    }
+
+    private static ExtractClaimRow claim(String claimComment, String correspondence, int folio, String fee) {
+        return new ExtractClaimRow("123.45", folio, "9876543210", "20261015", fee, "250", "401", "4660",
                 "C02", "T1234", "81234", "91234", "FAPA", "66", "2", "07", "LT", "E", "09", "0", "17", "D", "A",
                 "1", "11111", "2", "22222", "0815", "0830", "0915", "19700131", correspondence, claimComment, "Y", "12345678",
                 "00000000000000000042", "33333", "44444", "AB", "000123456789", "19600229", "FAKEFIRST", "M",
@@ -286,5 +291,91 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
         assertThat(tooLong).hasSize(424);
         assertThat(tooLong.substring(P58_OFFSET, P58_OFFSET + P58_WIDTH)).isEqualTo("12345678901234567890");
         assertThat(tooLong.charAt(P58_OFFSET + P58_WIDTH)).isEqualTo('Y');
+    }
+
+    @Test
+    void shouldKeepTheConfiguredHeaderAndLeaveThePreviewEmpty_whenThereAreNoBills() {
+        when(masters.hasBcExtractInvoices()).thenReturn(false);
+        ExtractBean bean = preview();
+        bean.setOscarHome("test");
+        bean.setOhipCenter("A1234");
+        bean.setOhipVer("V1.1");
+        bean.dbQuery();
+        assertThat(bean.getOhipCenter()).isEqualTo("A1234");
+        assertThat(bean.getOhipVer()).isEqualTo("V1.1");
+        assertThat(bean.getHtmlValue()).isEmpty();
+        assertThat(bean.getValue()).isNull();
+        assertThat(bean.getInvNo()).isNull();
+        assertThat(bean.getTotalAmount()).isEqualTo("0.00");
+    }
+
+    @Test
+    void shouldLeaveMissingLogsAlone_whenAnExportLogRowIsAbsent() {
+        ExtractBean bean = preview();
+        bean.seteFlag("1");
+        bean.setLog("42", "TEST");
+        verify(logs).find(42);
+        org.mockito.Mockito.verifyNoMoreInteractions(logs);
+    }
+
+    @Test
+    void shouldUseLocalCoverage_whenTheInsurerIsAbsent() {
+        Billingmaster row = org.mockito.Mockito.mock(Billingmaster.class);
+        when(row.getOinInsurerCode()).thenReturn(null, " ", "AB");
+        ExtractBean bean = preview();
+        assertThat(bean.isMSPInsurer(row)).isTrue();
+        assertThat(bean.isMSPInsurer(row)).isTrue();
+        assertThat(bean.isMSPInsurer(row)).isFalse();
+    }
+
+    @Test
+    void shouldReadOnlyIcbcDetails_whenAnUnsupportedBillFollowsAnIcbcBill() {
+        when(masters.findBcExtractBills(eq("91234"), any(), any())).thenReturn(List.of(
+                new ExtractBillRow(INVOICE, "TEST", "ICBC"), new ExtractBillRow(42, "TEST", "OTHER")));
+        when(masters.findBcExtractClaims(INVOICE)).thenReturn(List.of(claim("")));
+        ExtractBean bean = preview();
+        bean.dbQuery();
+        assertThat(bean.getValue()).startsWith("\nC02").hasSize(426);
+        assertThat(bean.getTotalAmount()).isEqualTo("123.45");
+        assertThat(bean.getOhipRecord()).isEqualTo("1");
+        assertThat(bean.getOhipReciprocal()).isEmpty();
+        org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).findBcExtractClaims(42);
+    }
+
+    private ExtractBean workSafePreview(int folio) {
+        when(masters.findBcExtractBills(eq("91234"), any(), any()))
+                .thenReturn(List.of(new ExtractBillRow(INVOICE, "TEST", "WCB")));
+        Wcb form = new Wcb();
+        form.setId(12);
+        form.setFeeItem("19937");
+        form.setFormNeeded(1);
+        form.setReportType("P");
+        form.setProblem("TEST PROBLEM");
+        form.setClinicInfo("A".repeat(400) + "CONTINUATION");
+        form.setPhn("9012372173");
+        when(services.findOpenWcbFormsByBillingId(INVOICE)).thenReturn(List.of(form));
+        when(masters.findBcPendingExtractClaims(INVOICE)).thenReturn(List.of(claim("", "0", folio, "19937")));
+        ExtractBean bean = preview();
+        bean.dbQuery();
+        return bean;
+    }
+
+    @Test
+    void shouldOmitAnOversizedFolio_whenPreviewingAWorkSafeForm() {
+        ExtractBean bean = workSafePreview(10_000_001);
+        assertThat(bean.getValue()).isEmpty();
+        assertThat(bean.getHtmlCode()).contains("WCB invoice 41", "cannot be exported");
+        assertThat(bean.getTotalAmount()).isEqualTo("0.00");
+    }
+
+    @Test
+    void shouldProjectAllWorkSafeNotePairs_whenTheLinkedFormIsRequired() {
+        ExtractBean bean = workSafePreview(7654321);
+        assertThat(bean.getTotalAmount()).isEqualTo("123.45");
+        assertThat(bean.getInvNo()).isEqualTo("41");
+        assertThat(bean.getOhipRecord()).isEqualTo("1");
+        String[] lines = (bean.getValue().substring(1) + "\n").split("\r\n");
+        assertThat(lines).hasSize(8);
+        TeleplanInboundSpecUnitTest.assertWorkSafePairs(lines, 0, "19937", "7654321");
     }
 }
