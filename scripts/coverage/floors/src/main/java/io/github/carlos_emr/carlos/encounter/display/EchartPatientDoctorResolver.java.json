@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartPatientDoctorResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.38461538461539,
+    "instructions": 92.46231155778895,
+    "branches": 78.94736842105263,
+    "sourceBlob": "609627c29349e68d12d6e875d1761f1e7ae3980a"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

@@ -212,7 +212,7 @@ test('Change carries the persisted patient-issue ID from either row to the curre
   h.input.focus = () => {};
   for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
     assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
-      + `                        onclick="return ${name}(this.dataset.issueId);"`));
+      + `                        data-note-action="${name}"`));
     h.context[name](id);
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});

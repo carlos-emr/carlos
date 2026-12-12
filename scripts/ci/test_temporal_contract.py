@@ -24,6 +24,16 @@ class TemporalFieldsTest(unittest.TestCase):
                          if r['province'] == province and r['proposed_track'] == 'pilot'}
                 self.assertEqual(contract.PILOT, pilot)
 
+    def test_later_release_fields_reject_the_original_snapshot_in_both_provinces(self):
+        for province in ('ON', 'BC'):
+            for table, column in contract.FIELD_RELEASES:
+                with self.subTest(province=province, table=table, column=column):
+                    key = province, table, column
+                    row = next(r for r in self.rows if (r['province'], r['table'], r['column']) == key)
+                    stale = dict(row, release_commit=contract.RELEASE)
+                    self.assertEqual([f'{province}.{table}.{column} requires the pinned release commit'],
+                                     list(contract.field_errors([stale], {key: self.expected[key]})))
+
     def test_equal_counts_do_not_mask_a_missing_or_duplicated_field(self):
         altered = [self.rows[1], *self.rows[1:]]
         errors = list(contract.field_errors(altered, self.expected))

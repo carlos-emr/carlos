@@ -55,19 +55,19 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(522);
+        assertThat(catalogue.tables()).hasSize(523);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(469, 502);
+                .containsExactly(470, 503);
         for (String table : Set.of("temporal_configuration", "temporal_run", "temporal_original",
                 "lab_temporal_report", "lab_temporal_event", "lab_temporal_attempt", "lab_measurement_time")) {
             assertThat(catalogue.tables().get(table)).as(table)
                     .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         }
-        assertThat(catalogue.tables().get("phone_number_original"))
-                .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
-        assertThat(catalogue.tables().get("program_info"))
-                .isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
+        assertThat(catalogue.tables())
+                .containsEntry("chartspace_layout", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
+                .containsEntry("phone_number_original", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
+                .containsEntry("program_info", CdsExportSourceCatalogue.Disposition.REFERENCE);
         assertThat(catalogue.tables().get("labMeasurementFilingQueue"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         assertThat(catalogue.tables().get("eChart"))

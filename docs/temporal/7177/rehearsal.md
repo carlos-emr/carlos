@@ -2,9 +2,9 @@
 
 The switch is off when `CARLOS_TEMPORAL_REHEARSAL` is absent. Leave it absent on every clinical node. There is no live shadow reader, production conversion command or activation switch. The ordinary application continues to use its established filing rules.
 
-The migration `V1.0.59.77` adds seven empty InnoDB tables to the ON and BC schemas. They are restricted in the report grants and query builder and classified as operational in the CDS export catalogue. No existing clinical column is converted. The old fields, the physical source, the report sort key and the independent CDS precision rules remain authoritative for their existing uses.
+The migration `V1.0.59.78` adds seven empty InnoDB tables to the ON and BC schemas. They are restricted in the report grants and query builder and classified as operational in the CDS export catalogue. No existing clinical column is converted. The old fields, the physical source, the report sort key and the independent CDS precision rules remain authoritative for their existing uses.
 
-Earlier disposable builds used `V1.0.59.74` for EPSILON. The release now uses that number for reciprocal relationships. If a rehearsal already applied the earlier EPSILON migration, preserve its records and start this build on a new disposable restore from the original snapshot. Do not change the migration history to make the old database pass validation.
+Earlier disposable builds used `V1.0.59.74` or `V1.0.59.77` for EPSILON. The release now uses those numbers for reciprocal relationships and ChartSpace respectively. If a rehearsal already applied the earlier EPSILON migration, preserve its records and start this build on a new disposable restore from the original snapshot. Do not change the migration history to make the old database pass validation.
 
 ## Evidence by stage
 
@@ -12,7 +12,7 @@ The [plan](plan.md#implementation-sequence) separates seven engineering checkpoi
 
 | Stage | Evidence on disposable data | Remaining decision or exercise |
 | --- | --- | --- |
-| 1. Fields and consumers | The contract check covers 2,601 provincial field candidates, 150 lab access paths and 1,718 reader inventory entries. | Review the meaning of each affected field and the exceptions in the [consumer matrix](pilot.md#consumer-review). |
+| 1. Fields and consumers | The contract check covers 2,603 provincial field candidates, 150 lab access paths and 1,718 reader inventory entries. | Review the meaning of each affected field and the exceptions in the [consumer matrix](pilot.md#consumer-review). |
 | 2. Time semantics | The 16-case oracle checks original tokens, offsets, precision and the UTC value or its absence. The storage matrix includes MariaDB 11.4.14 and 11.8.8. | Confirm the sender rules and retained source quality at each site. |
 | 3. Connections | Tests cover an invalid launcher, stale settings, reborrowed sessions, the CDS pool, unpooled maintenance, reporting and startup refusal. | Check installed roles, reconnects and zone data under the site's launcher and service accounts. |
 | 4. Conversion | The native test interrupts and replays conversion, then rejects a changed key, altered source, missing event and changed timestamp. | Measure the profile, lock waits, storage and recovery window on an approved copy. |
@@ -100,6 +100,6 @@ The native probe migrates both provincial schemas twice, exercises a failure at 
 
 Two clean Ubuntu 26.04 builds of [carlos-ctl candidate e53cb83](https://github.com/carlos-emr/carlos-ctl/commit/e53cb83ee762b3387c8b9466984b080aaa21d162) produced identical `carlos-ctl_1.5.1_all.deb` files of 441,064 bytes with SHA-256 `1a7f84d86b67bd46487067dbbce3968f55d9b5d743cdfb2ec2588408ee74c422`. The packaged import and ETL modules matched the source. The candidate combines the release 1.5.1 format-5 import with the temporal checks. Reproduce from a clean archive of the commit with `umask 0027` and `dpkg-buildpackage -us -uc -b`. The tag and published asset remain release-maintainer decisions.
 
-With the changes from [#7199](https://github.com/carlos-emr/carlos/pull/7199), fresh MariaDB 11.8.8 databases applied 114 migrations in Ontario and 112 in BC. Both exports matched the physical schema contracts byte for byte. The installed CLI candidate passed all 150 import and schema cases against the application’s format-5 manifests on Ubuntu 26.04.
+After [#7156](https://github.com/carlos-emr/carlos/pull/7156), fresh MariaDB 11.8.8 databases applied 115 migrations in Ontario and 113 in BC. Both exports matched the physical schema contracts byte for byte. The installed CLI candidate passed all 150 import and schema cases against the application’s format-5 manifests on Ubuntu 26.04.
 
 The local synthetic restore used a full MariaDB dump with binary evidence. The source upload, message, information and routing tables matched before and after conversion. A fresh connection verified the restored generation. Wrong key, changed site revision and one microsecond of time drift each stopped the check. This covers the isolated database only. The [release checklist](release-checklist.csv) still requires site files, measured volumes and timings, independent review, multi-node recovery and clinical and operational decisions.

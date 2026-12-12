@@ -24,16 +24,16 @@
 
 ## The release baseline
 
-The [Ontario](https://github.com/carlos-emr/carlos/blob/07fca47e14af22397df4fcd44dcc8ceaaea16fde/database/mysql/schema-contract/on.json) and [BC](https://github.com/carlos-emr/carlos/blob/07fca47e14af22397df4fcd44dcc8ceaaea16fde/database/mysql/schema-contract/bc.json) physical contracts include forms and history. Counts below include fractional variants. The same column can occur in both provinces. These totals count fields regardless of row population.
+The [Ontario](https://github.com/carlos-emr/carlos/blob/05274114a0ec614f8cde9874a92774f0082172ef/database/mysql/schema-contract/on.json) and [BC](https://github.com/carlos-emr/carlos/blob/05274114a0ec614f8cde9874a92774f0082172ef/database/mysql/schema-contract/bc.json) physical contracts include forms and history. Counts below include fractional variants. The same column can occur in both provinces. These totals count fields regardless of row population.
 
 | Contract | Ontario | BC |
 | --- | ---: | ---: |
-| Tables with typed dates or times | 275 | 286 |
+| Tables with typed dates or times | 276 | 287 |
 | DATE | 530 | 900 |
 | DATETIME | 189 | 208 |
-| TIMESTAMP | 115 | 118 |
+| TIMESTAMP | 116 | 119 |
 | TIME | 19 | 23 |
-| Total typed fields | 853 | 1,249 |
+| Total typed fields | 854 | 1,250 |
 | Automatic ON UPDATE timestamps | 87 | 86 |
 | Year-one defaults | 18 | 18 |
 | Zero-date defaults | 6 | 20 |
@@ -44,7 +44,7 @@ The import counts match physical table and column names to each shipped profileâ
 
 ### How to use the field and reader inventories
 
-The field inventory has 2,601 provincial entries. Filter `discovery` to `typed` for all 2,120 physical date and time columns across the two contracts, or 1,294 distinct table and column pairs after deduplication. The remaining entries are 473 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
+The field inventory has 2,603 provincial entries. Filter `discovery` to `typed` for all 2,122 physical date and time columns across the two contracts, or 1,295 distinct table and column pairs after deduplication. The remaining entries are 473 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
 
 The code search covers 1,133 distinct paths under `src/main` and 1,718 path and rule combinations. Each entry links to the first match and lists line numbers from up to 20 matches. Start with the lab rules and trace actual call sites. The scan includes comments, generated code and vendor files, can miss indirect access, and does not cover SQL written at clinics.
 

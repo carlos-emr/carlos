@@ -9,7 +9,7 @@
 | [Approved design and seven stages](plan.md) | Storage, DAO queries and value objects, filing, reader compatibility, rollout and recovery |
 | [Pilot roles and consumer matrix](pilot.md) | Links to the field registry, current writers, readers, tests and remaining evidence |
 | [Rehearsal procedure and limits](rehearsal.md) | Run the converter, verify committed evidence and rehearse recovery on a disposable database |
-| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,601 provincial candidates, including 2,120 typed columns across the ON and BC contracts |
+| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,603 provincial candidates, including 2,122 typed columns across the ON and BC contracts |
 | [Reader inventory](CARLOS-2026.08-reader-candidates.csv) | 1,718 path and rule pairs across 1,133 paths. These are search results for review, not confirmed clinical classifications. |
 | [Independent storage experiment](storage-probe.md) | Why the SQL value must be checked even when the ORM read appears correct |
 | [Synthetic inputs](cases.tsv) and [Java checker](TemporalReview.java) | Proposed precision, offset and uncertainty contract |

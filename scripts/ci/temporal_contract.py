@@ -20,7 +20,10 @@ FIELDS = KIT / 'CARLOS-2026.08-temporal-fields.csv'
 READERS = KIT / 'CARLOS-2026.08-reader-candidates.csv'
 CHECKLIST = KIT / 'release-checklist.csv'
 RELEASE = '489299ebf2ff31208d093583673bc5fb3b12df7f'
-PHONE_RELEASE = '07fca47e14af22397df4fcd44dcc8ceaaea16fde'
+FIELD_RELEASES = {
+    ('phone_number_original', 'created_at'): '07fca47e14af22397df4fcd44dcc8ceaaea16fde',
+    ('chartspace_layout', 'lastUpdateDate'): '05274114a0ec614f8cde9874a92774f0082172ef',
+}
 PILOT_SCHEMA = '1a4fedce663cf85f73b5120d0df8575ab4f0157c'
 PILOT_TABLES = {
     'lab_measurement_time', 'lab_temporal_attempt', 'lab_temporal_event', 'lab_temporal_report',
@@ -243,7 +246,7 @@ def field_errors(rows, expected):
             yield f'{label} pilot scope mismatch'
         if not row['review_topic'].strip() or not row['proposed_handling'].strip():
             yield f'{label} requires a review topic and handling rule'
-        revision = PHONE_RELEASE if key[1:] == ('phone_number_original', 'created_at') else RELEASE
+        revision = FIELD_RELEASES.get(key[1:], RELEASE)
         if key[1] in PILOT_TABLES:
             revision = PILOT_SCHEMA
             if row['proposed_track'] != 'protect':
