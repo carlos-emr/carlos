@@ -24,6 +24,36 @@ new format. North American numbers appear as groups of three, three and four
 digits on screen. CARLOS keeps originals in the restricted `phone_number_original`
 table. See the [OSCAR 19 operator guide](o19-import-deb.md) for the import steps.
 
+### What clinic staff will see
+
+- Phone and fax fields format usual entries on leaving the box. A leading North
+  American 1 disappears. Extensions read `ext. 22` or move into a separate Ext
+  box. A corrected slip is shown. Check flagged numbers and move annotations to
+  the notes box before saving. Untouched legacy text survives unrelated edits.
+- Choose **Preferred** beside home, work or cell. A star still selects the
+  preference and is removed from the number. A converted patient comment may
+  include the original number with its annotation.
+- Phone searches accept common punctuation. Sorting follows the stored form.
+  Placeholders become empty, which may select a fallback number or remove a
+  recipient from a fax list. A pharmacy still requires a fax on edit.
+- Check the selected sending account and recipient. Matching accounts can be
+  preselected, and providers with usable numbers appear in the directory.
+  Faxes dial only the destination number. A displayed extension is excluded.
+  Correct an emptied or incomplete destination before sending.
+
+### What integrations and reports will see
+
+REST and SOAP return readable numbers and separate preferences. Keep the existing
+omission and clear behavior of each endpoint in mind when sending an update.
+Machine input may move annotations into notes or the restricted archive. Empty
+HL7 fields can clear a number, and structured XTN input can now supply it.
+Prescription HL7 uses readable text. FHIR uses rank 1 for a preferred number.
+CDS separates a number from its inline extension. Legacy CDS 4 can return ten
+domestic digits where an input previously had a leading 1. The conversion alone
+does not advance SOAP patient update timestamps. Review direct SQL filters and
+sort order, including Query by Example and Report by Template. The
+[phone guide](phone-numbers.md) includes examples and the operator checks.
+
 ## Dose, strength and quantity numbers are written as plain decimals
 
 ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
