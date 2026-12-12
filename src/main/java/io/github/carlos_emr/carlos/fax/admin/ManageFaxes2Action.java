@@ -150,7 +150,9 @@ public class ManageFaxes2Action extends Fax2Action {
             boolean cancelled = "true".equals(localOnly) && faxJobDao.cancelBlockedWaitingJob(faxJobRowId);
             result.put("success", cancelled);
             if (cancelled) result.put("message", FaxJobDao.LOCAL_CANCELLATION_MESSAGE);
-            log.info("Local cancellation for blocked fax row {} succeeded={}", faxJobRowId, cancelled);
+            log.info("Local cancellation for blocked fax row {} succeeded={}",
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJobRowId),
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(cancelled));
             JSONUtil.jsonResponse(response, result);
             return NONE;
         }
