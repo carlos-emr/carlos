@@ -29,6 +29,7 @@ function setUp(windowProps) {
   global.window = Object.assign({
     document: doc,
     FormData: FakeFormData,
+    crypto: require('node:crypto').webcrypto,
     fetch: (url, init) => new Promise((resolve, reject) => requests.push({ url, init, resolve, reject }))
   }, windowProps);
   delete require.cache[require.resolve(MODULE)];
@@ -105,6 +106,7 @@ test('a chosen file is posted as multipart with the CSRF header, then the box sa
     assert.equal(url, '/carlos/encounter/chartspace/photo');
     assert.equal(init.method, 'POST');
     assert.equal(init.headers['CSRF-TOKEN'], 'FAKE-TOKEN');
+    assert.match(init.headers['X-ChartSpace-Upload'], /^[0-9a-f]{32}$/);
     assert.deepEqual(init.body.parts.map((p) => p.name), ['demographicNo', 'photo']);
     assert.equal(init.body.parts[0].value, '2');
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saving');
@@ -143,6 +145,8 @@ test('a second photo is not sent while the first is saving; the buttons wait and
     picker.dispatch('change');
     await settle();
     assert.equal(page.requests.length, 2, 'once it has settled, another may be added');
+    assert.notEqual(page.requests[0].init.headers['X-ChartSpace-Upload'],
+      page.requests[1].init.headers['X-ChartSpace-Upload'], 'each intentional submission gets its own ID');
     page.requests[1].resolve(SAVED);
     await settle();
   } finally {
@@ -242,6 +246,14 @@ test('a camera still is not filed when Cancel came before it was ready', async (
     assert.equal(snap.disabled, false);
     assert.equal(second.keep.disabled, false);
     assert.equal(page.requests.length, 1);
+
+    second.keep.dispatch('click');
+    stills[3]({ size: 1 });
+    await settle();
+    page.requests[1].reject(new TypeError('FAKE dropped connection'));
+    await settle();
+    assert.equal(second.dialog.open, false, 'the camera cannot retry an unconfirmed save');
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents');
   } finally {
     page.done();
   }
@@ -262,6 +274,27 @@ test('a file the server will not take as an image says which files can be saved'
     await settle();
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
     assert.equal(saved, 0);
+  } finally {
+    page.done();
+  }
+});
+
+test('a photo rejected before storage leaves the picker available to try again', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    for (const status of [400, 401, 403, 405, 413]) {
+      picker.files = [{ name: 'FAKE.jpg' }];
+      picker.dispatch('change');
+      await settle();
+      page.requests.shift().resolve({ ok: false, status });
+      await settle();
+      assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Failed');
+      assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false);
+    }
   } finally {
     page.done();
   }
@@ -460,32 +493,49 @@ test('a stalled photo response reports uncertainty, refreshes and prevents a bli
 });
 
 test('a photo request that fails after its deadline stays unconfirmed and is not sent again', async () => {
-  // Past the deadline the POST may already have been filed: neither a dropped connection nor an
-  // answer that cannot be read shows that it was not, so the box keeps saying to check Documents.
+  await checkUnconfirmed(true);
+});
+
+test('a photo POST without a confirmed document stays unconfirmed even before its deadline', async () => {
+  await checkUnconfirmed(false);
+});
+
+// The server stores the document before writing the response. Losing that response can happen
+// on either side of the deadline, and a readable response still needs to identify the document.
+async function checkUnconfirmed(late) {
   for (const [how, fail] of [
     ['the request', (request) => request.reject(new TypeError('FAKE network error'))],
     ['the answer', (request) => request.resolve({ ...SAVED, json: () => Promise.reject(new SyntaxError('FAKE')) })],
+    ['a missing document ID', (request) => request.resolve({ ...SAVED, json: async () => ({ error: 'FAKE' }) })],
+    ['an invalid document ID', (request) => request.resolve({ ...SAVED, json: async () => ({ id: 0 }) })],
+    ['a non-JSON response', (request) => request.resolve({ ...SAVED, headers: { get: () => 'text/html' } })],
+    ['a repeated upload', (request) => request.resolve({ ok: false, status: 409, headers: { get: () => 'text/html' } })],
     ['a server error', (request) => request.resolve({ ok: false, status: 500, headers: { get: () => 'text/html' } })]
   ]) {
     let expire;
     const page = setUp({ setTimeout: (fn) => { expire = fn; }, clearTimeout() {} });
     try {
       let uncertain = 0;
+      let saved = 0;
       const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2',
-        onUncertain: () => uncertain++ });
+        onUncertain: () => uncertain++, onSaved: () => saved++ });
       const body = page.doc.createElement('div');
       block.render(body, block.toViewModel(NONE), I18N);
       const picker = byClass(body, 'cs-photo-file')[0];
       picker.files = [{ name: 'FAKE.jpg' }];
       picker.dispatch('change');
       await settle();
-      expire();
-      await settle();
-      assert.equal(uncertain, 1);
+      if (late) {
+        expire();
+        await settle();
+        assert.equal(uncertain, 1);
+      }
       fail(page.requests[0]);
       await settle();
-      assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents', how + ' failing late is not reported as not saved');
-      assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true, how + ' failing late leaves the buttons off');
+      assert.equal(saved, 0, how);
+      assert.equal(uncertain, 1, how);
+      assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents', how + ' leaves the save unconfirmed');
+      assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true, how + ' leaves the buttons off');
       block.render(body, block.toViewModel(NONE), I18N);
       assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents');
       assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true, 'a redraw keeps them off');
@@ -493,12 +543,12 @@ test('a photo request that fails after its deadline stays unconfirmed and is not
       again.files = [{ name: 'FAKE.jpg' }];
       again.dispatch('change');
       await settle();
-      assert.equal(page.requests.length, 1, how + ' failing late: the photo is not sent a second time');
+      assert.equal(page.requests.length, 1, how + ' does not trigger a second upload');
     } finally {
       page.done();
     }
   }
-});
+}
 
 test('a photo refused after its deadline as the wrong type is reported as not saved', async () => {
   // A 415 is sent only when nothing was stored: even late, it settles the unconfirmed save, and

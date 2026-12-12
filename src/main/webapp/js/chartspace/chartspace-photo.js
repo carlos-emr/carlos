@@ -185,23 +185,44 @@
       body.append('demographicNo', String(options.demographicNo));
       body.append('photo', blob, name);
       return csrfToken(doc).then(function (token) {
+        // A browser can replay this POST on a dropped connection. Each user choice gets a
+        // fresh ID, which stays the same on a transport retry of that particular request.
+        var bytes = root.crypto.getRandomValues(new Uint8Array(16));
+        var uploadId = Array.from(bytes, function (byte) {
+          return byte.toString(16).padStart(2, '0');
+        }).join('');
         return root.fetch(options.contextPath + '/encounter/chartspace/photo', {
           method: 'POST',
           credentials: 'same-origin',
           // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
-          headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+          headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest', 'X-ChartSpace-Upload': uploadId },
           body: body
-        });
-      }).then(function (response) {
-        if (response.status === 415) {
-          throw new Error('type');
-        }
-        var type = response.headers.get('Content-Type') || '';
-        if (!response.ok || type.indexOf('application/json') !== 0) {
-          throw new Error('failed');
-        }
-        return response.json();
+        }).then(confirmUpload, unconfirmed);
       });
+    }
+
+    // Once the POST starts the document may be stored even if the reply never reaches us.
+    function unconfirmed() {
+      throw new Error('unknown');
+    }
+
+    function confirmUpload(response) {
+      if (response.status === 415) {
+        throw new Error('type');
+      }
+      // Request errors that reject the upload before the action can store the document.
+      if ([400, 401, 403, 405, 413].indexOf(response.status) !== -1) {
+        throw new Error('failed');
+      }
+      var type = response.headers.get('Content-Type') || '';
+      if (!response.ok || type.indexOf('application/json') !== 0) {
+        throw new Error('unknown');
+      }
+      return response.json().then(function (receipt) {
+        if (!receipt || !Number.isSafeInteger(receipt.id) || receipt.id <= 0) {
+          throw new Error('unknown');
+        }
+      }, unconfirmed);
     }
 
     function render(bodyEl, viewModel, i18n) {
@@ -247,17 +268,21 @@
         enable(false);
         say(t.saving);
         var timer;
-        var expired = false;
+        var uncertain = false;
+        function markUncertain() {
+          if (uncertain) {
+            return;
+          }
+          uncertain = true;
+          say(t.unknown);
+          if (typeof options.onUncertain === 'function') {
+            options.onUncertain();
+          }
+        }
         var deadline = new Promise(function (_, reject) {
           timer = (root.setTimeout || setTimeout)(function () {
-            // A timed-out POST may already have committed. Keep writes locked until
-            // a definitive reply arrives and show where to check before trying again.
-            expired = true;
-            say(t.unknown);
             reject(new Error('unknown'));
-            if (typeof options.onUncertain === 'function') {
-              options.onUncertain();
-            }
+            markUncertain();
           }, UPLOAD_TIMEOUT_MS);
         });
         var request = upload(blob, name).then(function () {
@@ -267,14 +292,10 @@
           if (typeof options.onSaved === 'function') {
             options.onSaved();
           }
-        }).catch(function (error) {
-          if (expired && !(error && error.message === 'type')) {
-            // Only a definite answer settles a save already reported as unconfirmed: a saved one, or a
-            // 415, which the server sends only when it stored nothing. A later failure of any other
-            // kind (the connection dropped, the answer could not be read, a server error) does not
-            // show the photo was not filed. The box keeps saying to check Documents and the buttons
-            // stay off, so the same photo is not sent again blind; reloading the chart shows whether
-            // it was filed.
+        }, function (error) {
+          if (error && error.message === 'unknown') {
+            // Keep the controls locked across redraws so a retry cannot file a duplicate.
+            markUncertain();
             throw error;
           }
           uploading = false;

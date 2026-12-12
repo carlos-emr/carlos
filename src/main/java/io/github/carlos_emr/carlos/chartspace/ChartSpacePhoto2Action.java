@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -39,19 +40,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * {@code POST encounter/chartspace/photo}: files a photo from ChartSpace's photo widget (#4349) in
  * the patient's chart, as a "photo" document ({@link ChartSpacePhotoPersister}). Multipart, with the
- * image in the {@code photo} part and {@code demographicNo}.
+ * image in the {@code photo} part and {@code demographicNo}. The widget supplies a fresh
+ * {@code X-ChartSpace-Upload} ID for each choice. A repeated or malformed ID returns 409,
+ * leaving the first save's outcome unconfirmed until the user checks Documents.
  *
  * <p>Check order: POST only (405, before anything else), ChartSpace's patient checks
  * ({@link ChartSpaceRequestValidator}: {@code _eChart r}, {@code _demographic r}, record access,
@@ -70,6 +76,9 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String RECENT_UPLOADS = ChartSpacePhoto2Action.class.getName() + ".recentUploads";
+    private static final int MAX_RECENT_UPLOADS = 64;
+    private static final Pattern UPLOAD_ID = Pattern.compile("[0-9a-f]{32}");
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient SecurityInfoManager securityInfoManager;
@@ -146,6 +155,10 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
             response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
             return NONE;
         }
+        if (!claimUpload(request)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         Optional<Document> saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
         if (saved.isEmpty()) {
             response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
@@ -160,6 +173,35 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
         response.setHeader("Cache-Control", "no-store");
         response.getOutputStream().write(body);
         return NONE;
+    }
+
+    /**
+     * Claim a browser submission before writing. A lost connection can replay the same POST
+     * even while its first save is running. Keep only opaque IDs in the session, including
+     * when storage throws and the outcome is unknown. Never hold the lock during I/O.
+     */
+    private static boolean claimUpload(HttpServletRequest request) {
+        String id = request.getHeader("X-ChartSpace-Upload");
+        if (id == null) {
+            return true; // A chart already open with the older widget sends no ID.
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || !UPLOAD_ID.matcher(id).matches()) {
+            return false;
+        }
+        synchronized (WebUtils.getSessionMutex(session)) {
+            Object held = session.getAttribute(RECENT_UPLOADS);
+            List<String> recent = held instanceof String[] ids ? new ArrayList<>(List.of(ids)) : new ArrayList<>();
+            if (recent.contains(id)) {
+                return false;
+            }
+            if (recent.size() >= MAX_RECENT_UPLOADS) {
+                recent.removeFirst();
+            }
+            recent.add(id);
+            session.setAttribute(RECENT_UPLOADS, recent.toArray(String[]::new));
+            return true;
+        }
     }
 
     private void deleteUpload() {

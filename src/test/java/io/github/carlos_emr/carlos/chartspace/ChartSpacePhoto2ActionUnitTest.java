@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -123,6 +126,74 @@ class ChartSpacePhoto2ActionUnitTest {
         assertThat(body.get("id").asInt()).isEqualTo(77);
         assertThat(body.get("description").asText()).isEqualTo("Photo 2026-12-07 10:00");
         assertThat(upload).doesNotExist();
+    }
+
+    private void submit(String uploadId) throws Exception {
+        request.removeHeader("X-ChartSpace-Upload");
+        request.addHeader("X-ChartSpace-Upload", uploadId);
+        response = new MockHttpServletResponse();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
+        action.setPhoto(upload);
+        action.execute();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should file a replayed POST only once and accept a separate choice of the same file")
+    void shouldRejectReplayAndAllowNewUpload() throws Exception {
+        Document document = new Document();
+        document.setDocumentNo(77);
+        when(persister.save(any(), anyInt(), any())).thenReturn(Optional.of(document));
+        String first = "a".repeat(32);
+
+        submit(first);
+        assertThat(response.getStatus()).isEqualTo(200);
+        submit(first);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).isEmpty();
+        verify(persister).save(any(), anyInt(), any());
+
+        submit("b".repeat(32));
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(persister, times(2)).save(any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("should keep a claim when the first save has an unknown outcome")
+    void shouldRejectReplayAfterStorageError() throws Exception {
+        when(persister.save(any(), anyInt(), any())).thenThrow(new IOException("FAKE"));
+        String id = "c".repeat(32);
+
+        assertThatThrownBy(() -> submit(id)).isInstanceOf(IOException.class);
+        assertThat(upload).doesNotExist();
+        submit(id);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(persister).save(any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("should decline a malformed upload ID before writing")
+    void shouldRejectMalformedId() throws Exception {
+        submit("invalid");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verifyNoInteractions(persister);
+    }
+
+    @Test
+    @DisplayName("should retain only the most recent upload IDs in this session")
+    void shouldBoundUploadHistory() throws Exception {
+        when(persister.save(any(), anyInt(), any())).thenReturn(Optional.empty());
+        for (int i = 0; i <= 64; i++) {
+            submit("%032x".formatted(i));
+            assertThat(response.getStatus()).isEqualTo(415);
+        }
+        submit("%032x".formatted(1));
+        assertThat(response.getStatus()).isEqualTo(409);
+        submit("%032x".formatted(0));
+        assertThat(response.getStatus()).isEqualTo(415);
     }
 
     @ParameterizedTest
