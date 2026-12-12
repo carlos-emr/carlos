@@ -982,6 +982,13 @@ async function checkMeasurementCorrection({
   const repeated = await signedRequest('POST', route, fullToken, payload);
   await expectStatus(repeated, 409, 'Repeated correction');
   assert((await repeated.json()).code === 'ARCHIVED', 'Repeated correction must identify the archived original');
+  const replay = await signedRequest('POST', '/ws/services/measurements/' + patientNo + '/new', fullToken, original);
+  await expectStatus(replay, 409, 'Replay of corrected dated reading');
+  assert((await replay.json()).code === 'ARCHIVED'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, original.comments]) === '0', 'A stale retry must not recreate the retired value');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', replay,
+    'dated retry refused after correction without restoring the retired value');
   assert(sql.value('SELECT COUNT(*) FROM measurements WHERE id=?', [originalId]) === '0'
     && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
       [patientNo, payload.comments]) === '1' && sql.value(
@@ -1656,6 +1663,20 @@ async function checkProviderAvailability({ sql, marker, providerNo, fullToken, l
     await expectStatus(busy, 200, 'Provider availability with a conflicting booking');
     requireAvailability(await busy.json(), false);
     recordEndpoint('GET', path, busy, 'overlapping booking blocks the interval without disclosing appointment data');
+    for (const status of ['CS', 'NV']) {
+      sql.execute('UPDATE appointment SET status=? WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0',
+        [status, providerNo, day, marker]);
+      const released = await signedRequest('GET', route, fullToken);
+      await expectStatus(released, 200, 'Provider availability after status ' + status);
+      requireAvailability(await released.json(), true);
+      recordEndpoint('GET', path, released, 'status ' + status + ' releases the slot');
+    }
+    sql.execute("UPDATE appointment SET status='t', start_time='08:30:00', end_time='08:59:00'"
+      + ' WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0', [providerNo, day, marker]);
+    const adjacent = await signedRequest('GET', route, fullToken);
+    await expectStatus(adjacent, 200, 'Availability immediately after a booking');
+    requireAvailability(await adjacent.json(), true);
+    recordEndpoint('GET', path, adjacent, 'the previous booking leaves the adjacent slot available');
   } finally {
     sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0',
       [providerNo, day, marker]);
@@ -1776,6 +1797,8 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     + '<label>Summary <INPUT type="TEXT" name="ais_summary" value="template summary"></label>'
     + '<label>Plan <textarea name="ais_plan">template plan</textarea></label>'
     + '<label>Kept <input type="text" name="ais_kept" value="template kept"></label>'
+    + '<label>Sites <select multiple name="ais_sites"><option selected value="">First</option>'
+    + '<option value="">Second</option><option selected value="">Third</option></select></label>'
     + '</form></body></html>';
   const instanceTemplateResponse = await signedRequest('POST', '/ws/services/eform/json', fullToken, {
     formName: instanceFormName,
@@ -1861,6 +1884,9 @@ function createInstanceProbes({ state = {}, sql, config, recorder, sessionContex
         assert(shown === expected,
           `${label}: ${name} shows ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
       }
+      const selectedSites = await page.locator('select[name="ais_sites"] option:checked').allTextContents();
+      assert(JSON.stringify(selectedSites) === JSON.stringify(['First', 'Third']),
+        label + ': saved multiple-selection positions changed when option values were identical');
       // Submitted text must stay text: none of the markup in the values may become an element.
       assert(await page.locator('#ais-inject-1, #ais-inject-2').count() === 0,
         `${label}: markup submitted as a field value became part of the page`);
@@ -1913,7 +1939,7 @@ async function checkInstanceCreate(run) {
   const readInstance = await expectSuccessJson(readInstanceResponse, 'OAuth eForm instance read');
   assert(String(readInstance.fdid) === firstFdid && readInstance.current === true
     && readInstance.values?.ais_summary === summary && readInstance.values?.ais_plan === plan
-    && !('ais_kept' in (readInstance.values || {})),
+    && readInstance.values?.ais_sites === '' && !('ais_kept' in (readInstance.values || {})),
   'OAuth eForm instance read did not return the stored values');
   assert(typeof readInstance.formHtml === 'string' && readInstance.formHtml.includes(runMarker)
     && !readInstance.formHtml.includes('<b id="ais-inject-1">')
@@ -1955,7 +1981,7 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
   const reviseResponse = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
     ...readInstance,
     subject: revisedSubject,
-    values: { ais_summary: revisedSummary, ais_plan: '' },
+    values: { ais_summary: revisedSummary, ais_plan: '', ais_sites: readInstance.values.ais_sites },
   });
   const revised = await expectSuccessJson(reviseResponse, 'OAuth eForm instance revise');
   const revisedFdid = sqlId(revised.fdid, 'revised eForm instance fdid');

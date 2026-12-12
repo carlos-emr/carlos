@@ -94,7 +94,10 @@ removal from the active table, the new reading, and a patient audit naming both
 IDs commit together. There is no in-place PUT or standalone delete.
 
 A missing ID or a reading belonging to another patient returns 404. A retired
-reading returns 409 (`ARCHIVED`). Readings with source extensions, such as lab
+reading returns 409 (`ARCHIVED`). Replaying a dated create after its reading
+has been archived also returns 409 when the patient, provider, observation
+second and all submitted values match and no identical active reading exists.
+Readings with source extensions, such as lab
 observations, require their source workflow and return 409 (`SOURCE_LINKED`).
 A change of configured type returns 400 (`TYPE_CHANGED`). After a lost response,
 read the chart before taking further action.
