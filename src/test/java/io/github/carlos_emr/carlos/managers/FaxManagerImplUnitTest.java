@@ -142,12 +142,18 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         sender.setFaxNumber("6045550102");
         when(faxConfigDao.findAll(0, null)).thenReturn(List.of(retired, sender));
 
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_fax"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(true);
         assertThat(FaxManager.isEnabled()).isFalse();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).isEmpty();
         sender.setActive(true);
         assertThat(FaxManager.isEnabled()).isTrue();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).extracting(FaxConfig::getFaxNumber)
+                .containsExactly(sender.getFaxNumber());
         sender.setFaxNumber(retired.getFaxNumber());
         retired.setActive(false);
         assertThat(FaxManager.isEnabled()).isFalse();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).isEmpty();
     }
 
     @AfterEach

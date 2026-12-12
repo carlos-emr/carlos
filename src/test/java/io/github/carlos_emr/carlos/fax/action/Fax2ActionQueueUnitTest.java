@@ -357,6 +357,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             assertThat(claims).containsKey(path);
             verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
             config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
+            request.setParameter("additionalRecipient_fax", "604-555-0102");
             assertThat(action.queue()).isEqualTo("preview");
             assertThat(claims).isEmpty();
             verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
