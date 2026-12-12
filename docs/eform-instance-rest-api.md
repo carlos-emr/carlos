@@ -63,6 +63,8 @@ the field's control is still on the template, the revision shows the carried val
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
 template was edited) leaves every choice unchecked. The revision checks authored checkbox IDs even for a unique value.
 Anonymous boxes with duplicate values require a matching group in the same order. Removing the checked box cannot transfer its check to another box with the same value.
+When the saved group has no check, echoing a historical value keeps the group unchecked even
+if a later template restores that choice as a default.
 
 PUT returns **409** when the checked boxes can no longer be identified or when a removed dropdown
 option would make the browser display a different nonblank choice. This dropdown check applies even

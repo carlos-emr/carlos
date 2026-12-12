@@ -850,10 +850,13 @@ public class EFormInstanceService {
                     .filter(box -> CONTROL_CHECKBOX.equals(EForm.submittedFieldType(box))).toList();
             boolean sharedValue = previousBoxes.stream()
                     .filter(box -> value.equals(checkboxValue(box))).limit(2).count() == 2;
-            boolean hasSeveralChecked = previousBoxes.stream().filter(box -> box.hasAttr(CHECKED)).limit(2).count() == 2;
-            boolean hasCheckedId = previousBoxes.stream()
-                    .anyMatch(box -> box.hasAttr(CHECKED) && !box.id().isEmpty());
-            if (matchCount > 1 || sharedValue || hasSeveralChecked || hasCheckedId) {
+            List<Element> checked = previousBoxes.stream().filter(box -> box.hasAttr(CHECKED)).limit(2).toList();
+            if (!previousBoxes.isEmpty() && checked.isEmpty()) {
+                // A historical value can outlive its checkbox. Echoing it must not select a
+                // newly restored option, even if the template now checks it by default.
+                plan.checkboxIndexSelections().put(name, Set.of());
+            } else if (matchCount > 1 || sharedValue || checked.size() > 1
+                    || (!checked.isEmpty() && !checked.getFirst().id().isEmpty())) {
                 Set<Integer> previousChecked = resolveCheckedCheckboxIndices(previousBoxes, templateBoxes);
                 plan.checkboxIndexSelections().put(name, previousChecked);
             } else {

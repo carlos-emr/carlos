@@ -768,6 +768,31 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldKeepCheckboxEmpty_whenAStoredOptionReturnsAsCheckedByDefault() {
+            storedChoice("choice", "A", "<input type=checkbox name=choice value=B>",
+                    "<input type=checkbox name=choice value=A checked>");
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                EFormData revision = service.revise(loggedInInfo, 5, null, echo, CONTEXT);
+                assertThat(Jsoup.parse(revision.getFormData()).select("input[name=choice][checked]")).isEmpty();
+                assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("A");
+                ArgumentCaptor<List<String>> names = ArgumentCaptor.captor();
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), any(),
+                        any(), anyString(), nullable(String.class), eq(CONTEXT)));
+                assertThat(names.getValue()).doesNotContain("choice");
+            }
+        }
+
+        @Test
+        void shouldAcceptANewCheckboxValue_whenTheSavedGroupWasEmpty() {
+            String checkbox = "<input type=checkbox name=choice value=B>";
+            storedChoice("choice", "A", checkbox, checkbox);
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("choice", "B"), CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("input[checked]").val()).isEqualTo("B");
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("B");
+        }
+
+        @Test
         void shouldRefuseReplacementOfUniqueCheckbox_whenTheCheckedIdChanges() {
             EFormData previous = storedChoice("consent", "yes", "<input type=checkbox id=A name=consent value=yes checked>",
                     "<input type=checkbox id=B name=consent value=yes>");
