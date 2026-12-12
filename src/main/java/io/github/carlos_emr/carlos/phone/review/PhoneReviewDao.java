@@ -200,9 +200,15 @@ public class PhoneReviewDao {
             String filter = switch (list) {
                 case conversion, clinicSql -> "kind='run'";
                 case corrected -> "kind='corrected'";
-                case notesMoved, notesNotKept -> "kind IN ('text-moved','text-not-kept')";
+                case notesMoved -> "kind='text-moved'";
+                case notesNotKept -> "kind='text-not-kept'";
                 case typosFixed -> "(fix IS NOT NULL OR kind='typo-fixed')";
-                default -> "kind NOT IN ('run','note-added')";
+                // Test only for the presence of a key here. The assembler still validates
+                // the actual JSON flag, including individual XML and list fragments.
+                case areaCodeAdded -> "(kind='completed' OR INSTR(BINARY detail, '\"completed\"')>0)";
+                case extensionDiffers -> "(INSTR(BINARY detail, '\"extensionConflict\"')>0"
+                        + " OR INSTR(BINARY detail, '\"extensionDiffers\"')>0)";
+                default -> "kind NOT IN ('run','note-added') AND INSTR(BINARY detail, ?)>0";
             };
             String sql = """
                     SELECT id,run_id,route,kind,table_name,field_name,row_key,value_before,value_after,fix,detail,created_at
@@ -211,6 +217,7 @@ public class PhoneReviewDao {
             while (!output.full()) {
                 try (var statement = db.prepareStatement(sql)) {
                     statement.setLong(1, previous);
+                    if (filter.contains("?")) statement.setString(2, "\"" + list.name() + "\"");
                     int read = 0;
                     try (var rows = statement.executeQuery()) {
                         while (rows.next() && !output.full()) {
@@ -254,7 +261,7 @@ public class PhoneReviewDao {
             return true;
         }
 
-        boolean unchanged(PhoneField field, PhoneOriginalRow archive) throws SQLException {
+        boolean unchanged(PhoneField field, PhoneOriginalRow archive, int entry, String expected) throws SQLException {
             Table table = tables.get(field.table());
             if (table == null || table.pk == null || !table.columns.contains(field.column())) return false;
             String key = field.key() == null ? "" : " AND BINARY " + quote(PhoneStorageCheck.keyColumn(field.table())) + "=?";
@@ -263,7 +270,17 @@ public class PhoneReviewDao {
                 query.setString(1, archive.rowKey());
                 if (field.key() != null) query.setString(2, field.key());
                 try (var rows = query.executeQuery()) {
-                    return rows.next() && java.util.Objects.equals(rows.getString(1), archive.after());
+                    if (!rows.next() || expected == null) return false;
+                    String live = rows.getString(1);
+                    if (live == null) return false;
+                    if (field.xmlTag() != null) {
+                        live = PhoneStorageCheck.tagText(live, field.xmlTag());
+                    } else if (field.store() == PhoneField.Store.DELIMITED_LIST) {
+                        String[] parts = live.split("\\|", -1);
+                        if (entry < 1 || entry > parts.length) return false;
+                        live = parts[entry - 1];
+                    }
+                    return expected.equals(live);
                 }
             }
         }
