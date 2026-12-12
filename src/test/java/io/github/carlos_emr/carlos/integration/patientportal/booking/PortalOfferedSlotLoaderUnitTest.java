@@ -69,11 +69,11 @@ class PortalOfferedSlotLoaderUnitTest {
         ScheduleTemplateCode code = new ScheduleTemplateCode();
         code.setDuration("15");
         when(codes.getByCode(anyChar())).thenReturn(code);
-        when(appointments.findByProviderAndDayandNotStatus(any(), any(), eq("C"))).thenReturn(List.of());
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101"))).thenReturn(List.of());
     }
 
     /** A day template from "HH:mm" to code, in 15-minute template slots. */
-    private void template(LocalDate day, Map<String, Character> slots) {
+    private DayWorkSchedule template(LocalDate day, Map<String, Character> slots) {
         TreeMap<Calendar, Character> timeSlots = new TreeMap<>();
         slots.forEach((time, code) -> timeSlots.put(
                 GregorianCalendar.from(day.atTime(LocalTime.parse(time)).atZone(ZONE)), code));
@@ -82,6 +82,7 @@ class PortalOfferedSlotLoaderUnitTest {
         schedule.setTimeSlots(timeSlots);
         when(schedules.getDayWorkSchedule(eq("101"), eq(GregorianCalendar.from(day.atStartOfDay(ZONE)))))
                 .thenReturn(schedule);
+        return schedule;
     }
 
     /** As Hibernate loads them: TIME columns arrive as java.sql.Time, whose toInstant() throws. */
@@ -115,7 +116,7 @@ class PortalOfferedSlotLoaderUnitTest {
     void shouldSkipTimes_whenAnAppointmentOverlaps() {
         template(MONDAY, Map.of("09:00", 'B', "09:15", 'B', "09:30", 'B'));
         // CARLOS ends a 15-minute 09:15 visit at 09:29.
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:15", "09:29")));
         assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
                 .containsExactly("09:00", "09:30");
@@ -130,6 +131,61 @@ class PortalOfferedSlotLoaderUnitTest {
         // 09:00 would run into the 'A' slot; 09:45 would run off the end of the template.
         assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
                 .containsExactly("09:30");
+    }
+
+    @Test
+    void shouldNeverOfferTimesFromTheNextDay_whenADstTemplateSpillsPastMidnight() {
+        LocalDate springForward = LocalDate.of(2026, 3, 8);
+        TreeMap<Calendar, Character> slots = new TreeMap<>();
+        slots.put(GregorianCalendar.from(springForward.atTime(23, 45).atZone(ZONE)), 'B');
+        slots.put(GregorianCalendar.from(springForward.plusDays(1).atStartOfDay(ZONE)), 'B');
+        DayWorkSchedule schedule = new DayWorkSchedule();
+        schedule.setTimeSlotDurationMin(15);
+        schedule.setTimeSlots(slots);
+        when(schedules.getDayWorkSchedule("101", GregorianCalendar.from(springForward.atStartOfDay(ZONE))))
+                .thenReturn(schedule);
+
+        var times = loader.load("101", springForward, springForward, 8, Set.of(), SETTINGS,
+                springForward.minusDays(2).atStartOfDay(ZONE));
+        assertThat(starts(times)).containsExactly("23:45");
+    }
+
+    @Test
+    void shouldBlockBothOffsets_whenAnAppointmentOccupiesARepeatedClockTime() {
+        LocalDate fallBack = LocalDate.of(2026, 11, 1);
+        DayWorkSchedule day = template(fallBack, Map.of("01:00", 'B', "01:15", 'B', "01:30", 'B'));
+        ZonedDateTime early = fallBack.atTime(1, 15).atZone(ZONE);
+        ZonedDateTime late = early.withLaterOffsetAtOverlap();
+        day.getTimeSlots().put(GregorianCalendar.from(late), 'B');
+        day.getTimeSlots().put(GregorianCalendar.from(late.plusMinutes(15)), 'B');
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start).contains(early, late);
+
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(booked(fallBack, "01:15", "01:29")));
+
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start)
+                .containsExactly(early.minusMinutes(15), late.plusMinutes(15));
+        assertThat(loader.isOpen("101", late, 15, SETTINGS, NOW)).isFalse();
+    }
+
+    @Test
+    void shouldBlockOnlyThePossibleInterval_whenBookingClocksAreReversedByFallBack() {
+        LocalDate fallBack = LocalDate.of(2026, 11, 1);
+        DayWorkSchedule day = template(fallBack, Map.of("01:30", 'B', "01:45", 'B'));
+        ZonedDateTime early = fallBack.atTime(1, 30).atZone(ZONE);
+        ZonedDateTime late = fallBack.atTime(1, 0).atZone(ZONE).withLaterOffsetAtOverlap();
+        day.getTimeSlots().put(GregorianCalendar.from(late), 'B');
+        day.getTimeSlots().put(GregorianCalendar.from(late.plusMinutes(15)), 'B');
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(booked(fallBack, "01:45", "01:14")));
+
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start)
+                .containsExactly(early, late.plusMinutes(15));
+        assertThat(loader.isOpen("101", early.plusMinutes(15), 15, SETTINGS, NOW)).isFalse();
+        assertThat(loader.isOpen("101", late, 15, SETTINGS, NOW)).isFalse();
     }
 
     @Test
@@ -171,7 +227,7 @@ class PortalOfferedSlotLoaderUnitTest {
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isTrue();
         assertThat(loader.isOpen("101", nine, 30, SETTINGS, NOW)).isFalse();
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, nine)).isFalse();
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:00", "09:14")));
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isFalse();
     }

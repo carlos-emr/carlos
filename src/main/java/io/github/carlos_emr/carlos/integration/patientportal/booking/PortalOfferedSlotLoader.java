@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -43,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -83,17 +83,32 @@ public class PortalOfferedSlotLoader {
      */
     public List<OpenTime> load(String providerNo, LocalDate from, LocalDate to, int count,
             Set<ZonedDateTime> exclude, PortalBookingSettings settings, ZonedDateTime now) {
-        if (count <= 0 || settings.offerableCodes().isEmpty() || to.isBefore(from)) {
+        ZonedDateTime earliest = now.plusHours(settings.leadHours());
+        return load(providerNo, from, to, count, settings.offerableCodes(), now.getZone(),
+                time -> !time.start().isBefore(earliest)
+                        && exclude.stream().noneMatch(taken -> taken.isEqual(time.start())));
+    }
+
+    /** Clinic self-booking uses an exact rolling window, including on the first and last day. */
+    List<OpenTime> loadAvailability(String providerNo, ZonedDateTime now, ZonedDateTime earliest,
+            ZonedDateTime endExclusive, int count, Set<Character> codes) {
+        if (!earliest.isBefore(endExclusive)) {
+            return List.of();
+        }
+        return load(providerNo, earliest.toLocalDate(), endExclusive.toLocalDate(), count, codes, now.getZone(),
+                time -> time.start().isAfter(now) && !time.start().isBefore(earliest)
+                        && time.start().isBefore(endExclusive));
+    }
+
+    private List<OpenTime> load(String providerNo, LocalDate from, LocalDate to, int count,
+            Set<Character> codes, ZoneId zone, Predicate<OpenTime> inWindow) {
+        if (count <= 0 || codes.isEmpty() || to.isBefore(from)) {
             return List.of();
         }
         LocalDate last = to.isAfter(from.plusDays(MAX_WINDOW_DAYS)) ? from.plusDays(MAX_WINDOW_DAYS) : to;
-        ZonedDateTime earliest = now.plusHours(settings.leadHours());
         List<Deque<OpenTime>> days = new ArrayList<>();
         for (LocalDate day = from; !day.isAfter(last); day = day.plusDays(1)) {
-            List<OpenTime> open = openTimes(providerNo, day, settings.offerableCodes(), now.getZone()).stream()
-                    .filter(time -> !time.start().isBefore(earliest))
-                    .filter(time -> exclude.stream().noneMatch(taken -> taken.isEqual(time.start())))
-                    .toList();
+            List<OpenTime> open = openTimes(providerNo, day, codes, zone).stream().filter(inWindow).toList();
             if (!open.isEmpty()) {
                 days.add(alternatingHalves(open));
             }
@@ -139,8 +154,12 @@ public class PortalOfferedSlotLoader {
         }
         int slotMinutes = schedule.getTimeSlotDurationMin();
         Map<Character, Integer> durations = new HashMap<>();
-        List<Appointment> booked = appointmentDao.findByProviderAndDayandNotStatus(
-                providerNo, Date.from(day.atStartOfDay(zone).toInstant()), CANCELLED);
+        ZonedDateTime dayEnd = day.plusDays(1).atStartOfDay(zone);
+        // Load the whole day so legacy appointments with NULL status still occupy time.
+        List<Appointment> booked = appointmentDao.findByDateRangeAndProvider(
+                Date.from(calendar.toInstant()), Date.from(dayEnd.toInstant()), providerNo).stream()
+                .filter(appointment -> !CANCELLED.equals(appointment.getStatus()))
+                .toList();
         List<OpenTime> open = new ArrayList<>();
         for (Map.Entry<Calendar, Character> slot : schedule.getTimeSlots().entrySet()) {
             Character code = slot.getValue();
@@ -149,7 +168,10 @@ public class PortalOfferedSlotLoader {
             }
             ZonedDateTime start = slot.getKey().toInstant().atZone(zone);
             int duration = durations.computeIfAbsent(code, unknown -> durationOf(unknown, slotMinutes));
-            if (coveredByCodes(schedule, start, duration, slotMinutes, codes, zone)
+            // The template is elapsed time from midnight, so a spring-forward day can spill
+            // into the next day's calendar. The appointments loaded above cover only this day.
+            if (start.toLocalDate().equals(day) && !start.plusMinutes(duration).isAfter(dayEnd)
+                    && coveredByCodes(schedule, start, duration, slotMinutes, codes, zone)
                     && booked.stream().noneMatch(appointment -> overlaps(appointment, start, duration, zone))) {
                 open.add(new OpenTime(providerNo, start, duration, code));
             }
@@ -189,9 +211,12 @@ public class PortalOfferedSlotLoader {
         }
         LocalDate day = start.toLocalDate();
         ZonedDateTime bookedStart = day.atTime(timeOf(appointment.getStartTime(), zone)).atZone(zone);
-        ZonedDateTime bookedEnd = day.atTime(timeOf(appointment.getEndTime(), zone)).atZone(zone).plusMinutes(1);
-        ZonedDateTime end = start.plus(Duration.ofMinutes(duration));
-        return bookedStart.isBefore(end) && start.isBefore(bookedEnd);
+        // TIME columns have no offset. On a fall-back day, the appointment may have
+        // started at the first occurrence and ended at the second, even if its clocks look reversed.
+        ZonedDateTime bookedEnd = day.atTime(timeOf(appointment.getEndTime(), zone)).atZone(zone)
+                .withLaterOffsetAtOverlap().plusMinutes(1);
+        ZonedDateTime end = start.plusMinutes(duration);
+        return bookedStart.isBefore(bookedEnd) && bookedStart.isBefore(end) && start.isBefore(bookedEnd);
     }
 
     /**
