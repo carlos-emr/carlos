@@ -286,15 +286,40 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         private void withOriginalReading() {
+            withOriginalReading("BP", "sitting position");
+        }
+
+        private void withOriginalReading(String type, String instruction) {
             when(mockMeasurementManager.correctMeasurement(any(), eq(123), eq(61), any())).thenAnswer(invocation -> {
                 Measurement original = new Measurement(61);
-                original.setType("BP");
-                original.setMeasuringInstruction("sitting position");
+                original.setType(type);
+                original.setMeasuringInstruction(instruction);
                 original.setDemographicId(123);
                 original.setProviderNo("654321");
                 java.util.function.UnaryOperator<Measurement> prepare = invocation.getArgument(3);
                 return prepare.apply(original);
             });
+        }
+
+        @Test
+        void shouldApplyUnicodeLimitForTheSelectedInstruction_whenCorrectingAReport() throws Exception {
+            allowWriteToExistingPatient();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), any())).thenReturn(true);
+            withOriginalReading("ECGT", "resting");
+            configureType("ECGT", "exercise", "11");
+            var rule = new Validations();
+            rule.setMaxLength(4);
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+            String report = "ECG" + new String(Character.toChars(0x1F493));
+            String body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("id", 61, "dataField", report, "measuringInstruction", "exercise"));
+
+            try (Response response = request().path("/measurements/123").put(Entity.json(body))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var replacement = responseJson(response).path("measurement");
+                assertThat(replacement.path("dataField").textValue()).isEqualTo(report);
+                assertThat(replacement.path("measuringInstruction").textValue()).isEqualTo("exercise");
+            }
         }
 
         @Test
