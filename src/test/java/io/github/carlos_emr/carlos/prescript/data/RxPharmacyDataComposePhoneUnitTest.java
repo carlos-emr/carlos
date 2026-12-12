@@ -115,10 +115,14 @@ class RxPharmacyDataComposePhoneUnitTest {
     @Test
     @DisplayName("should collapse embedded CR/LF runs so the note stays on one line")
     void shouldCollapseEmbeddedNewlines_forMultilinePhone() {
-        String phone = RxPharmacyData.composePharmacyPhone(
-                pharmacyWithPhones("416-555-0000\r\next 123", "416-555-0001\n\n"));
-
-        assertThat(phone).isEqualTo("416-555-0000 ext. 123 416-555-0001")
+        String source = "416-555-0000\r\next 123";
+        PharmacyInfo pharmacy = pharmacyWithPhones(source, "416-555-0001\n\n");
+        // A line break is a control character, so the setter preserves the legacy text.
+        // Only the chart note collapses the lines. It must leave the label as entered.
+        assertThat(pharmacy.getPhone1()).isEqualTo(source);
+        assertThat(pharmacy.phone1AsNumber().isUnreadable()).isTrue();
+        assertThat(RxPharmacyData.composePharmacyPhone(pharmacy))
+                .isEqualTo("416-555-0000 ext 123 416-555-0001")
                 .doesNotContain("\n", "\r");
     }
 
