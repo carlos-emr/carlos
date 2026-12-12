@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2c9c86fda115ed1d624ebcb648d6a633575cca84",
+  "comparisonSha256": "a447e8fcac20aedd6d9fcdbb2f5dca4cc976fccc1840417dfb0b764d5111a9bd",
+  "baselineCommit": "7f79bce7cc712147961b1969e15f2de9264fe1d6",
+  "baselineSourceTree": "2c9c86fda115ed1d624ebcb648d6a633575cca84",
+  "baselineTestRunCommit": "7f79bce7cc712147961b1969e15f2de9264fe1d6",
+  "baselineReportSha256": "1ba3edde4da461b3a043b7c9be76234aa31bc19de344b0f4edece721c00cddb2",
+  "baselineLane": "Focused CARLOS #7130 Client Manager measurement with the existing dispatch suite and two additional cases. Single Temurin 25.0.5+8 Surefire fork with JaCoCo 0.8.16. Complete release-lane coverage was outside this run.",
+  "baselineTestCounts": {
+    "tests": 20,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "41e4535c570fca0cb49e9dce8b2be41c37d46b0cb8371a7fdb25aef0f9125478",
+  "baselineTestReportsHashFormat": "SHA-256 of a one-line manifest containing '<sha256>  <original report filename>'",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0b3dca1b50c53e41fbf2958431310057a73c298a"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
