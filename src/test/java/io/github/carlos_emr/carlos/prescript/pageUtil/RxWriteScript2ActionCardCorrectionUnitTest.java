@@ -309,6 +309,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"1 drop OD x 7 days",
+            "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
@@ -329,19 +330,26 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).isEqualTo(directions);
     }
 
-    @Test
-    void shouldKeepManualDispensing_whenAnOralScheduleHasNoFrequencyCode() throws Exception {
-        card.setQuantity("12");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet PO 3 times a week for 4 weeks | 12",
+            "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
+            "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7",
+            "Take 1 tablet PO 2-3 times daily as needed | 12"})
+    void shouldKeepManualDispensing_whenAnOralScheduleHasNoFrequencyCode(String directions, String quantity) throws Exception {
+        card.setQuantity(quantity);
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
-        request.setParameter("instruction", "Take 1 tablet PO 3 times a week for 4 weeks");
+        request.setParameter("instruction", directions);
 
         action.updateDrug();
 
         assertThat(response.getStatus()).isEqualTo(200);
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.path("clearCalculatedQuantity").asBoolean()).isFalse();
-        assertThat(card.getQuantity()).isEqualTo("12");
+        assertThat(json.path("calQuantity").asText()).isEqualTo("0");
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getSpecial()).isEqualTo(directions);
         assertThat(card.getFrequencyCode()).isEmpty();
     }
 
@@ -367,6 +375,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days; recheck pressure daily",
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
+            "Instill 1 drop OD 2 or 3 times a day for 7 days",
+            "1 drop OS once or twice daily x 7 days", "1 drop per eye two or three times daily x 7 days",
+            "1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 1 drop twice daily in the left and right eyes for 7 days",
@@ -432,6 +443,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | 17",
             "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | 34",
             "Take 1 tablet PO 3 times a week for 4 weeks | 12",
+            "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
+            "Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily | 7",
+            "Take 1 tablet PO 2-3 times daily as needed | 12",
             "1 drop into the right eye BID x 7 days, do not use in left eye | 14",
             "1 drop in the left eye BID x 7 days. Do not instill in the right eye. | 14",
             "1 drop OD BID x 7 days (14 drops total), then stop | 14",
@@ -1068,6 +1082,52 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getRepeat()).isZero();
         verify(action, never()).persistStash(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void shouldValidateOnlyDirectionsOnEveryCard_whenLegacySaveAndPrintIncludesProductHeadings(int ambiguousCard)
+            throws Exception {
+        String paired = "SYNTHETIC DRUG\nInstill 1 drop in the right eye and 1 in the left twice weekly x 4 weeks";
+        String alternative = "VISION TEST DROPS\nInstill 1 drop OD 2 or 3 times a day for 7 days";
+        String footer = "\nQty:16 Repeats:0";
+        var other = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        other.setRandomId(2);
+        other.setBrandName(ambiguousCard == 2 ? "VISION TEST DROPS" : "SYNTHETIC DRUG");
+        other.setSpecial((ambiguousCard == 2 ? alternative : paired) + footer);
+        other.setQuantity("16");
+        other.setRepeat(0);
+        other.setTakeMin(1);
+        other.setTakeMax(1);
+        bean.getStashList().add(other);
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("draftRevision_2", other.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        request.setParameter("calculationAck_2", "0");
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+        action.setAction("updateAndPrint");
+        action.setGCN_SEQNO("123");
+        action.setBrandName(ambiguousCard == 1 ? "VISION TEST DROPS" : "SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setQuantity("16");
+        action.setRepeat(0);
+        action.setSpecial((ambiguousCard == 1 ? alternative : paired) + footer);
+
+        if (ambiguousCard == 0) {
+            assertThat(action.execute()).isEqualTo("viewScript");
+            verify(action).persistStash(mockLoggedInInfo, bean);
+            assertThat(card.getQuantity()).isEqualTo("16");
+            assertThat(card.getSpecial()).isEqualTo(paired + footer);
+        } else {
+            assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getQuantity()).isEqualTo("30");
+        }
     }
 
     @ParameterizedTest

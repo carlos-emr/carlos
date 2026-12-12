@@ -165,21 +165,30 @@ public class RxUtil {
     // Consume the entire phrase before matching its last word ("twice weekly" is two doses per week).
     private static final Pattern WRITTEN_FREQUENCY = Pattern.compile(
             "(?:(once|twice|thrice)|(" + COUNT + ")\\s*+(?:x|times?))" + PERIOD, Pattern.CASE_INSENSITIVE);
+    private static final String SHORT_FREQUENCY =
+            "(?:[BTQ](?:ID|\\.I\\.D\\.?)|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
+            + "|weekly|monthly|daily)";
+    private static final String RANGE_JOIN = "\\s*+(?:[-–—/]|to|or)\\s*+";
+    // A range can share its unit ("2 or 3 times daily") or use adverbs ("once or twice a week").
+    // Check both ends before a search for a single frequency can consume just the last one.
     private static final Pattern FREQUENCY_RANGE = Pattern.compile(
-            "(?i)\\b" + COUNT + "\\h*+(?:[-–]|to)\\h*+" + COUNT + "\\h*+(?:x|times?)" + PERIOD);
+            "(?i)\\b(?:(?:once|twice|thrice|" + COUNT + "(?:\\s*+(?:x|times?))?)"
+            + RANGE_JOIN + WRITTEN_FREQUENCY.pattern() + "|"
+            + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))");
     private static final String TWICE_WEEKLY = "twice weekly";
     /** OD is resolved separately because it can also name the eye. */
     private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s)(?:" + WRITTEN_FREQUENCY.pattern()
-            + "|(?:[BTQ](?:ID|\\.I\\.D\\.?)|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
-            + "|weekly|monthly|daily)(?=$|[\\s,.;:]))");
+            + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))");
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
-    private static final String FOLLOW_UP = "(?:recheck|check|review|reassess|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
+    private static final String FOLLOW_UP = "(?:recheck|checks?|review|reassess|monitor(?:ing)?|measure|record|test|follow[ -]?up|f/u|rtc"
             + "|return\\h++(?:in|to\\h++clinic|for))\\b";
     private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
     private static final String SUPPLY = "(?:dispense|disp|qty|quantity|supply|mitte)\\b";
+    // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
+    private static final String INLINE_SUPPLY = "\\h++[0-9]++\\h++[a-z]++\\h++(?:po|sl|by\\h++mouth|orally)\\b";
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
-            + "(?:" + FOLLOW_UP + "|" + SUPPLY + ")");
+            + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))|\\(\\h*+" + FOLLOW_UP);
     // "In 7 days" specifies a delay or an appointment, never a seven-day supply.
     private static final Pattern DELAY_INTERVAL = Pattern.compile(
             "(?i)\\bin\\h++[0-9]++\\h*+(?:days?|weeks?|months?|mo|[dwm]|/\\h*+(?:7|52|12))\\b");
@@ -1005,7 +1014,8 @@ public class RxUtil {
     public static String wholeDurationUnits(String quantity, RxPrescriptionData.Prescription rx, String durationUnit) {
         DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
         if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
-        int sites = dispensingSites(rx.getSpecial());
+        int sites = quantitySuggestionSites(rx);
+        if (sites == 0) return null;
         if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
             ExactAmount dose = new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator());
             return durationCoveredBy(parsedQuantity.text(), dose.times(sites),
@@ -1191,19 +1201,13 @@ public class RxUtil {
         return site.find() ? "" : route;
     }
 
-    /** Resolve OD only from the administered direction, independently of monitoring and dispensing prose. */
+    /** Only the administered direction can supply a frequency, even for a route without an eye abbreviation. */
     private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
-        String dosing = instructions;
-        EyePair pair = EyePair.NONE;
-        if (eyeContext || OD_ABBREVIATION.matcher(instructions).find() || OTHER_EYE_ABBREVIATION.matcher(instructions).find()) {
-            dosing = eyeContext ? eyeDoseClause(instructions).text() : dosingClause(instructions);
-            if (eyeContext) {
-                pair = separateEyeDoses(dosing);
-                if (pair == EyePair.UNSUPPORTED) return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
-            }
-            // Retain the original character offsets that the dose parser uses for a parenthesized schedule.
-            dosing = dosing.replace('(', ' ').replace(')', ' ');
-        }
+        String dosing = eyeContext ? eyeDoseClause(instructions).text() : dosingClause(instructions);
+        EyePair pair = eyeContext ? separateEyeDoses(dosing) : EyePair.NONE;
+        if (pair == EyePair.UNSUPPORTED) return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
+        // Retain the original character offsets that the dose parser uses for a parenthesized schedule.
+        dosing = dosing.replace('(', ' ').replace(')', ' ');
         Matcher od = OD_ABBREVIATION.matcher(dosing);
         boolean hasOd = od.find();
         // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
@@ -1211,11 +1215,13 @@ public class RxUtil {
         String route = readRoute(routeText);
         if (pair == EyePair.EQUAL) route = "OU";
         else if (eyeContext && dispensingSites(instructions) == 0) return new DirectionSchedule(route, null, CLARIFY_ALLOCATION);
-        if (FREQUENCY_RANGE.matcher(dosing).find()) return new DirectionSchedule(route, null, CLARIFY_FREQUENCY);
+        boolean eyeOrOd = hasOd || eyeContext || isEyeSite(route);
+        if (FREQUENCY_RANGE.matcher(dosing).find()) {
+            return new DirectionSchedule(route, null, eyeOrOd ? CLARIFY_FREQUENCY : null);
+        }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
         String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
-        boolean eyeOrOd = hasOd || eyeContext || isEyeSite(route);
         // A written schedule without a matching code can still be dispensed manually.
         // Never infer a frequency from its last word or waive an ambiguous eye direction.
         if ("".equals(code)) return new DirectionSchedule(route, null, eyeOrOd ? CLARIFY_FREQUENCY : null);
@@ -1367,6 +1373,22 @@ public class RxUtil {
         ExactAmount dose = ExactAmount.parse(convertWordToNumerical(total));
         ExactAmount perEye = ExactAmount.parse(convertWordToNumerical(each));
         return dose.compareValueTo(perEye.times(2)) == 0;
+    }
+
+    /**
+     * Number of sites to multiply by when converting between a structured dose and a supply.
+     * The legacy editor stores the dose per eye for an explicit per-eye direction, but stores
+     * the full dose for an allocated total. A taper's first dose cannot describe the course.
+     *
+     * @param rx staged prescription, possibly with a product heading and dispensing footer
+     * @return two for a per-eye dose, one for a single dose or total, zero to withhold a suggestion
+     */
+    public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
+        String directions = trimSpecial(rx);
+        if (hasMultipleDosingSteps(directions) || eyeDirectionClarification(directions, rx.getDrugForm()) != null) {
+            return 0;
+        }
+        return dispensingSites(directions);
     }
 
     /**
