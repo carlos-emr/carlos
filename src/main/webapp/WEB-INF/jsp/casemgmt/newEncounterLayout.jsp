@@ -47,7 +47,6 @@
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@page import="java.util.Enumeration" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
@@ -362,7 +361,7 @@
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-qjfBFWyf73cFlWDIiRjySvjNjLXROzEkpbwFO+criFteyo5k4UC0Q1lrzsiHNvQe"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-wRHf5xv6w5Liw3C7AirSG3t8CRF+khNVG1uf3/2aIZ1pSyoOFoojSC5zcQP6zWHb"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-mAcPl/4dqIVHGqGBUFJxxaWvGpapsXL017nyc1cp1F4TJCTtfOrTI6QK8FzdcRy1"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,

@@ -155,22 +155,33 @@ function initializeNoteBatch(container) {
 
     if (data.sameUser === 'true') {
         var viewEditedNote = confirm("You have started to edit this note in another window at " + data.lockAddress + ".\nDo you wish to continue?");
-        if (viewEditedNote) {
-            doscroll();
-            var params = "method=updateNoteLock&demographicNo=" + demographicNo;
-            jQuery.ajax({
-                type: "POST",
-                url: chartActionUrl("/CaseManagementEntry"),
-                data: params,
-                success: function () {
-                    //force save when exiting chart in case we loaded edited note in other chart
-                    origCaseNote += ".";
-                    tmpSaveNeeded = true;
-                }
-            });
-        } else {
-            window.close();
+        if (!viewEditedNote) {
+            // The lock stays with the other editor. A tab opened by the user may
+            // refuse close(), so leave no writable editor or running draft timer.
+            lostNoteLock = true;
+            needToReleaseLock = false;
+            clearAutoSaveTimer();
+            const form = document.forms.caseManagementEntryForm;
+            form.inert = true;
+            // Keep the explanation readable by assistive technology outside the inert form.
+            const status = document.getElementById("autosaveTime");
+            if (status) form.before(status);
+            showAutosaveStatus("conflict", draftSaveConflictMessage);
+            encounterWindow().close();
+            return;
         }
+        doscroll();
+        var params = "method=updateNoteLock&demographicNo=" + demographicNo;
+        jQuery.ajax({
+            type: "POST",
+            url: chartActionUrl("/CaseManagementEntry"),
+            data: params,
+            success: function () {
+                //force save when exiting chart in case we loaded edited note in other chart
+                origCaseNote += ".";
+                tmpSaveNeeded = true;
+            }
+        });
     }
 
     jQuery(document).ready(function () {

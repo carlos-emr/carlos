@@ -1445,10 +1445,33 @@
       }
     }
 
+    // Read the current frame on each click. A save can replace its editor, and a
+    // loading or error page has no editor to consult.
+    function prepareToLeaveChart() {
+      var frame = doc.getElementById('cs-notes-frame');
+      var notes = frame && frame.contentDocument && frame.contentWindow;
+      return !notes || typeof notes.prepareToLeaveEncounter !== 'function' || notes.prepareToLeaveEncounter();
+    }
+
+    var legacyLink = doc.getElementById('cs-legacy-link');
+    if (legacyLink && !template) {
+      legacyLink.addEventListener('click', function (event) {
+        // Opening another tab or window leaves this note and its autosave alone.
+        if (event.defaultPrevented || event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        if (!prepareToLeaveChart()) {
+          event.preventDefault();
+        }
+      });
+    }
+
     var reloadButton = doc.getElementById('cs-layout-reload-button');
     if (reloadButton) {
       reloadButton.addEventListener('click', function () {
-        root.location.reload();
+        if (prepareToLeaveChart()) {
+          root.location.reload();
+        }
       });
     }
 

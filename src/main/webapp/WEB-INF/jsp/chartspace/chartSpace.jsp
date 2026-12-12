@@ -536,7 +536,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-TLYD53Tt4XOVn395VTf8sZ2lFD4gnJ6Pl7tk413x1RLa7uxGwEvbfVY7LvCve4hT"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/lgKAcqZJYS0zgBeFm1sfkLhxPkMBPRF0kfpcW8n2F8XfQ5u6ilYKQpz4zvBu5CG"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RJlmbEiC8z5tBCcTplyy9/ZEg009yi1UC7uyrL1fRPKRd4d4riv2+rr82cTRJKqZ"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Mhh7LS7sEt46QeU8+cQodI03OHp4g34lw6/II0iTiZk9t2sIgzWZ5QyEh2+8S5Xl"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-61/gP6T/1B/o7mGr/WicbRamEVI9KSQhGOe5uaywH2IGEsw1N1WfRR22GcnF2+YZ"></script>
 <%-- Non-executable page data. The browser decodes attributes before JSON.parse.
      Label paths below are fixed by the view. Translations are text, never code. --%>
 <div hidden id="cs-config"

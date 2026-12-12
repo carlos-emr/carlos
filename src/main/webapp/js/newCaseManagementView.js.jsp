@@ -4063,9 +4063,9 @@ function updateCPPNote() {
         return top && top !== window ? top : window;
     }
 
-    function closeEnc(e) {
-        Event.stop(e);
-        // An unconfirmed save or incoming clinical text must settle before Close discards the editor.
+    // Exit and ChartSpace navigation both discard this editor. Keep autosave running
+    // if the provider stays, including when a save or incoming text is still pending.
+    function prepareToLeaveEncounter() {
         if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
             alert(noteSavingMessage);
             return false;
@@ -4073,17 +4073,18 @@ function updateCPPNote() {
         var editor = $(caseNote);
         var observationDate = $("observationDate");
         // Losing write authority never makes unsaved note changes safe to discard.
-        if ((editor && origCaseNote != editor.value)
-                || (observationDate && origObservationDate != observationDate.value) || noteIssuesChanged) {
-            if (confirm(closeWithoutSaveMsg)) {
-                clearAutoSaveTimer();
-                encounterWindow().close();
-            }
-        } else {
-            clearAutoSaveTimer();
+        var unsaved = (editor && origCaseNote !== editor.value)
+                || (observationDate && origObservationDate !== observationDate.value) || noteIssuesChanged;
+        if (unsaved && !confirm(closeWithoutSaveMsg)) return false;
+        clearAutoSaveTimer();
+        return true;
+    }
+
+    function closeEnc(e) {
+        Event.stop(e);
+        if (prepareToLeaveEncounter()) {
             encounterWindow().close();
         }
-
         return false;
     }
 

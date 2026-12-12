@@ -55,7 +55,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="java.util.Enumeration" %>
 
-<%@page import="java.util.List, java.util.ArrayList, java.util.Enumeration, java.util.Iterator, java.text.SimpleDateFormat, java.util.Calendar, java.util.Date, java.text.ParseException" %>
+<%@page import="java.util.ArrayList, java.util.Iterator, java.text.SimpleDateFormat, java.util.Calendar, java.util.Date, java.text.ParseException" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty, io.github.carlos_emr.carlos.casemgmt.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.*" %>

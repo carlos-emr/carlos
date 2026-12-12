@@ -65,21 +65,24 @@ class CaseManagementAutoSaveRegressionTest {
     void closeEncShouldNotSubmitCancelForDirtyNotes() throws IOException {
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
 
-        int closeEncStart = js.indexOf("function closeEnc(");
-        assertThat(closeEncStart)
-                .as("closeEnc handler must exist")
+        int guardStart = js.indexOf("function prepareToLeaveEncounter(");
+        assertThat(guardStart)
+                .as("Exit and ChartSpace must share the same unsaved-change check")
                 .isGreaterThan(0);
+        int closeEncStart = js.indexOf("function closeEnc(");
+        assertThat(closeEncStart).isGreaterThan(guardStart);
         int closeEncEnd = js.indexOf("\n    }", closeEncStart);
         assertThat(closeEncEnd).isGreaterThan(closeEncStart);
-        String closeEncBody = js.substring(closeEncStart, closeEncEnd);
+        String closeEncBody = js.substring(guardStart, closeEncEnd);
 
         assertThat(closeEncBody)
                 .as("closeEnc must not re-introduce the method=cancel submit that wiped autosave drafts (#1873)")
                 .doesNotContain("frm.method.value = \"cancel\"")
                 .doesNotContain("method.value = 'cancel'");
-        assertThat(closeEncBody).contains("clearAutoSaveTimer()");
+        assertThat(js.substring(guardStart, closeEncStart)).contains("clearAutoSaveTimer()");
         // Exit closes the encounter window: this one, or the ChartSpace page holding its notes frame (#4349).
-        assertThat(closeEncBody).contains("encounterWindow().close()");
+        assertThat(js.substring(closeEncStart, closeEncEnd))
+                .contains("if (prepareToLeaveEncounter())", "encounterWindow().close()");
         assertThat(js).contains("return top && top !== window ? top : window;");
     }
 

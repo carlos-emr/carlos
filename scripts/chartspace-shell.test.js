@@ -1204,3 +1204,98 @@ test('a missing widget renderer warns without blocking the other clinical boxes'
   assert.equal(byClass(shell.doc.body, 'cs-block').some(el => el.getAttribute('data-block') === 'allergies'), true);
   assert.equal(layout.widgets.w1.type, 'future');
 });
+
+// Run the same leave decision the notes frame uses for Exit, including its draft timer.
+function encounterFrame() {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js.jsp'), 'utf8');
+  const fields = { editor: { value: 'initial' }, observationDate: { value: 'today' } };
+  const calls = [];
+  const frame = vm.createContext({
+    caseNote: 'editor', origCaseNote: 'initial', origObservationDate: 'today', noteIssuesChanged: false,
+    noteSaveAwaitingConfirmation: false, heldNoteInsertions: [], noteSavingMessage: 'saving',
+    closeWithoutSaveMsg: 'discard?', $: id => fields[id], alert: message => calls.push(message),
+    confirm: message => { calls.push(message); return false; },
+    clearAutoSaveTimer: () => calls.push('stop autosave')
+  });
+  vm.runInContext(source.slice(source.indexOf('    var closeWithoutSaveMsg;'),
+    source.indexOf('    // Bind each newly rendered editor')), frame);
+  return { frame, fields, calls };
+}
+
+async function chartNavigation() {
+  const { frame, fields, calls } = encounterFrame();
+  const { $ } = await startShell(OK_JSON, undefined, {}, {
+    location: { reload: () => calls.push('reload') }
+  }, doc => {
+    const notes = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame' });
+    notes.contentWindow = frame;
+    notes.contentDocument = {};
+    make(doc, doc.body, 'a', { id: 'cs-legacy-link' });
+    make(doc, doc.body, 'button', { id: 'cs-layout-reload-button' });
+  });
+  return { frame, fields, calls, legacy: $('cs-legacy-link'), reload: $('cs-layout-reload-button') };
+}
+
+for (const change of ['text', 'date', 'issues']) {
+  test(`legacy navigation and layout reload keep unsaved ${change} changes when canceled`, async () => {
+    const { frame, fields, calls, legacy, reload } = await chartNavigation();
+    if (change === 'text') fields.editor.value = 'new text';
+    if (change === 'date') fields.observationDate.value = 'yesterday';
+    if (change === 'issues') frame.noteIssuesChanged = true;
+    assert.equal(legacy.dispatch('click').defaultPrevented, true);
+    reload.click();
+    assert.deepEqual(calls, ['discard?', 'discard?']);
+    frame.confirm = () => true;
+    reload.click();
+    assert.deepEqual(calls.slice(2), ['stop autosave', 'reload']);
+  });
+}
+
+test('a pending save or held insertion blocks chart navigation without offering discard', async () => {
+  const { frame, calls, legacy, reload } = await chartNavigation();
+  frame.noteSaveAwaitingConfirmation = true;
+  reload.click();
+  frame.noteSaveAwaitingConfirmation = false;
+  frame.heldNoteInsertions.push('pending text');
+  assert.equal(legacy.dispatch('click').defaultPrevented, true);
+  assert.deepEqual(calls, ['saving', 'saving']);
+  frame.heldNoteInsertions.length = 0;
+  assert.equal(legacy.dispatch('click').defaultPrevented, false);
+  assert.deepEqual(calls.slice(2), ['stop autosave']);
+});
+
+test('opening the legacy chart in another tab keeps the draft timer running', async () => {
+  const { fields, calls, legacy } = await chartNavigation();
+  fields.editor.value = 'new text';
+  for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
+    assert.equal(legacy.dispatch('click', modifier).defaultPrevented, false);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('declining lock transfer closes the chart and leaves the form inactive even if close is blocked', () => {
+  const { frame, calls } = encounterFrame();
+  const status = {};
+  const form = { before: element => { form.notice = element; } };
+  const batch = {
+    dataset: { size: '0', maxId: '0', savedId: '0', initial: 'true', sameUser: 'true' },
+    remove() {}, querySelectorAll: () => []
+  };
+  Object.assign(frame, {
+    window: { top: { close: () => calls.push('close chart') } },
+    document: { addEventListener() {}, forms: { caseManagementEntryForm: form },
+      getElementById: id => id === 'autosaveTime' ? status : { value: '' }, querySelector: () => null },
+    confirm: () => false, lostNoteLock: false, needToReleaseLock: true,
+    draftSaveConflictMessage: 'conflict', showAutosaveStatus: state => calls.push(state),
+    setTimer: () => assert.fail('no autosave without the lock'),
+    setupNotes: () => assert.fail('do not start an editor after Cancel')
+  });
+  require('node:vm').runInContext(fs.readFileSync(path.join(JS_DIR, '../chartNotes.js'), 'utf8'), frame);
+  frame.initializeNoteBatch({ querySelector: () => batch });
+  assert.equal(form.inert, true);
+  assert.equal(form.notice, status);
+  assert.equal(frame.lostNoteLock, true);
+  assert.equal(frame.needToReleaseLock, false);
+  assert.deepEqual(calls, ['stop autosave', 'conflict', 'close chart']);
+});

@@ -16,7 +16,9 @@ Choose how far your changes should reach **before** opening the editor.
 
 Both editors show an invented patient. Use **No data**, **Some data** and **Lots of data** to see how empty and crowded charts behave. The sample choice does not select a real patient. The editor requires preference write access. Saving or resetting a clinic default requires administrator write access.
 
-**Save any unfinished encounter note before reloading the chart.** Adding or changing a widget can require a reload. A reload does not save the note. A temporary preview belongs to the current patient and window. Do not rely on it surviving a patient change or the end of a session.
+Adding or changing a widget can require a reload. A temporary preview belongs to the current patient and window. Do not rely on it surviving a patient change or the end of a session.
+
+**Save your note before switching charts or reloading.** When you choose **Open legacy eChart** or **Reload the chart**, the editor asks before discarding unsaved text, an observation date change or changes to selected issues. Choose **Cancel** to keep editing. If a save is awaiting confirmation or incoming text is pending, wait for it to finish and try again.
 
 ## Which layout wins
 
