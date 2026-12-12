@@ -145,6 +145,17 @@ class CdsExportNoteAccessDaoMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldAllowANewProviderToReadAnUnscopedNoteDespiteARetainedAdmission() {
+        fixture(false, () -> {
+            admission(id);
+            sql.update("update admission set admission_status='discharged', discharge_date='2000-01-02' where am_id=?", id);
+            assertThat(notes.canReadChart(provider, id)).isTrue();
+            assertThat(read(new CdsExportNoteAccessDto(id, id, "0", Integer.toString(id)))).isTrue();
+            assertThat(read(scope())).isFalse();
+        });
+    }
+
+    @Test
     void shouldUseExplicitRoleAndAllRoleGrants_onlyInTheNotesProgram() {
         fixture(
                 () -> {
@@ -600,6 +611,10 @@ class CdsExportNoteAccessDaoMariaDbIntegrationTest {
     }
 
     private void fixture(Runnable assertions) {
+        fixture(true, assertions);
+    }
+
+    private void fixture(boolean programsEnabled, Runnable assertions) {
         transaction.executeWithoutResult(
                 status -> {
                     status.setRollbackOnly();
@@ -661,7 +676,12 @@ class CdsExportNoteAccessDaoMariaDbIntegrationTest {
                                 + " values(?,?,'Synthetic CDS access fixture')",
                             id + 1,
                             "CdsOther" + id);
-                    assertions.run();
+                    var settings = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+                    org.mockito.Mockito.when(settings.isProgramsEnabled()).thenReturn(programsEnabled);
+                    try (var configuration = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+                        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(settings);
+                        assertions.run();
+                    }
                 });
     }
 

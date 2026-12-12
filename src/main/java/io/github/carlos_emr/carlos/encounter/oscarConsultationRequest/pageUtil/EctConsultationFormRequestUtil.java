@@ -68,6 +68,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class EctConsultationFormRequestUtil {
 
+    public String editVersion;
+    public String directoryConsultantName = "";
+    public String appointmentNo;
     public String patientName;
     public String patientFirstName;
     public String patientLastName;
@@ -244,11 +247,22 @@ public class EctConsultationFormRequestUtil {
     }
 
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id) {
+        return estRequestFromId(loggedInInfo, id, false);
+    }
 
+    public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id, boolean editing) {
+
+        ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
+        List<ConsultationRequestExt> extras = cr == null ? List.of() : consultationRequestExtDao.getConsultationRequestExts(cr.getId());
+        if (editing && cr != null) {
+            editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class).findByRequestId(cr.getId()));
+        }
+        return loadStoredRequest(loggedInInfo, id, cr, extras);
+    }
+
+    boolean loadStoredRequest(LoggedInInfo loggedInInfo, String id, ConsultationRequest cr, List<ConsultationRequestExt> extras) {
         boolean verdict = true;
-
-		ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
-		
         Map<String, String> extensions = new HashMap<>();
         if (cr != null) {
             // The consultant's phone, fax and address the form shows for a saved request: those of
@@ -256,9 +270,9 @@ public class EctConsultationFormRequestUtil {
             // (as OSCAR 19 did) showed, and armed Fax with, an unrelated specialist's number when the
             // request's specialist was gone (#6933). With no specialist they stay empty.
             if (cr.getSpecialistId() != null) {
-                getSpecailistsName(cr.getSpecialistId().toString());
+                directoryConsultantName = getSpecailistsName(cr.getSpecialistId().toString());
             }
-            for (ConsultationRequestExt ext : consultationRequestExtDao.getConsultationRequestExts(cr.getId())) {
+            for (ConsultationRequestExt ext : extras) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }
 			fdid = cr.getFdid();
@@ -319,6 +333,7 @@ public class EctConsultationFormRequestUtil {
 			setAppointmentInstructionsLabel( cr.getAppointmentInstructionsLabel() );
 			letterheadName = cr.getLetterheadName();
 			letterheadTitle = extensions.get("letterheadTitle");
+            appointmentNo = extensions.get("appNo");
 			letterheadAddress = cr.getLetterheadAddress();
 			letterheadPhone = cr.getLetterheadPhone();
 			letterheadFax = cr.getLetterheadFax();

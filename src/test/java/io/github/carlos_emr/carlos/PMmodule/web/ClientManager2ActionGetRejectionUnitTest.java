@@ -59,14 +59,12 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientManagerFormBean;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -75,9 +73,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * Client management refuses each of its writes (admissions, discharges, referrals, service
- * restrictions and joint admissions) unless the request is a POST, before any manager is touched,
- * and still opens the client page and its program pickers on GET. FAKE ids only.
+ * Client management refuses each of its writes (referrals and service restrictions) unless the
+ * request is a POST, before any manager is touched, answers the retired admission names with 410
+ * whatever the method, and still opens the client page and its program pickers on GET. FAKE ids
+ * only.
  *
  * @since 2026-12-09
  */
@@ -90,7 +89,6 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private AdmissionManager admissionManager;
     private ClientManager clientManager;
     private ClientRestrictionManager clientRestrictionManager;
     private ProgramManager programManager;
@@ -107,7 +105,6 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_pmm_management"), eq("w"), any()))
                 .thenReturn(true);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        admissionManager = createAndRegisterMock(AdmissionManager.class);
         clientManager = createAndRegisterMock(ClientManager.class);
         clientRestrictionManager = createAndRegisterMock(ClientRestrictionManager.class);
         programManager = createAndRegisterMock(ProgramManager.class);
@@ -137,8 +134,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
      * {@link #shouldListEveryWriteHere_forTheActionsOwnSet()} keeps the two lists equal.
      */
     private static final List<String> WRITE_METHODS = List.of(
-            "admit", "discharge", "discharge_community", "override_restriction", "refer",
-            "remove_joint_admission", "save_joint_admission", "service_restrict", "terminate_early");
+            "override_restriction", "refer", "service_restrict", "terminate_early");
 
     static Stream<String> writeMethods() {
         return WRITE_METHODS.stream();
@@ -169,7 +165,6 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("id", "20");
             request.setParameter("clientId", "20");
             request.setParameter("restrictionId", "70");
-            request.setParameter("admissionId", "40");
             response = new MockHttpServletResponse();
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
@@ -179,7 +174,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).as("%s method=%s", verb, method).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
-        verifyNoInteractions(admissionManager, clientManager, clientRestrictionManager, programManager);
+        verifyNoInteractions(clientManager, clientRestrictionManager, programManager);
     }
 
     @Test
@@ -196,7 +191,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
 
         assertThat(disconnectedResponse.getHeader("Allow")).isEqualTo("POST");
         verify(disconnectedResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(admissionManager, clientManager, clientRestrictionManager, programManager);
+        verifyNoInteractions(clientManager, clientRestrictionManager, programManager);
     }
 
     @Test
@@ -214,20 +209,20 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("edit");
     }
 
-    @Test
-    void shouldAdmitToTheSelectedProgram_whenAnAuthenticatedUserPosts() throws Exception {
-        ClientManager2Action action = prepareAuthenticatedPost("admit");
-        Admission admission = new Admission();
-        admission.setDischargeNotes("FAKE discharge notes");
-        admission.setAdmissionNotes("FAKE admission notes");
-        action.setAdmission(admission);
-        Program program = action.getProgram();
-        when(programManager.getProgram("10")).thenReturn(program);
+    @ParameterizedTest(name = "retired method={0} on {1}")
+    @CsvSource({"admit,GET", "admit,POST", "discharge,GET", "discharge,POST", "view_admission,GET",
+            "save_joint_admission,POST", "admit_select_program,GET"})
+    void shouldAnswerGone_whenARetiredAdmissionMethodIsRequested(String method, String verb) {
+        // Retired before the POST check: the client is told the feature is gone, not to repost.
+        request.setMethod(verb);
+        request.setParameter("method", method);
+        request.setParameter("id", "20");
 
-        assertThat(action.execute()).isEqualTo("edit");
+        assertThat(new ClientManager2Action().execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(admissionManager).processAdmission(20, "999998", program,
-                "FAKE discharge notes", "FAKE admission notes", false);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_GONE);
+        assertThat(response.getHeader("Allow")).isNull();
+        verifyNoInteractions(clientManager, clientRestrictionManager, programManager);
     }
 
     @Test
@@ -288,11 +283,11 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         request.getSession(false).removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
 
         assertThatThrownBy(() -> new ClientManager2Action().execute()).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(securityInfoManager, admissionManager, clientManager, clientRestrictionManager, programManager);
+        verifyNoInteractions(securityInfoManager, clientManager, clientRestrictionManager, programManager);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"admit", "refer", "service_restrict", "terminate_early", "override_restriction"})
+    @ValueSource(strings = {"refer", "service_restrict", "terminate_early", "override_restriction"})
     void shouldRefuseBeforeTheWrite_whenTheSessionEndsAfterThePermissionCheck(String method) {
         request.setMethod("POST");
         request.setParameter("method", method);
@@ -304,13 +299,12 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         });
 
         assertThatThrownBy(() -> new ClientManager2Action().execute()).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(admissionManager, clientManager, clientRestrictionManager, programManager);
+        verifyNoInteractions(clientManager, clientRestrictionManager, programManager);
         assertThat(response.getHeader("Allow")).isNull();
     }
 
     @ParameterizedTest(name = "method={0} opens on GET")
-    @CsvSource({"edit,", "admit_select_program,do_admit", "discharge_select_program,do_discharge",
-            "refer_select_program,do_refer", "restrict_select_program,do_restrict"})
+    @CsvSource({"edit,", "refer_select_program,do_refer", "restrict_select_program,do_restrict"})
     void shouldRenderTheClientView_whenAReadIsAGet(String method, String pickerFlag) {
         request.setParameter("method", method);
         Demographic client = prepareClientForEdit();
@@ -327,7 +321,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("edit");
 
         assertThat(request.getAttribute("client")).isSameAs(client);
-        for (String flag : List.of("do_admit", "do_discharge", "do_refer", "do_restrict")) {
+        for (String flag : List.of("do_refer", "do_restrict")) {
             assertThat(request.getAttribute(flag)).as(flag).isEqualTo(flag.equals(pickerFlag) ? Boolean.TRUE : null);
         }
         assertThat(response.getStatus()).isEqualTo(200);
@@ -388,22 +382,5 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         action.setProgram(program);
         action.setView(view);
         return action;
-    }
-
-    @Test
-    void shouldRenderTheAdmissionDetails_whenTheRequestIsAGet() {
-        request.setParameter("method", "view_admission");
-        request.setParameter("admissionId", "40");
-        Admission admission = new Admission();
-        admission.setClientId(20);
-        admission.setProviderNo("999998");
-        when(admissionManager.getAdmission(40L)).thenReturn(admission);
-        ClientManager2Action action = new ClientManager2Action();
-
-        assertThat(action.execute()).isEqualTo("view_admission");
-
-        assertThat(action.getAdmission()).isSameAs(admission);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getHeader("Allow")).isNull();
     }
 }

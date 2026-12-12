@@ -557,7 +557,7 @@ public final class EDocUtil {
             }
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -640,7 +640,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -660,7 +660,7 @@ public final class EDocUtil {
             edocList.add(edoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             edocList = documentFacilityFiltering(loggedInInfo, edocList);
         }
 
@@ -683,7 +683,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -835,7 +835,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 

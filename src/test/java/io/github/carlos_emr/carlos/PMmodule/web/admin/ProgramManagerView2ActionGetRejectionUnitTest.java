@@ -56,13 +56,12 @@ import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -71,9 +70,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * The program view refuses each of its writes (admissions, discharges, team and status changes and
- * queue rejections) unless the request is a POST, before any manager is touched, and still opens
- * the page and its client pickers on GET. FAKE ids only.
+ * The program view refuses its write (a queue rejection) unless the request is a POST, before any
+ * manager is touched, and still opens the page and its client picker on GET. With Programs
+ * switched off the view answers 503 whatever the method. FAKE ids only.
  *
  * @since 2026-12-09
  */
@@ -86,15 +85,16 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private AdmissionManager admissionManager;
     private ClientManager clientManager;
     private ProgramManager programManager;
     private ProgramQueueManager programQueueManager;
+    private CarlosProperties configuration;
+    private MockedStatic<CarlosProperties> programProperties;
 
     @BeforeEach
     void setUp() {
         // The action resolves its collaborators in field initializers; a plain mock of each is
-        // enough, and the four write-side managers are kept to prove nothing reached them.
+        // enough, and the write-side managers are kept to prove nothing reached them.
         springUtilsMock.when(() -> SpringUtils.getBean(any(Class.class)))
                 .thenAnswer(invocation -> mockedBeans.computeIfAbsent(invocation.getArgument(0),
                         type -> mock((Class<?>) type)));
@@ -102,7 +102,6 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_pmm_management"), anyString(), any()))
                 .thenReturn(true);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        admissionManager = createAndRegisterMock(AdmissionManager.class);
         clientManager = createAndRegisterMock(ClientManager.class);
         programManager = createAndRegisterMock(ProgramManager.class);
         programQueueManager = createAndRegisterMock(ProgramQueueManager.class);
@@ -116,10 +115,16 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        // The program view answers only while Programs are switched on.
+        configuration = spy(CarlosProperties.getInstance());
+        doReturn(true).when(configuration).isProgramsEnabled();
+        programProperties = mockStatic(CarlosProperties.class);
+        programProperties.when(CarlosProperties::getInstance).thenReturn(configuration);
     }
 
     @AfterEach
     void tearDown() {
+        programProperties.close();
         servletActionContextMock.close();
     }
 
@@ -144,12 +149,6 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("id", "10");
             request.setParameter("clientId", "20");
             request.setParameter("queueId", "30");
-            request.setParameter("admissionId", "40");
-            request.setParameter("teamId", "50");
-            request.setParameter("clientStatusId", "60");
-            request.setParameter("type", "community");
-            request.setParameter("batch_discharge_community_program", "10");
-            request.setParameter("checked_40", "on");
             response = new MockHttpServletResponse();
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
@@ -159,27 +158,36 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).as("%s method=%s", verb, method).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
-        verifyNoInteractions(admissionManager, clientManager, programManager, programQueueManager);
+        verifyNoInteractions(clientManager, programManager, programQueueManager);
     }
 
     @Test
-    void shouldDischargeTheCheckedAdmission_whenTheBatchDischargeIsAPost() throws Exception {
+    void shouldRefuseAGetWrite_whenProgramsAreSwitchedOff() {
+        doReturn(false).when(configuration).isProgramsEnabled();
+        request.setParameter("method", "reject_from_queue");
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
+
+        assertThat(new ProgramManagerView2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(clientManager, programManager, programQueueManager);
+    }
+
+    @Test
+    void shouldAnswerUnavailable_whenProgramsAreSwitchedOffForAPostedRejection() {
+        doReturn(false).when(configuration).isProgramsEnabled();
         request.setMethod("POST");
-        request.setParameter("method", "batch_discharge");
-        request.setParameter("type", "service");
-        request.setParameter("checked_40", "on");
-        Admission admission = new Admission();
-        when(admissionManager.getAdmission(40L)).thenReturn(admission);
-        ProgramManagerView2Action action = spy(new ProgramManagerView2Action());
-        doReturn("").when(action).getText(anyString(), anyString());
+        request.setParameter("method", "reject_from_queue");
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
 
-        String result = action.execute();
+        assertThat(new ProgramManagerView2Action().execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(admissionManager).saveAdmission(admission);
-        assertThat(admission.getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
-        assertThat(response.getStatus()).isEqualTo(200);
-        // With no program id the page itself cannot be shown; the write before it is what counts.
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Allow")).isNull();
+        verifyNoInteractions(clientManager, programManager, programQueueManager);
     }
 
     @Test
@@ -219,7 +227,7 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "method={0} opens on GET")
-    @CsvSource({"view,", "select_client_for_admit,do_admit", "select_client_for_reject,do_reject"})
+    @CsvSource({"view,", "select_client_for_reject,do_reject"})
     void shouldRenderTheProgramView_whenAReadIsAGet(String method, String pickerFlag) {
         request.setParameter("method", method);
         request.setParameter("id", "10");
@@ -233,7 +241,7 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(new ProgramManagerView2Action().execute()).isEqualTo("view");
 
         assertThat(request.getAttribute("program")).isSameAs(program);
-        for (String flag : List.of("do_admit", "do_reject")) {
+        for (String flag : List.of("do_reject")) {
             assertThat(request.getAttribute(flag)).as(flag).isEqualTo(flag.equals(pickerFlag) ? Boolean.TRUE : null);
         }
         assertThat(response.getStatus()).isEqualTo(200);

@@ -19,7 +19,7 @@
 // patient's drugs, prescriptions, drugReason, partial_date and signature rows, and asserts none remain.
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { openRx, stageCustomDrug, saveOnly } = require('./rx-stash-patient-isolation-playwright-checks');
+const { openRx, stageCustomDrug, stageCustomDrugSettled, saveOnly } = require('./rx-stash-patient-isolation-playwright-checks');
 
 const isPost = (route, value) => response => response.request().method() === 'POST'
   && h.pathOnly(response.url()).endsWith(route)
@@ -128,7 +128,7 @@ async function workflow(s) {
   await s.step('an invalid numeric dose is refused without losing the card or changing a medication', async () => {
     rx = await openRx(s, patient);
     const name = `${marker} DOSE`;
-    const key = await stageCustomDrug(rx, name);
+    const key = await stageCustomDrugSettled(rx, name);
     const [parsed] = await Promise.all([
       rx.waitForResponse(isPost('/rx/UpdateScript')),
       (async () => {
@@ -137,6 +137,10 @@ async function workflow(s) {
       })(),
     ]);
     h.assert(parsed.status() === 200, `Parsing the directions answered HTTP ${parsed.status()}`);
+    const {calculationSequence} = await parsed.json();
+    await rx.waitForFunction(({key, sequence}) =>
+      document.getElementById(`calculationAck_${key}`).value === String(sequence),
+    {key, sequence: calculationSequence});
     const leave = `label[for="jsonDxSearch_${key}"]`;
     for (const field of ['minimum', 'maximum']) {
       let sent = 0;
@@ -174,7 +178,10 @@ async function workflow(s) {
 
     const token = await rx.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     const direct = await s.context.request.post(`${s.config.baseUrl}/rx/WriteScript?parameterValue=updateProperty`, {
-      form: { demographicNo: patient, elementId: `minimum_${key}`, propertyValue: 'two tabs' },
+      // Match the current card so this request reaches dose validation.
+      form: { demographicNo: patient, elementId: `minimum_${key}`, propertyValue: 'two tabs',
+        draftRevision: await rx.locator(`#draftRevision_${key}`).inputValue(),
+        calculationAck: await rx.locator(`#calculationAck_${key}`).inputValue() },
       headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
       maxRedirects: 0,
     });

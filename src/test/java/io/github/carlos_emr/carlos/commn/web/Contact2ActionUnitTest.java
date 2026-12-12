@@ -32,13 +32,16 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,6 +56,8 @@ import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -68,6 +73,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -99,8 +106,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("contactType", "");
         addRequestParameter("specialistEditVersion", "rendered-version");
         var association = new DemographicContact();
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setContactId("37");
         association.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(association);
         var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
         posted.setId(37);
         posted.setFirstName("FAKE-Edited");
@@ -132,9 +142,9 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"'', ''", "true, ''", "'', true", "true, true"})
+    @CsvSource({"'', '', 037", "true, '', 37", "'', true, 37", "true, true, 37"})
     @DisplayName("should keep a linked professional contact's SDM and EC flags when its details are edited")
-    void shouldKeepStoredSdmAndEcFlags_whenEditingALinkedProfessionalContact(String storedSdm, String storedEc) {
+    void shouldKeepStoredSdmAndEcFlags_whenEditingALinkedProfessionalContact(String storedSdm, String storedEc, String storedContactId) {
         registerContactActionBeans();
         prepareFacility();
         addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
@@ -144,10 +154,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         association.setDemographicNo(DEMOGRAPHIC_NUMBER);
         association.setType(DemographicContact.TYPE_CONTACT);
         association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setContactId(storedContactId);
         // Stored flags are "true" when ticked and "" when not.
         association.setSdm(storedSdm);
         association.setEc(storedEc);
-        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(association);
         var stored = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
         stored.setId(37);
         // saveProContact looks the contact up by its boxed id, the find(Object) overload.
@@ -171,10 +182,199 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 verify(mockDemographicContactDao).merge(association);
                 assertThat(association.getSdm()).isEqualTo(storedSdm);
                 assertThat(association.getEc()).isEqualTo(storedEc);
+                assertThat(association.getContactId()).isEqualTo("37");
             });
         } finally {
             Contact2Action.contactSpecialtyDao = previous;
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"editHealthCareTeam, true", "editHealthCareTeam, false", "saveProContact, true", "saveProContact, false"})
+    void shouldRefuseProfessionalContactForms_whenDirectoryWriteIsUnavailable(String method, boolean noSession) {
+        registerContactActionBeans();
+        addRequestParameter("method", method);
+        if (noSession) mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        else when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(false);
+
+        withStaticWriteDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute()).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockDemographicContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLoadTheAuthorizedAssociation_whenTheProfessionalContactIdHasLeadingZeros(boolean specialist) {
+        registerContactActionBeans();
+        addRequestParameter("contactId", "71");
+        var association = personalContactRow();
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setType(specialist ? DemographicContact.TYPE_PROFESSIONALSPECIALIST : DemographicContact.TYPE_CONTACT);
+        association.setContactId("037");
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        if (specialist) {
+            var contact = new ProfessionalSpecialist();
+            ReflectionTestUtils.setField(contact, "id", 37);
+            when(mockProfessionalSpecialistDao.find(37)).thenReturn(contact);
+        } else {
+            var contact = new ProfessionalContact();
+            contact.setId(37);
+            when(mockProfessionalContactDao.find(37)).thenReturn(contact);
+        }
+
+        withStaticWriteDependencies(() -> {
+            assertThat(new Contact2Action().editHealthCareTeam()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("pcontact")).isInstanceOfSatisfying(ProfessionalContact.class,
+                    contact -> assertThat(contact.getId()).isEqualTo(37));
+            if (specialist) assertThat(mockRequest.getAttribute("specialistEditVersion")).isInstanceOf(String.class);
+            verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NUMBER));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"23456, 37", "12345, 38", "'', 38"})
+    void shouldRefuseProfessionalChanges_whenTheSubmittedChartOrContactDiffers(String owner, int contactId) {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", owner);
+        addRequestParameter("demographicContactId", "71");
+        var association = personalContactRow();
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setContactId("037");
+        association.setType(DemographicContact.TYPE_CONTACT);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(association);
+        var contact = new ProfessionalContact();
+        contact.setId(contactId);
+
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(contact);
+            assertThatThrownBy(action::saveProContact).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockProfessionalContactDao, mockProfessionalSpecialistDao);
+            verify(mockDemographicContactDao, never()).merge(any());
+        });
+    }
+
+    @Test
+    void shouldRejectProfessionalSave_whenTheSubmittedContactTypeIsUnsupported() {
+        registerContactActionBeans();
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROVIDER));
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(new ProfessionalContact());
+            assertThat(action.saveProContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockDemographicContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0"})
+    void shouldSaveDirectoryDetails_whenAProfessionalContactHasNoAssociation(String emptyId) {
+        registerContactActionBeans();
+        addRequestParameter("demographicContactId", emptyId);
+        var stored = new ProfessionalContact();
+        stored.setId(37);
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        var submitted = new ProfessionalContact();
+        submitted.setId(37);
+        submitted.setLastName("Updated directory contact");
+
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(submitted);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+            assertThat(stored.getLastName()).isEqualTo(submitted.getLastName());
+            verify(mockProfessionalContactDao).merge(stored);
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldRollBackAndShowFieldErrors_whenASpecialistEditHasAnInvalidPhone() {
+        registerContactActionBeans();
+        var transactions = new RecordingTransactionManager();
+        replaceSpringUtilsBean(PlatformTransactionManager.class, transactions);
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        addRequestParameter("specialistEditVersion", "original-version");
+        addRequestParameter("pcontact.fax", "604-555-0100 (mom)");
+        var posted = new ProfessionalContact();
+        posted.setId(37);
+        var persister = mock(SpecialistContactEditPersister.class);
+        replaceSpringUtilsBean(SpecialistContactEditPersister.class, persister);
+        // The transactional specialist writer participates in the action's contact transaction.
+        when(persister.update(any(), same(posted), eq("original-version"), same(mockRequest)))
+                .thenAnswer(call -> new TransactionTemplate(transactions).execute(status -> {
+                    var specialist = new ProfessionalSpecialist();
+                    DemographicContactCreator.specialistPhones(mockRequest, specialist).requireValid();
+                    return specialist;
+                }));
+
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(posted);
+            assertThat(action.saveProContact()).isEqualTo("phoneError");
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            assertThat(mockRequest.getAttribute("phoneFormErrors").toString()).contains("pcontact.fax");
+            assertThat(transactions.rollbacks).isOne();
+            assertThat(transactions.commits).isZero();
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldReturnTheNewVersion_whenASpecialistEditSucceeds() {
+        registerContactActionBeans();
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        addRequestParameter("specialistEditVersion", "original-version");
+        var contact = new ProfessionalContact();
+        contact.setId(37);
+        var specialist = new ProfessionalSpecialist();
+        ReflectionTestUtils.setField(specialist, "id", 37);
+        var persister = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
+        when(persister.update(any(), same(contact), eq("original-version"), same(mockRequest))).thenReturn(specialist);
+
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(contact);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("specialistEditVersion"))
+                    .isEqualTo(io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(specialist));
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null result", "empty result", "existing specialist"})
+    void shouldAvoidDuplicateSpecialists_whenAddingAProfessionalContact(String searchResult) {
+        registerContactActionBeans();
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        var specialist = new ProfessionalSpecialist();
+        specialist.setFirstName("Existing specialist");
+        when(mockProfessionalSpecialistDao.findByReferralNo("1009")).thenReturn(switch (searchResult) {
+            case "null result" -> null;
+            case "empty result" -> List.of();
+            default -> List.of(specialist);
+        });
+        var contact = new ProfessionalContact();
+        contact.setCpso("1009");
+
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(contact);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+            if ("existing specialist".equals(searchResult)) {
+                assertThat(mockRequest.getAttribute("existing_contact_found")).isInstanceOf(ProfessionalContact.class);
+                verify(mockProfessionalSpecialistDao, never()).persist(any());
+            } else {
+                var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
+                verify(mockProfessionalSpecialistDao).persist(saved.capture());
+                assertThat(saved.getValue().getReferralNo()).isEqualTo("1009");
+            }
+            verifyNoInteractions(mockDemographicContactDao);
+        });
     }
 
     @ParameterizedTest
@@ -234,18 +434,119 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
-    void shouldSaveTheStoredForm_forEachUsualStyle(String typed, String stored) {
+    @CsvSource({",6045550100,+16045550100", "'',(604) 555-0100,+16045550100", "0,1-604-555-0100 x22,+16045550100;ext=22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String newId, String typed, String stored) {
         registerContactActionBeans();
         addRequestParameter("method", "saveContact");
+        if (newId != null) addRequestParameter("contact.id", newId);
         addRequestParameter("contact.cellPhone", typed);
         withStaticWriteDependencies(() -> {
+            doAnswer(call -> {
+                call.getArgument(0, Contact.class).setId(41);
+                return null;
+            }).when(mockContactDao).persist(any(Contact.class));
             var action = new Contact2Action();
-            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            action.setContact(new Contact());
             assertThat(action.execute()).isEqualTo("cForm");
-            var written = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Contact.class);
+            assertThat(action.getContact().getId()).isEqualTo(41);
+            assertThat(mockRequest.getAttribute("contactId")).isEqualTo("41");
+            var written = ArgumentCaptor.forClass(Contact.class);
             verify(mockContactDao).persist(written.capture());
             assertThat(ReflectionTestUtils.getField(written.getValue(), "cellPhone")).isEqualTo(stored);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"residencePhone", "cellPhone", "fax"})
+    void shouldArchiveTheCorrectionUnderTheReturnedId_whenCreatingADirectoryContact(String field) {
+        registerContactActionBeans();
+        var archive = mock(PhoneOriginalDao.class);
+        replaceSpringUtilsBean(PhoneOriginalDao.class, archive);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact." + field, "604=555-0101");
+        withStaticWriteDependencies(() -> {
+            doAnswer(call -> {
+                call.getArgument(0, Contact.class).setId(41);
+                return null;
+            }).when(mockContactDao).persist(any(Contact.class));
+            var action = new Contact2Action();
+            action.setContact(new Contact());
+            assertThat(action.execute()).isEqualTo("cForm");
+            assertThat(action.getContact().getId()).isEqualTo(41);
+            verify(archive).save(List.of(new PhoneOriginalRow(null, "form", "typo-fixed", "Contact",
+                    field, "41", "604=555-0101", "+16045550101", "A", null)), "41");
+            verifyNoMoreInteractions(archive);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"contact", "pcontact"})
+    void shouldReportNoSave_whenTheDirectoryRowNoLongerExists(String prefix) {
+        registerContactActionBeans();
+        boolean professional = "pcontact".equals(prefix);
+        addRequestParameter("method", professional ? "saveProContact" : "saveContact");
+        addRequestParameter(prefix + ".id", "37");
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_CONTACT));
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            if (professional) {
+                var posted = new ProfessionalContact();
+                posted.setId(37);
+                action.setPcontact(posted);
+            } else {
+                var posted = new Contact();
+                posted.setId(37);
+                action.setContact(posted);
+            }
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(404);
+            assertThat(mockResponse.getErrorMessage()).contains("not saved");
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+            if (professional) verify(mockProfessionalContactDao).find((Object) 37);
+            else verify(mockContactDao).find(37);
+            verifyNoMoreInteractions(mockContactDao, mockProfessionalContactDao, mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldPropagateTheWriteFailure_whenTheMissingContactResponseCannotBeSent() throws java.io.IOException {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact.id", "37");
+        var response = mock(jakarta.servlet.http.HttpServletResponse.class);
+        var failure = new java.io.IOException("Response closed");
+        org.mockito.Mockito.doThrow(failure).when(response).sendError(eq(404), any());
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.response = response;
+            assertThatThrownBy(action::execute).isInstanceOf(java.io.UncheckedIOException.class).hasCause(failure);
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+        });
+    }
+
+    @Test
+    void shouldPreserveTheSavedContact_whenAnEditedPhoneNumberIsRefused() {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveProContact");
+        addRequestParameter("pcontact.workPhone", "604-555-0100 (mom)");
+        var stored = new ProfessionalContact();
+        stored.setId(37);
+        stored.setLastName("Original");
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            var posted = new ProfessionalContact();
+            posted.setId(37);
+            posted.setLastName("Changed");
+            action.setPcontact(posted);
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+            assertThat(stored.getLastName()).isEqualTo("Original");
+            assertThat(posted.getId()).isEqualTo(37);
+            verify(mockProfessionalContactDao).find((Object) 37);
+            verifyNoMoreInteractions(mockProfessionalContactDao, mockDemographicContactDao);
         });
     }
 
@@ -305,19 +606,24 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             posted.setFirstName("FAKE-Given");
             posted.setLastName("FAKE-Family");
             posted.setSpecialty("Physiotherapy");
+            doAnswer(call -> {
+                call.getArgument(0, ProfessionalContact.class).setId(37);
+                return null;
+            }).when(mockProfessionalContactDao).persist(any(ProfessionalContact.class));
             var create = new Contact2Action();
             create.setPcontact(posted);
             assertThat(create.execute()).isEqualTo("pForm");
             var inserted = ArgumentCaptor.forClass(ProfessionalContact.class);
             verify(mockProfessionalContactDao).persist(inserted.capture());
             var row = inserted.getValue();
-            row.setId(37);
+            assertThat(create.getPcontact().getId()).isEqualTo(37);
+            assertThat(mockRequest.getAttribute("contactId")).isEqualTo(37);
             when(mockProfessionalContactDao.find((Object) 37)).thenReturn(row);
 
             for (String workPhone : List.of("6045550101", "6045550102")) {
                 var edit = new Contact2Action();
                 var rebound = new ProfessionalContact();
-                rebound.setId(row.getId());
+                rebound.setId(create.getPcontact().getId());
                 rebound.setFirstName(row.getFirstName());
                 rebound.setLastName(row.getLastName());
                 rebound.setSpecialty(row.getSpecialty());
@@ -436,6 +742,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
                 any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, new RecordingTransactionManager());
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(ContactDao.class, mockContactDao);
         replaceSpringUtilsBean(ProfessionalContactDao.class, mockProfessionalContactDao);
@@ -470,14 +777,14 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact professional = new DemographicContact();
         personal.setDemographicNo(DEMOGRAPHIC_NUMBER);
         professional.setDemographicNo(DEMOGRAPHIC_NUMBER);
-        when(mockDemographicContactDao.find(41)).thenReturn(personal);
-        when(mockDemographicContactDao.find(42)).thenReturn(professional);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(personal);
+        when(mockDemographicContactDao.findForUpdate(42)).thenReturn(professional);
         withContactDao(() -> {
             new Contact2Action().removeContact();
             assertThat(personal.isDeleted()).isTrue();
             assertThat(professional.isDeleted()).isTrue();
-            verify(mockDemographicContactDao).find(41);
-            verify(mockDemographicContactDao).find(42);
+            verify(mockDemographicContactDao).findForUpdate(41);
+            verify(mockDemographicContactDao).findForUpdate(42);
             verify(mockDemographicContactDao).merge(same(personal));
             verify(mockDemographicContactDao).merge(same(professional));
             verifyNoMoreInteractions(mockDemographicContactDao);
@@ -755,6 +1062,35 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @Test
+    void shouldRefuseContactEdit_whenTheStoredOwnerIsInvalid() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        var invalid = new DemographicContact();
+        when(mockDemographicContactDao.find(71)).thenReturn(invalid);
+
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute()).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockDemographicManager);
+        });
+    }
+
+    @Test
+    void shouldRefuseContactEdit_whenTheLinkedChartIsLocked() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        var association = personalContactRow();
+        association.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+        association.setContactId("67890");
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890))).thenReturn(false);
+
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute()).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockDemographicManager);
+        });
+    }
+
     /** A contact id that is not a number is refused like a missing row, not answered with a server error. */
     @ParameterizedTest
     @ValueSource(strings = {"abc", "71x", "2147483648"})
@@ -788,6 +1124,22 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("contact")).isSameAs(details);
             assertThat(mockRequest.getAttribute("ecRelationship")).isEqualTo("Mother");
             assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo(71);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"workPhone", "residencePhone", "cellPhone", "fax"})
+    void shouldSearchBothDirectoriesByNumber_whenAPhoneFieldIsSelected(String mode) {
+        registerContactActionBeans();
+        withStaticWriteDependencies(() -> {
+            String number = "604-555-0100";
+            var saved = new ProfessionalContact();
+            saved.setId(37);
+            saved.setLastName("FAKE-Directory");
+            when(mockProfessionalContactDao.search(mode, "c.lastName", number)).thenReturn(List.of(saved));
+            assertThat(Contact2Action.searchAllContacts(mode, "c.lastName", number)).containsExactly(saved);
+            verify(mockProfessionalSpecialistDao).findByContactNumber(mode, number);
+            verify(mockProfessionalSpecialistDao, never()).search(any());
         });
     }
 
@@ -842,18 +1194,44 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRejectRemoval_whenTheSessionHasEnded() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().removeContact()).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockSecurityInfoManager, mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldArchiveTheOwnedAssociation_whenTheAuthorizedChartNumberHasLeadingZeros() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", "0" + DEMOGRAPHIC_NO);
+        addRequestParameter("contactId", "41");
+        var association = existingAssociation(DemographicContact.TYPE_CONTACT);
+
+        withContactDao(() -> {
+            new Contact2Action().removeContact();
+            verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NUMBER));
+            assertThat(association.isDeleted()).isTrue();
+        });
+    }
+
+    @Test
     void shouldRejectRemoval_whenAssociationBelongsToAnotherPatient() {
         registerContactActionBeans();
         addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
         addRequestParameter("contactId", "41");
         DemographicContact otherPatient = new DemographicContact();
         otherPatient.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(otherPatient);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(otherPatient);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
             assertThat(otherPatient.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -866,7 +1244,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -882,15 +1260,15 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         ownPatient.setDemographicNo(DEMOGRAPHIC_NUMBER);
         DemographicContact otherPatient = new DemographicContact();
         otherPatient.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(ownPatient);
-        when(mockDemographicContactDao.find(42)).thenReturn(otherPatient);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(ownPatient);
+        when(mockDemographicContactDao.findForUpdate(42)).thenReturn(otherPatient);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
             assertThat(ownPatient.isDeleted()).isFalse();
             assertThat(otherPatient.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
-            verify(mockDemographicContactDao).find(42);
+            verify(mockDemographicContactDao).findForUpdate(41);
+            verify(mockDemographicContactDao).findForUpdate(42);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -913,6 +1291,158 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter(prefix + ".contactId", contactId);
         addRequestParameter(prefix + ".type", type);
         addRequestParameter(prefix + ".role", "Parent");
+    }
+
+    @Test
+    void shouldSkipIncompleteEditorRows_whenTheyHaveNoSelectedContact() {
+        prepareSave("3", "0");
+        addSaveRow("contact_2", "0", "0", "2");
+        addSaveRow("contact_3", "0", "", "2");
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldRefuseBulkSave_whenTheOwningChartIsLocked() {
+        prepareSave("0", "0");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NUMBER)))
+                .thenReturn(false);
+
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage())
+                    .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldRejectBulkSave_whenAnAssociationIdIsNegative() {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "-1", "45", "2");
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldSaveANewDirectoryContact_whenNoRoleWasSelected() {
+        prepareSave("1", "0");
+        prepareFacility();
+        addSaveRow("contact_1", "0", "45", "2");
+        mockRequest.removeParameter("contact_1.role");
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            var saved = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(saved.capture());
+            assertThat(saved.getValue().getRole()).isNull();
+        });
+    }
+
+    @Test
+    void shouldEditALegacyProfessionalPatientAssociation_withoutCreatingAPersonalReciprocal() {
+        prepareSave("0", "1");
+        prepareFacility();
+        var association = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        addSaveRow("procontact_1", "41", "67890", "1");
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            verify(mockSecurityInfoManager, atLeastOnce()).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("67890"));
+            assertThat(association.getRole()).isEqualTo("Parent");
+            verify(mockDemographicContactDao).merge(association);
+            verify(mockDemographicContactDao, never()).persist(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"accessible", "restricted", "missing"})
+    void shouldDisplayLinkedNames_onlyWhenTheRelatedChartCanBeRead(String state) {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        var association = personalContactRow();
+        association.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+        association.setContactId("67890");
+        when(mockDemographicContactDao.findByDemographicNoAndCategory(DEMOGRAPHIC_NUMBER, DemographicContact.CATEGORY_PERSONAL))
+                .thenReturn(List.of(association));
+        if ("restricted".equals(state)) {
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890))).thenReturn(false);
+        } else if ("accessible".equals(state)) {
+            var related = new Demographic();
+            related.setFirstName("Available");
+            related.setLastName("Contact");
+            when(mockDemographicDao.getClientByDemographicNo(67890)).thenReturn(related);
+        }
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().manage()).isEqualTo("manage");
+            if ("accessible".equals(state)) assertThat(association.getContactName()).contains("Available");
+            else assertThat(association.getContactName()).isEmpty();
+            if ("restricted".equals(state)) verifyNoInteractions(mockDemographicDao);
+        });
+    }
+
+    @Test
+    void shouldSaveOtherChanges_whenAnUnchangedLinkedChartIsLocked() {
+        prepareSave("2", "0");
+        prepareFacility();
+        addSaveRow("contact_1", "41", "67890", "1");
+        mockRequest.removeParameter("contact_1.role");
+        addRequestParameter("contact_1.note", "Leave unchanged\r\nSecond line");
+        addRequestParameter("contact_1.sdm", "on");
+        addRequestParameter("contact_1.ec", "on");
+        addRequestParameter("contact_1.consentToContact", "1");
+        addSaveRow("contact_2", "0", "45", "2");
+        addRequestParameter("contact_2.ec", "on");
+        addRequestParameter("contact.delete", "42");
+        var retained = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
+        retained.setRole("Historical role");
+        retained.setNote("Leave unchanged\nSecond line");
+        retained.setSdm("true");
+        retained.setEc("true");
+        var archived = personalContactRow();
+        ReflectionTestUtils.setField(archived, "id", 42);
+        when(mockDemographicContactDao.findForUpdate(42)).thenReturn(archived);
+        org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
+                .thenReturn(false);
+
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            assertThat(retained.getRole()).isEqualTo("Historical role");
+            assertThat(retained.getNote()).isEqualTo("Leave unchanged\nSecond line");
+            verify(mockDemographicContactDao, never()).merge(retained);
+            verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890));
+            verify(mockDemographicContactDao).merge(archived);
+            assertThat(archived.isDeleted()).isTrue();
+            var saved = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(saved.capture());
+            assertThat(saved.getValue().getEc()).isEqualTo("true");
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"sdm, on", "ec, on", "note, changed", "role, Partner", "active, 0", "consentToContact, 0", "contactId, 67891"})
+    void shouldRefuseLinkedChartChanges_whenTheOriginalChartIsLocked(String field, String value) {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "41", "67890", "1");
+        var association = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
+        association.setRole("Parent");
+        association.setConsentToContact((Boolean) null);
+        mockRequest.setParameter("contact_1." + field, value);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890))).thenReturn(false);
+
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage()).isInstanceOf(SecurityException.class);
+            verify(mockDemographicContactDao, never()).merge(any());
+            verify(mockDemographicContactDao, never()).persist(any());
+        });
     }
 
     @Test
@@ -956,12 +1486,12 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addSaveRow(prefix, "41", "46", "2");
         DemographicContact foreign = new DemographicContact();
         foreign.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(foreign);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(foreign);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
             assertThat(foreign.getDemographicNo()).isEqualTo(67890);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -973,7 +1503,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -985,12 +1515,12 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("procontact.delete", "41");
         DemographicContact foreign = new DemographicContact();
         foreign.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(foreign);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(foreign);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
             assertThat(foreign.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -1011,6 +1541,45 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @Test
+    void shouldRefusePatientContact_whenRelatedChartIsLockedEvenWithoutAReciprocalRole() {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "0", "67890", "1");
+        addRequestParameter("contact_1.sdm", "yes");
+        addRequestParameter("contact_1.ec", "yes");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage()).isInstanceOf(SecurityException.class);
+            verify(mockDemographicContactDao, never()).persist(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldArchiveOnlyTheOwnedAssociation_whenTheLinkedChartCannotBeRead(boolean managed) {
+        if (managed) {
+            prepareSave("0", "0");
+            addRequestParameter("contact.delete", "41");
+        } else {
+            registerContactActionBeans();
+            addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+            addRequestParameter("contactId", "41");
+        }
+        DemographicContact association = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            if (managed) action.saveManage();
+            else action.removeContact();
+            assertThat(association.isDeleted()).isTrue();
+            verify(mockDemographicContactDao).merge(association);
+            verify(mockDemographicContactDao, never()).persist(any(DemographicContact.class));
+            verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890));
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldCreateSeparateReciprocalRow_whenEditingAnInternalContactWithoutAReverseLink(boolean omitType) {
@@ -1020,10 +1589,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        own.setContactId("67890");
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         if (omitType) mockRequest.removeParameter("contact_1.type");
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         prepareReverseRole();
         withContactDao(() -> {
             new Contact2Action().saveManage();
@@ -1053,7 +1623,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         association.setType(type);
         association.setCategory(DemographicContact.CATEGORY_PERSONAL);
         association.setContactId("67890");
-        when(mockDemographicContactDao.find(41)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(association);
         return association;
     }
 
@@ -1144,7 +1714,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         own.setContactId("45678");
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("67890")))
                 .thenReturn(false);
         withContactDao(() -> {
@@ -1168,9 +1738,10 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        own.setContactId("67890");
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         DemographicContact inactiveReverse = new DemographicContact();
         inactiveReverse.setActive(false);
         when(mockDemographicContactDao.findPersonalPatientLinks(67890, DEMOGRAPHIC_NUMBER))
@@ -1393,7 +1964,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("contact.delete", "41", "invalid");
         DemographicContact own = new DemographicContact();
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         withContactDao(() -> {
             assertThat(new Contact2Action().removeContact()).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);

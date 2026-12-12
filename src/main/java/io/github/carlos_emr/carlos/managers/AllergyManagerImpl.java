@@ -32,7 +32,6 @@
 
 package io.github.carlos_emr.carlos.managers;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -40,8 +39,8 @@ import java.util.List;
 import io.github.carlos_emr.carlos.allergy.dto.AllergyListItemDTO;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -51,9 +50,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 public class AllergyManagerImpl implements AllergyManager {
     @Autowired
     private AllergyDao allergyDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
@@ -97,10 +93,7 @@ public class AllergyManagerImpl implements AllergyManager {
             java.util.function.Function<List<Allergy>, List<Allergy>> visible) {
         List<Allergy> results = AppointmentUpdatePages.soapFeed(after, true, limit,
                 (position, batch) -> allergyDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                rows -> {
-                    patientConsentManager.filterProviderSpecificConsent(caller, rows);
-                    return visible.apply(rows);
-                }, Allergy::getLastUpdateDate, Allergy::getId);
+                visible, Allergy::getLastUpdateDate, Allergy::getId);
         LogAction.addLogSynchronous(caller, "AllergyManager.getUpdatedAfterDate",
                 "updatedAfterThisDateInclusive=" + after);
         return results;
@@ -110,7 +103,6 @@ public class AllergyManagerImpl implements AllergyManager {
     public List<Allergy> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateInclusive,
                                              int itemsToReturn) {
         List<Allergy> results = allergyDao.findByUpdateDate(updatedAfterThisDateInclusive, itemsToReturn);
-        patientConsentManager.filterProviderSpecificConsent(loggedInInfo, results);
         LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getUpdatedAfterDate",
                 "updatedAfterThisDateInclusive=" + updatedAfterThisDateInclusive);
 
@@ -120,13 +112,10 @@ public class AllergyManagerImpl implements AllergyManager {
     @Override
     public List<Allergy> getByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId,
                                                             Date updatedAfterThisDate) {
-        List<Allergy> results = new ArrayList<Allergy>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = allergyDao.findByDemographicIdUpdatedAfterDate(demographicId, updatedAfterThisDate);
-            LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getByDemographicIdUpdatedAfterDate",
-                    "demographicId=" + demographicId + " updatedAfterThisDate=" + updatedAfterThisDate);
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_allergy", "r");
+        List<Allergy> results = allergyDao.findByDemographicIdUpdatedAfterDate(demographicId, updatedAfterThisDate);
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getByDemographicIdUpdatedAfterDate",
+                "demographicId=" + demographicId + " updatedAfterThisDate=" + updatedAfterThisDate);
         return (results);
     }
 

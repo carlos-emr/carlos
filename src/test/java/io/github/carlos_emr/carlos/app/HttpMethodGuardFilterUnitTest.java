@@ -1321,12 +1321,7 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest(name = "{0}?method={1} requires POST")
         @CsvSource({
-                "/PMmodule/ProgramManagerView, admit",
-                "/PMmodule/ProgramManagerView, override_restriction",
-                "/PMmodule/ProgramManagerView, batch_discharge",
-                "/PMmodule/ClientManager, admit",
-                "/PMmodule/ClientManager, discharge",
-                "/PMmodule/ClientManager, discharge_community",
+                "/PMmodule/ProgramManagerView, reject_from_queue",
                 "/PMmodule/ClientManager, refer",
                 "/PMmodule/ClientManager, service_restrict",
                 "/PMmodule/ClientManager, terminate_early",
@@ -1345,14 +1340,11 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest(name = "{0}?method={1} stays open to GET")
         @CsvSource({
                 "/PMmodule/ProgramManagerView, view",
-                "/PMmodule/ProgramManagerView, select_client_for_admit",
                 "/PMmodule/ProgramManagerView, select_client_for_reject",
                 "/PMmodule/ClientManager, edit",
-                "/PMmodule/ClientManager, admit_select_program",
-                "/PMmodule/ClientManager, discharge_select_program",
                 "/PMmodule/ClientManager, refer_select_program",
                 "/PMmodule/ClientManager, restrict_select_program",
-                "/PMmodule/ClientManager, view_admission"
+                "/PMmodule/ClientManager, view_referral"
         })
         void shouldAllowGet_forProgramManagementReads(String route, String method) throws Exception {
             assertThat(doFilter("GET", route, "method", method).getStatus()).isEqualTo(200);

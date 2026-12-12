@@ -180,9 +180,6 @@ public class EChartPrint2Action extends ActionSupport {
             printer.printTicklers(loggedInInfo);
             printer.printDiseaseRegistry();
 
-            printer.printCurrentAdmissions();
-            printer.printPastAdmissions();
-
             printer.printCurrentIssues();
 
 
