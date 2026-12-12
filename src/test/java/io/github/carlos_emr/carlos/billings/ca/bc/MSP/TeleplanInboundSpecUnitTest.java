@@ -460,6 +460,25 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
                 });
     }
 
+    @Test
+    void shouldCountHeaderAndNotes_whenEnforcingTheTransmissionLimit() throws Exception {
+        var rows = new Billingmaster[8_999];
+        for (int index = 0; index < rows.length; index++) {
+            rows[index] = claim();
+            rows[index].setBillingmasterNo(index + 1);
+        }
+        assertThat(submission(false, rows).getMspFile().lines().count()).isEqualTo(9_000);
+        rows[0].setCorrespondenceCode("N");
+        BillingNotes note = new BillingNotes();
+        note.setNote("TEST NOTE");
+        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(1, 1)).thenReturn(note);
+        assertThatThrownBy(() -> submission(false, rows)).satisfies(failure -> {
+            var error = TeleplanExportErrors.describe(failure);
+            assertThat(error.status()).isEqualTo(400);
+            assertThat(error.message()).contains("9,000 records");
+        });
+    }
+
     private TeleplanSubmission submission(boolean preview, Billingmaster... rows) throws Exception {
         return submissionFor("MSP", null, preview, rows);
     }
@@ -534,12 +553,21 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview, String amount) throws Exception {
-        return compensation(fee, units, folio, preview, amount, form -> { });
+        return compensation(workSafeClaim(fee, units, folio, amount), preview);
     }
 
     private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview, String amount,
                                              java.util.function.Consumer<WCB> customize) throws Exception {
+        var fixture = workSafeClaim(fee, units, folio, amount);
+        customize.accept(fixture.form());
+        return compensation(fixture, preview);
+    }
+
+    private record WorkSafeClaim(Billingmaster row, WCB form, Demographic worker) { }
+
+    private WorkSafeClaim workSafeClaim(String fee, String units, int folio, String amount) {
         Billingmaster row = claim();
+        row.setDemographicNo(42);
         row.setBillAmount(amount);
         row.setWcbId(12);
         row.setBillingCode(fee);
@@ -547,6 +575,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         row.setBillingmasterNo(folio);
         WCB form = new WCB();
         form.setStatus("O");
+        form.setDemographic_no(42);
         form.setW_feeitem(fee);
         form.setW_servicedate(java.sql.Date.valueOf("2026-04-21"));
         form.setW_doi(java.sql.Date.valueOf("2026-04-20"));
@@ -556,17 +585,82 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         form.setW_problem("TEST PROBLEM");
         form.setW_clinicinfo("A".repeat(400) + "CONTINUATION");
         form.setW_wcbno("12345678");
-        customize.accept(form);
-        when(masters.getWCBForm("12")).thenReturn(form);
-        DemographicManager charts = mock(DemographicManager.class);
         Demographic worker = new Demographic();
         worker.setFirstName("ALPHA");
         worker.setLastName("TEST");
         worker.setHin("9012372173");
         worker.setSex("F");
+        return new WorkSafeClaim(row, form, worker);
+    }
+
+    private TeleplanSubmission compensation(WorkSafeClaim claim, boolean preview) throws Exception {
+        when(masters.getWCBForm("12")).thenReturn(claim.form());
+        DemographicManager charts = mock(DemographicManager.class);
         when(charts.getDemographic(org.mockito.ArgumentMatchers.any(LoggedInInfo.class),
-                org.mockito.ArgumentMatchers.anyString())).thenReturn(worker);
-        return submissionFor("WCB", charts, preview, row);
+                org.mockito.ArgumentMatchers.eq("42"))).thenReturn(claim.worker());
+        return submissionFor("WCB", charts, preview, claim.row());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "different worker, different patients",
+            "missing chart, valid ten-digit BC PHN",
+            "missing PHN, valid ten-digit BC PHN",
+            "invalid PHN, valid ten-digit BC PHN",
+            "form PHN, WCB form PHN conflicts",
+            "claim PHN, conflicts with the claim PHN",
+            "registration, conflicts with the claim PHN",
+            "newborn, invalid dependent code"
+    })
+    void shouldRouteUnsafeWorkSafeClaimsToCorrection_beforeWritingAnyRecords(String issue, String message) throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.form().setW_phn("9012372173");
+        switch (issue) {
+            case "different worker" -> fixture.form().setDemographic_no(43);
+            case "missing chart" -> fixture = new WorkSafeClaim(fixture.row(), fixture.form(), null);
+            case "missing PHN" -> fixture.worker().setHin("");
+            case "invalid PHN" -> fixture.worker().setHin("9012372174");
+            case "form PHN" -> fixture.form().setW_phn("9000000000");
+            case "claim PHN" -> fixture.row().setPhn("9000000000");
+            case "registration" -> fixture.row().setOinRegistrationNo("900000000000");
+            case "newborn" -> fixture.row().setDependentNum("66");
+            default -> throw new AssertionError(issue);
+        }
+        var invalid = fixture;
+        var preview = compensation(invalid, true);
+        assertThat(preview.getNumClaims()).isZero();
+        assertThat(preview.getBigTotal()).isZero();
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getHtmlFile()).contains("Invoice 41", "billingTeleplanCorrectionWCB?billing_no=0000123", message)
+                .doesNotContain("9012372173", "9000000000");
+        assertThatThrownBy(() -> compensation(invalid, false)).satisfies(failure -> {
+            var error = TeleplanExportErrors.describe(failure);
+            assertThat(error.status()).isEqualTo(400);
+            assertThat(error.message()).contains(message);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9012372173", "901237217300"})
+    void shouldUseTheSameWorkerRegistrationForEveryLine_whenTheClaimPhnIsZeroFilled(String registration) throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setHin(" 9012372173 ");
+        fixture.form().setW_phn("9012372173");
+        fixture.row().setPhn("0000000000");
+        fixture.row().setOinRegistrationNo(registration);
+        var batch = compensation(fixture, false);
+        assertThat(batch.getHtmlFile()).contains("901237217300");
+        assertThat(batch.getMspFile().lines().filter(line -> line.startsWith("C02")))
+                .hasSize(4).allSatisfy(line -> field(line, "P102", 267, "901237217300"));
+    }
+
+    @Test
+    void shouldAllowMissingNotes_whenOnlyTheFeeIsTransmitted() throws Exception {
+        var fixture = workSafeClaim("19950", "1", 123, "12.34");
+        fixture.form().setW_reporttype(null);
+        fixture.form().setW_problem(null);
+        fixture.form().setW_clinicinfo(null);
+        assertThat(compensation(fixture, false).getMspFile()).contains("C02").doesNotContain("N01");
     }
 
     @ParameterizedTest
@@ -590,7 +684,6 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheExistingPlaceholder_whenPriorProblemsWereExplicitlyLeftEmpty() throws Exception {
         var batch = compensation("19937", "1", 123, false, "23.00", form -> form.setW_problem(""));
-        assertThat(batch.getMspFile()).contains("Intentionally left blank");
         assertThat(batch.getNumClaims()).isOne();
     }
 

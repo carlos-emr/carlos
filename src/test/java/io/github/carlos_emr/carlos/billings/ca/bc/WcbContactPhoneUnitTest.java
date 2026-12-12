@@ -6,14 +6,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmission
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class WcbContactPhoneUnitTest {
@@ -31,15 +27,11 @@ class WcbContactPhoneUnitTest {
 
     @Test
     void shouldKeepClaimBytesAndBilledCentsUnchanged_whenCorrectingTheWorkerPhone() {
-        var manager = mock(DemographicManager.class);
-        var info = mock(LoggedInInfo.class);
         var patient = new Demographic();
         patient.setFirstName("Synthetic");
         patient.setLastName("Worker");
-        when(manager.getDemographic(info, "42")).thenReturn(patient);
 
-        var submission = new WCBTeleplanSubmission();
-        submission.setDemographicManager(manager);
+        var submission = new WCBTeleplanSubmission(patient, "901237217300");
         var billing = new Billingmaster();
         billing.setDemographicNo(42);
         billing.setBillingUnit("1");
@@ -49,11 +41,11 @@ class WcbContactPhoneUnitTest {
         var correction = new WCB();
         correction.setW_doi(new java.util.Date(0));
 
-        String claim = submission.Line1(info, "1", billing, correction);
+        String claim = submission.Line1("1", billing, correction);
         var worker = WcbContactPhone.home("+16045550123;ext=001");
         correction.setW_area(worker.area());
         correction.setW_phone(worker.number());
-        assertThat(submission.Line1(info, "1", billing, correction)).isEqualTo(claim);
+        assertThat(submission.Line1("1", billing, correction)).isEqualTo(claim);
         assertThat(claim.substring(51, 63)).isEqualTo("199500001234");
     }
 
@@ -70,7 +62,8 @@ class WcbContactPhoneUnitTest {
         correction.setW_emparea(employer.area());
         correction.setW_empphone(employer.number());
 
-        String note = new WCBTeleplanSubmission().Line2("1", new Billingmaster(), correction);
+        String note = new WCBTeleplanSubmission(new Demographic(), "901237217300")
+                .Line2("1", new Billingmaster(), correction);
         assertThat(note).hasSize(426);
         assertThat(note.substring(208, 218)).isEqualTo("6045550123");
         assertThat(note.substring(269, 279)).isEqualTo("2505550199");

@@ -222,6 +222,10 @@ public class TeleplanFileWriter {
             increaseClaims(providerClaimsCount);
             appendToHTML(HtmlTeleplanHelper.htmlFooter(providerBillingNumber, providerClaimsCount, providerTotals));
         }
+        // The transmission limit includes VS1 and every C02 and N01, including WCB continuations.
+        if (!testRun && logList.size() > 9_000) {
+            throw new IllegalArgumentException("Teleplan batch exceeds 9,000 records. Select fewer providers.");
+        }
         htmlPractitioners.addAll(mspPractitioners);
         appendToHTML(HtmlTeleplanHelper.htmlFooter("", totalClaims, bigTotal));
         appendToHTML(HtmlTeleplanHelper.htmlBottom());
@@ -254,7 +258,7 @@ public class TeleplanFileWriter {
         }
         Billingmaster bm = openLines.getFirst();
         WCB wcbForm;
-        WCBTeleplanSubmission wcbSub = new WCBTeleplanSubmission();
+        WCBTeleplanSubmission wcbSub;
         boolean includeNotes;
         BigDecimal amount;
         try {
@@ -274,17 +278,22 @@ public class TeleplanFileWriter {
                     && !bm.getBillingCode().equals(wcbForm.getW_extrafeeitem()))) {
                 throw new IllegalArgumentException("WCB form and claim fee codes do not match");
             }
+            if (wcbForm.getDemographic_no() != bm.getDemographicNo()) {
+                throw new IllegalArgumentException("WCB form and claim belong to different patients");
+            }
             // Validate before consuming a sequence or appending any of the WSBC notes.
             TeleplanClaimFields.officeFolio(bm.getBillingmasterNo());
             TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit());
             amount = TeleplanClaimFields.claimAmount(bm.getBillAmount());
-            includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && wcbSub.isFormNeeded(bm);
+            includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && WCBTeleplanSubmission.isFormNeeded(bm);
             // A legacy form can lack fields used by notes 1, 2 and 4. An explicit empty
             // problem still selects the existing "Intentionally left blank" note.
             if (includeNotes && (wcbForm.getW_reporttype() == null || wcbForm.getW_problem() == null
                     || wcbForm.getW_clinicinfo() == null)) {
                 throw new IllegalArgumentException(TeleplanExportErrors.INCOMPLETE_WCB_REPORT);
             }
+            var worker = demographicManager.getDemographic(loggedInInfo, String.valueOf(bm.getDemographicNo()));
+            wcbSub = new WCBTeleplanSubmission(worker, TeleplanClaimFields.workSafeRegistration(worker, bm, wcbForm));
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
@@ -292,7 +301,6 @@ public class TeleplanFileWriter {
             return new Claims();
         }
 
-        wcbSub.setDemographicManager(demographicManager);
         appendToHTML(wcbSub.getHtmlLine(wcbForm, bm));
         appendToHTML(wcbSub.validate(wcbForm, bm));
 
@@ -306,7 +314,7 @@ public class TeleplanFileWriter {
         if (includeNotes) {
 
             String logNo = getNextSequenceNumber();
-            String lines = wcbSub.Line1(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
+            String lines = wcbSub.Line1(logNo, bm, wcbForm);
             appendToFile("\n" + lines + "\r");
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
@@ -316,7 +324,7 @@ public class TeleplanFileWriter {
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
             logNo = getNextSequenceNumber();
-            lines = wcbSub.Line3(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
+            lines = wcbSub.Line3(logNo, bm, wcbForm);
             appendToFile("\n" + lines + "\r");
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
@@ -326,7 +334,7 @@ public class TeleplanFileWriter {
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
             logNo = getNextSequenceNumber();
-            lines = wcbSub.Line5(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
+            lines = wcbSub.Line5(logNo, bm, wcbForm);
             appendToFile("\n" + lines + "\r");
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
@@ -336,7 +344,7 @@ public class TeleplanFileWriter {
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
             logNo = getNextSequenceNumber();
-            lines = wcbSub.Line7(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
+            lines = wcbSub.Line7(logNo, bm, wcbForm);
             appendToFile("\n" + lines + "\r");
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
 
@@ -346,7 +354,7 @@ public class TeleplanFileWriter {
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
         } else {
             String logNo = getNextSequenceNumber();
-            String lines = wcbSub.Line9(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
+            String lines = wcbSub.Line9(logNo, bm, wcbForm);
             appendToFile("\n" + lines + "\r");
             setLog(logNo, lines, "" + bm.getBillingmasterNo());
         }

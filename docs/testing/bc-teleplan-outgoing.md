@@ -28,6 +28,8 @@ It writes files locally without committing a submission or contacting MSP.
 
 Each practitioner has one batch of 1,201 records, below the 9,000-record
 transmission limit. The series starts at 9999998 and wraps to 0000001.
+A separate writer test generates 8,999 claims and one VS1 header. Adding
+a single N01 note must stop generation before the batch can be committed.
 The Java test matches every P54 folio to an eligible stored line exactly once.
 It checks complete records, validation messages and submission totals.
 The Python check independently parses each file by byte position, checks
@@ -40,6 +42,14 @@ copies and check that each corruption fails for the expected reason.
 The Pay Patient examples include 200 blank registrations that use the stored BC
 PHN and 200 newborns using suffix 66. The 200 WC registrations require suffix 00.
 The byte checker rejects a left-padded BC PHN and both incorrect suffixes.
+
+WorkSafeBC forms must belong to the patient on the claim. The writer
+checks the chart PHN against any populated form and claim identifiers and
+uses the same P102 in the preview and the file. When a report is required,
+a missing report type or a null problem or clinical information field
+produces a correction link in simulation and stops generation. An explicitly
+empty problem still produces the “Intentionally left blank” note. Fee-only
+claims do not require report notes.
 
 The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
 The fee combinations and amounts are artificial, including a 999-unit
@@ -155,6 +165,15 @@ even across sequence rollover. A later N01 note does not supersede a C02.
 A delayed first refusal for an older transmission stops for review and
 leaves the newer submission unchanged. When no C02 was archived, the
 legacy receipt rules below still apply.
+
+A WorkSafeBC report has four C02 records on one folio. The importer checks
+the billed service, intervening W notes and zero-dollar continuations
+19333, 19334 and 19335 in transmission order, including sequence rollover.
+A reply to any of these C02 records can reject the claim once. Each receipt
+still references its own C02. Later replies for that report preserve a
+subsequent correction. The MariaDB tests generate the actual report, import
+the billed line with an unrelated payment, and exercise a continuation
+arriving first, a resubmission, a damaged note and a sequence gap.
 
 One two-connection test starts an S21 read before a competing upload
 commits a refusal on a settled claim. At `READ COMMITTED`, the waiting

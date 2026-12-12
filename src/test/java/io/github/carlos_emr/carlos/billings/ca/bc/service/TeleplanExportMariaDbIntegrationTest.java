@@ -460,7 +460,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
         var patients=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var patient=new io.github.carlos_emr.carlos.commn.model.Demographic();
-        patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("1234567890");
+        patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("9012372173");
         org.mockito.Mockito.when(patients.getDemographic(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString())).thenReturn(patient);
         writer.setDemographicManager(patients);
         var provider=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
@@ -607,6 +607,27 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(preview.getHtmlFile()).contains(String.valueOf(MASTER));
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
         assertThat(preview.getNumClaims()).isZero();
+    }
+
+    @Test
+    void shouldLinkIncompleteWorkSafeReports_withoutPublishingOrMarkingBilled() throws Exception {
+        makeWcbSource();
+        jdbc.update("UPDATE wcb SET w_feeitem='19937',w_reporttype='P',w_problem=NULL,w_clinicinfo=NULL WHERE id=?", wcbId);
+        jdbc.update("UPDATE billingmaster SET billing_code='19937' WHERE billingmaster_no=?", MASTER);
+        var preview = build(true);
+        assertThat(preview.getHtmlFile()).contains("Invoice " + BILL, "Incomplete WCB report",
+                "billingTeleplanCorrectionWCB?billing_no=" + MASTER);
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getNumClaims()).isZero();
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Incomplete WCB report");
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER))
+                .isEqualTo("W");
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx WHERE log_no>?", Integer.class, previousLog)).isZero();
+        assertThat(jdbc.queryForObject("SELECT value FROM property WHERE name='teleplan_sequence'", String.class))
+                .isEqualTo("400");
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @Test

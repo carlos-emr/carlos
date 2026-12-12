@@ -232,7 +232,10 @@ async function runScenario(s) {
       + (SELECT COUNT(*) FROM billingmaster WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM billing WHERE demographic_no=${patient})`) === '0', 'The owned WCB claim was not removed');
   });
-  const phn = bc.makeBcPatient(s);
+  // Teleplan 4.8 §1.14.2 supplies a check-digit-valid test PHN for the completed WC registration.
+  const phn = '9012372173';
+  sql.execute(`UPDATE demographic SET hc_type='BC', province='BC', hin=${q(phn)}, ver=''
+    WHERE demographic_no=${patient} AND last_name=${q(s.marker)}`);
   claim = seedWcbClaim(s, phn);
 
   let chart;
@@ -299,9 +302,9 @@ async function runScenario(s) {
         w_diagnosis='Synthetic diagnosis', w_capreason='Synthetic reason', w_estimate='2',
         w_estimatedate='2026-09-18', w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
     const link = await preview();
-    h.assert(!(await link.innerText()).includes('Incomplete WCB report')
-      && (await link.locator('xpath=ancestor::tr[1]').innerText()).includes(WCB_FEE_ITEM),
-    'The completed report should show the WorkSafeBC service');
+    const row = await link.locator('xpath=ancestor::tr[1]').innerText();
+    h.assert(row.includes(WCB_FEE_ITEM) && row.includes(phn + '00'),
+      'The completed report should show the WorkSafeBC service and transmitted registration');
     correction = await s.popup(sim, link, 'wcb-correction');
     await correction.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(correction, 'WCB correction page');

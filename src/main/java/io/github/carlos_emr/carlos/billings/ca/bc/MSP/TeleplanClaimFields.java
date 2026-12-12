@@ -32,7 +32,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
+import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
 
 /** Teleplan 4.8 claim fields shared by the writer, WorkSafeBC records and validation. */
@@ -138,6 +141,28 @@ public final class TeleplanClaimFields {
             return Misc.forwardZero(bill.getOinRegistrationNo(), 12);
         }
 
+        return bcRegistration(bill, insurer, registration);
+    }
+
+    /** The WCB writer uses the worker's chart for P102. Never mask an absent or conflicting PHN. */
+    static String workSafeRegistration(Demographic worker, Billingmaster bill, WCB form) {
+        String phn = worker == null ? "" : StringUtils.trimToEmpty(worker.getHin());
+        if (phn.length() != 10) {
+            throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
+        }
+        String registration = bcRegistration(bill, "WC", phn);
+        String formPhn = StringUtils.trimToEmpty(form.getW_phn());
+        if (!formPhn.isEmpty() && !formPhn.equals(phn)) {
+            throw new IllegalArgumentException("WCB form PHN conflicts with the patient chart");
+        }
+        String stored = bill.getOinRegistrationNo().trim();
+        if (!stored.isEmpty() && !stored.equals(phn) && !stored.equals(registration)) {
+            throw new IllegalArgumentException("Teleplan P102 conflicts with the claim PHN");
+        }
+        return registration;
+    }
+
+    private static String bcRegistration(Billingmaster bill, String insurer, String registration) {
         // The BC reprocessing form keeps the PHN in P14's source and clears the registration.
         String phn = bill.getPhn().trim();
         String identity = registration.isEmpty() ? phn : registration;

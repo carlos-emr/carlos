@@ -1931,6 +1931,22 @@
               "container": ""
             },
             {
+              "name": "shouldImportTheBilledRefusalAndPayment_whenWorkSafeContinuationsFollowTheFee",
+              "container": ""
+            },
+            {
+              "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireIntactNotesAndSequences_whenMatchingAWorkSafeRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepALaterSubmissionBilled_whenAWorkSafeFormIsResubmitted",
+              "container": ""
+            },
+            {
               "name": "shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries",
               "container": ""
             },
@@ -3114,6 +3130,10 @@
                   "container": ""
                 }
               ]
+            },
+            {
+              "name": "shouldLinkIncompleteWorkSafeReports_withoutPublishingOrMarkingBilled",
+              "container": ""
             },
             {
               "name": "shouldRollBackActivityLogsAndStatuses_whenPublicationFails",
@@ -5958,7 +5978,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 44,
+        "BcBillingNativeMariaDbIntegrationTest": 48,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -5975,7 +5995,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 43,
+        "TeleplanExportMariaDbIntegrationTest": 44,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,

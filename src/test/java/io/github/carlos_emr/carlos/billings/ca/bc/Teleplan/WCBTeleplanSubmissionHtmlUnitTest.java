@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -40,10 +41,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("billing")
 @Tag("security")
 class WCBTeleplanSubmissionHtmlUnitTest {
+    private final WCBTeleplanSubmission submission = new WCBTeleplanSubmission(new Demographic(), "901237217300");
 
     @Test
     void shouldEncodeWorkerNameAndCodes_whenRenderingWcbRow() {
-        String html = new WCBTeleplanSubmission().getHtmlLine("42", "1001", "<script>alert(1)</script>,Jane",
+        String html = submission.getHtmlLine("42", "1001", "<script>alert(1)</script>,Jane",
                 "<b>phn</b>", "20260612", "<i>19950</i>", "10.00", "250", "", "");
 
         assertThat(html)
@@ -64,7 +66,7 @@ class WCBTeleplanSubmissionHtmlUnitTest {
         bm.setBillingmasterNo(42);
         bm.setDxCode1("<x>");
 
-        String html = new WCBTeleplanSubmission().validate(wcb, bm);
+        String html = submission.validate(wcb, bm);
 
         assertThat(html)
                 .startsWith("<tr bgcolor='red'>")
@@ -80,6 +82,6 @@ class WCBTeleplanSubmissionHtmlUnitTest {
         bm.setBillingmasterNo(42);
         bm.setDxCode1("250");
 
-        assertThat(new WCBTeleplanSubmission().validate(wcb, bm)).isEmpty();
+        assertThat(submission.validate(wcb, bm)).isEmpty();
     }
 }

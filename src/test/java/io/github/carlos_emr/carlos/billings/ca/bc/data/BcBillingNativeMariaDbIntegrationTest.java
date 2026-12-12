@@ -5,6 +5,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.struts2.ServletActionContext;
@@ -453,6 +458,98 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
             });
             TestTransaction.start();
         }
+    }
+
+    // Use the production writer and log DAO in the fixture transaction. A single WCB service
+    // with a report produces four C02/N01 pairs on the same folio, even across rollover.
+    private java.util.List<String> workSafeRefusals(int lastSequence) throws Exception {
+        jdbc.update("UPDATE billing SET billingtype='WCB', appointment_no=0, clinic_no=0 WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET paymentMethod=1, billing_unit='1', billing_code='19937',"
+                + " demographic_no=985546, appointment_no=0, dx_code1='250' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,"
+                + "w_feeitem,w_reporttype,w_problem,w_clinicinfo,w_servicedate,w_doi,w_duration,w_estimatedate,w_workdate)"
+                + " VALUES (?,985546,'BC54',NOW(),NOW(),'O','19937','P','','TEST','2026-10-15','2026-10-14',1,'2026-10-17','2026-10-18')", BILL);
+        var worker = new Demographic();
+        worker.setHin("9012372173");
+        var patients = Mockito.mock(DemographicManager.class);
+        Mockito.when(patients.getDemographic(Mockito.any(), Mockito.eq("985546"))).thenReturn(worker);
+        var provider = new ProviderData();
+        provider.setOhip_no("91234");
+        var writerProperties = CarlosProperties.getInstance();
+        Object previous = writerProperties.setProperty("dataCenterId", "T9999");
+        try {
+            new TeleplanSequenceDAO().saveUpdateSequence(lastSequence);
+            var writer = new TeleplanFileWriter();
+            writer.setDemographicManager(patients);
+            writer.setBillingmasterDAO(org.springframework.test.util.AopTestUtils.getUltimateTargetObject(dao));
+            var batch = writer.getSubmission(null, false, new ProviderData[]{provider}, "T9999");
+            batch.commitLog();
+            entityManager.flush();
+            entityManager.clear();
+            jdbc.update("UPDATE billingmaster SET billingstatus='B' WHERE billingmaster_no=?", MASTER);
+            var replies = batch.getMspFile().lines().filter(s -> s.startsWith("C02"))
+                    .map(s -> "C12" + s.substring(3, 25) + "HADRFXABCDXYZZ" + s.substring(139, 146) + " ".repeat(24))
+                    .toList();
+            assertThat(replies).hasSize(4);
+            return replies;
+        } finally {
+            if (previous == null) writerProperties.remove("dataCenterId");
+            else writerProperties.put("dataCenterId", previous);
+        }
+    }
+
+    @Test
+    void shouldImportTheBilledRefusalAndPayment_whenWorkSafeContinuationsFollowTheFee() throws Exception {
+        var replies = workSafeRefusals(9_999_997);
+        master(MASTER + 1, "O", "20261015", "10.00");
+        jdbc.update("UPDATE billingmaster SET paymentMethod=1 WHERE billingmaster_no=?", MASTER + 1);
+        upload(summary("81234"), payment(MASTER + 1), replies.getFirst());
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE t_officeno=?", Integer.class,
+                String.valueOf(MASTER + 1))).isOne();
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        // Even a new explanation on another line of this form must preserve a later correction.
+        upload(replies.toArray(String[]::new));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly("9999999");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanC12 c JOIN teleplan_response_log r"
+                + " ON r.transaction_no=CONCAT('C12:',c.c12_id) JOIN log_teleplantx l ON r.msgs=CONCAT('log_teleplantx:',l.log_no)"
+                + " WHERE l.billingmaster_no=? AND l.sequence_no=c.t_dataseq", Integer.class, MASTER)).isEqualTo(4);
+    }
+
+    @Test
+    void shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation() throws Exception {
+        var replies = workSafeRefusals(400);
+        upload(replies.get(1), replies.getFirst(), replies.getLast());
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly("0000404");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(3);
+    }
+
+    @Test
+    void shouldRequireIntactNotesAndSequences_whenMatchingAWorkSafeRefusal() throws Exception {
+        var replies = workSafeRefusals(400);
+        String change = "UPDATE log_teleplantx SET claim=INSERT(claim,9,18,?) WHERE billingmaster_no=? AND sequence_no=403";
+        assertThat(jdbc.update(change, "00004038123491234B", MASTER)).isOne();
+        assertThat(processFile("other-note.txt", replies.getFirst()).getStatus()).isEqualTo(409);
+        assertThat(jdbc.update(change, "00009038123491234W", MASTER)).isOne();
+        assertThat(processFile("sequence-gap.txt", replies.getFirst()).getStatus()).isEqualTo(409);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("B");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
+    }
+
+    @Test
+    void shouldKeepALaterSubmissionBilled_whenAWorkSafeFormIsResubmitted() throws Exception {
+        var first = workSafeRefusals(400);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("DELETE FROM wcb WHERE billing_no=?", BILL);
+        var current = workSafeRefusals(500);
+        assertThat(processFile("old-form.txt", first.getFirst()).getStatus()).isEqualTo(409);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("B");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
+        assertThat(current.getFirst()).isNotEqualTo(first.getFirst());
     }
 
     @Test

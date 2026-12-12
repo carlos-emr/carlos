@@ -94,8 +94,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 .setParameter("practitioner", refusal.getPractitionerNo())
                 .setParameter("folio", refusal.getOfficeFolioClaimNo())
                 .getResultList();
-        boolean rejectClaim = existing.isEmpty() && eligible;
-        String submission = submissionFor(refusal, folio, rejectClaim);
+        Submission target = submissionFor(refusal, folio, existing.isEmpty() && eligible);
+        String submission = target.receipt();
         // §1.12 vendor testing can return one C12 per error on the same claim sequence.
         // Keep each explanation set, but reject the original claim only once.
         List<String> codes = explanationCodes(refusal);
@@ -121,27 +121,31 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         recordReceipt(refusal, submission);
         // §3.2.5 C12 follows the payee to its current data centre, even if the local
         // folio belongs to another payee or practitioner.
-        if (rejectClaim) {
+        if (target.rejectClaim()) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio), refusal.getDataSeq());
         }
     }
 
+    private record Submission(String receipt, boolean rejectClaim) { }
+
     /**
      * P04 rolls over. Order submissions by log ID, excluding notes. The first
      * refusal for an older transmission must not reject a newer local claim.
      * A known replay can still be recognized after a later C02 was generated.
      */
-    private String submissionFor(TeleplanC12 row, int folio, boolean rejectClaim) {
+    private Submission submissionFor(TeleplanC12 row, int folio, boolean rejectClaim) {
         String prefix = "C02" + row.getDataCentre() + row.getDataSeq() + row.getPayeeNo() + row.getPractitionerNo();
         // Get the newest C02 and the range of matching IDs in one read. A nonempty
         // range with different endpoints means several C02s match this refusal.
         // Older legacy exports saved only the C02 bytes. For absent metadata recover
         // P54 from columns 140–146 and P04 from the exact 25-byte prefix above.
         Object[] logs = (Object[]) entityManager.createNativeQuery("""
-                SELECT MAX(log_no), MIN(matching_id), MAX(matching_id)
-                FROM (SELECT log_no, CASE WHEN substring(claim, 1, 25) = :prefix
+                SELECT MAX(log_no), MIN(matching_id), MAX(matching_id), MAX(form_id)
+                FROM (SELECT log_no, CASE WHEN substring(claim, 75, 1) = 'W' AND substring(claim, 147, 1) = 'N'
+                                           AND substring(claim, 265, 2) = 'WC' THEN log_no END AS form_id,
+                                     CASE WHEN substring(claim, 1, 25) = :prefix
                                            AND (sequence_no = :seq OR coalesce(sequence_no, 0) = 0)
                                          THEN log_no END AS matching_id
                       FROM log_teleplantx
@@ -156,11 +160,71 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 .getSingleResult();
         Long newest = logId(logs[0]);
         Long match = logId(logs[1]);
-        if (!Objects.equals(match, logId(logs[2])) || (rejectClaim && !Objects.equals(match, newest))) {
+        if (!Objects.equals(match, logId(logs[2]))) {
             throw new UnconfirmedRefusalException();
         }
         // With no archived C02, retain the existing legacy receipt policy.
-        return match == null ? "unlogged" : "log_teleplantx:" + match;
+        String receipt = match == null ? "unlogged" : "log_teleplantx:" + match;
+        if (rejectClaim && newest != null) {
+            if (newest.equals(logId(logs[3]))) {
+                List<String> members = workSafeForm(row, newest);
+                if (!members.contains(receipt)) {
+                    throw new UnconfirmedRefusalException();
+                }
+                // Preserve a correction even if a later reply names another C02 on the same form.
+                rejectClaim = entityManager.createQuery("""
+                        SELECT r.id FROM TeleplanResponseLog r
+                         WHERE r.result = 'C12_RECORDED' AND r.msgs IN :members
+                        """, Integer.class)
+                        .setParameter("members", members).setMaxResults(1).getResultList().isEmpty();
+            } else if (!newest.equals(match)) {
+                throw new UnconfirmedRefusalException();
+            }
+        }
+        return new Submission(receipt, rejectClaim);
+    }
+
+    /**
+     * The writer interleaves the billed C02 and three zero-dollar continuations with W notes.
+     * Check the seven records ending at the newest C02 without assuming contiguous log IDs.
+     * A missing note, sequence gap or intervening batch makes the association ambiguous.
+     */
+    @SuppressWarnings("unchecked")
+    private List<String> workSafeForm(TeleplanC12 row, long newest) {
+        List<Object[]> records = entityManager.createNativeQuery("""
+                SELECT log_no, CAST(substring(claim, 9, 7) AS INTEGER),
+                       CAST(CASE WHEN substring(claim, 1, 3) = 'N01' AND substring(claim, 26, 1) = 'W' THEN 'note'
+                                 WHEN substring(claim, 1, 3) = 'C02' AND substring(claim, 75, 1) = 'W'
+                                  AND substring(claim, 140, 8) = :folioNote AND substring(claim, 265, 2) = 'WC'
+                                 THEN CASE WHEN substring(claim, 52, 5) IN ('19333','19334','19335')
+                                           THEN substring(claim, 52, 12) ELSE 'fee' END
+                            END AS CHAR)
+                  FROM (SELECT log_no, claim FROM log_teleplantx WHERE log_no <= :newest
+                        ORDER BY log_no DESC LIMIT 7) recent
+                 WHERE substring(claim, 4, 5) = :centre AND substring(claim, 16, 5) = :payee
+                   AND substring(claim, 21, 5) = :practitioner
+                   AND substring(claim, 9, 7) REGEXP '^[0-9]{7}$' AND substring(claim, 9, 7) <> '0000000'
+                 ORDER BY log_no
+                """)
+                .setParameter("newest", newest)
+                .setParameter("folioNote", row.getOfficeFolioClaimNo() + "N")
+                .setParameter("centre", row.getDataCentre())
+                .setParameter("payee", row.getPayeeNo())
+                .setParameter("practitioner", row.getPractitionerNo())
+                .getResultList();
+        var expected = List.of("fee", "note", "193330000000", "note", "193340000000", "note", "193350000000");
+        if (!records.stream().map(r -> r[2]).toList().equals(expected)) {
+            throw new UnconfirmedRefusalException();
+        }
+        int sequence = ((Number) records.getFirst()[1]).intValue();
+        for (Object[] record : records) {
+            if (((Number) record[1]).intValue() != sequence) {
+                throw new UnconfirmedRefusalException();
+            }
+            sequence = sequence % 9_999_999 + 1;
+        }
+        return java.util.stream.IntStream.of(0, 2, 4, 6)
+                .mapToObj(index -> "log_teleplantx:" + records.get(index)[0]).toList();
     }
 
     // MariaDB can widen the CASE result relative to the underlying integer column.
