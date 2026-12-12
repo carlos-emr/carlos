@@ -951,6 +951,27 @@ class LogoutBroadcastFilterUnitTest {
     }
 
     @Test
+    void shouldReplayValidAddedLengthAndIndependentHeaders_whenJsonIsNotDecorated() throws Exception {
+        MockHttpServletRequest request = authenticatedRequest("/status/SomeJsonAction");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (incoming, outgoing) -> {
+            HttpServletResponse http = (HttpServletResponse) outgoing;
+            http.setContentType("application/json");
+            http.addHeader("Content-Length", "2");
+            http.addHeader("Content-Length", null);
+            http.addHeader("X-Mode", "test");
+            http.setIntHeader("X-Count", 3);
+            http.addIntHeader("X-Next", 4);
+            http.getWriter().write("{}");
+        });
+        assertThat(response.getHeader("Content-Length")).isEqualTo("2");
+        assertThat(response.getHeader("X-Mode")).isEqualTo("test");
+        assertThat(response.getHeader("X-Count")).isEqualTo("3");
+        assertThat(response.getHeader("X-Next")).isEqualTo("4");
+        assertThat(response.getContentAsString()).isEqualTo("{}");
+    }
+
+    @Test
     @DisplayName("should skip injection when HTML buffer cannot be enlarged after body write")
     void shouldSkipInjection_whenHtmlBufferCannotBeEnlargedAfterBodyWrite() throws Exception {
         MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");

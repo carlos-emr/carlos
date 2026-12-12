@@ -15,10 +15,13 @@ function install(context) {
   doc.addEventListener = (type, handler) => { listeners[type] = handler; };
   vm.runInContext(source, context);
   doc.addEventListener = previous;
-  return (noteAction, properties = {}) => {
+  const click = (noteAction, properties = {}) => {
     const control = {dataset: {noteAction}, matches: () => true, ...properties};
     return listeners.click({target: {closest: () => control}, preventDefault() {}, stopPropagation() {}});
   };
+  click.change = markup => listeners.change({target: {matches: selector =>
+    selector.split(', ').some(attr => markup.includes(attr.slice(1, -1)))}});
+  return click;
 }
 
 function loadBatch(context, offset, maxId) {

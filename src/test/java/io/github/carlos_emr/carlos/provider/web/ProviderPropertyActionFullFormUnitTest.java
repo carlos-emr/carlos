@@ -85,6 +85,18 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     @Test
+    void shouldReusePhoneValidationWithoutReadingProperties_whenScheduleGroupSwitchPosts() {
+        request.setParameter("mygroup_no", "Group B");
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            var phones = ProviderPropertyAction.fullFormPhones(request, "999998");
+            assertThat(ProviderPropertyAction.fullFormPhones(request, "999998")).isSameAs(phones);
+            assertThat(phones.check().refused()).isFalse();
+            verifyNoInteractions(dao);
+        }
+    }
+
+    @Test
     @DisplayName("a schedule group switch writes no property")
     void shouldWriteNoProperty_whenScheduleGroupSwitchPosts() {
         // What appointmentprovideradminday.jsp posts when another group is chosen.

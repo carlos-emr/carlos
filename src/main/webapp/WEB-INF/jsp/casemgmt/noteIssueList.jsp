@@ -110,18 +110,18 @@
                 <carlos:encode value="<%= observationDateText %>"/>
             </span>&nbsp;
             <fmt:message key="encounter.noteRev.title"/>
-            <a href="#" onclick="return showHistory('${caseManagementEntryForm.caseNote.id}', event);">
+            <a href="#" data-note-action="history" data-note-id="${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.id)}">
                 ${caseManagementEntryForm.caseNote.revision}
             </a>
         </c:when>
         <c:otherwise>
             <fmt:message key="encounter.encounterDate.title"/>&nbsp;
             <img src="${ctx}/images/cal.gif" id="observationDate_cal" alt="calendar">&nbsp;
-            <input type="text" id="observationDate" name="observation_date" ondblclick="this.value='';"
+            <input type="text" id="observationDate" name="observation_date" data-observation-date
                    style="border: none; width: 140px;" readonly
                    value="<carlos:encode value="<%= observationDateText %>" context="htmlAttribute"/>">
             rev
-            <a href="#" onclick="return showHistory('${caseManagementEntryForm.caseNote.id}', event);">
+            <a href="#" data-note-action="history" data-note-id="${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.id)}">
                 ${caseManagementEntryForm.caseNote.revision}
             </a>
         </c:otherwise>
@@ -176,13 +176,11 @@
         <c:otherwise>
             <fmt:message key="encounter.encounterTime.title"/>:&nbsp;
             <input type="text" tabindex="11" id="hourOfEncounterTime" name="hourOfEncounterTime" maxlength="2"
-                   oninput="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
-                   onchange="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
+                   data-track-issue-input
                    style="border: 1px; width: 20px; height: 12px;"
                    value="${caseManagementEntryForm.caseNote.hourOfEncounterTime}">&nbsp;<b>:</b>&nbsp;
             <input type="text" tabindex="12" id="minuteOfEncounterTime" name="minuteOfEncounterTime" maxlength="2"
-                   oninput="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
-                   onchange="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
+                   data-track-issue-input
                    style="border: 1px; width: 20px; height: 12px;"
                    value="${caseManagementEntryForm.caseNote.minuteOfEncounterTime}">
         </c:otherwise>
@@ -207,13 +205,11 @@
         <c:otherwise>
             <fmt:message key="encounter.encounterTransportation.title"/>:&nbsp;
             <input type="text" tabindex="13" id="hourOfEncTransportationTime" name="hourOfEncTransportationTime" maxlength="2"
-                   oninput="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
-                   onchange="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
+                   data-track-issue-input
                    style="border: 1px; width: 20px; height:12px;"
                    value="${caseManagementEntryForm.caseNote.hourOfEncTransportationTime}">&nbsp;<b>:</b>&nbsp;
             <input type="text" tabindex="14" id="minuteOfEncTransportationTime" name="minuteOfEncTransportationTime" maxlength="2"
-                   oninput="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
-                   onchange="if (typeof noteIssuesChanged !== 'undefined') noteIssuesChanged = true;"
+                   data-track-issue-input
                    style="border: 1px; width: 20px; height:12px;"
                    value="${caseManagementEntryForm.caseNote.minuteOfEncTransportationTime}">
         </c:otherwise>
@@ -230,7 +226,7 @@
     <span id="encType${carlos:forHtmlAttribute(noteIndex)}">
         <c:choose>
             <c:when test="${empty ajaxsave or preserveEditor}">
-                <select id="${carlos:forHtmlAttribute(encSelect)}" class="encTypeCombo" name="caseNote.encounter_type" onchange="noteIssuesChanged = true;">
+                <select id="${carlos:forHtmlAttribute(encSelect)}" class="encTypeCombo" name="caseNote.encounter_type" data-track-issue-change>
                     <option value="" ${empty caseManagementEntryForm.caseNote.encounter_type ? 'selected' : ''}></option>
                     <option value="face to face encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'face to face encounter with client' ? 'selected' : ''}><fmt:message key="encounter.faceToFaceEnc.title"/></option>
                     <option value="telephone encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'telephone encounter with client' ? 'selected' : ''}><fmt:message key="encounter.telephoneEnc.title"/></option>
@@ -287,15 +283,15 @@
         <div class="add-issues">
             <label for="issueAutocomplete"><fmt:message key="encounter.Index.assnIssue"/></label>
             <input type="text" id="issueAutocomplete" class="issueAutocomplete" name="issueSearch"
-                   size="25" autocomplete="off" onkeypress="return submitIssue(event);">
+                   size="25" autocomplete="off" data-issue-key>
             <fmt:message key="encounter.assign.title" var="assignIssueLabel"/>
             <input type="button" id="asgnIssues" value="${carlos:forHtmlAttribute(assignIssueLabel)}"
-                   onclick="return assignNoteIssue(event);">
+                   data-note-action="assignNoteIssue">
         </div>
     </c:if>
     <button type="button" id="toggleIssue" aria-expanded="false"
             aria-controls="noteIssues-resolved noteIssues-unresolved"
-            onclick="return toggleIssueChecklist(this);"><fmt:message key="encounter.referenceIssues.title"/></button>
+            data-note-action="toggleIssueChecklist"><fmt:message key="encounter.referenceIssues.title"/></button>
     <div id="noteIssues-resolved" style="margin: 0; background-color: #CCCCFF; display: none;">
         <b><fmt:message key="encounter.referenceResolvedIssues.title"/></b>
         <% int countResolvedIssue = -1; %>
@@ -308,56 +304,55 @@
             <td style="width: 50%; background-color: #CCCCFF;">
                 <c:set var="winame" value="noteIssueDetails${carlos:forHtmlAttribute(issueCheckList.issue.id)}" />
 
-                <c:set var="submitString" value="return queueIssueMutation('issueChange', this);" />
                 <c:set var="id" value="noteIssue${status.index}" />
 
                 <c:set var="writeAccess" value="${issueCheckList.issueDisplay.writeAccess}" />
                 <c:set var="disabled" value="${!writeAccess}" />
 
-                <input type="checkbox" id="${id}" data-issue-id="<carlos:encode value='${issueCheckList.issue.id}' context='htmlAttribute'/>" data-catalog-issue-id="<carlos:encode value='${issueCheckList.issue.issue_id}' context='htmlAttribute'/>" name="issueCheckList[${status.index}].checked" value="on" onchange="noteIssuesChanged = true;" ${issueCheckList.checked == 'on' ? 'checked="checked"' : ''} ${disabled ? 'disabled="disabled"' : ''}/>
+                <input type="checkbox" id="${id}" data-issue-id="<carlos:encode value='${issueCheckList.issue.id}' context='htmlAttribute'/>" data-catalog-issue-id="<carlos:encode value='${issueCheckList.issue.issue_id}' context='htmlAttribute'/>" name="issueCheckList[${status.index}].checked" value="on" data-track-issue-change ${issueCheckList.checked == 'on' ? 'checked="checked"' : ''} ${disabled ? 'disabled="disabled"' : ''}/>
 
-                <a href="#" onclick="return displayIssue('${winame}');">
+                <a href="#" data-note-action="displayIssue" data-issue-window="${carlos:forHtmlAttribute(winame)}">
                     ${carlos:forHtml(issueCheckList.issueDisplay.description)}
                 </a>
 
                 <c:if test="${issueCheckList.used == false && writeAccess}">
                     &nbsp;
-                    <button type="button" onclick="return queueIssueMutation('issueDelete', this);">Delete</button>&nbsp;
+                    <button type="button" data-note-action="issueDelete">Delete</button>&nbsp;
                 </c:if>
 
                 <c:if test="${writeAccess}">
                 <!-- change diagnosis button -->
                 &nbsp;
                 <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"
-                        onclick="return changeDiagnosisResolved(this.dataset.issueId);">Change</button>
+                        data-note-action="changeDiagnosisResolved">Change</button>
 
                 </c:if>
 
                 <div id="${winame}" style="margin-left: 20px; display: none;">
                     <div>
                         <div style="width: 50%; float: left; display: inline;">
-                            <input type="radio" id="${winame}-acute-true" name="issueCheckList[${status.index}].issue.acute" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-acute-true">acute</label>
+                            <input type="radio" id="${winame}-acute-true" name="issueCheckList[${status.index}].issue.acute" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-acute-true">acute</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline; clear: right;">
-                            <input type="radio" id="${winame}-acute-false" name="issueCheckList[${status.index}].issue.acute" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-acute-false">chronic</label>
+                            <input type="radio" id="${winame}-acute-false" name="issueCheckList[${status.index}].issue.acute" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-acute-false">chronic</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline;">
-                            <input type="radio" id="${winame}-certain-true" name="issueCheckList[${status.index}].issue.certain" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-certain-true">certain</label>
+                            <input type="radio" id="${winame}-certain-true" name="issueCheckList[${status.index}].issue.certain" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-certain-true">certain</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline; clear: right;">
-                            <input type="radio" id="${winame}-certain-false" name="issueCheckList[${status.index}].issue.certain" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-certain-false">uncertain</label>
+                            <input type="radio" id="${winame}-certain-false" name="issueCheckList[${status.index}].issue.certain" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-certain-false">uncertain</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline;">
-                            <input type="radio" id="${winame}-major-true" name="issueCheckList[${status.index}].issue.major" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-major-true">major</label>
+                            <input type="radio" id="${winame}-major-true" name="issueCheckList[${status.index}].issue.major" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-major-true">major</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline; clear: right;">
-                            <input type="radio" id="${winame}-major-false" name="issueCheckList[${status.index}].issue.major" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-major-false">not major</label>
+                            <input type="radio" id="${winame}-major-false" name="issueCheckList[${status.index}].issue.major" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-major-false">not major</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline;">
-                            <input type="radio" id="${winame}-resolved-true" name="issueCheckList[${status.index}].issue.resolved" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-resolved-true">resolved</label>
+                            <input type="radio" id="${winame}-resolved-true" name="issueCheckList[${status.index}].issue.resolved" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-true">resolved</label>
                         </div>
                         <div style="width: 50%; float: left; display: inline; clear: right;">
-                            <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-resolved-false">unresolved</label>
+                            <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-false">unresolved</label>
                         </div>
                         <div style="text-align: center;">
                             <label for="${winame}-role"><fmt:message key="role"/></label>
@@ -393,55 +388,54 @@
         </c:if>
 
         <td style="width: 50%; background-color: #CCCCFF;">
-            <c:set var="submitString" value="return queueIssueMutation('issueChange', this);" />
             <c:set var="id" value="noteIssue${status.index}" />
 
             <c:set var="writeAccess" value="${issueCheckList.issueDisplay.writeAccess}" />
             <c:set var="disabled" value="${!writeAccess}" />
 
-            <input type="checkbox" id="${id}" data-issue-id="<carlos:encode value='${issueCheckList.issue.id}' context='htmlAttribute'/>" data-catalog-issue-id="<carlos:encode value='${issueCheckList.issue.issue_id}' context='htmlAttribute'/>" name="issueCheckList[${status.index}].checked" value="on" onchange="noteIssuesChanged = true;" ${issueCheckList.checked == 'on' ? 'checked="checked"' : ''} ${disabled ? 'disabled="disabled"' : ''} />
+            <input type="checkbox" id="${id}" data-issue-id="<carlos:encode value='${issueCheckList.issue.id}' context='htmlAttribute'/>" data-catalog-issue-id="<carlos:encode value='${issueCheckList.issue.issue_id}' context='htmlAttribute'/>" name="issueCheckList[${status.index}].checked" value="on" data-track-issue-change ${issueCheckList.checked == 'on' ? 'checked="checked"' : ''} ${disabled ? 'disabled="disabled"' : ''} />
 
-            <a href="#" onclick="return displayIssue('${winame}');">
+            <a href="#" data-note-action="displayIssue" data-issue-window="${carlos:forHtmlAttribute(winame)}">
                 ${carlos:forHtml(issueCheckList.issueDisplay.description)}
             </a>
 
             <c:if test="${issueCheckList.used == false && writeAccess}">
                 &nbsp;
-                <button type="button" onclick="return queueIssueMutation('issueDelete', this);">Delete</button>
+                <button type="button" data-note-action="issueDelete">Delete</button>
                 &nbsp;
             </c:if>
 
             &nbsp;
             <c:if test="${writeAccess}">
                 <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"
-                        onclick="return changeDiagnosisUnresolved(this.dataset.issueId);">Change</button>
+                        data-note-action="changeDiagnosisUnresolved">Change</button>
             </c:if>
 
             <div id="${winame}" style="margin-left: 20px; display: none;">
                 <div>
                     <div style="width: 50%; float: left; display: inline;">
-                        <input type="radio" id="${winame}-acute-true" name="issueCheckList[${status.index}].issue.acute" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-acute-true">Acute</label>
+                        <input type="radio" id="${winame}-acute-true" name="issueCheckList[${status.index}].issue.acute" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-acute-true">Acute</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline; clear: right;">
-                        <input type="radio" id="${winame}-acute-false" name="issueCheckList[${status.index}].issue.acute" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-acute-false">Chronic</label>
+                        <input type="radio" id="${winame}-acute-false" name="issueCheckList[${status.index}].issue.acute" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-acute-false">Chronic</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline;">
-                        <input type="radio" id="${winame}-certain-true" name="issueCheckList[${status.index}].issue.certain" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-certain-true">Certain</label>
+                        <input type="radio" id="${winame}-certain-true" name="issueCheckList[${status.index}].issue.certain" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-certain-true">Certain</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline; clear: right;">
-                        <input type="radio" id="${winame}-certain-false" name="issueCheckList[${status.index}].issue.certain" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-certain-false">Uncertain</label>
+                        <input type="radio" id="${winame}-certain-false" name="issueCheckList[${status.index}].issue.certain" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-certain-false">Uncertain</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline;">
-                        <input type="radio" id="${winame}-major-true" name="issueCheckList[${status.index}].issue.major" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-major-true">Major</label>
+                        <input type="radio" id="${winame}-major-true" name="issueCheckList[${status.index}].issue.major" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-major-true">Major</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline; clear: right;">
-                        <input type="radio" id="${winame}-major-false" name="issueCheckList[${status.index}].issue.major" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-major-false">Not Major</label>
+                        <input type="radio" id="${winame}-major-false" name="issueCheckList[${status.index}].issue.major" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-major-false">Not Major</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline;">
-                        <input type="radio" id="${winame}-resolved-true" name="issueCheckList[${status.index}].issue.resolved" value="true" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-resolved-true">Resolved</label>
+                        <input type="radio" id="${winame}-resolved-true" name="issueCheckList[${status.index}].issue.resolved" value="true" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-true">Resolved</label>
                     </div>
                     <div style="width: 50%; float: left; display: inline; clear: right;">
-                        <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} onchange="${submitString}"> <label for="${winame}-resolved-false">Unresolved</label>
+                        <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-false">Unresolved</label>
                     </div>
                     <div style="text-align: center;">
                         <label for="${winame}-role"><fmt:message key="role"/></label>
@@ -464,164 +458,13 @@
 
 <div id='autosaveTime' class='sig' style='text-align:center; margin:0px;'
      role='status' aria-live='polite' aria-atomic='true'></div>
-<script type="text/javascript">
-(function () {
-    // AJAX responses re-evaluate this fragment, so keep its declarations isolated.
-    <c:if test="${empty ajaxsave}">
-        initializeIssueAutocomplete(document.getElementById('noteIssues'));
-    </c:if>
-
-    //check to see if we need to update div containers to most recent note id
-    //this happens only when we're called thru ajaxsave
-    <c:if test="${not empty ajaxsave}">
-        destroyNoteIssueAutocomplete();
-        var origId = "${carlos:forJavaScriptBlock(origNoteId)}";
-        var newId = "${carlos:forJavaScriptBlock(ajaxsave)}";
-        var oldDiv;
-        var newDiv;
-        var prequel = ["n", "sig", "signed", "full", "bgColour", "print", "editWarn"];
-
-        for (var idx = 0; idx < prequel.length; ++idx) {
-            oldDiv = prequel[idx] + origId;
-            newDiv = prequel[idx] + newId;
-            if ($(oldDiv) != null)
-                $(oldDiv).id = newDiv;
-        }
-        updatedNoteId = newId;
-
-        var noteTxt = "${carlos:forJavaScriptBlock(noteTxt)}";
-        <c:choose>
-            <c:when test="${preserveEditor}">
-                // The following chart request can fail: retain the saved editor,
-                // its controls and its new revision identity for a safe retry.
-                var editor = $(caseNote);
-                editor.id = "caseNote_note" + newId;
-                caseNote = editor.id;
-                document.forms["caseManagementEntryForm"].noteId.value = newId;
-                document.forms["caseManagementEntryForm"].note_edit.value = "existing";
-                origCaseNote = editor.value;
-                origObservationDate = $("observationDate").value;
-                noteIssuesChanged = false;
-                var printControl = $("print" + newId);
-                if (printControl) {
-                    var printSelected = noteIsQeued(newId) >= 0;
-                    setPrintControlSelected(printControl, printSelected,
-                            ctx + "/encounter/graphics/" + (printSelected ? "printerGreen.png" : "printer.png"));
-                }
-                initializeIssueAutocomplete(document.getElementById('noteIssues'));
-            </c:when>
-            <c:otherwise>
-                completeChangeToView(noteTxt, newId);
-            </c:otherwise>
-        </c:choose>
-
-        if (origId.substr(0, 1) == "0") {
-            // A first save turns a new-note container into a saved one so the print
-            // loops (nc1..maxNcId) can find it. The container is not "nc" + origId: the
-            // page renders the initial note as nc<offset><idx> ("nc00" for n0) and
-            // newNote() as nc0N, so walk up from the note div renamed above instead.
-            var savedNoteDiv = $("n" + newId);
-            var noteContainer = savedNoteDiv != null ? savedNoteDiv.parentNode : null;
-            if (noteContainer != null && noteContainer.id != null && noteContainer.id.indexOf("nc") == 0
-                    && typeof maxNcId == "number" && !isNaN(maxNcId)) {
-                maxNcId = maxNcId + 1;
-                noteContainer.id = "nc" + maxNcId;
-            }
-        }
-
-        <c:if test="${not empty DateError}">
-            alert("${carlos:forJavaScriptBlock(DateError)}");
-        </c:if>
-    </c:if>
-    const backgroundColorId = "bgColour" + "${carlos:forJavaScriptBlock(noteIndex)}";
-    const backgroundColorInput = document.getElementById(backgroundColorId);
-    let txtColour = "#000000";
-    let background = "#CCCCFF";
-    if (backgroundColorInput) {
-        const txtStyles = backgroundColorInput.value.split(";");
-        txtColour = txtStyles[0].substr(txtStyles[0].indexOf("#"));
-        background = txtStyles[1].substr(txtStyles[1].indexOf("#"));
-    }
-
-    const observationDateInput = document.getElementById("observationDate");
-    if (observationDateInput) {
-        observationDateInput.style.color = txtColour;
-        observationDateInput.style.backgroundColor = background;
-    }
-
-
-	const summaryId = "summary" + "${carlos:forJavaScriptBlock(noteIndex)}";
-	const summaryDiv = document.getElementById(summaryId);
-	if (summaryDiv) {
-		summaryDiv.style.color = txtColour;
-		summaryDiv.style.backgroundColor = background;
-    }
-
-	const toggleIssueElement = document.getElementById("toggleIssue");
-	if (toggleIssueElement) {
-		toggleIssueElement.disabled = false;
-        toggleIssueElement.setAttribute("aria-expanded", String(showIssue));
-	}
-
-    if (showIssue) {
-		const resolvedElement = document.getElementById("noteIssues-resolved");
-		if (resolvedElement) {
-			resolvedElement.style.display = "block"; // Make visible
-		}
-
-		const unresolvedElement = document.getElementById("noteIssues-unresolved");
-		if (unresolvedElement) {
-			unresolvedElement.style.display = "block"; // Make visible
-		}
-        for (var idx = 0; idx < expandedIssues.length; ++idx)
-            displayIssue(expandedIssues[idx]);
-    }
-
-    //do we have a custom encounter type?  if so add an option to the encounter type select
-    var encounterType = '${carlos:forJavaScriptBlock(caseManagementEntryForm.caseNote.encounter_type)}';
-    var selectEnc = "${carlos:forJavaScriptBlock(encSelect)}";
-    const selectElement = document.getElementById(selectEnc);
-    if (selectElement) {
-        if ( selectElement.value == "" && encounterType != "" ) {
-            const newOption = document.createElement('option');
-            newOption.text = encounterType;
-            newOption.value = encounterType;
-
-            try
-            {
-                selectElement.add(newOption,null); // standards compliant
-            }
-            catch(ex)
-            {
-                selectElement.add(newOption); // IE only
-            }
-
-			selectElement.selectedIndex = selectElement.options.length - 1;
-        }
-
-		try {
-        new Autocompleter.SelectBox(selectEnc);
-		} catch (error) {
-			console.error("Failed to initialize Autocompleter.SelectBox:", error);
-		}
-
-    }
-
-
-    //store observation date so we know if user changes it
-    if (observationDateInput) {
-        origObservationDate = observationDateInput.value;
-
-        //create calendar
-        Calendar.setup({
-            inputField: "observationDate",
-            ifFormat: "%d-%b-%Y %H:%M",
-            showsTime: true,
-            button: "observationDate_cal",
-            singleClick: true,
-            step: 1
-        });
-    }
-}());
-</script>
+<span hidden data-issue-fields
+      data-original-id="${carlos:forHtmlAttribute(origNoteId)}"
+      data-saved-id="${carlos:forHtmlAttribute(ajaxsave)}"
+      data-preserve="${preserveEditor}"
+      data-note-text="${carlos:forHtmlAttribute(noteTxt)}"
+      data-date-error="${carlos:forHtmlAttribute(DateError)}"
+      data-index="${carlos:forHtmlAttribute(noteIndex)}"
+      data-encounter-type="${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}"
+      data-select="${carlos:forHtmlAttribute(encSelect)}"></span>
 </div>

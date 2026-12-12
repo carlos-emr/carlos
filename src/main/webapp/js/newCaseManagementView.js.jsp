@@ -3693,6 +3693,7 @@ function updateCPPNote() {
                         var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
                         if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
                         $(div).update(request.responseText);
+                        if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                         saveConfirmed = String(updatedNoteId) === savedId;
                     },
                     onComplete: function (request) {
@@ -4507,7 +4508,7 @@ function updateCPPNote() {
                 var issuesChanged;
                 var captured = true;
                 ajaxRequest = CarlosAjax.updater({success: div}, url, {
-                    evalScripts: true, postBody: p,
+                    evalScripts: false, postBody: p,
                     // The updater calls onSuccess before replacing the fragment. Capture
                     // the latest unsaved choices by patient-issue id, since edit rebuilds
                     // the checklist from the persisted note and may reorder its indexes.
@@ -4532,6 +4533,7 @@ function updateCPPNote() {
                     onComplete: function (response) {
                         try {
                             if (captured && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
+                                if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                                 if (selectedIssues) {
                                     frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
                                         var id = checkbox.getAttribute('data-issue-id');

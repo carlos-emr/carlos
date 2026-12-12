@@ -168,8 +168,8 @@
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
-17	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
-113	5	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp
+15	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
+100	3	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp
 3	0	src/main/webapp/WEB-INF/jsp/casemgmt/IssueSearch.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/allergies.jsp
 6	0	src/main/webapp/WEB-INF/jsp/casemgmt/attachClient.jsp
@@ -184,7 +184,7 @@
 105	0	src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp
 1	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.js.jsp
-35	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp
+13	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/notePrintControl.jspf
@@ -729,7 +729,6 @@
 3	0	src/main/webapp/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp
 2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
-1	0	src/main/webapp/WEB-INF/jspf/csrf-token.jspf
 23	0	src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf
 5	0	src/main/webapp/WEB-INF/jspf/lab-embedded-pdf-preview.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

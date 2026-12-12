@@ -79,7 +79,9 @@ class ChartNotesAjaxPatientIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should leave the pending message with the requesting chart window")
     void shouldUseWindowMessage_whenNotesListLoads() throws IOException {
-        assertThat(source()).contains("pendingEncounterMessage")
+        assertThat(Files.readString(CHART_NOTES_AJAX_JSP.resolveSibling("../../../js/chartNotes.js")))
+                .contains("pendingEncounterMessage").doesNotContain("bean.oscarMsg");
+        assertThat(source())
                 .doesNotContain("bean.oscarMsg", "bean.reason =");
     }
 
@@ -87,7 +89,7 @@ class ChartNotesAjaxPatientIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should list encounter templates even when the session bean carries none")
     void shouldListTemplates_whenSessionBeanHasNone() throws IOException {
         assertThat(source())
-                .contains("List<String> templateNames = bean.templateNames != null ? bean.templateNames : List.of();")
+                .contains("renderMoreNotesScript && bean.templateNames != null", "for (String templateName : bean.templateNames)")
                 .doesNotContain("bean.templateNames.size()");
     }
     @Test

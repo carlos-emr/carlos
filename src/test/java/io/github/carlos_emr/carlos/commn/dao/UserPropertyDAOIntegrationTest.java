@@ -88,6 +88,16 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldTreatNullResultsAsAbsent_whenLookingUpAContactProperty() {
+        UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+        dao.entityManager = mock(EntityManager.class);
+        Query query = mock(Query.class);
+        when(dao.entityManager.createQuery(anyString())).thenReturn(query);
+        when(query.getResultList()).thenReturn(null);
+        assertThat(dao.getProp("999998", "rxPhone")).isNull();
+    }
+
+    @Test
     void shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated() throws Exception {
         String provider = uniqueProviderNo();
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");

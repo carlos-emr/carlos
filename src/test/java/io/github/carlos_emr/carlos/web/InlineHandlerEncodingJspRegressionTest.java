@@ -60,7 +60,7 @@ class InlineHandlerEncodingJspRegressionTest {
                 .contains("ackFunc = \"getDocComment('\" + SafeEncode.forJavaScript(docId) + \"','\" + SafeEncode.forJavaScript(providerNo)")
                 .contains("ackFunc = \"updateStatus('acknowledgeForm_\" + SafeEncode.forJavaScript(docId)");
         assertThat(readJsp("casemgmt/ChartNotesAjax.jsp"))
-                .contains("onclick=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>\"")
+                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>\"")
                 .contains("SafeEncode.forUriComponent(formEntry.getNote())");
     }
 

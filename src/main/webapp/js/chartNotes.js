@@ -31,9 +31,22 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 document.addEventListener('keypress', function (event) {
+    if (event.target.matches('[data-issue-key]') && submitIssue(event) === false) event.preventDefault();
     if (event.target.matches('[data-template-key]') && grabEnterGetTemplate(event) === false) {
         event.preventDefault();
     }
+});
+
+document.addEventListener('dblclick', function (event) {
+    if (event.target.matches('[data-observation-date]')) event.target.value = '';
+});
+document.addEventListener('input', function (event) {
+    if (event.target.matches('[data-track-issue-input]')) noteIssuesChanged = true;
+});
+document.addEventListener('change', function (event) {
+    const control = event.target;
+    if (control.matches('[data-track-issue-input], [data-track-issue-change]')) noteIssuesChanged = true;
+    if (control.matches('[data-issue-mutation]')) queueIssueMutation('issueChange', control);
 });
 
 // Capture control clicks before the note's own fullView listener. These controls
@@ -88,6 +101,12 @@ document.addEventListener('click', function (event) {
         case 'collapseNote': return collapseView(event);
         case 'minReadOnly': return minNonEditableNoteView(data.noteId);
         case 'print': return togglePrint(control.id.substring(5), event);
+        case 'assignNoteIssue': return assignNoteIssue(event);
+        case 'toggleIssueChecklist': return toggleIssueChecklist(control);
+        case 'displayIssue': return displayIssue(data.issueWindow);
+        case 'issueDelete': return queueIssueMutation('issueDelete', control);
+        case 'changeDiagnosisResolved': return changeDiagnosisResolved(data.issueId);
+        case 'changeDiagnosisUnresolved': return changeDiagnosisUnresolved(data.issueId);
         case 'history': return showHistory(data.noteId, event);
         case 'noPrivs': return noPrivs(event);
         case 'edit': return editNote(event);
@@ -116,6 +135,7 @@ function initializeNoteBatch(container) {
         const note = document.getElementById('n' + item.dataset.unlocked);
         if (note) note.addEventListener('click', fullView);
     }
+    initializeNoteIssues();
     if (data.initial !== 'true') return;
 
     caseNote = "caseNote_note" + data.savedId;
@@ -216,5 +236,160 @@ function initializeNoteBatch(container) {
 
     if (typeof messagesLoaded == 'function') {
         messagesLoaded(data.savedId);
+    }
+}
+
+// A compact save replaces the issue fragment before its acknowledgement
+// can be used by a note switch. Consume the marker synchronously and only once.
+function initializeNoteIssues() {
+    const marker = document.querySelector('[data-issue-fields]');
+    if (!marker) return;
+    const data = marker.dataset;
+    marker.remove();
+    if (!data.savedId) {
+        initializeIssueAutocomplete(document.getElementById('noteIssues'));
+    } else {
+        destroyNoteIssueAutocomplete();
+        var origId = data.originalId;
+        var newId = data.savedId;
+        var oldDiv;
+        var newDiv;
+        var prequel = ["n", "sig", "signed", "full", "bgColour", "print", "editWarn"];
+
+        for (var idx = 0; idx < prequel.length; ++idx) {
+            oldDiv = prequel[idx] + origId;
+            newDiv = prequel[idx] + newId;
+            if ($(oldDiv) != null)
+                $(oldDiv).id = newDiv;
+        }
+        updatedNoteId = newId;
+
+        var noteTxt = data.noteText;
+        if (data.preserve === 'true') {
+            // The following chart request can fail: retain the saved editor,
+            // its controls and its new revision identity for a safe retry.
+            var editor = $(caseNote);
+            editor.id = "caseNote_note" + newId;
+            caseNote = editor.id;
+            document.forms["caseManagementEntryForm"].noteId.value = newId;
+            document.forms["caseManagementEntryForm"].note_edit.value = "existing";
+            origCaseNote = editor.value;
+            origObservationDate = $("observationDate").value;
+            noteIssuesChanged = false;
+            var printControl = $("print" + newId);
+            if (printControl) {
+                var printSelected = noteIsQeued(newId) >= 0;
+                setPrintControlSelected(printControl, printSelected,
+                        ctx + "/encounter/graphics/" + (printSelected ? "printerGreen.png" : "printer.png"));
+            }
+            initializeIssueAutocomplete(document.getElementById('noteIssues'));
+        } else {
+            completeChangeToView(noteTxt, newId);
+        }
+
+        if (origId.substr(0, 1) == "0") {
+            // A first save turns a new-note container into a saved one so the print
+            // loops (nc1..maxNcId) can find it. The container is not "nc" + origId: the
+            // page renders the initial note as nc<offset><idx> ("nc00" for n0) and
+            // newNote() as nc0N, so walk up from the note div renamed above instead.
+            var savedNoteDiv = $("n" + newId);
+            var noteContainer = savedNoteDiv != null ? savedNoteDiv.parentNode : null;
+            if (noteContainer != null && noteContainer.id != null && noteContainer.id.indexOf("nc") == 0
+                    && typeof maxNcId == "number" && !isNaN(maxNcId)) {
+                maxNcId = maxNcId + 1;
+                noteContainer.id = "nc" + maxNcId;
+            }
+        }
+
+        if (data.dateError) alert(data.dateError);
+    }
+    const backgroundColorId = "bgColour" + data.index;
+    const backgroundColorInput = document.getElementById(backgroundColorId);
+    let txtColour = "#000000";
+    let background = "#CCCCFF";
+    if (backgroundColorInput) {
+        const txtStyles = backgroundColorInput.value.split(";");
+        txtColour = txtStyles[0].substr(txtStyles[0].indexOf("#"));
+        background = txtStyles[1].substr(txtStyles[1].indexOf("#"));
+    }
+
+    const observationDateInput = document.getElementById("observationDate");
+    if (observationDateInput) {
+        observationDateInput.style.color = txtColour;
+        observationDateInput.style.backgroundColor = background;
+    }
+
+
+    const summaryId = "summary" + data.index;
+    const summaryDiv = document.getElementById(summaryId);
+    if (summaryDiv) {
+        summaryDiv.style.color = txtColour;
+        summaryDiv.style.backgroundColor = background;
+    }
+
+    const toggleIssueElement = document.getElementById("toggleIssue");
+    if (toggleIssueElement) {
+        toggleIssueElement.disabled = false;
+        toggleIssueElement.setAttribute("aria-expanded", String(showIssue));
+    }
+
+    if (showIssue) {
+        const resolvedElement = document.getElementById("noteIssues-resolved");
+        if (resolvedElement) {
+            resolvedElement.style.display = "block"; // Make visible
+        }
+
+        const unresolvedElement = document.getElementById("noteIssues-unresolved");
+        if (unresolvedElement) {
+            unresolvedElement.style.display = "block"; // Make visible
+        }
+        for (var idx = 0; idx < expandedIssues.length; ++idx)
+            displayIssue(expandedIssues[idx]);
+    }
+
+    //do we have a custom encounter type?  if so add an option to the encounter type select
+    var encounterType = data.encounterType;
+    var selectEnc = data.select;
+    const selectElement = document.getElementById(selectEnc);
+    if (selectElement) {
+        if ( selectElement.value == "" && encounterType != "" ) {
+            const newOption = document.createElement('option');
+            newOption.text = encounterType;
+            newOption.value = encounterType;
+
+            try
+            {
+                selectElement.add(newOption,null); // standards compliant
+            }
+            catch(ex)
+            {
+                selectElement.add(newOption); // IE only
+            }
+
+            selectElement.selectedIndex = selectElement.options.length - 1;
+        }
+
+        try {
+        new Autocompleter.SelectBox(selectEnc);
+        } catch (error) {
+            console.error("Failed to initialize Autocompleter.SelectBox:", error);
+        }
+
+    }
+
+
+    //store observation date so we know if user changes it
+    if (observationDateInput) {
+        origObservationDate = observationDateInput.value;
+
+        //create calendar
+        Calendar.setup({
+            inputField: "observationDate",
+            ifFormat: "%d-%b-%Y %H:%M",
+            showsTime: true,
+            button: "observationDate_cal",
+            singleClick: true,
+            step: 1
+        });
     }
 }

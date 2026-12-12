@@ -423,7 +423,7 @@ test('full-chart navigation waits for acknowledgement of an encounter-type-only 
   h.context.origCaseNote = h.editor.value;
   const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   const select = markup.match(/<select[^>]+class="encTypeCombo"[^>]+>/)[0];
-  vm.runInContext(select.match(/onchange="([^"]+)"/)[1], h.context);
+  require('./lib/chart-notes-test').install(h.context).change(select);
   let loads = 0;
   vm.runInContext(source.slice(source.indexOf('    var fullChart ='), source.indexOf('    var socHistoryLabel;')), h.context);
   h.context.loadFullChart = () => loads++;
@@ -445,10 +445,8 @@ for (const [index, kind] of ['resolved', 'unresolved'].entries()) {
     const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
     const inputs = markup.match(/<input type="checkbox"[^\n]+name="issueCheckList[^\n]+/g);
     assert.equal(inputs.length, 2);
-    const handler = inputs[index].match(/onchange="([^"]+)"/);
-    assert.ok(handler, 'AJAX-rendered checkboxes must retain their change handler');
-    h.context.changedCheckbox = {form: h.form};
-    vm.runInContext('(function () {' + handler[1] + '}).call(changedCheckbox)', h.context);
+    assert.match(inputs[index], /data-track-issue-change/);
+    require('./lib/chart-notes-test').install(h.context).change(inputs[index]);
     assert.equal(h.context.noteIssuesChanged, true);
     h.context.changeToView('editor1');
     assert.equal(h.updates.length, 1, 'an issue-only change must save before the UI is removed');

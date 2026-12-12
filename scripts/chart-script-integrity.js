@@ -21,6 +21,7 @@ const views = [
     'casemgmt/newEncounterHeader.jsp',
     'casemgmt/newEncounterLayout.jsp',
     'casemgmt/newNavigation.jsp',
+    'casemgmt/noteIssueList.jsp',
     'casemgmt/notePrintControl.jspf',
     'casemgmt/rightColumn.jsp',
     'chartspace/chartSpace.jsp',
