@@ -1,0 +1,54 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+class MobileAdministrationUnitTest {
+    @Test
+    void shouldRequireInvalidationBeforeReenable_whenStorageFailedDuringDisable(@TempDir Path directory) throws Exception {
+        var properties = new Properties();
+        properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
+        properties.setProperty("mobile.issuer", "https://clinic.example");
+        properties.setProperty("mobile.redirect", "https://app.example/return");
+        properties.setProperty("mobile.zone", "America/Toronto");
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var dao = mock(MobileDao.class);
+        var settings = new MobileSettings(properties);
+        var admin = new MobileAdministration(dao, null, null, settings, manager);
+        Files.createFile(settings.marker());
+        var outage = new DataAccessResourceFailureException("synthetic storage outage");
+        when(dao.disable()).thenThrow(outage).thenThrow(outage).thenReturn(1);
+        assertThrows(DataAccessResourceFailureException.class, admin::reconcile);
+        assertThat(Files.exists(settings.marker())).isFalse();
+        properties.setProperty("mobile.enabled", "true");
+        assertThrows(DataAccessResourceFailureException.class, admin::reconcile);
+        assertThat(assertThrows(MobileError.class, settings::read).status).isEqualTo(503);
+        admin.reconcile();
+        assertThat(settings.read().issuer()).isEqualTo("https://clinic.example");
+        admin.reconcile();
+        verify(dao, times(3)).disable();
+        verify(dao).enqueue(any());
+    }
+}

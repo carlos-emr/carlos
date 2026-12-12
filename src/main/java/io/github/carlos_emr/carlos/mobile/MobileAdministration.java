@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.time.Instant;
 import java.util.List;
 
@@ -116,23 +119,40 @@ public class MobileAdministration {
         }
     }
 
+    /**
+     * The local activation marker is removed BEFORE database invalidation. If the database
+     * is offline the next enable must finish invalidation before admitting any protocol call.
+     * An ordinary restart retains active assignments and the durable proof replay ledger.
+     */
     @EventListener
     public void onStart(ContextRefreshedEvent event) {
         if (event.getApplicationContext().getParent() != null) return;
-        if (!settings.enabled()) {
-            try {
-                transactions.executeWithoutResult(status -> {
-                    if (dao.disable() > 0) queue("system", "disable", MobileSettings.CLIENT, null);
-                });
-            } catch (RuntimeException failure) {
-                LogManager.getLogger(getClass()).error("Mobile disabled. Verify invalidation before re-enabling");
-            }
-        } else {
-            try {
-                settings.read();
-            } catch (MobileError invalid) {
-                LogManager.getLogger(getClass()).error("Mobile unavailable. Correct configuration before use");
-            }
+        try {
+            reconcile();
+        } catch (IOException | RuntimeException problem) {
+            LogManager.getLogger(getClass()).error(
+                    "Mobile unavailable. Verify configuration, BASE_DOCUMENT_DIR and database invalidation ({})",
+                    problem.getClass().getName());
         }
+    }
+
+    void reconcile() throws IOException {
+        var marker = settings.marker();
+        if (!settings.enabled()) {
+            if (Files.deleteIfExists(marker)) invalidate();
+            return;
+        }
+        settings.configuration();
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+            invalidate();
+            Files.createFile(marker);
+        }
+        settings.initialized();
+    }
+
+    private void invalidate() {
+        transactions.executeWithoutResult(status -> {
+            if (dao.disable() > 0) queue("system", "disable", MobileSettings.CLIENT, null);
+        });
     }
 }

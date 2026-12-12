@@ -8,7 +8,10 @@ import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.LogManager;
 import org.springframework.stereotype.Component;
 
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Properties;
@@ -21,6 +24,7 @@ public class MobileSettings {
             "appointment.history.read");
     static final String CLIENT = "carlos-mobileapp";
     private final Properties properties;
+    private volatile boolean initialized;
 
     public MobileSettings() {
         this(CarlosProperties.getInstance());
@@ -40,7 +44,22 @@ public class MobileSettings {
         return "true".equals(properties.getProperty("mobile.enabled"));
     }
 
+    Path marker() {
+        return PathValidationUtils.resolveConfiguredDirectory(properties.getProperty("BASE_DOCUMENT_DIR"),
+                "BASE_DOCUMENT_DIR").toPath().resolve(".carlos-mobile-active");
+    }
+
+    void initialized() {
+        initialized = true;
+    }
+
     Config read() {
+        if (!enabled()) throw new MobileError(404, "not_found");
+        if (!initialized) throw new MobileError(503, "activation_incomplete");
+        return configuration();
+    }
+
+    Config configuration() {
         if (!enabled()) throw new MobileError(404, "not_found");
         try {
             String issuer = https("issuer");

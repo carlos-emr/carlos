@@ -28,7 +28,9 @@ class MobileProtocolUnitTest {
         request.setServletPath(path);
         request.setRequestURI(request.getContextPath() + path);
         var response = new MockHttpServletResponse();
-        new MobileProtocol(new MobileSettings(properties), null).doFilter(request, response,
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        new MobileProtocol(settings, null).doFilter(request, response,
                 (req, res) -> fail("protocol must not reach a website filter"));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).isNull();
