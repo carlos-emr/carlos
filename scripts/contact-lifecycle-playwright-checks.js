@@ -68,7 +68,13 @@ async function workflow(s) {
     assert(await field('role').inputValue() === 'Guardian' && await field('consentToContact').inputValue() === '1',
       'Contact role or consent did not reopen');
     await field('note').fill(`${marker}-CANCEL`);
-    await editor.locator('[name="cancel"]').click();
+    await Promise.all([
+      editor.waitForEvent('close'),
+      editor.locator('[name="cancel"]').click({ noWaitAfter: true }).catch(error => {
+        // Chromium can observe window.close() before it acknowledges the click.
+        if (!editor.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }),
+    ]);
     assert(sql.value(row()) === `Guardian|true|true|1|1|${marker}`, 'Cancelled contact edit changed stored values');
   });
   await s.step('updates persist and removing the association preserves the directory contact', async () => {

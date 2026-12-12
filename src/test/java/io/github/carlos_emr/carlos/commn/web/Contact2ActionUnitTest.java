@@ -74,6 +74,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -439,10 +440,16 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "saveContact");
         addRequestParameter("contact.cellPhone", typed);
         withStaticWriteDependencies(() -> {
+            doAnswer(call -> {
+                call.getArgument(0, Contact.class).setId(41);
+                return null;
+            }).when(mockContactDao).persist(any(Contact.class));
             var action = new Contact2Action();
-            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            action.setContact(new Contact());
             assertThat(action.execute()).isEqualTo("cForm");
-            var written = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Contact.class);
+            assertThat(action.getContact().getId()).isEqualTo(41);
+            assertThat(mockRequest.getAttribute("contactId")).isEqualTo("41");
+            var written = ArgumentCaptor.forClass(Contact.class);
             verify(mockContactDao).persist(written.capture());
             assertThat(ReflectionTestUtils.getField(written.getValue(), "cellPhone")).isEqualTo(stored);
         });
@@ -504,19 +511,24 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             posted.setFirstName("FAKE-Given");
             posted.setLastName("FAKE-Family");
             posted.setSpecialty("Physiotherapy");
+            doAnswer(call -> {
+                call.getArgument(0, ProfessionalContact.class).setId(37);
+                return null;
+            }).when(mockProfessionalContactDao).persist(any(ProfessionalContact.class));
             var create = new Contact2Action();
             create.setPcontact(posted);
             assertThat(create.execute()).isEqualTo("pForm");
             var inserted = ArgumentCaptor.forClass(ProfessionalContact.class);
             verify(mockProfessionalContactDao).persist(inserted.capture());
             var row = inserted.getValue();
-            row.setId(37);
+            assertThat(create.getPcontact().getId()).isEqualTo(37);
+            assertThat(mockRequest.getAttribute("contactId")).isEqualTo(37);
             when(mockProfessionalContactDao.find((Object) 37)).thenReturn(row);
 
             for (String workPhone : List.of("6045550101", "6045550102")) {
                 var edit = new Contact2Action();
                 var rebound = new ProfessionalContact();
-                rebound.setId(row.getId());
+                rebound.setId(create.getPcontact().getId());
                 rebound.setFirstName(row.getFirstName());
                 rebound.setLastName(row.getLastName());
                 rebound.setSpecialty(row.getSpecialty());

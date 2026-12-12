@@ -1032,6 +1032,8 @@ public class Contact2Action extends ActionSupport {
                     "cellPhone", "workPhone", "workPhoneExtension", "fax");
             write.run();
         }, row::getId);
+        // An editor that stays open posts the bound contact's ID again on the next save.
+        bound.setId(row.getId());
         return null;
     }
 

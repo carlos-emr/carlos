@@ -122,11 +122,25 @@ async function workflow(s) {
     await search.locator('[id="pcontact.firstName"]').fill('Retyped');
     await search.locator('[id="pcontact.workPhone"]').fill('613-555-0102');
     await pro('type', 2).selectOption('0');
-    await search.locator('input[name="submitbtn"]').click();
+    const saveContact = search.locator('input[name="submitbtn"]');
+    await clickAndAwaitReload(search, saveContact);
     await expectValue(sql, `SELECT COUNT(*) FROM Contact WHERE type='ProfessionalContact'
       AND lastName=${sqlString(lastName)} AND firstName='Retyped'`, '1', 'The contact was not saved');
     assert(await pro('contactId', 2).inputValue() === '0', 'A row that is no longer External was filled with the external contact');
     assert(!search.isClosed(), 'The form closed although it did not hand the contact back');
+    const savedId = sql.value(`SELECT id FROM Contact WHERE type='ProfessionalContact' AND lastName=${sqlString(lastName)}
+      AND firstName='Retyped'`);
+    assert(/^[1-9]\d*$/.test(savedId), 'The saved professional contact has no valid identifier');
+    const hiddenId = search.locator('input[name="pcontact.id"]');
+    assert(await hiddenId.inputValue() === savedId, 'The open professional editor lost the saved contact ID');
+    await search.locator('[id="pcontact.firstName"]').fill('Corrected');
+    await clickAndAwaitReload(search, saveContact);
+    assert(await hiddenId.inputValue() === savedId, 'Editing the professional contact changed its ID');
+    assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE type='ProfessionalContact' AND lastName=${sqlString(lastName)}
+      AND firstName IN ('Retyped', 'Corrected')`) === '1', 'Editing the open form duplicated the contact');
+    assert(sql.value(`SELECT firstName FROM Contact WHERE id=${sqlString(savedId)}`) === 'Corrected',
+      'Editing the open form did not update the original contact');
+    assert(await pro('contactId', 2).inputValue() === '0', 'Editing the contact changed the retyped row');
     await search.close();
     await editor.locator('[name="cancel"]').click();
   });
