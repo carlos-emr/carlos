@@ -94,6 +94,53 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExcludePartialConflictsAndDisallowedMinutes_evenWithoutOptionalFilters() {
+        registerMock(ScheduleManager.class, scheduleManager);
+        Calendar day = new GregorianCalendar(2026, Calendar.AUGUST, 12);
+        var schedule = new DayWorkSchedule();
+        schedule.setTimeSlotDurationMin(15);
+        // The template has a different appointment type at 09:45 and a break at 10:15.
+        for (int minute : List.of(0, 15, 30, 45, 60, 90, 105)) {
+            var start = new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, minute);
+            schedule.getTimeSlots().put(start, minute == 45 ? 'B' : 'A');
+        }
+        var occupied = new BitSet();
+        occupied.set(9 * 60 + 7, 9 * 60 + 11);
+        occupied.set(11 * 60); // An appointment ending at 11:00 still fits.
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(scheduleManager.getDayWorkSchedule("200", day)).thenReturn(schedule);
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenReturn(occupied);
+        var existing = new FilterDefinition();
+        existing.setFilterClassName("ExistingAppointment");
+        var contiguous = new FilterDefinition();
+        contiguous.setFilterClassName("SufficientContiguousTime");
+        when(provider.getFilter()).thenReturn(List.of()).thenReturn(List.of(existing, existing, contiguous));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day);
+            assertThat(offered).extracting(slot -> slot.getAvailableApptTime())
+                    .containsExactly(new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 15),
+                            new GregorianCalendar(2026, Calendar.AUGUST, 12, 10, 30));
+        }
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(2))
+                .getOccupiedMinutes("200", day.getTime());
+        // The first filter can eliminate every start on a fully occupied day.
+        occupied.set(9 * 60, 11 * 60);
+        assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day)).isEmpty();
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(3))
+                .getOccupiedMinutes("200", day.getTime());
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenThrow(new IllegalStateException("Unavailable"));
+        assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day))
+                .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void shouldExcludeOnlyIntervalsCrossingTheGap_whenOfferingSpringAppointments() {
         var original = java.util.TimeZone.getDefault();
         try {
@@ -114,12 +161,14 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
                     slot.add(Calendar.MINUTE, minutes);
                     slots.put(slot, 'A');
                 }
+                schedule.setTimeSlotDurationMin(15);
                 schedule.setTimeSlots(slots);
+                when(scheduleManager.getOccupiedMinutes("200", midnight.getTime())).thenReturn(new BitSet());
                 when(scheduleManager.getDayWorkSchedule("200", midnight)).thenReturn(schedule);
                 var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, midnight);
                 org.assertj.core.api.Assertions.assertThat(offered)
                         .extracting(slot -> slot.getAvailableApptTime().get(Calendar.MINUTE))
-                        .containsExactlyElementsOf(day == 7 ? List.of(30, 45, 0, 15) : List.of(30, 0, 15));
+                        .containsExactlyElementsOf(day == 7 ? List.of(30, 45, 0) : List.of(30, 0));
             }
         } finally {
             java.util.TimeZone.setDefault(original);
@@ -138,6 +187,14 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
         when(provider.getProviderNo()).thenReturn("200");
         when(scheduleManager.getDayWorkSchedule("200", start)).thenReturn(schedule);
+        when(scheduleManager.getOccupiedMinutes("200", start.getTime())).thenReturn(new BitSet());
+        for (Integer grid : java.util.Arrays.asList(null, 0, 1441)) {
+            schedule.setTimeSlotDurationMin(grid);
+            assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, start))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                    .hasMessage("Invalid schedule grid");
+        }
+        schedule.setTimeSlotDurationMin(15);
         for (Integer duration : java.util.Arrays.asList(null, 0, 1441)) {
             when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(duration);
             assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, start))

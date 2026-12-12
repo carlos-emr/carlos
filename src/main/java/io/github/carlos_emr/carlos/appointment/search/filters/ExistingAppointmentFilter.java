@@ -45,22 +45,26 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 public class ExistingAppointmentFilter implements AvailableTimeSlotFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
-    private final ScheduleManager scheduleManager = SpringUtils.getBean(ScheduleManager.class);
 
     @Override
     public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
         try {
-            BitSet occupied = scheduleManager.getOccupiedMinutes(providerId, date.getTime());
-            List<TimeSlot> free = new ArrayList<>();
-            for (TimeSlot slot : currentlyAllowedTimeSlots) {
-                Calendar start = slot.getAvailableApptTime();
-                int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
-                if (!occupied.get(minute)) free.add(slot);
-            }
-            return free;
+            var scheduleManager = SpringUtils.getBean(ScheduleManager.class);
+            return filterStarts(currentlyAllowedTimeSlots, scheduleManager.getOccupiedMinutes(providerId, date.getTime()));
         } catch (Exception e) {
             logger.error("Unable to check occupied appointment minutes", e);
             return List.of();
         }
+    }
+
+    /** Retain the configured filter order while sharing the search's provider-day snapshot. */
+    public List<TimeSlot> filterStarts(List<TimeSlot> currentlyAllowedTimeSlots, BitSet occupied) {
+        List<TimeSlot> free = new ArrayList<>();
+        for (TimeSlot slot : currentlyAllowedTimeSlots) {
+            Calendar start = slot.getAvailableApptTime();
+            int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
+            if (!occupied.get(minute)) free.add(slot);
+        }
+        return free;
     }
 }
