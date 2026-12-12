@@ -38,6 +38,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -45,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.time.DateFormatUtils;
@@ -902,15 +904,44 @@ public class FaxImporter {
         if (faxIncomingDir == null || !Files.isDirectory(faxIncomingDir)) return null;
         Path directory = faxIncomingDir.resolve(Integer.toString(accountId));
         if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return 0L;
-        if (Files.isSymbolicLink(directory)) return null;
-        try (var files = Files.list(directory)) {
-            return files.map(path -> path.getFileName().toString())
-                    .filter(name -> name.endsWith(".pdf") && !name.startsWith("fax-tmp-")).count();
-        } catch (IOException | java.io.UncheckedIOException | SecurityException failure) {
+        try {
+            return scanPendingFiles(directory, (file, attributes) -> {});
+        } catch (IOException | DirectoryIteratorException | SecurityException failure) {
             log.warn("Could not count pending faxes for disabled account {} ({})", accountId,
                     failure.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /**
+     * Enumerate completed local downloads once per view. Never follow an account or PDF link.
+     * Keep readable entries when an individual file is unavailable, but withhold the total.
+     */
+    private Long scanPendingFiles(Path directory, BiConsumer<Path, BasicFileAttributes> visitor)
+            throws IOException {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null;
+        long count = 0;
+        boolean complete = true;
+        try (var files = Files.newDirectoryStream(directory, "*.pdf")) {
+            for (Path file : files) {
+                if (file.getFileName().toString().startsWith("fax-tmp-")) continue;
+                BasicFileAttributes attributes;
+                try {
+                    attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException | SecurityException failure) {
+                    complete = false;
+                    log.warn("Cannot inspect pending fax metadata ({})", failure.getClass().getSimpleName());
+                    continue;
+                }
+                if (!attributes.isRegularFile()) {
+                    complete = false;
+                    continue;
+                }
+                visitor.accept(file, attributes);
+                count++;
+            }
+        }
+        return complete ? count : null;
     }
 
     /** Only a complete scan establishes the total. Keep readable files available for review. */
@@ -930,30 +961,13 @@ public class FaxImporter {
                     continue;
                 }
 
-                // Match the migration report when an account folder cannot be inspected.
-                if (!Files.isDirectory(configDir, LinkOption.NOFOLLOW_LINKS)) {
-                    complete = false;
-                    continue;
-                }
-                try (DirectoryStream<Path> pdfFiles = Files.newDirectoryStream(configDir, "*.pdf")) {
-                    for (Path pdfFile : pdfFiles) {
-                        if (pdfFile.getFileName().toString().startsWith("fax-tmp-")) {
-                            continue;
-                        }
-
-                        Map<String, Object> entry = new HashMap<>();
-                        entry.put("fileName", pdfFile.getFileName().toString());
-                        entry.put("configId", configIdStr);
-                        try {
-                            entry.put("sizeBytes", Files.size(pdfFile));
-                            entry.put("lastModifiedMs", Files.getLastModifiedTime(pdfFile).toMillis());
-                        } catch (IOException e) {
-                            log.debug("Cannot read file metadata for pending fax ({})", e.getClass().getSimpleName());
-                            entry.put("sizeBytes", 0L);
-                            entry.put("lastModifiedMs", 0L);
-                        }
-                        pending.add(entry);
-                    }
+                try {
+                    Long count = scanPendingFiles(configDir, (file, attributes) -> pending.add(Map.of(
+                            "fileName", file.getFileName().toString(),
+                            "configId", configIdStr,
+                            "sizeBytes", attributes.size(),
+                            "lastModifiedMs", attributes.lastModifiedTime().toMillis())));
+                    if (count == null) complete = false;
                 } catch (IOException | DirectoryIteratorException | SecurityException e) {
                     complete = false;
                     log.warn("Could not list an incoming fax folder ({})", e.getClass().getSimpleName());

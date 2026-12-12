@@ -32,6 +32,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const STEP = {
   blocked: 'Configure Fax identifies the disabled account, its queue and unconfirmed delivery',
+  inbox: 'an incomplete local inbox scan shows a warning and only a complete empty scan clears it',
   retained: 'a completed scheduler cycle leaves the retired account and its jobs intact',
 };
 
@@ -76,10 +77,38 @@ async function workflow(s) {
         && await page.locator('#pendingFaxesTableBody').getByText('pending.pdf').isVisible()
         && await page.locator('#pendingFaxBadge, #pendingFaxesNone').filter({ visible: true }).count() === 0,
         'An incomplete scan must warn, retain readable files and hide the total and empty state');
-      await page.evaluate(() => window.getPendingIncomingFaxes());
       await page.evaluate(() => window.originalAjaxSuccess({success: true}));
       h.assert(await page.locator('#faxMigration.alert-warning:not(.alert-success)').count() === 1,
         'Saving an unrelated account restyled the migration warning as success');
+    });
+    await s.step(STEP.inbox, async () => {
+      // Exercise the actual panel after the initial request finishes. Do not disturb on-disk faxes.
+      await page.locator('#pendingFaxesSection').waitFor({ state: 'visible' });
+      const endpoint = '**/admin/ManageFax*';
+      let reply = { success: false };
+      const pendingScan = route => {
+        const form = new URLSearchParams(route.request().postData() || '');
+        if (form.get('method') !== 'getPendingIncomingFaxes') return route.fallback();
+        return route.fulfill({ json: reply });
+      };
+      await page.route(endpoint, pendingScan);
+      try {
+        const warning = page.locator('#pendingFaxesUnavailable');
+        const empty = page.locator('#pendingFaxesNone');
+        await page.evaluate(() => window.getPendingIncomingFaxes());
+        await page.locator('#pendingFaxesTable').waitFor({ state: 'hidden' });
+        await warning.waitFor({ state: 'visible' });
+        h.assert((await warning.innerText()).includes('Could not check all local fax folders')
+          && !await empty.isVisible() && !await page.locator('#pendingFaxBadge').isVisible(),
+        'A failed inbox scan displayed a stale or successful count');
+        reply = { success: true, count: 0, faxes: [] };
+        await page.evaluate(() => window.getPendingIncomingFaxes());
+        await empty.waitFor({ state: 'visible' });
+        h.assert(!await warning.isVisible() && (await empty.innerText()).includes('No local faxes are awaiting import'),
+          'The empty inbox state did not recover after a complete scan');
+      } finally {
+        await page.unroute(endpoint, pendingScan);
+      }
     });
     await s.step(STEP.retained, async () => {
       if (!initial.isRunning) await page.locator('#restartFaxSchedulerBtn:enabled').click();
