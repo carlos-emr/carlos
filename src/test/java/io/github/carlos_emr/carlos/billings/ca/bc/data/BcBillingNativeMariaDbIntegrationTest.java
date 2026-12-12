@@ -477,6 +477,40 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
     }
 
+    @Test
+    void shouldRecoverFolioAndSequenceFromC02_whenOlderLegacyLogsLackMetadata() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String suffix = " ".repeat(114) + MASTER + " ".repeat(278);
+        String older = "T999900000428123491234";
+        String newer = "T999900000458123491234";
+        jdbc.update("INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES"
+                + " (0,0,?), (NULL,NULL,?), (0,0,?)", "C02" + older + suffix, "C02" + newer + suffix,
+                "C02" + newer + suffix.replace(String.valueOf(MASTER), String.valueOf(MASTER + 1)));
+        String tail = "HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        assertThat(processFile("late.txt", "C12" + older + tail).getStatus()).isEqualTo(409);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(processFile("current.txt", "C12" + newer + tail).getStatus()).isEqualTo(200);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(jdbc.queryForObject("SELECT r.msgs FROM teleplan_response_log r JOIN teleplanC12 c"
+                + " ON r.transaction_no=CONCAT('C12:',c.c12_id) WHERE c.filename='current.txt'", String.class))
+                .isEqualTo(jdbc.queryForObject("SELECT CONCAT('log_teleplantx:',log_no) FROM log_teleplantx"
+                        + " WHERE claim=?", String.class, "C02" + newer + suffix));
+    }
+
+    @Test
+    void shouldArchiveTheIncomingSequence_whenAClaimHasAnOlderRemittance() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO teleplanS00 (s21_id,t_officeno,t_s00type,t_practitionerno,t_payeeno,t_dataseq)"
+                + " VALUES (123,?,'S03','91234','81234','0000042')", String.valueOf(MASTER));
+        upload("C12T999900000458123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24));
+        assertThat(jdbc.queryForObject("SELECT seqNum FROM billing_history WHERE billingmaster_no=?"
+                + " AND billingstatus='R'", String.class, MASTER)).isEqualTo("0000045");
+        // A subsequent payment can roll over to a smaller sequence.
+        assertThat(processFile("paid.txt", summary("81234"), payment(MASTER)).getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT seqNum FROM billing_history WHERE billingmaster_no=?"
+                + " AND billingstatus=?", String.class, MASTER, MSPReconcile.PAIDWITHEXP)).isEqualTo("0000004");
+    }
+
     private static String[] splitAdjustments() {
         String first = summary("81234");
         String second = first.substring(0, 8) + "0000002" + first.substring(15);
@@ -503,6 +537,34 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRollBackRenamedAdjustments_whenTheOriginalPayeeWasStoredOnlyOnTheSummary() throws Exception {
+        TestTransaction.end();
+        try {
+            String[] records = splitAdjustments();
+            assertThat(processFile("original.txt", records).getStatus()).isEqualTo(200);
+            jdbc.update("UPDATE teleplanS23 SET t_payeeno=NULL WHERE filename='original.txt'");
+            String extra = records[1].replace("123456789012", "123456789013");
+            for (String repeated : java.util.List.of(records[1], records[3])) {
+                // Even a conflict after a new adjustment must roll back the entire attempt.
+                var response = processFile("copy.txt", records[0], extra, repeated);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getErrorMessage()).contains("adjustment is already recorded");
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename='copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(processFile("distinct.txt", records[0], extra).getStatus()).isEqualTo(200);
+            assertThat(processFile("later.txt", records[0].replace("20261016", "20261017"),
+                    records[1].replace("20261016", "20261017")).getStatus()).isEqualTo(200);
+        } finally {
+            jdbc.update("DELETE FROM teleplanS23 WHERE filename IN ('original.txt','copy.txt','distinct.txt','later.txt')");
+            jdbc.update("DELETE FROM teleplanS21 WHERE filename IN ('original.txt','copy.txt','distinct.txt','later.txt')");
+            TestTransaction.start();
+        }
+    }
+
+    @Test
     void shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments() throws Exception {
         TestTransaction.end();
         String filename = "parallel-summary.txt";
@@ -514,6 +576,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                     assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
                     // The first action finished reading but its two summaries are not committed yet.
+                    var renamed = workers.submit(() -> processFile("parallel-copy.txt", records))
+                            .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                    assertThat(renamed.getStatus()).isEqualTo(409);
+                    assertThat(renamed.getErrorMessage()).contains("Another import");
                     return workers.submit(() -> processFile(filename, records))
                             .get(15, java.util.concurrent.TimeUnit.SECONDS);
                 } catch (Exception failure) {
@@ -524,6 +590,13 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                     Integer.class, filename)).isEqualTo(2);
             assertThat(competing.getStatus()).isEqualTo(409);
             assertThat(competing.getErrorMessage()).contains("Another import");
+            var duplicate = processFile("parallel-copy.txt", records);
+            assertThat(duplicate.getStatus()).isEqualTo(409);
+            assertThat(duplicate.getErrorMessage()).contains("adjustment is already recorded");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='parallel-copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename='parallel-copy.txt'",
+                    Integer.class)).isZero();
             assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename=?",
                     Integer.class, filename)).isEqualTo(2);
@@ -531,8 +604,8 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                     String.class, filename)).containsExactly("S23", "S24");
         } finally {
             writer.executeWithoutResult(cleanup -> {
-                jdbc.update("DELETE FROM teleplanS23 WHERE filename=?", filename);
-                jdbc.update("DELETE FROM teleplanS21 WHERE filename=?", filename);
+                jdbc.update("DELETE FROM teleplanS23 WHERE filename IN (?, 'parallel-copy.txt')", filename);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN (?, 'parallel-copy.txt')", filename);
             });
             TestTransaction.start();
         }

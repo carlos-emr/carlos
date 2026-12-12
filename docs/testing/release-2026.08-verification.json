@@ -1915,6 +1915,18 @@
               "container": ""
             },
             {
+              "name": "shouldRecoverFolioAndSequenceFromC02_whenOlderLegacyLogsLackMetadata",
+              "container": ""
+            },
+            {
+              "name": "shouldArchiveTheIncomingSequence_whenAClaimHasAnOlderRemittance",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackRenamedAdjustments_whenTheOriginalPayeeWasStoredOnlyOnTheSummary",
+              "container": ""
+            },
+            {
               "name": "shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence",
               "container": ""
             },
@@ -3009,6 +3021,10 @@
         "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest": {
           "check": "java-native-bc-flyway",
           "cases": [
+            {
+              "name": "shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstLegacyExport",
+              "container": ""
+            },
             {
               "name": "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
               "container": ""
@@ -5907,7 +5923,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 41,
+        "BcBillingNativeMariaDbIntegrationTest": 44,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -5924,7 +5940,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 40,
+        "LegacyBcTeleplanExportMariaDbIntegrationTest": 41,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
@@ -11157,10 +11173,39 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
-      "reason": "Replay C12 refusals through MariaDB and check claim status, history, settled and missing claims, and rollback on archive failure.",
+      "reason": "Match C12 refusals to current and legacy C02 transmissions. Check claim status, history, settled and missing claims, and rollback on archive failure.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS23Dao.java": {
+      "reason": "Reject renamed and concurrent S23 and S24 duplicates while preserving legitimate split summaries.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java": {
+      "reason": "Keep the incoming refusal or payment sequence in billing history, including after sequence rollover.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAOUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [

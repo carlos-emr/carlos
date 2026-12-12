@@ -200,7 +200,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         if (type.equals("S00")) {
             verifyNoInteractions(reconciliation);
         } else {
-            verify(reconciliation).applyRemittanceStatus(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123");
+            verify(reconciliation).applyRemittanceStatus(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123", "0000002");
         }
     }
 
@@ -365,6 +365,24 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectTheEntireFile_whenAnotherFileContainsTheAdjustment() throws Exception {
+        trackSummaries();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        org.mockito.Mockito.doThrow(new TeleplanS23Dao.DuplicateAdjustmentException())
+                .when(s23Dao).importAdjustment(any());
+        String adjustment = "S23" + PREFIX + "A" + PAYEE_CONTROL + "05123456789012"
+                + "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
+                + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
+        assertThat(upload(s21Line(), adjustment, REFUSAL)).isEqualTo(GenTa2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanAdjustment");
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        verifyNoInteractions(c12Dao);
+    }
+
+    @Test
     void shouldStopForManualReview_whenLegacyRefusalHasNoConfirmedHistory() throws Exception {
         trackSummaries();
         var response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -442,9 +460,9 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         verify(c12Dao, times(2)).applyRefusal(rejection.capture());
         assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
         MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.SETTLED, "123");
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.HELD, "124");
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, "125");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.SETTLED, "123", "0000002");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.HELD, "124", "0000003");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, "125", "0000004");
         verifyNoMoreInteractions(reconciliation);
         verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
     }
@@ -500,7 +518,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(totals.getValue().getAmountBilled()).isEqualTo("000023467");
         assertThat(totals.getValue().getAmountPaid()).isEqualTo("000012345");
         var adjustments = ArgumentCaptor.forClass(TeleplanS23.class);
-        verify(s23Dao, times(2)).persist(adjustments.capture());
+        verify(s23Dao, times(2)).importAdjustment(adjustments.capture());
         assertThat(adjustments.getAllValues()).extracting(TeleplanS23::getS23Type).containsExactly("S23", "S24");
         assertThat(adjustments.getAllValues()).extracting(TeleplanS23::getAji)
                 .containsExactly("123456789012", "999999999999");

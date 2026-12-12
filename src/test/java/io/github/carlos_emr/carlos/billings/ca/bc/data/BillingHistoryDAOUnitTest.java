@@ -25,8 +25,12 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +88,41 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (mockitoCloseable != null) mockitoCloseable.close();
+    }
+
+    @Test
+    void shouldUsePreviousSequence_whenArchivingOutsideAnImport() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41"))
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "O", "27.90", "1"));
+        var refusals = createAndRegisterMock(TeleplanC12Dao.class);
+        createAndRegisterMock(TeleplanS00Dao.class);
+        var refusal = new TeleplanC12();
+        refusal.setDataSeq("0000042");
+        org.mockito.Mockito.when(refusals.findByLocalClaimNo("0000041")).thenReturn(List.of(refusal));
+
+        new BillingHistoryDAO().createBillingHistoryArchive("41");
+
+        var archived = ArgumentCaptor.forClass(BillingHistory.class);
+        verify(mockBillingHistoryDao).persist(archived.capture());
+        assertThat(archived.getValue().getSeqNum()).isEqualTo("0000042");
+    }
+
+    @Test
+    void shouldKeepTheRecordedSequenceAndAmount_whenReadingHistory() {
+        var history = new BillingHistory();
+        history.setId(1);
+        history.setBillingMasterNo(41);
+        history.setSeqNum("0000045");
+        history.setAmount("27.90");
+        history.setAmountReceived("0.00");
+        var payment = new BillingPaymentType();
+        payment.setId(1);
+        org.mockito.Mockito.when(mockBillingHistoryDao.findByBillingMasterNo(41))
+                .thenReturn(List.<Object[]>of(new Object[]{history, payment}));
+
+        var result = new BillingHistoryDAO().getBillHistory("41").getFirst();
+        assertThat(result.getSeqNum()).isEqualTo("0000045");
+        assertThat(result.getAmountText()).isEqualTo("27.90");
     }
 
     @Test

@@ -109,6 +109,12 @@ must leave a corrected claim alone. Separate pre-edit explanations on one
 submission remain available. A reused sequence at a different originating
 centre still identifies a distinct claim.
 
+Legacy exports record the transmitted sequence (P04) and office folio (P54)
+on each C02 log entry. When older entries lack these values, the importer
+reads them from the stored C02. A delayed refusal for an earlier submission
+leaves the newer claim billed. History records the sequence on the incoming
+C12 or S01 through S04, including leading zeros and sequence rollover.
+
 The staged filename is locked before the first header lookup. A second
 processor of the same file gets HTTP 409 while the first transaction is
 open, even for a file containing only S21 summaries and S23/S24 adjustments.
@@ -119,7 +125,13 @@ adding any headers for that group. Older imports could put two groups of
 S23/S24 adjustments under a single S21. If the file contains more split
 summaries than were stored for an existing group, the whole file rolls
 back with HTTP 409. Compare all summaries and adjustments with the original
-remittance before retrying. Renaming the file can duplicate adjustments.
+remittance before retrying.
+
+The importer also locks adjustments by payment date and payee across files.
+A matching S23 or S24 in another file causes HTTP 409 and rolls back the
+entire import. The check compares the data centre, sequence, MSP control
+number, record type, adjustment code and identifier. For older rows that
+lack a payee, it uses the payee on the parent S21.
 
 The mixed-file rollback test writes a valid C12 and its receipt before
 a second C12 causes a conflict. It checks both receipt IDs directly after
@@ -171,6 +183,6 @@ retry.
 
 The upload requires billing administration write access. An existing filename
 also returns HTTP 409 and leaves the original file untouched. Verify which
-file was already imported before choosing another name. The C12 replay
-and payment detail checks are independent of the filename. Payment summaries
+file was already imported before choosing another name. The C12 replay,
+payment detail and adjustment checks also cover renamed files. Payment summaries
 still use the original filename, payment date, payee and occurrence.

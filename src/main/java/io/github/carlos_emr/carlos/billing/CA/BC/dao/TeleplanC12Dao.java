@@ -124,7 +124,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         if (rejectClaim) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
-            new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
+            new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio), refusal.getDataSeq());
         }
     }
 
@@ -137,14 +137,20 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         String prefix = "C02" + row.getDataCentre() + row.getDataSeq() + row.getPayeeNo() + row.getPractitionerNo();
         // Get the newest C02 and the range of matching IDs in one read. A nonempty
         // range with different endpoints means several C02s match this refusal.
+        // Older legacy exports saved only the C02 bytes. For absent metadata recover
+        // P54 from columns 140–146 and P04 from the exact 25-byte prefix above.
         Object[] logs = (Object[]) entityManager.createNativeQuery("""
                 SELECT MAX(log_no), MIN(matching_id), MAX(matching_id)
-                FROM (SELECT log_no, CASE WHEN sequence_no = :seq AND substring(claim, 1, 25) = :prefix
+                FROM (SELECT log_no, CASE WHEN substring(claim, 1, 25) = :prefix
+                                           AND (sequence_no = :seq OR coalesce(sequence_no, 0) = 0)
                                          THEN log_no END AS matching_id
                       FROM log_teleplantx
-                      WHERE billingmaster_no = :folio AND substring(claim, 1, 3) = 'C02') transmissions
+                      WHERE (billingmaster_no = :folio
+                             OR (coalesce(billingmaster_no, 0) = 0 AND substring(claim, 140, 7) = :wireFolio))
+                        AND substring(claim, 1, 3) = 'C02') transmissions
                 """)
                 .setParameter("folio", folio)
+                .setParameter("wireFolio", row.getOfficeFolioClaimNo())
                 .setParameter("seq", Integer.parseInt(row.getDataSeq()))
                 .setParameter("prefix", prefix)
                 .getSingleResult();

@@ -325,6 +325,12 @@ public class ExtractBean extends Object implements Serializable {
         if (eFlag.equals("1")) {
             LogTeleplanTx l = this.logTeleplanTxDao.find(Integer.parseInt(x));
             if (l != null) {
+                // Legacy log IDs need not fit P04. Store the actual transmitted P04 and P54
+                // for both ordinary and WorkSafeBC C02s, leaving VS1 and N01 out of refusal matching.
+                if (logValue.startsWith("C02")) {
+                    l.setSequenceNo(Integer.parseInt(logValue, 8, 15, 10));
+                    l.setBillingMasterNo(Integer.parseInt(logValue, 139, 146, 10));
+                }
                 l.setClaim(logValue.getBytes());
                 logTeleplanTxDao.merge(l);
             }

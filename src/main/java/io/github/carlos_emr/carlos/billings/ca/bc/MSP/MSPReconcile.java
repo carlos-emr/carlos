@@ -1132,11 +1132,11 @@ public class MSPReconcile {
      * claim keeps its remittance detail without an automatic status change.
      * Archive failures must reach the transaction boundary.
      */
-    void applyRemittanceStatus(String status, String billingNo) {
+    void applyRemittanceStatus(String status, String billingNo, String sequence) {
         Billingmaster claim = billingmasterDao.lockForRemittance(Integer.parseInt(billingNo));
         if (claim != null && !SETTLED.equals(claim.getBillingstatus())) {
             claim.setBillingstatus(status);
-            dao.createBillingHistoryArchive(billingNo);
+            dao.createBillingHistoryArchive(billingNo, sequence);
         }
     }
 

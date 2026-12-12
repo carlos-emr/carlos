@@ -127,6 +127,12 @@ public class GenTa2Action extends ActionSupport {
                     "No records from this file were imported. A stored payment has fewer summaries than this file. "
                     + "Review the split summaries and adjustments before retrying.");
             return NONE;
+        } catch (TeleplanS23Dao.DuplicateAdjustmentException duplicate) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanAdjustment",
+                    "No records from this file were imported. An adjustment is already recorded. "
+                    + "Compare the adjustments with the original remittance before retrying.");
+            return NONE;
         } catch (TeleplanS00Dao.DuplicateDetailException duplicate) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanPayment",
@@ -266,7 +272,7 @@ public class GenTa2Action extends ActionSupport {
 
                     s00Dao.importDetail(t);
 
-                    mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo(), t.getDataSeq());
                 }
             } else if (header.equals("S02") || header.equals("S00") || header.equals("S03")) {
                 S02 s02 = new S02(nextline);
@@ -332,9 +338,9 @@ public class GenTa2Action extends ActionSupport {
 
                     // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
                     if (header.equals("S02")) {
-                        mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo());
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo(), t.getDataSeq());
                     } else if (header.equals("S03")) {
-                        mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo());
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo(), t.getDataSeq());
                     }
                 }
             } else if (header.equals("S04")) {
@@ -400,7 +406,7 @@ public class GenTa2Action extends ActionSupport {
                     s00Dao.importDetail(t);
 
 
-                    mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo(), t.getDataSeq());
                 }
             } else if (header.equals("S23") || header.equals("S24")) {
                 S23 s23 = new S23(nextline);
@@ -429,7 +435,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setAdjOutstanding(s23.t_adjoutstanding);
                     t.setFiller(s23.t_filler);
 
-                    s23Dao.persist(t);
+                    s23Dao.importAdjustment(t);
 
                 }
             } else if (header.equals("S25")) {

@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
@@ -270,6 +272,36 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class)).isGreaterThan(before);
         assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE providerohipno='91234' AND creator='BC60'",Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstLegacyExport() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod=1 WHERE billingmaster_no=?", MASTER);
+        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isOne();
+        jdbc.update("UPDATE billing SET status='O' WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isOne();
+
+        String first = Files.readAllLines(directory.resolve("HK81234.001")).get(1);
+        String second = Files.readAllLines(directory.resolve("HK81234.002")).get(1);
+        assertThat(first.substring(8, 15)).isNotEqualTo(second.substring(8, 15));
+        for (String record : java.util.List.of(first, second)) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx"
+                    + " WHERE billingmaster_no=? AND sequence_no=? AND claim=?", Integer.class,
+                    MASTER, Integer.parseInt(record.substring(8, 15)), record)).isOne();
+        }
+        TeleplanC12 delayed = new TeleplanC12();
+        delayed.setDataCentre(first.substring(3, 8));
+        delayed.setDataSeq(first.substring(8, 15));
+        delayed.setPayeeNo(first.substring(15, 20));
+        delayed.setPractitionerNo(first.substring(20, 25));
+        delayed.setOfficeFolioClaimNo(first.substring(139, 146));
+        var refusals = SpringUtils.getBean(TeleplanC12Dao.class);
+        assertThatThrownBy(() -> refusals.applyRefusal(delayed))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",
+                String.class, MASTER)).isEqualTo("B");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
     }
 
     @Test
