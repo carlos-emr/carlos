@@ -398,6 +398,46 @@ test('modern cleared text is submitted and saved is announced only after acknowl
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
+for (const noteId of ['0', '501']) {
+  test(`opening a recovered draft for note ${noteId} requires an explicit save before switching`, () => {
+    const h = modern();
+    const events = [];
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
+    const initial = jsp.slice(jsp.indexOf('    caseNote = "caseNote_note"'), jsp.indexOf('    if (<%= noteLocked %>)'));
+    assert.match(initial, /<c:if test="\$\{pageScope\.restoredDraftPending\}">/);
+    const render = pending => initial.replaceAll('<%=savedId%>', noteId)
+      .replace(/<c:if [^>]*>([\s\S]*?)<\/c:if>/, pending ? '$1' : '');
+    h.editor.parentNode = {id: 'n' + noteId};
+    h.elements['caseNote_note' + noteId] = h.editor;
+    h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
+    let confirmSave = false;
+    let saved;
+    Object.assign(h.context, {
+      noteIssuesChanged: false, unsavedNoteWarning: 'Save?', deferNoteSaveUntilIssues: () => false,
+      confirm: message => { events.push(message); return confirmSave; },
+      ajaxSaveNote: (_sig, id, text, done) => { events.push([id, text]); saved = done; return true; },
+      finishChangeToView: (_id, saving) => events.push(saving ? 'saved' : 'discarded'),
+    });
+    vm.runInContext(modernSource.slice(modernSource.indexOf('    function changeToView('),
+      modernSource.indexOf('    function notePrintButton(')), h.context);
+    vm.runInContext(render(true), h.context);
+    h.context.backup();
+    assert.equal(h.requests.length, 0, 'a recovered draft already has a backup');
+    const leave = () => h.context.changeToView(h.context.caseNote, () => events.push('switched'));
+    assert.equal(leave(), false);
+    assert.deepEqual(events, ['Save?'], 'declining keeps the draft');
+    confirmSave = true;
+    assert.equal(leave(), false);
+    saved(false);
+    assert.deepEqual(events, ['Save?', 'Save?', [noteId, h.editor.value]], 'a failed save keeps the draft');
+    assert.equal(leave(), false);
+    saved(true);
+    assert.deepEqual(events.slice(-2), ['saved', 'switched']);
+    vm.runInContext(render(false), h.context);
+    assert.equal(leave(), true, 'ordinary unchanged text needs no prompt');
+  });
+}
+
 test('periodic backup replaces an acknowledged nonempty draft when the clinician reverts a new note to empty', () => {
   const h = modern(); h.context.origCaseNote = ''; h.editor.value = '';
   h.context.backup();

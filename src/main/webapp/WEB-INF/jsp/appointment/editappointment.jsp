@@ -643,13 +643,16 @@
                 //}
                 document.EDITAPPT.status.value = "<carlos:encode value='<%= apptObj.getStatus() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.duration.value = "<carlos:encode value='<%= apptObj.getDuration() %>' context="javaScriptBlock"/>";
-                document.EDITAPPT.chart_no.value = "<carlos:encode value='<%= apptObj.getChart_no() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.keyword.value = "<carlos:encode value='<%= apptObj.getName() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.demographic_no.value = "<carlos:encode value='<%= apptObj.getDemographic_no() %>' context="javaScriptBlock"/>";
                 // The pasted name and link belong together; make them the new baseline. ApptData
                 // carries no alert/status/MRP, so a different patient clears the MRP and hides
                 // the previous patient's banners rather than leave them describing the wrong chart.
                 CarlosAppointmentPatientLink.rebase(document.EDITAPPT.keyword);
+                // The clipboard carries its own chart number. Restore it after clearing stale details.
+                document.EDITAPPT.chart_no.value = document.EDITAPPT.demographic_no.value
+                        && document.EDITAPPT.demographic_no.value !== "0"
+                        ? "<carlos:encode value='<%= apptObj.getChart_no() %>' context="javaScriptBlock"/>" : "";
                 document.forms[0].reason.value = "<carlos:encode value='<%= apptObj.getReason() %>' context="javaScriptBlock"/>";
                 document.forms[0].notes.value = "<carlos:encode value='<%= apptObj.getNotes() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
@@ -782,7 +785,7 @@
                         jQuery.ajax({
                             url: searchDemoUrl,
                             type: 'POST',
-                            data: { jqueryJSON: 'true', activeOnly: 'true', term: req.term },
+                            data: { jqueryJSON: 'true', activeOnly: 'true', includeChartNo: 'true', term: req.term },
                             success: function (data) { res(data); },
                             error: function () { res([]); }
                         });
@@ -1375,8 +1378,8 @@
                         <label><fmt:message key="Appointment.formChartNo"/>:</label>
                     </td>
                     <td>
-                <input type="text" name="chart_no" class="form-control"
-                    readonly value="<carlos:encode value='<%= bFirstDisp?StringUtils.trimToEmpty(chartno):io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("chart_no")) %>' context="htmlAttribute"/>"
+                <input type="text" name="chart_no" id="chart_no" class="form-control"
+                    readonly value="<carlos:encode value='<%= StringUtils.trimToEmpty(chartno) %>' context="htmlAttribute"/>"
                         >
                     </td>
                 </tr>
@@ -1532,9 +1535,9 @@
     <div id="bottomInfo">
         <table style="width:95%;">
             <tr>
-                <td style="padding-left:10px;"><label><fmt:message key="Appointment.msgTelephone"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/>
+                <td style="padding-left:10px;"><label><fmt:message key="Appointment.msgTelephone"/>:</label> <span id="appointmentPatientPhone"><carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/></span>
                     <br>
-                    <label><fmt:message key="Appointment.msgRosterStatus"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/>
+                    <label><fmt:message key="Appointment.msgRosterStatus"/>:</label> <span id="appointmentPatientRoster"><carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/></span>
                 </td>
             </tr>
         </table>

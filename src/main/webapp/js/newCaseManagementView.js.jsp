@@ -4995,9 +4995,11 @@ function autoSave() {
         var form = document.forms["caseManagementEntryForm"];
         var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
         var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
         var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            && (acknowledged.needsRetry || acknowledged.text !== editor.value);
-        if (draftChanged || origCaseNote != editor.value || origObservationDate != $("observationDate").value) {
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+        if (draftChanged || origObservationDate != $("observationDate").value) {
             autoSave();
         }
 

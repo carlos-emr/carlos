@@ -869,6 +869,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 
 <%
     boolean renderMoreNotesScript = request.getAttribute("moreNotes") == null;
+    pageContext.setAttribute("restoredDraftPending", cform.isRestoredDraftPending());
     boolean hasNoteLock = casemgmtNoteLock != null;
     // The editor opened a new note because the note it was asked for is being edited by another
     // provider. It leaves a marker for this list to say so once; the cached lock is this provider's
@@ -935,6 +936,14 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     //save initial note to determine whether save is necessary
     if (document.getElementById(caseNote)) {
         origCaseNote = document.getElementById(caseNote).value;
+        <c:if test="${pageScope.restoredDraftPending}">
+            // Recovery starts with a known autosave, but no explicit Save of this text.
+            // A switch must ask even if the clinician has not typed since reopening.
+            acknowledgedDrafts.set(document.getElementById(caseNote), {
+                noteId: caseNote.substring("caseNote_note".length), text: origCaseNote, needsRetry: false
+            });
+            origCaseNote = null;
+        </c:if>
     }
 
     if (<%= noteLocked %>) {
@@ -952,7 +961,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 data: params,
                 success: function () {
                     //force save when exiting chart in case we loaded edited note in other chart
-                    origCaseNote += ".";
+                    origCaseNote = null;
                     tmpSaveNeeded = true;
                 }
             });

@@ -735,6 +735,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(formKey);
         assertThat(rendered.getCaseNote().getId()).isEqualTo(501L);
         assertThat(rendered.getCaseNote().getProgram_no()).isEqualTo(expectedProgram);
+        assertThat(rendered.isRestoredDraftPending()).isFalse();
         assertThat(request.getAttribute("noteId")).isEqualTo("501");
         if (captured) {
             verifyNoInteractions(programs);
@@ -858,6 +859,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         // carried into the new note opened in its place: a blank one would have its first
         // autosave replace the stored draft (#6992).
         assertThat(rendered.getCaseNote().getNote()).isEqualTo("Unsaved edit of the note");
+        assertThat(rendered.isRestoredDraftPending()).isTrue();
         assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
         assertThat(request.getAttribute("noteId")).isEqualTo(locked ? "0" : "501");
         assertThat(original.getNote()).as("the stored note is not edited in place").isEqualTo("Saved text of the note");
