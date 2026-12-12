@@ -12,7 +12,9 @@ from cds_war_manifest import identity
 from junit_evidence import EvidenceError
 
 TABLES = ('demographic', 'appointment', 'prescription', 'drugs', 'allergies',
-          'consultationRequests', 'casemgmt_note', 'preventions', 'hl7TextMessage', 'document', 'tickler')
+          'consultationRequests', 'casemgmt_note', 'preventions', 'hl7TextMessage',
+          'fileUploadCheck', 'hl7TextInfo', 'patientLabRouting', 'providerLabRouting',
+          'measurements', 'measurementsExt', 'measurementsDeleted', 'document', 'tickler')
 
 # EFormAssetDeployer explicitly owns this application script and refreshes it
 # at startup. This is a concrete stock-to-stock transition, not a glob exclusion.

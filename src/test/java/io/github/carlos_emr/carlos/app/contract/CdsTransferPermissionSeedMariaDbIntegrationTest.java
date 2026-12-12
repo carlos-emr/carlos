@@ -68,12 +68,32 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
 
     @Test
     void shouldAuthorizeBothIndependentPermissions_fromActualFreshMigrationRows() throws Exception {
+        boolean bc;
+        try (var query = connection.createStatement();
+                var rows = query.executeQuery("SELECT script FROM flyway_schema_history WHERE version='1.0.1' AND success=1")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getString(1)).isIn("V1.0.1__on_schema.sql", "V1.0.1__bc_schema.sql");
+            bc = "V1.0.1__bc_schema.sql".equals(rows.getString(1));
+            assertThat(rows.next()).isFalse();
+        }
         try (var query = connection.createStatement();
                 var rows = query.executeQuery("SELECT COUNT(*) FROM secObjPrivilege")) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1))
-                    .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    .isEqualTo(517);
+                    .as("all fresh provincial permission rows, including conditional reference seeds")
+                    .isEqualTo(bc ? 519 : 517);
+        }
+        try (var query = connection.createStatement();
+                var rows = query.executeQuery("SELECT roleUserGroup,privilege,priority FROM secObjPrivilege"
+                        + " WHERE objectName='_careconnect'")) {
+            var roles = new java.util.ArrayList<String>();
+            while (rows.next()) {
+                assertThat(rows.getString(2)).isEqualTo("o");
+                assertThat(rows.getObject(3, Integer.class)).isZero();
+                roles.add(rows.getString(1));
+            }
+            if (bc) assertThat(roles).containsExactlyInAnyOrder("doctor", "Pharmacist");
+            else assertThat(roles).isEmpty();
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();
