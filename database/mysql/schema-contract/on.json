@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "44bf0f6ba828f24a65e5792a3544e14558f3eacb895dc92634565381db8af73a",
+ "migration_sha256": "24b600fecc480f98cd1086d624e0e3a35eeb9e477f91d8e062803471bd9e6d88",
  "province": "on",
  "schema": {
   "checks": [
@@ -25931,6 +25931,18 @@
     null,
     null,
     12
+   ],
+   [
+    "eform_data",
+    "replaced_by_fdid",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    14
    ],
    [
     "eform_data",

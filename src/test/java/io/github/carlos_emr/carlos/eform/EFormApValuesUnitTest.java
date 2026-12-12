@@ -62,6 +62,46 @@ class EFormApValuesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveEmptyFaxPositions_whenRenderingBundledNumbers() {
+        var columns = new ClinicalDataRow(java.util.Map.of(
+                "carlos_contact_fax", "+14165550100",
+                "carlos_delimited_fax", "|+14165550101||",
+                "carlos_fax_list_json", "[null,\"+14165550102;ext=33\"]",
+                "carlos_phone_list_json", "null"));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+        assertThat(EFormUtil.getValuesOrNull(List.of("carlos_contact_fax", "carlos_delimited_fax",
+                "carlos_fax_list_json", "carlos_phone_list_json"), query))
+                .containsExactly("416-555-0100", "|416-555-0101||", "416-555-0102 ext. 33", "");
+    }
+
+    @Test
+    void shouldRefuseIncompleteClinicalOutput_whenPhoneProjectionIsMalformed() {
+        for (String alias : List.of("carlos_preferred_phone_json", "carlos_fax_list_json", "carlos_phone_list_json")) {
+            for (String invalid : List.of("{", "42", "[123]")) {
+                var columns = new ClinicalDataRow(java.util.Map.of("notes", "FAKE", alias, invalid));
+                when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+                var names = List.of("notes", alias);
+                assertThat(EFormUtil.getValuesOrNull(names, query)).isNull();
+                assertThat(EFormUtil.getJsonValuesOrNull(names, query)).isNull();
+                assertThat(EFormUtil.getValues(names, query)).containsExactly("FAKE", "<(" + alias + ")NotFound>");
+            }
+        }
+    }
+
+    @Test
+    void shouldIgnoreAmbiguousMarks_whenSelectingAPreferredNumber() {
+        String alias = "carlos_preferred_phone_json";
+        for (String raw : List.of("*+14165550101*", "416*5550101")) {
+            var columns = new ClinicalDataRow(java.util.Map.of(alias, """
+                    {"home":"+14165550100","work":"%s","preference":null}
+                    """.formatted(raw), "carlos_fax_list_json", ""));
+            when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+            assertThat(EFormUtil.getValuesOrNull(List.of(alias, "carlos_fax_list_json"), query))
+                    .containsExactly("416-555-0100", "");
+        }
+    }
+
+    @Test
     void shouldKeepLegacyPlaceholderAndStrictFailure_whenRequestedColumnIsMissing() {
         when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row("present")));
         assertThat(EFormUtil.getValues(List.of("missing"), query)).containsExactly("<(missing)NotFound>");

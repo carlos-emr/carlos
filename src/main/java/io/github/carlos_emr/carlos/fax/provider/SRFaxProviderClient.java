@@ -391,21 +391,6 @@ public class SRFaxProviderClient implements FaxProviderClient {
     }
 
     /**
-     * Acknowledges inbound fax handling.
-     *
-     * <p>For SRFax we do not delete server-side faxes. Duplicate prevention is handled by
-     * pulling unread-only and marking as read via {@link #markFaxAsRead(FaxConfig, FaxJob)}
-     * after successful local import.</p>
-     */
-    @Override
-    public void deleteFax(FaxConfig faxConfig, FaxJob fax) throws FaxProviderException {
-        requireMatchingProviderType(faxConfig);
-
-        // Intentionally no-op for SRFax.
-        logger.debug("SRFax delete skipped (using unread/read semantics)");
-    }
-
-    /**
      * Fetches delivery status for outbound fax jobs.
      */
     @Override
@@ -639,15 +624,8 @@ public class SRFaxProviderClient implements FaxProviderClient {
             throws FaxProviderException {
         String prefix = org.apache.hc.core5.net.WWWFormCodec.format(params, java.nio.charset.StandardCharsets.UTF_8)
                 + "&sFileContent_1=";
-        HttpEntity request = new FaxDocumentEntity(prefix, "",
-                org.apache.hc.core5.http.ContentType.APPLICATION_FORM_URLENCODED, file, legacyDocument, true);
-        return execute(endpoint, request, entity -> {
-            try {
-                return readMetadata(entity);
-            } catch (IOException e) {
-                throw FaxProviderException.unconfirmedSend("SRFax queue response could not be read", e);
-            }
-        });
+        HttpEntity request = new FaxDocumentEntity(prefix, file, legacyDocument);
+        return execute(endpoint, request, this::readMetadata);
     }
 
     protected FaxDownload downloadDocument(String endpoint, List<NameValuePair> params) throws FaxProviderException {
@@ -712,6 +690,11 @@ public class SRFaxProviderClient implements FaxProviderClient {
                 return parser.read(entity);
             }
         } catch (IOException e) {
+            // execute() can fail before returning any response headers, even after
+            // the server received the whole fax. Only retry pre-upload failures.
+            if (request instanceof FaxDocumentEntity document && document.hasStartedWriting()) {
+                throw FaxProviderException.unconfirmedSend("SRFax queue response could not be read", e);
+            }
             throw new FaxProviderException("SRFax API communication failure", e, FaxProviderException.isTransientNetworkCause(e));
         }
     }

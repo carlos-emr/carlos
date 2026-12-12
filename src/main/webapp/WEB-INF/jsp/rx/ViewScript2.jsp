@@ -1050,8 +1050,7 @@
             // already reflect it, or the buttons render live until the first signature-pad event
             // fires and a click in that window submits a fax the servlet rejects.
             //
-            // Use the same provider-aware validator as the servlet. A destination may be
-            // dialable through SRFax but not legacy middleware (or the reverse).
+            // Only accounts eligible for the destination are offered.
             java.util.Set<String> usableFaxSenderNumbers = new java.util.HashSet<>();
             List<FaxConfig> faxConfigs = java.util.Collections.emptyList();
             if (CarlosProperties.getInstance().isRxFaxEnabled()) {

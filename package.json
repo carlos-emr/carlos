@@ -281,6 +281,7 @@
     "test:oauth-rest-surfaces-playwright": "node scripts/oauth-rest-surfaces-playwright-checks.js",
     "test:oauth-ws-rate-limit-playwright": "node scripts/oauth-ws-rate-limit-playwright-checks.js",
     "test:preauth-dos-hardening-playwright": "node scripts/preauth-dos-hardening-playwright-checks.js",
+    "test:oauth-clinical-api-playwright": "node scripts/oauth-clinical-api-playwright-checks.js",
     "test:o19-migrated-smoke": "node scripts/o19-migrated-smoke-playwright-checks.js",
     "test:first-nations-encoding-playwright": "node scripts/first-nations-encoding-playwright-checks.js",
     "test:next-appointment-lookup-playwright": "node scripts/next-appointment-lookup-playwright-checks.js",

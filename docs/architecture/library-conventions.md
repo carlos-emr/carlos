@@ -69,7 +69,7 @@ For a new integration:
   `https` whenever credentials or clinical data are sent. `ValidatedHttpEndpoint` also accepts
   `http` for legacy callers, so new integrations must enforce HTTPS explicitly before sending
   sensitive requests. Use `ValidatedHttpEndpoint` where its contract fits, and its pinned resolver in the connection
-  manager, as `MiddlewareFaxProviderClient` does. Validation without connection pinning leaves a
+  manager. Validation without connection pinning leaves a
   DNS-rebinding gap. Do not automatically allow private destinations.
 - Set finite connection, connection-pool acquisition and response timeouts. Make redirect and
   retry policies explicit: redirects must not bypass destination validation or forward credentials,

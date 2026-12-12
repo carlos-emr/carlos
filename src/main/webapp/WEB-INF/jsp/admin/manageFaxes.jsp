@@ -88,6 +88,8 @@
         const manageFaxesFaxNumbersInvalid = "${carlos:forJavaScript(manageFaxesFaxNumbersInvalidText)}";
         <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
         const manageFaxesCancelConfirm = "${carlos:forJavaScript(manageFaxesCancelConfirmText)}";
+        <fmt:message key="admin.manageFaxes.localCancelConfirm" var="manageFaxesLocalCancelConfirmText"/>
+        const manageFaxesLocalCancelConfirm = "${carlos:forJavaScript(manageFaxesLocalCancelConfirmText)}";
         <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
         const manageFaxesCancelFailed = "${carlos:forJavaScript(manageFaxesCancelFailedText)}";
         <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
@@ -249,7 +251,8 @@
 
         function cancel(jobId, status) {
 
-            var answer = confirm(manageFaxesCancelConfirm);
+            const localOnly = $("#cancel_" + jobId).attr("data-local-only") === "true";
+            var answer = confirm(localOnly ? manageFaxesLocalCancelConfirm : manageFaxesCancelConfirm);
 
             if (answer == null || !answer) {
                 return false;
@@ -259,7 +262,7 @@
             $(".btn-link").prop("disabled", true);
 
             var url = $("#reportForm").attr("action");
-            var data = "method=CancelFax&jobId=" + jobId;
+            var data = "method=CancelFax&jobId=" + jobId + (localOnly ? "&localOnly=true" : "");
 
             $.ajax({
                 url: url,
@@ -270,11 +273,18 @@
                     $(".btn-link").prop("disabled", false);
                     if (data.success) {
                         $("#cancel_" + jobId).remove();
-                        $('#' + status).text(manageFaxesCancelledStatusLabel);
+                        const statusCell = $('#' + status).text(manageFaxesCancelledStatusLabel);
+                        if (localOnly && data.message) {
+                            statusCell.next('td').attr('title', data.message).text(data.message);
+                        }
                     } else {
                         $("#cancel_" + jobId).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
                         alert(manageFaxesCancelFailed);
                     }
+                },
+                error: function () {
+                    $(".btn-link").prop("disabled", false);
+                    alert(manageFaxesCancelFailed);
                 }
             });
 

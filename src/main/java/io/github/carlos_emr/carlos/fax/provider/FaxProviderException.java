@@ -83,7 +83,7 @@ public class FaxProviderException extends Exception {
         this(message, cause, transientError, false);
     }
 
-    /** The provider answered a send request, but its reply does not establish an outcome. */
+    /** The upload started, but no reliable provider outcome is available. */
     public static FaxProviderException unconfirmedSend(String message, Throwable cause) {
         return new FaxProviderException(message, cause, false, true);
     }

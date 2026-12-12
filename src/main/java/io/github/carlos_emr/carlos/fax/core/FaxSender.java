@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -35,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -65,8 +67,8 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li><strong>Multi-Account Support:</strong> Processes faxes from all active FaxConfig accounts</li>
  *   <li><strong>Secure File Handling:</strong> Uses PathValidationUtils for path traversal prevention</li>
- *   <li><strong>Provider Abstraction:</strong> Works with any FaxProviderClient (MIDDLEWARE, SRFAX)</li>
- *   <li><strong>Error Recovery:</strong> Network failures revert to WAITING status for retry</li>
+ *   <li><strong>Provider Abstraction:</strong> Operates on SRFax accounts only</li>
+ *   <li><strong>Error Recovery:</strong> Retry connection failures before upload. Verify interrupted uploads manually</li>
  *   <li><strong>Audit Logging:</strong> Comprehensive FaxClientLog tracking for compliance</li>
  *   <li><strong>Temp File Support:</strong> Allows ephemeral files in approved temp directories</li>
  * </ul>
@@ -146,7 +148,7 @@ public class FaxSender {
      */
     public void send() {
 
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         String documentDir = CarlosProperties.getInstance().getDocumentDirectory();
         if (documentDir == null || documentDir.trim().isEmpty()) {
             throw new IllegalStateException(
@@ -162,15 +164,12 @@ public class FaxSender {
 
             try {
                 List<FaxJob> faxJobList = faxJobDao.getReadyToSendFaxes(faxConfig.getFaxNumber());
-                log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getSiteUser());
+                log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getId());
 
                 if (faxJobList.isEmpty()) continue;
-                // Both providers decrypt the fax password. Middleware also uses the site
-                // password. A configuration failure precedes any handoff, so leave the
-                // entire account queued until the credentials have been repaired.
-                if (org.apache.commons.lang3.StringUtils.isBlank(faxConfig.getFaxPasswd())
-                        || (faxConfig.getProviderType() == FaxConfig.ProviderType.MIDDLEWARE
-                        && org.apache.commons.lang3.StringUtils.isBlank(faxConfig.getPasswd()))) {
+                // SRFax cannot dispatch without both values. Leave these jobs queued
+                // until the account is repaired, before claiming any of them.
+                if (StringUtils.isBlank(faxConfig.getFaxUser()) || StringUtils.isBlank(faxConfig.getFaxPasswd())) {
                     log.error("Missing fax credentials for account {} - skipping account", faxConfig.getId());
                     continue;
                 }
@@ -189,7 +188,7 @@ public class FaxSender {
             } catch (IllegalStateException e) {
                 log.error("Credential decryption failed for fax account {} ({}) - re-enter password in "
                         + "Administration > Faxes > Configure Fax. Skipping this account.",
-                        faxConfig.getSiteUser(), faxConfig.getProviderType(), e);
+                        faxConfig.getId(), faxConfig.getProviderType(), e);
             } catch (RuntimeException e) {
                 log.error("Unexpected error sending faxes for account {} ({}) - continuing with next account: {}",
                         faxConfig.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));

@@ -106,6 +106,19 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowRetry_whenConnectionFailsBeforeUpload(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+            throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "test document");
+        stopServer();
+        server = null;
+        assertThatThrownBy(() -> client.postDocument(localEndpoint, java.util.List.of(), file, null))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.isTransient()).isTrue();
+                    assertThat(failure.isOutcomeUnknown()).isFalse();
+                });
+    }
+
+    @Test
     void shouldStreamDownload_withResultBeforeStatus() throws Exception {
         responseBody = "{\"Result\":\"SGVsbG8=\",\"Status\":\"Success\"}";
         FaxJob fax = new FaxJob();
@@ -127,6 +140,7 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
     private static final String DUMMY_ACCESS_PWD = "test-access-pwd";
 
     private HttpServer server;
+    private String localEndpoint;
     private SRFaxProviderClient client;
     private FaxConfig config;
 
@@ -151,8 +165,8 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
         server.start();
 
         // Package-private test constructor points getSrfaxApiUrl() at the local mock.
-        client = new SRFaxProviderClient(
-                "http://127.0.0.1:" + server.getAddress().getPort() + "/srfax");
+        localEndpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/srfax";
+        client = new SRFaxProviderClient(localEndpoint);
 
         // Mocked FaxConfig bypasses EncryptionUtils in getFaxPasswd(). Dummy credentials only.
         config = mock(FaxConfig.class);
