@@ -11448,6 +11448,21 @@
         "T16"
       ]
     },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp": {
+      "reason": "Open the WorkSafeBC correction from preview and settle the invoice without adding whitespace or losing clinical notes, report type or estimate date.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "scripts/billing-bc-wcb-links-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp": {
       "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
       "tests": [
@@ -19549,15 +19564,17 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
-      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "reason": "Verify the WCB correction preserves report data and fixed-width worker details while extracting billing phone digits.",
       "tests": [
+        "scripts/billing-bc-wcb-links-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "packaged-full"
       ],
       "workstreams": [
         "T16"

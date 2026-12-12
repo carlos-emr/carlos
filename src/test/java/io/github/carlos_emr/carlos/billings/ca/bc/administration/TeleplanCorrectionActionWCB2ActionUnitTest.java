@@ -326,28 +326,49 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
     }
-    @Test
-    void shouldPersistOnlyTheTeleplanAreaAndSubscriberDigits_whenCorrectingAClaim() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveFormDetailsAndUseOnlyTheTeleplanPhoneDigits_whenCorrectingAClaim(boolean fits) throws Exception {
         var action = postedSave("Submit");
         action.setDemographicNumber("42");
         action.setProviderNo("101");
         action.setW_duration("1");
         action.setW_servicedate("2026-01-03");
         action.setW_workdate("2026-01-03");
-        action.setW_estimate("2026-01-03");
+        action.setW_reporttype("F");
+        action.setW_estimate("2");
+        action.setW_estimatedate("2026-01-10");
         action.setW_doi("2026-01-03");
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
         patient.setYearOfBirth("1990");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");
         patient.setPhone2("416-555-0100 ext. 22");
+        patient.setFirstName(fits ? "Worker" : "A".repeat(13));
+        patient.setLastName(fits ? "Fixture" : "B".repeat(19));
+        patient.setCity(fits ? "Victoria" : null);
+        patient.setAddress(fits ? "1 FAKE Way" : "C".repeat(26));
+        patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
         var claim = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        claim.setfName("Recorded");
+        claim.setlName("Name");
+        claim.setCity("Vancouver");
+        claim.setAddress("2 FAKE Way");
+        claim.setPostal("V1V1V1");
         when(mockWcbDao.findByBillingNo(40)).thenReturn(java.util.List.of(claim));
 
         action.execute();
 
         assertThat(response.getRedirectedUrl()).endsWith("billing_no=41");
+        assertThat(claim.getReportType()).isEqualTo("F");
+        assertThat(claim.getEstimate()).isEqualTo("2");
+        assertThat(claim.getEstimateDate()).isEqualTo("2026-01-10");
+        assertThat(claim.getfName()).isEqualTo(fits ? "Worker" : "Recorded");
+        assertThat(claim.getlName()).isEqualTo(fits ? "Fixture" : "Name");
+        assertThat(claim.getCity()).isEqualTo(fits ? "Victoria" : "Vancouver");
+        assertThat(claim.getAddress()).isEqualTo(fits ? "1 FAKE Way" : "2 FAKE Way");
+        assertThat(claim.getPostal()).isEqualTo(fits ? "V0V0V0" : "V1V1V1");
         assertThat(claim.getArea()).isEqualTo("416");
         assertThat(claim.getPhone()).isEqualTo("5550100");
         verify(mockWcbDao, org.mockito.Mockito.atLeastOnce()).merge(claim);

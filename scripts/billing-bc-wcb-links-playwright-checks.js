@@ -296,7 +296,8 @@ async function runScenario(s) {
       && (await incomplete.getAttribute('onclick')).includes(`billing_no=${claim.billingmasterNo.padStart(7, '0')}`),
     'An incomplete WorkSafeBC report must identify the claim to correct');
     sql.execute(`UPDATE wcb SET w_problem='', w_clinicinfo='Synthetic clinical information', formNeeded=1,
-        w_estimatedate=CURDATE(), w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
+        w_diagnosis='Synthetic diagnosis', w_capreason='Synthetic reason', w_estimate='2',
+        w_estimatedate='2026-09-18', w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
     const link = await preview();
     h.assert(!(await link.innerText()).includes('Incomplete WCB report')
       && (await link.locator('xpath=ancestor::tr[1]').innerText()).includes(WCB_FEE_ITEM),
@@ -327,6 +328,14 @@ async function runScenario(s) {
       'Settle Bill did not settle the claim');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
+    // The chart's marker exceeds the WCB surname width and the chart has no city.
+    // Settling must preserve the saved form and must not introduce textarea indentation.
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}
+        AND w_city='Vancouver' AND w_lname=${q(s.marker.slice(0, 18))}
+        AND w_reporttype='F' AND w_estimate='2' AND w_estimatedate='2026-09-18'
+        AND BINARY w_problem='' AND BINARY w_clinicinfo='Synthetic clinical information'
+        AND BINARY w_diagnosis='Synthetic diagnosis' AND BINARY w_capreason='Synthetic reason'`) === '1',
+    'Settlement changed the saved worker, report type, estimated date or clinical notes');
     await correction.close();
   });
 

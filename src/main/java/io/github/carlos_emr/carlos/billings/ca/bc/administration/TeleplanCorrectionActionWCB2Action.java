@@ -191,14 +191,14 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 w.setStatus("O");
                 w.setReportType(this.getW_reportype());
                 w.setBillAmount(getItemAmt);
-                w.setfName(d.getFirstName());
-                w.setlName(d.getLastName());
+                w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
+                w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
                 w.setmName("");
                 w.setGender(d.getSex());
                 w.setDob(ConversionUtils.fromDateString(d.getYearOfBirth() + "-" + d.getMonthOfBirth() + "-" + d.getDateOfBirth()));
-                w.setAddress(d.getAddress());
-                w.setCity(d.getCity());
-                w.setPostal(d.getPostal());
+                w.setAddress(chartValueForForm(d.getAddress(), w.getAddress(), 25));
+                w.setCity(chartValueForForm(d.getCity(), w.getCity(), 20));
+                w.setPostal(chartValueForForm(d.getPostal(), w.getPostal(), 6));
                 var phone = WcbContactPhone.read(d.getPhone2());
                 w.setArea(phone.area());
                 w.setPhone(phone.number());
@@ -228,7 +228,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 w.setRehabType(this.getW_rehabtype());
                 w.setWcbAdbvisor(this.getW_wcbadvisor());
                 w.setfTreatment(this.getW_ftreatment());
-                w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimate()));
+                w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimatedate()));
                 w.setToFollow(this.getW_tofollow());
                 w.setPracNo(this.getW_pracno());
                 w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
@@ -263,6 +263,15 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
         response.sendRedirect(request.getContextPath() + "/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=" + savedBillId);
         return NONE;
+    }
+
+    // The chart can omit the city (required on the form) or exceed the WCB column widths.
+    // Keep the recorded worker details in those cases. Never shorten a name or address to fit.
+    private static String chartValueForForm(String chart, String recorded, int width) {
+        if (chart == null || chart.codePointCount(0, chart.length()) > width) {
+            return recorded;
+        }
+        return chart;
     }
 
     private void updateUnitValue(String i, String billingno) {
@@ -461,6 +470,12 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
     @StrutsParameter
     public void setDataSeqNo(String dataSeqNo) {
         this.dataSeqNo = dataSeqNo;
+    }
+
+    /** Bind the correction page's field and retain the older w_reportype setter for existing callers. */
+    @StrutsParameter
+    public void setW_reporttype(String reportType) {
+        setW_reportype(reportType);
     }
 
     public String getW_reportype() {

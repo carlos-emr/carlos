@@ -599,27 +599,19 @@
                                     </tr>
                                     <tr>
                                         <td class="FormLabel">Problem:</td>
-                                        <td><textarea style="width:100%" name="w_problem" id="w_problem">
-                                            <carlos:encode value='<%= StringUtils.noNull(form.getW_problem()) %>' context="html"/>
-                                        </textarea></td>
+                                        <td><textarea style="width:100%" name="w_problem" id="w_problem"><carlos:encode value='<%= StringUtils.noNull(form.getW_problem()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
                                         <td class="FormLabel">Diagnosis:</td>
-                                        <td><textarea style="width:100%" name="w_diagnosis" id="w_diagnosis">
-                                                           <carlos:encode value='<%= StringUtils.noNull(form.getW_diagnosis()) %>' context="html"/>
-                                        </textarea></td>
+                                        <td><textarea style="width:100%" name="w_diagnosis" id="w_diagnosis"><carlos:encode value='<%= StringUtils.noNull(form.getW_diagnosis()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
                                         <td class="FormLabel">Clinical Info:</td>
-                                        <td><textarea style="width:100%" name="w_clinicinfo" id="w_clinicinfo">
-                                            <carlos:encode value='<%= StringUtils.noNull(form.getW_clinicinfo()) %>' context="html"/>
-                                        </textarea></td>
+                                        <td><textarea style="width:100%" name="w_clinicinfo" id="w_clinicinfo"><carlos:encode value='<%= StringUtils.noNull(form.getW_clinicinfo()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
                                         <td class="FormLabel">Problem:</td>
-                                        <td><textarea style="width:100%" name="w_capreason" id="w_capreason">
-                                            <carlos:encode value='<%= StringUtils.noNull(form.getW_capreason()) %>' context="html"/>
-                                        </textarea></td>
+                                        <td><textarea style="width:100%" name="w_capreason" id="w_capreason"><carlos:encode value='<%= StringUtils.noNull(form.getW_capreason()) %>' context="html"/></textarea></td>
                                     </tr>
                                 </table>
                             </td>
