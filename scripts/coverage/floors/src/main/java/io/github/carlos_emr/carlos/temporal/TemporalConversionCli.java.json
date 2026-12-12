@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalConversionCli.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.66666666666667,
+    "branches": 90.0,
+    "instructions": 95.3125,
+    "sourceBlob": "78170307241d16242c391e45f33d112e6ddf5c6f"
+  },
+  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+}

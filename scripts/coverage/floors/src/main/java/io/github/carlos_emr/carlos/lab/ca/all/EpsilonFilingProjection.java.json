@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjection.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "branches": 72.22222222222223,
+    "instructions": 98.86363636363636,
+    "sourceBlob": "1d87b53efd8dda57878c9dfef97898411a45649b"
+  },
+  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+}

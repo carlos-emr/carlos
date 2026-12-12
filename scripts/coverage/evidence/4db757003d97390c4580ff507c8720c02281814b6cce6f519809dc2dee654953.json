@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "796a54f4cc142ef824fc49c73b322b04a0af175e",
+  "comparisonSha256": "b6e917af9f5ec72c84b37663c63d9ddadf12267726aadf2c190a8f033f53850c",
+  "baselineCommit": "80bcf328ba1e037f8f9c9a2443b8c17da15aeb93",
+  "baselineSourceTree": "796a54f4cc142ef824fc49c73b322b04a0af175e",
+  "baselineReportSha256": "456bca6c6e7439f1cd3f768479e121f54e9b3709ecce1af220e7935b85d0eaf8",
+  "baselineLane": "Focused #7177 measurements on JDK 25.0.5.1 and JaCoCo 0.8.16. 589 unit and H2 cases, 4 upload routing cases, 55 physical JDBC cases including the ON and BC EPSILON replay, and one ON CDS export CLI bootstrap on MariaDB 11.8.8. The XML also includes a disposable empty rehearsal via the CLI, with one invalid invocation and INITIALIZE, PROFILE, APPLY, VERIFY, RECHECK and RETIRE. No CLI commands counted as JUnit cases. The import retains higher existing thresholds. This focused run does not certify release-wide coverage.",
+  "baselineTestCounts": {
+    "tests": 649,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a7991e4b381014770b9d4c9bcf3e13b2d0e98fceac3abdebaf20aaf7ef9fe823",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "Embedded ED documents",
+    "Epsilon fixture coverage",
+    "FlywaySchemaValidator boot gate",
+    "HL7 lab results filed as measurements",
+    "LabMeasurementFilingService",
+    "LabMeasurementFilingService Integration Tests",
+    "LabMeasurementFilingService concurrency",
+    "Laboratory temporal field registry",
+    "MeasurementDao Integration Tests",
+    "MessageUploader provider routing",
+    "OBR and OBX structure",
+    "Patient and message fields",
+    "PendingLabMeasurementFiling",
+    "Reporting database connection service",
+    "findByAppointmentNo",
+    "findByAppointmentNoAndType",
+    "findByCreateDate",
+    "findByCreateDate(from, toExclusive)",
+    "findByDemoNoTypeDateAndMeasuringInstruction",
+    "findByDemographicId",
+    "findByDemographicIdObservedDate",
+    "findByDemographicIdUpdatedAfterDate",
+    "findByDemographicNo",
+    "findByDemographicNoAndType",
+    "findByDemographicNoTypeAndDate",
+    "findByIdTypeAndInstruction",
+    "findByProviderDemographicLastUpdateDate",
+    "findByType",
+    "findByTypeBefore",
+    "findByValue",
+    "findDemographicIdsByType",
+    "findDemographicIdsUpdatedAfterDate",
+    "findDistinctMeasuringInstructionsByTypes",
+    "findLastEntered",
+    "findLatestByAppointmentNoAndType",
+    "findLatestByDemographicNoAndType",
+    "findMeasurementByTypeAndDate",
+    "findMeasurementsAndProviders",
+    "getAppointmentNosByDemographicNoAndType",
+    "getDatesForMeasurements",
+    "getMeasurements",
+    "getMeasurementsPriorToDate",
+    "grant audit",
+    "grant line classification",
+    "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.deb.FlywayRunnerSelfTestUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessProtocolUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.cli.CdsExportCliBootstrapMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.EpsilonFilingProjectionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.StoredLabUploadIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderCleanIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderMergedPatientMatchIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderProviderLookupIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonUploadHandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicZoneUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicalDateUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonEnvelopeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonTimestampParserUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ScheduledTimeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.TemporalObservationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.temporal.UtcDateTimeUnitTest",
+    "io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSourceUnitTest",
+    "io.github.carlos_emr.carlos.utility.TemporalSessionValidatorUnitTest",
+    "login",
+    "settings",
+    "with the shipped HL7_LAB_MEASUREMENT_FILTER"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "sourceBlob": "8cb2bf1d440a35f4eb20d8cc0d73a55fa364bfe8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java": {
+      "lines": 79.22077922077922,
+      "branches": 88.88888888888889,
+      "instructions": 82.62295081967213,
+      "sourceBlob": "b45c216ac80193d955eb55c770ca46fcd52c1cab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "lines": 85.71428571428571,
+      "branches": 81.25,
+      "instructions": 84.50704225352112,
+      "sourceBlob": "b8eba3dc4f64a3ec5319cc3ec3984fd5ae9cdad0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "branches": 75.5813953488372,
+      "instructions": 92.89617486338798,
+      "sourceBlob": "fc0285fdc5ccc07e7cd0ea4b3080e4fe6eaf7b45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingConnectionService.java": {
+      "lines": 53.57142857142857,
+      "branches": 59.09090909090909,
+      "instructions": 46.3235294117647,
+      "sourceBlob": "285f08301e133cbf77d0b946b2677396bbe943f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/FlywaySchemaValidator.java": {
+      "lines": 16.666666666666668,
+      "branches": 50.0,
+      "instructions": 11.764705882352942,
+      "sourceBlob": "511b218d514ba06dc73376bdc85a60deee85ae9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingDto.java": {
+      "lines": 80.0,
+      "branches": 50.0,
+      "instructions": 72.5,
+      "sourceBlob": "2300d3cf0e6600c44a3901cecf1b80a13c37c6c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjection.java": {
+      "lines": 100.0,
+      "branches": 72.22222222222223,
+      "instructions": 98.86363636363636,
+      "sourceBlob": "1d87b53efd8dda57878c9dfef97898411a45649b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 79.32203389830508,
+      "branches": 61.26126126126126,
+      "instructions": 68.10650887573965,
+      "sourceBlob": "5c8ab5c650e5da03831e074164ed2d2f7a819e70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 84.82142857142857,
+      "branches": 65.27777777777777,
+      "instructions": 81.5625,
+      "sourceBlob": "98946b1b044c7ec05b1c0e3df2278d9f8cdb58fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java": {
+      "lines": 92.5925925925926,
+      "branches": 41.666666666666664,
+      "instructions": 93.02325581395348,
+      "sourceBlob": "d277aa3c6620159520e1087d718f2a783b45ea1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsal.java": {
+      "lines": 92.7710843373494,
+      "branches": 55.26315789473684,
+      "instructions": 89.33649289099526,
+      "sourceBlob": "0b0146c6b9ec085bcd2b2397073755aab57b405b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalConversionService.java": {
+      "lines": 97.8021978021978,
+      "branches": 81.25,
+      "instructions": 96.11940298507463,
+      "sourceBlob": "25d23b5d783fbf6a66814746f9645d879427376f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalObservationHistory.java": {
+      "lines": 94.73684210526316,
+      "branches": 79.41176470588235,
+      "instructions": 95.10204081632654,
+      "sourceBlob": "b967ac9dfdc716d336c0bf97953e694a4bb1c970"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalConversionCli.java": {
+      "lines": 96.66666666666667,
+      "branches": 90.0,
+      "instructions": 95.3125,
+      "sourceBlob": "78170307241d16242c391e45f33d112e6ddf5c6f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelope.java": {
+      "lines": 98.1651376146789,
+      "branches": 71.55172413793103,
+      "instructions": 94.75,
+      "sourceBlob": "95304f54aab54ecfea63ee6b680004b04bbd50c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalPilotDao.java": {
+      "lines": 97.82608695652173,
+      "branches": 64.53488372093024,
+      "instructions": 96.6050923614578,
+      "sourceBlob": "c201e6cfcce11e7863ae5fc15e80583006c8da02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/EpsilonHandler.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "sourceBlob": "a230314d954b49946d1f82201a87525da3017b18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java": {
+      "lines": 67.85714285714286,
+      "branches": 56.06060606060606,
+      "instructions": 59.959349593495936,
+      "sourceBlob": "000dd312b643969c427f7c307b7c3d10d8b9b5c9"
+    }
+  }
+}

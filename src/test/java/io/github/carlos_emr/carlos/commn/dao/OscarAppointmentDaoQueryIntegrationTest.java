@@ -147,6 +147,8 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @Tag("query")
     void shouldCountOverlappingBookingsOnly_whenCheckingAvailability() {
         Date lastMinute = java.sql.Time.valueOf("09:29:00");
         Date nextMinute = java.sql.Time.valueOf("09:30:00");
@@ -163,6 +165,8 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @Tag("query")
     void shouldIgnoreOnlyUppercaseCancelledStatuses_whenCheckingAvailability() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CS", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CV", time1100, time1200);
@@ -171,6 +175,20 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
 
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isFalse();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, time1400)).isTrue();
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldKeepUnclassifiedAndCustomBookings_whenCheckingAvailability() {
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, null, time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "", time1100, time1200);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "cS", time1300, time1400);
+        entityManager.clear();
+
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isTrue();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isTrue();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, time1400)).isTrue();
     }
 
