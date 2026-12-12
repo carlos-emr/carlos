@@ -67,7 +67,7 @@ import static org.assertj.core.api.Assertions.*;
 @Transactional
 public class PreventionDaoIntegrationTest extends CarlosTestBase {
 
-    @PersistenceContext(unitName = "entityManagerFactory")
+    @PersistenceContext
     private EntityManager entityManager;
 
     @Autowired
@@ -269,6 +269,38 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     @Nested
     @DisplayName("findActiveByDemoId")
     class FindActiveByDemoId {
+
+        @Test
+        void shouldFollowOnlyActiveLinksOnce_whenMergedChartsAreNested() {
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            mergedDao.entityManager = entityManager;
+            MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+            int grandchild = 20003;
+            int excluded = 20004;
+            MergedClinicHistoryFixture.link(entityManager, grandchild, excluded);
+            var link = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            link.setDemographicNo(grandchild);
+            link.setMergedTo(DEMO_2);
+            entityManager.persist(link);
+            entityManager.createQuery("update DemographicMerged m set m.deleted = 1 where m.demographicNo = :child")
+                    .setParameter("child", excluded).executeUpdate();
+            var cycle = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            cycle.setDemographicNo(DEMO_1);
+            cycle.setMergedTo(grandchild);
+            entityManager.persist(cycle);
+            var newest = createPrevention(grandchild, "MAM", java.sql.Date.valueOf("2026-03-01"), false, false);
+            var older = createPrevention(DEMO_1, "MAM", java.sql.Date.valueOf("2025-01-01"), false, false);
+            createPrevention(excluded, "MAM", java.sql.Date.valueOf("2026-04-01"), false, false);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
+                    .containsExactly(older.getId(), newest.getId());
+            assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isFalse();
+            markImported(newest);
+            partialDateDao.persist(new PartialDate(4, newest.getId(), 7, "YYYY"));
+            assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isTrue();
+        }
 
         @Test
         @Tag("query")
