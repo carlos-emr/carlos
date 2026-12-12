@@ -215,6 +215,30 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipAPreviouslyStoredPayeesDetails_afterANewPayeeInTheSameFile() throws Exception {
+        TeleplanS21 existing = new TeleplanS21();
+        existing.setId(52);
+        when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(existing));
+        doAnswer(call -> {
+            call.getArgument(0, TeleplanS21.class).setId(51);
+            return null;
+        }).when(s21Dao).persist(any(TeleplanS21.class));
+        String first = s21Line().substring(0, 24) + "54321" + s21Line().substring(29);
+        String paid = "S01T99990000002" + PAYMENT + "P" + PAYEE + "12345691234" + " ".repeat(63)
+                + "0000123" + "0012345" + "20260422" + " ".repeat(41);
+        assertThat(paid).hasSize(166);
+        Files.writeString(documentDir.resolve(FILE_NAME), first + " \r\n" + s21Line() + " \r\n" + paid + "\r\n",
+                StandardCharsets.US_ASCII);
+        request.setAttribute("filename", FILE_NAME);
+
+        assertThat(new GenTa2Action().execute()).isEqualTo("S21");
+
+        verify(s21Dao).persist(any(TeleplanS21.class));
+        verify(s00Dao, never()).persist(any(TeleplanS00.class));
+        verifyNoInteractions(mspReconcileConstruction.constructed().getFirst());
+    }
+
+    @Test
     @DisplayName("should open the reconciliation list and store nothing again for a remittance genTA.jsp already stored")
     void shouldStoreNothingAgain_whenRemittanceIsAlreadyStored() throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), s21Line() + "\r\n", StandardCharsets.ISO_8859_1);

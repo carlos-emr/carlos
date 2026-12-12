@@ -43,6 +43,20 @@ class TeleplanValidationSpecUnitTest {
         assertThat(checker.checkMSPPHN("", "AB")).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"AB", "NU", "WC", "PP", "IN"})
+    void shouldAcceptTheZeroFilledP14SavedByTheBillingForm_forOtherInsurers(String insurer) {
+        assertThat(checker.checkMSPPHN("0000000000", insurer)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "  "})
+    void shouldRequireARealRegistrationNumber_whenNoOtherInsurerIsPresent(String insurer) {
+        assertThat(checker.checkMSPPHN("0000000000", insurer)).contains("C02:P14");
+        assertThat(checker.checkMSPPHN("", insurer)).contains("C02:P14");
+    }
+
     @Test
     void shouldRecognizeTheRegularAndNewbornDependentCodes_forP18() {
         assertThat(checker.checkDependentNum("00")).isEmpty();
