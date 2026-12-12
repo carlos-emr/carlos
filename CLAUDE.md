@@ -42,10 +42,9 @@
 
 ## Fax Provider Feature Context (AI + Dev)
 
-- Provider-specific fax transport is now selected by `FaxConfig.providerType` (`MIDDLEWARE` or `SRFAX`).
-  SRFax is the supported provider and the default; the admin UI shows and uses SRFax only.
-  `MIDDLEWARE` is hidden from the UI but its transport code/enum are retained and remain
-  selectable only via direct configuration/DB for legacy relay deployments.
+- Only explicit `SRFAX` accounts can send and receive. `MIDDLEWARE` identifies
+  disabled records for manual migration in Configure Fax. Preserve their jobs,
+  inbox files and line ownership. See `docs/fax-provider-configuration-and-ux.md`.
 - Admin configuration path is the existing UI: **Administration > Faxes > Configure Fax**.
   `FaxConfig.faxUser` is the numeric SRFax **account number** (`access_id`; UI label "SRFax
   Account Number", never the login email); `senderEmail` is the notification address only. The

@@ -17,17 +17,14 @@ import java.util.Base64;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.io.entity.AbstractHttpEntity;
 
-/** Repeatable, constant-memory base64 request body with small protocol envelopes. */
+/** Repeatable, constant-memory SRFax form body with a streamed base64 document. */
 final class FaxDocumentEntity extends AbstractHttpEntity {
     private final byte[] prefix;
-    private final byte[] suffix;
     private final Path file;
     private final String legacyDocument;
-    private final boolean formEncoded;
 
-    FaxDocumentEntity(String prefix, String suffix, ContentType contentType,
-            Path file, String legacyDocument, boolean formEncoded) throws FaxProviderException {
-        super(contentType, null, true);
+    FaxDocumentEntity(String prefix, Path file, String legacyDocument) throws FaxProviderException {
+        super(ContentType.APPLICATION_FORM_URLENCODED, null, true);
         if (file != null && (!Files.isRegularFile(file) || !Files.isReadable(file))) {
             throw new FaxProviderException("Fax document file not found or is not readable (check permissions)");
         }
@@ -35,10 +32,8 @@ final class FaxDocumentEntity extends AbstractHttpEntity {
             throw new FaxProviderException("Fatal error locating document. Not found in filesystem or database backup");
         }
         this.prefix = prefix.getBytes(StandardCharsets.UTF_8);
-        this.suffix = suffix.getBytes(StandardCharsets.UTF_8);
         this.file = file;
         this.legacyDocument = file == null ? legacyDocument : null;
-        this.formEncoded = formEncoded;
     }
 
     @Override
@@ -59,8 +54,7 @@ final class FaxDocumentEntity extends AbstractHttpEntity {
     @Override
     public void writeTo(OutputStream destination) throws IOException {
         destination.write(prefix);
-        // Closing the base64 encoder emits padding; it must not close the HTTP stream
-        // before the trailing protocol bytes have been written.
+        // Closing the base64 encoder emits padding; it must not close the HTTP stream.
         OutputStream shield = new FilterOutputStream(destination) {
             @Override
             public void write(byte[] bytes, int offset, int length) throws IOException {
@@ -72,12 +66,11 @@ final class FaxDocumentEntity extends AbstractHttpEntity {
                 flush();
             }
         };
-        OutputStream escaped = formEncoded ? new FormOutputStream(new BufferedOutputStream(shield)) : shield;
+        OutputStream escaped = new FormOutputStream(new BufferedOutputStream(shield));
         try (OutputStream encoded = Base64.getEncoder().wrap(new BufferedOutputStream(escaped));
                 InputStream input = openDocument(file, legacyDocument)) {
             input.transferTo(encoded);
         }
-        destination.write(suffix);
     }
 
     /** Compatibility for old database backups; new sends always use the validated file. */

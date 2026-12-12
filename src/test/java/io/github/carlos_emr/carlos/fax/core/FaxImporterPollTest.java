@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -139,7 +140,6 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_DOWNLOAD");
             assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
             verify(faxProviderClient, never()).markFaxAsRead(any(), any());
-            verify(faxProviderClient, never()).deleteFax(any(), any());
         }
     }
 
@@ -614,5 +614,177 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
             worker.shutdownNow();
             assertThat(worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    @Test
+    void shouldPreserveRetiredInbox_whenAnEligibleAccountIsPolled() throws Exception {
+        FaxConfig retired = createFaxConfig(31, true, true);
+        retired.setProviderType(null);
+        retired.setFaxNumber("4165550100");
+        FaxConfig active = createFaxConfig(32, true, true);
+        active.setFaxNumber("4165550101");
+        List<FaxConfig> accounts = List.of(retired, active);
+        when(faxConfigDao.findAll(null, null)).thenReturn(accounts);
+        when(faxProviderClientFactory.getClient(active)).thenReturn(faxProviderClient);
+        var dir = java.nio.file.Files.createDirectory(faxIncomingDir.resolve("31"));
+        var pending = java.nio.file.Files.writeString(dir.resolve("pending.pdf"), "owned test file");
+        java.nio.file.Files.writeString(dir.resolve("fax-tmp-incomplete.pdf"), "incomplete");
+        Files.writeString(dir.resolve("notes.txt"), "unrelated");
+
+        faxImporter.poll();
+
+        verify(faxProviderClient).listInboundFaxes(active);
+        verify(faxProviderClientFactory, never()).getClient(retired);
+        org.mockito.Mockito.verifyNoInteractions(faxJobDao, queueDocumentLinkDao);
+        assertThat(java.nio.file.Files.readString(pending)).isEqualTo("owned test file");
+        var counts = new FaxJobDao.BlockedWork(1, 2, 3, 0);
+        when(faxJobDao.countBlockedWork(retired.getFaxNumber())).thenReturn(counts);
+        assertThat(faxImporter.blockedAccounts(accounts))
+                .containsExactly(new FaxImporter.BlockedAccount(31, counts, 1L));
+    }
+
+    @Test
+    void shouldDistinguishAnEmptyInboxFromMissingStorage_whenListingPendingImports() throws Exception {
+        var retired = new FaxConfig();
+        retired.setId(31);
+        retired.setFaxNumber("4165550100");
+        var uninitialized = new FaxImporter(faxConfigDao, faxJobDao, queueDocumentLinkDao,
+                providerLabRoutingDao, faxProviderClientFactory, faxIncomingDir.toString());
+        assertThat(uninitialized.listPendingIncomingFaxes().complete()).isFalse();
+        assertThat(uninitialized.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+        assertThat(faxImporter.listPendingIncomingFaxes()).isEqualTo(new FaxImporter.PendingInbox(List.of(), true));
+        assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isZero();
+
+        Files.delete(faxIncomingDir);
+        assertThat(faxImporter.listPendingIncomingFaxes().complete()).isFalse();
+        assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+    }
+
+    @Test
+    void shouldReportUnavailableForBothViews_whenAnAccountFolderIsADanglingLink() throws Exception {
+        var account = new FaxConfig();
+        account.setId(31);
+        Files.createSymbolicLink(faxIncomingDir.resolve("31"), faxIncomingDir.resolve("missing"));
+        assertThat(faxImporter.blockedAccounts(List.of(account)).getFirst().pendingFiles()).isNull();
+        assertThat(faxImporter.listPendingIncomingFaxes().complete()).isFalse();
+    }
+
+    @Test
+    void shouldKeepRetiredAccountsVisible_whenOnlyTheLegacyEndpointRemains() {
+        var retired = new FaxConfig();
+        retired.setId(31);
+        retired.setFaxNumber(null);
+        retired.setUrl("https://retired.invalid");
+        assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isZero();
+    }
+
+    @Test
+    void shouldKeepReadableFilesWithoutClaimingAnAccurateTotal_whenAnAccountFolderCannotBeScanned() throws Exception {
+        var readable = Files.createDirectory(faxIncomingDir.resolve("31"));
+        Files.writeString(readable.resolve("pending.pdf"), "test file");
+        Files.writeString(readable.resolve("fax-tmp-incomplete.pdf"), "incomplete");
+        Files.createDirectory(faxIncomingDir.resolve("unrelated"));
+        assertThat(faxImporter.listPendingIncomingFaxes().complete()).isTrue();
+
+        var unavailable = Files.createDirectory(faxIncomingDir.resolve("32"));
+        try (var files = org.mockito.Mockito.mockStatic(Files.class, call -> {
+            if ("newDirectoryStream".equals(call.getMethod().getName()) && unavailable.equals(call.getArgument(0))) {
+                throw new java.nio.file.AccessDeniedException("test folder");
+            }
+            return call.callRealMethod();
+        })) {
+            var inbox = faxImporter.listPendingIncomingFaxes();
+            assertThat(inbox.complete()).isFalse();
+            assertThat(inbox.files()).singleElement().satisfies(file ->
+                    assertThat(file).containsEntry("fileName", "pending.pdf").containsEntry("configId", "31"));
+            var retired = new FaxConfig();
+            retired.setId(32);
+            assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+        }
+    }
+
+    @Test
+    void shouldReportUnavailableInsteadOfZero_whenTheRetiredInboxCannotBeRead() throws Exception {
+        FaxConfig retired = createFaxConfig(11, false, false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        java.nio.file.Files.writeString(faxIncomingDir.resolve("11"), "not a directory");
+        assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+        assertThat(faxImporter.listPendingIncomingFaxes().complete()).isFalse();
+        FaxConfig seed = new FaxConfig();
+        seed.setId(1);
+        assertThat(faxImporter.blockedAccounts(List.of(seed))).isEmpty();
+    }
+
+    @Test
+    void shouldKeepReadableFilesAndHideBothCounts_whenAPdfIsNotARegularFile() throws Exception {
+        var directory = Files.createDirectory(faxIncomingDir.resolve("12"));
+        var readable = Files.writeString(directory.resolve("pending.pdf"), "test document");
+        Files.createDirectory(directory.resolve("invalid.pdf"));
+        Files.createSymbolicLink(directory.resolve("alias.pdf"), readable);
+        var retired = createFaxConfig(12, false, false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+        var inbox = faxImporter.listPendingIncomingFaxes();
+        assertThat(inbox.complete()).isFalse();
+        assertThat(inbox.files()).singleElement().satisfies(entry -> {
+            assertThat(entry).containsEntry("configId", "12").containsEntry("fileName", "pending.pdf")
+                    .containsEntry("sizeBytes", 13L);
+            assertThat((Long) entry.get("lastModifiedMs")).isPositive();
+        });
+    }
+
+    @Test
+    void shouldRetainOtherFilesWithoutATotal_whenPendingMetadataCannotBeRead() throws Exception {
+        var directory = Files.createDirectory(faxIncomingDir.resolve("31"));
+        Files.writeString(directory.resolve("pending.pdf"), "test document");
+        var unavailable = Files.writeString(directory.resolve("unavailable.pdf"), "test document");
+        var retired = new FaxConfig();
+        retired.setId(31);
+        try (var files = org.mockito.Mockito.mockStatic(Files.class, call -> {
+            if ("readAttributes".equals(call.getMethod().getName()) && unavailable.equals(call.getArgument(0))) {
+                throw new java.nio.file.AccessDeniedException("test document");
+            }
+            return call.callRealMethod();
+        })) {
+            var inbox = faxImporter.listPendingIncomingFaxes();
+            assertThat(inbox.complete()).isFalse();
+            assertThat(inbox.files()).singleElement().satisfies(entry ->
+                    assertThat(entry).containsEntry("fileName", "pending.pdf"));
+            assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
+        }
+    }
+
+    @Test
+    void shouldReportEveryNonemptyRetiredAccount_evenWithoutAFaxNumber() throws Exception {
+        FaxConfig named = new FaxConfig();
+        named.setId(13);
+        named.setFaxNumber(null);
+        named.setFaxUser("retired");
+        FaxConfig configured = new FaxConfig();
+        configured.setId(14);
+        configured.setUrl("https://example.invalid");
+        FaxConfig withFile = new FaxConfig();
+        withFile.setId(15);
+        var directory = java.nio.file.Files.createDirectory(faxIncomingDir.resolve("15"));
+        java.nio.file.Files.writeString(directory.resolve("pending.pdf"), "test document");
+        var report = faxImporter.blockedAccounts(List.of(named, configured, withFile));
+        assertThat(report).extracting(FaxImporter.BlockedAccount::accountId).containsExactly(13, 14, 15);
+        assertThat(report).extracting(FaxImporter.BlockedAccount::pendingFiles).containsExactly(0L, 0L, 1L);
+    }
+
+    @Test
+    void shouldReportTheSharedQueueForBothOwners_whenAnInactiveRetiredLineBlocksAnActiveAccount() {
+        FaxConfig retired = createFaxConfig(21, false, false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        retired.setFaxNumber("4165550100");
+        FaxConfig active = createFaxConfig(22, true, true);
+        active.setFaxNumber("4165550100");
+        var counts = new FaxJobDao.BlockedWork(2, 1, 0, 0);
+        when(faxJobDao.countBlockedWork("4165550100")).thenReturn(counts);
+
+        assertThat(faxImporter.blockedAccounts(List.of(retired, active))).containsExactly(
+                new FaxImporter.BlockedAccount(21, counts, 0L),
+                new FaxImporter.BlockedAccount(22, counts, 0L));
+        verifyNoInteractions(faxProviderClientFactory);
     }
 }
