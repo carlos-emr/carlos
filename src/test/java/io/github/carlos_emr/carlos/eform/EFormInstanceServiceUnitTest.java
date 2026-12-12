@@ -72,6 +72,8 @@ import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -215,12 +217,28 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
     }
 
-    @Test
-    void shouldRefuseDocumentTemplateBeforeSaving_whenTheWriterLacksDocumentAccess() {
+    private void useDocumentTemplate() {
         EForm form = template(true, null);
         form.setFormHtml("<form></form><!-- <template><document belong='patient'>"
                 + "<content>Summary</content></document></template> -->");
         when(eFormDao.findById(FID)).thenReturn(form);
+    }
+
+    @Test
+    void shouldFileOneDocument_whenTheInstanceWriterHasDocumentAccess() {
+        useDocumentTemplate();
+        try (var documents = org.mockito.Mockito.mockStatic(EDocUtil.class)) {
+            documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("42");
+            EFormData created = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT);
+            assertThat(created.getId()).isEqualTo(SAVED_FDID);
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "");
+            documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)));
+        }
+    }
+
+    @Test
+    void shouldRefuseDocumentTemplateBeforeSaving_whenTheWriterLacksDocumentAccess() {
+        useDocumentTemplate();
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")).thenReturn(false);
         assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT))
                 .isInstanceOf(SecurityException.class);
