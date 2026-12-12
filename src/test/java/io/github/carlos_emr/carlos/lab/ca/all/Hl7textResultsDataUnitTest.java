@@ -103,6 +103,19 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"101", "100"})).isEqualTo(expected);
     }
 
+    @Test
+    void shouldRetainTheOnlyReport_withoutReadingTheMessageType() {
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"101"})).isEqualTo("101");
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        verify(messages, never()).find(101);
+    }
+
+    @Test
+    void shouldUseTheLatestNumber_whenTheFirstMessageIsUnavailable() {
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"9", "10"})).isEqualTo("10");
+    }
+
     @BeforeEach
     void setUpDaos() throws Exception {
         // Measurement mapping and stored HL7 messages are looked up through SpringUtils at call time.
@@ -460,6 +473,10 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(infos.findByFillerOrderNumber("GTT-1")).thenReturn(List.of(selected, sibling, other, unidentified));
 
         assertThat(Hl7textResultsData.getMatchingLabsForPatientMatch("20").split(",")).containsOnly("20", "21");
+
+        // A missing health number cannot establish that two reports belong to the same chart.
+        selected.setHealthNumber("");
+        assertThat(Hl7textResultsData.getMatchingLabsForPatientMatch("20").split(",")).containsOnly("20");
     }
 
     @Test

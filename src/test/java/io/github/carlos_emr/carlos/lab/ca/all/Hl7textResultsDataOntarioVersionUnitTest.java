@@ -104,6 +104,8 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
         store(3, "ExcellerisON", encoded("ORIGINAL"));
 
         assertThat(Hl7textResultsData.currentVersion(new String[]{"1", "2", "3"}, false, true)).isEqualTo("2");
+        when(messages.find(1)).thenReturn(stored.getFirst());
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"1", "2", "3"})).isEqualTo("2");
     }
 
     @Test
