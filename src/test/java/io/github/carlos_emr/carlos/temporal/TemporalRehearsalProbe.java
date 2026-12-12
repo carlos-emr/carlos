@@ -13,9 +13,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -106,62 +104,31 @@ public final class TemporalRehearsalProbe {
                     new ClinicZone(TORONTO), 1, sender, "native-probe", "1".repeat(40));
             assertThatThrownBy(() -> differentKey.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
             db.rollback();
-            for (var line : inputs) {
-                String[] fields = line.split("\t");
-                if (!sender.map(ZoneId::getId).orElse("-").equals(fields[6])) continue;
-                int patient = Integer.parseInt(fields[1].substring(1));
-                var file = envelope(++lab, patient, Integer.parseInt(fields[2]), Integer.parseInt(fields[3]), fields[5]);
-                insert(dao, lab, patient, file, true);
-                db.commit();
-                assertThatThrownBy(() -> dao.claim(file, lab)).isInstanceOf(SQLException.class);
-                db.rollback();
-                try (var fresh = open()) {
-                    var read = new TemporalPilotDao(fresh, settings);
-                    var evidence = read.verify(read.source(lab));
-                    var target = evidence.group().results().getLast();
-                    String token = Optional.ofNullable(target.clock().raw()).orElse("-");
-                    assertThat(token).isEqualTo(fields[5]);
-                    assertThat(target.values()).containsExactly("9");
-                    assertThat(read.observations(patient, Set.of(lab)).rows()).hasSize(evidence.group().results().size());
-                    assertThat(read.observations(patient + 1, Set.of(lab)).rows()).isEmpty();
-                    results.add(read.one(jdbc -> jdbc.prepareStatement("""
-                            SELECT e.patient_no,e.obr_no,e.obx_no,LOWER(HEX(e.token_hash)),e.disposition,e.source_precision,
-                              e.offset_seconds,e.occurred_utc,t.sender_zone
-                            FROM lab_temporal_event e JOIN lab_temporal_report t
-                              ON t.run_id=e.run_id AND t.lab_no=e.lab_no AND t.patient_no=e.patient_no
-                            WHERE e.run_id=? AND e.lab_no=? AND e.event_role='OBSERVATION'
-                            ORDER BY e.obr_no DESC,e.obx_no DESC LIMIT 1
-                            """), r -> {
-                        Integer offset = r.getObject(7, Integer.class);
-                        var instant = Optional.ofNullable(r.getObject(8, LocalDateTime.class))
-                                .map(time -> time.toInstant(ZoneOffset.UTC));
-                        return String.join("\t", fields[0], "P" + r.getInt(1), r.getString(2), r.getString(3), Integer.toString(target.values().size()), token,
-                                r.getString(9) == null ? "-" : r.getString(9), r.getString(4) == null ? "-" : r.getString(4),
-                                r.getString(5), r.getString(6), offset == null ? "-" : offset == 0 ? "+00:00"
-                                        : ZoneOffset.ofTotalSeconds(offset).getId(),
-                                instant.map(Object::toString).orElse("-"),
-                                instant.map(time -> time.atZone(TORONTO).toLocalDate().toString()).orElse("-"));
-                    }, read.run, lab));
-                    fresh.rollback();
-                }
-            }
-            assertThat(service.execute(RECHECK).reports()).isEqualTo(lab - 97000);
-            try (var independent = open()) {
-                independent.setReadOnly(true);
-                assertThat(new TemporalConversionService(independent, settings).execute(RECHECK).reports())
-                        .isEqualTo(lab - 97000);
-            }
+            // Keep the destructive controls separate from the reports delivered by the application.
+            var control = envelope(++lab, 2, 1, 1, "20250701110000-0400");
+            insert(dao, lab, 2, control, true);
+            db.commit();
+            assertThatThrownBy(() -> dao.claim(control, lab)).isInstanceOf(SQLException.class);
+            db.rollback();
+            assertThat(service.execute(RECHECK).reports()).isEqualTo(converted.reports() + 1);
             mutations(db, dao, service);
-            if (sender.isEmpty()) {
+            long beforeUpload = converted.reports() + 2;
+            assertThat(service.execute(RECHECK).reports()).isEqualTo(beforeUpload);
+            if (sender.isPresent()) {
                 EpsilonApplicationProbe.prepare(dao);
                 db.commit();
-                EpsilonApplicationProbe.upload(database, generation, key);
-                try (var fresh = open()) {
-                    fresh.setReadOnly(true);
-                    EpsilonApplicationProbe.verify(new TemporalPilotDao(fresh, settings));
-                    assertThat(new TemporalConversionService(fresh, settings).execute(RECHECK).reports())
-                            .isEqualTo(lab - 97000 + 2);
-                }
+            }
+            var cases = EpsilonApplicationProbe.cases(inputs, sender);
+            EpsilonApplicationProbe.upload(database, generation, key, sender, cases);
+            try (var fresh = open()) {
+                fresh.setReadOnly(true);
+                var read = new TemporalPilotDao(fresh, settings);
+                var delivered = read.batch(lab, 32);
+                results.addAll(EpsilonApplicationProbe.verify(read, cases, delivered));
+                assertThat(new TemporalConversionService(fresh, settings).execute(RECHECK).reports())
+                        .isEqualTo(beforeUpload + delivered.size());
+                // Auto-increment values need not be contiguous after failed or rolled-back deliveries.
+                lab = delivered.getLast().lab();
             }
             service.execute(RETIRE);
             assertThatThrownBy(() -> settings.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
@@ -209,7 +176,6 @@ public final class TemporalRehearsalProbe {
         dao.finish(latest, "HELD");
         db.commit();
         filingAndArchive(db, dao, service, file);
-        assertThat(service.execute(RECHECK).reports()).isEqualTo(lab - 97000);
     }
 
     private void filingAndArchive(Connection db, TemporalPilotDao dao, TemporalConversionService service,

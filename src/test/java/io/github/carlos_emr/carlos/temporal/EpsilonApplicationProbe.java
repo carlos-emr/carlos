@@ -20,8 +20,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -45,17 +50,19 @@ final class EpsilonApplicationProbe {
 
     private EpsilonApplicationProbe() {}
 
-    /** Seed only the chart, ordering provider and local flowsheet mapping. */
+    /** Seed only the charts, ordering provider and local flowsheet mapping. */
     static void prepare(TemporalPilotDao dao) throws SQLException {
         dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO provider(provider_no,first_name,last_name,ohip_no,status,lastUpdateDate)
                 VALUES(?,'Synthetic','Ordering',?,'1',CURRENT_TIMESTAMP)
                 """), PROVIDER, PROVIDER);
-        dao.write(jdbc -> jdbc.prepareStatement("""
-                INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_of_birth,
-                    date_of_birth,sex,hin,provider_no,lastUpdateDate)
-                VALUES(?,'Synthetic','Patient','1980','01','15','F','TEST000001',?,CURRENT_TIMESTAMP)
-                """), PATIENT, PROVIDER);
+        for (int patient : List.of(1, 2, PATIENT)) {
+            dao.write(jdbc -> jdbc.prepareStatement("""
+                    INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_of_birth,
+                        date_of_birth,sex,hin,provider_no,lastUpdateDate)
+                    VALUES(?,'Synthetic','Patient','1980','01','15','F',?,?,CURRENT_TIMESTAMP)
+                    """), patient, healthNumber(patient), PROVIDER);
+        }
         dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO measurementType(type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate)
                 VALUES('EPRB','Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
@@ -66,11 +73,28 @@ final class EpsilonApplicationProbe {
                 + " VALUES('EPRB-TEST','EPS-TEST','Probe','PATHL7')"));
     }
 
-    static void upload(String database, UUID generation, byte[] key) throws Exception {
+    private static String healthNumber(int patient) {
+        return String.format(Locale.ROOT, "TEST%06d", patient);
+    }
+
+    record Sample(String id, int patient, int order, int observation, String raw) {}
+
+    static List<Sample> cases(List<String> inputs, Optional<ZoneId> sender) {
+        String zone = sender.map(ZoneId::getId).orElse("-");
+        return inputs.stream().map(line -> line.split("\t")).filter(fields -> fields[6].equals(zone))
+                .map(fields -> new Sample(fields[0], Integer.parseInt(fields[1].substring(1)),
+                        Integer.parseInt(fields[2]), Integer.parseInt(fields[3]), fields[5])).toList();
+    }
+
+    static void upload(String database, UUID generation, byte[] key, Optional<ZoneId> sender,
+                       List<Sample> cases) throws Exception {
         Path dir = Files.createTempDirectory("epsilon-application-").toAbsolutePath();
         try {
             Path keyFile = Files.write(Files.createTempFile(dir, "run-", ".key"), key);
             Path log = dir.resolve("application.log");
+            var batch = new StringBuilder();
+            for (var sample : cases) batch.append(report(sample, "9"));
+            Files.writeString(dir.resolve("matrix.hl7"), batch, UTF_8);
             Path documents = Files.createDirectory(dir.resolve("documents"));
             var command = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                     "-Duser.timezone=" + ZONE, "-Xmx720m", "-XX:ActiveProcessorCount=2", "-XX:TieredStopAtLevel=1",
@@ -85,6 +109,7 @@ final class EpsilonApplicationProbe {
             env.put("CARLOS_TEMPORAL_REHEARSAL", database);
             env.put("CARLOS_TEMPORAL_KEY_FILE", keyFile.toString());
             env.put("CARLOS_TEMPORAL_RUN", generation.toString());
+            sender.ifPresent(zone -> env.put("CARLOS_TEMPORAL_SENDER", zone.getId()));
             env.put("CARLOS_TEMPORAL_REVISION", "1");
             env.put("CARLOS_TEMPORAL_SNAPSHOT", "0".repeat(64));
             env.put("CARLOS_TEMPORAL_ACTOR", "native-probe");
@@ -154,17 +179,35 @@ final class EpsilonApplicationProbe {
         return value instanceof TypedStringValue typed ? typed.getValue() : value.toString();
     }
 
-    private static String report(String accession, String clock) {
-        return "MSH|^~\\&|SYNTHETIC||||20250703120000-0400||ORU^R01|" + accession + "|P|2.3\r"
-                + "PID|1|TEST000001|93317||Synthetic^Patient||19800115|F\r"
-                + "OBR|1|" + accession + "||PANEL^Panel|R|20250702120000-0400|20250701103000-0400"
-                + "|||||||||" + PROVIDER + "^Ordering^Synthetic|||||||||F\r"
-                + "OBX|1|NM|EPS-TEST^Probe||9.7|mg||N|||F|||" + clock + "\r";
+    /** Pad earlier ordinals with lossless final results. OBR-7 is absent in the oracle fixtures. */
+    private static String report(Sample sample, String value) {
+        String accession = "EPS-" + sample.id();
+        var body = new StringBuilder("MSH|^~\\&|SYNTHETIC||||20250703120000-0400||ORU^R01|")
+                .append(accession).append("|P|2.3\rPID|1|").append(healthNumber(sample.patient()))
+                .append('|').append(sample.patient()).append("||Synthetic^Patient||19800115|F\r");
+        for (int order = 1; order <= sample.order(); order++) {
+            body.append("OBR|").append(order).append('|').append(accession)
+                    .append("||PANEL^Panel|R|20250702120000-0400||||||||||")
+                    .append(PROVIDER).append("^Ordering^Synthetic|||||||||F\r");
+            for (int obx = 1; obx <= (order == sample.order() ? sample.observation() : 1); obx++) {
+                String clock = order == sample.order() && obx == sample.observation()
+                        ? sample.raw() : "20240701120000-0400";
+                body.append("OBX|").append(obx).append("|NM|EPS-TEST^Probe||").append(value).append("|mg||N|||F");
+                if (!clock.equals("-")) body.append("|||").append(clock);
+                body.append('\r');
+            }
+        }
+        return body.toString();
     }
 
     private static void deliver(Path documents) throws Exception {
-        String filed = report("EPS-PROBE-1", "20250701123456-0400");
-        String held = report("EPS-PROBE-2", "20250701123456.1250-0400");
+        String matrix = Files.readString(documents.resolveSibling("matrix.hl7"), UTF_8);
+        if (TemporalRehearsal.configured().sender().isPresent()) {
+            assertThat(store(documents, matrix)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+            return;
+        }
+        String filed = report(new Sample("PROBE-1", PATIENT, 1, 1, "20250701123456-0400"), "9.7");
+        String held = report(new Sample("PROBE-2", PATIENT, 1, 1, "20250701123456.1250-0400"), "9.7");
         // Reject the second message after the first has already been routed in the same transaction.
         String rejected = filed + held.replace("|F|||", "|F||R|");
         assertThatThrownBy(() -> store(documents, rejected)).isInstanceOf(IllegalStateException.class)
@@ -173,7 +216,7 @@ final class EpsilonApplicationProbe {
             var start = new CyclicBarrier(2);
             java.util.concurrent.Callable<FileUploadCheck.StoreOutcome> upload = () -> {
                 start.await(15, TimeUnit.SECONDS);
-                return store(documents, filed + held);
+                return store(documents, filed + held + matrix);
             };
             var first = workers.submit(upload);
             var second = workers.submit(upload);
@@ -201,9 +244,65 @@ final class EpsilonApplicationProbe {
     }
 
     /** Run after the application exits, on a new, read-only connection outside both persistence contexts. */
-    static void verify(TemporalPilotDao read) throws SQLException {
-        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT provider_no FROM fileUploadCheck WHERE filename='synthetic.hl7'"),
-                r -> r.getString(1))).containsExactly(PROVIDER);
+    static List<String> verify(TemporalPilotDao read, List<Sample> cases, List<TemporalPilotDao.Source> delivered)
+            throws SQLException {
+        boolean controls = read.settings.sender().isEmpty();
+        assertThat(delivered).hasSize(cases.size() + (controls ? 2 : 0));
+        assertThat(delivered).extracting(TemporalPilotDao.Source::file).containsOnly(delivered.getFirst().file());
+        assertThat(read.<Integer>one(jdbc -> jdbc.prepareStatement(
+                "SELECT COUNT(*) FROM fileUploadCheck WHERE provider_no=?"), r -> r.getInt(1), PROVIDER))
+                .isEqualTo(controls ? 2 : 1);
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT lab_no FROM labMeasurementFilingQueue"), r -> r.getInt(1))).isEmpty();
+        if (controls) verifyControls(read);
+        var rows = new ArrayList<String>();
+        for (int i = 0; i < cases.size(); i++) {
+            var sample = cases.get(i);
+            var source = delivered.get(i + (controls ? 2 : 0));
+            assertThat(source.patient()).as(sample.id()).isEqualTo(sample.patient());
+            var group = read.verify(source).group();
+            var target = group.results().getLast();
+            assertThat(target.values()).containsExactly("9");
+            boolean filed = Set.of("local", "midnight").contains(sample.id());
+            assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
+                    SELECT a.disposition FROM lab_temporal_attempt a
+                    JOIN providerLabRouting p ON p.lab_no=a.lab_no AND p.lab_type='HL7' AND p.provider_no=?
+                    WHERE a.run_id=? AND a.lab_no=? AND a.patient_no=?
+                    """), r -> r.getString(1), PROVIDER, read.run, source.lab(), source.patient()))
+                    .as(sample.id()).containsExactly(filed ? "FILED" : "HELD");
+            assertThat(read.observations(source.patient(), Set.of(source.lab())).rows())
+                    .as(sample.id()).hasSize(group.results().size()).allMatch(row -> row.held() != filed);
+            assertThat(read.observations(3 - source.patient(), Set.of(source.lab())).rows()).isEmpty();
+            rows.add(oracleRow(read, source.lab(), target));
+        }
+        return rows;
+    }
+
+    /** The independent oracle gets persisted keys and clocks, including the accession assigned by the parser. */
+    private static String oracleRow(TemporalPilotDao read, int lab, EpsilonEnvelope.Result target) throws SQLException {
+        return read.one(jdbc -> jdbc.prepareStatement("""
+                SELECT e.patient_no,e.obr_no,e.obx_no,LOWER(HEX(e.token_hash)),e.disposition,e.source_precision,
+                  e.offset_seconds,e.occurred_utc,t.sender_zone,i.accessionNum
+                FROM lab_temporal_event e JOIN lab_temporal_report t
+                  ON t.run_id=e.run_id AND t.lab_no=e.lab_no AND t.patient_no=e.patient_no
+                JOIN hl7TextInfo i ON i.lab_no=t.lab_no AND i.id=t.report_id
+                WHERE e.run_id=? AND e.lab_no=? AND e.event_role='OBSERVATION'
+                ORDER BY e.obr_no DESC,e.obx_no DESC LIMIT 1
+                """), r -> {
+            Integer offset = r.getObject(7, Integer.class);
+            var instant = Optional.ofNullable(r.getObject(8, LocalDateTime.class))
+                    .map(time -> time.toInstant(ZoneOffset.UTC));
+            assertThat(r.getString(10)).startsWith("EPS-");
+            return String.join("\t", r.getString(10).substring(4), "P" + r.getInt(1), r.getString(2), r.getString(3),
+                    Integer.toString(target.values().size()), Optional.ofNullable(target.clock().raw()).orElse("-"),
+                    r.getString(9) == null ? "-" : r.getString(9), r.getString(4) == null ? "-" : r.getString(4),
+                    r.getString(5), r.getString(6), offset == null ? "-" : offset == 0 ? "+00:00"
+                            : ZoneOffset.ofTotalSeconds(offset).getId(),
+                    instant.map(Object::toString).orElse("-"),
+                    instant.map(time -> time.atZone(read.settings.clinic().zone()).toLocalDate().toString()).orElse("-"));
+        }, read.run, lab);
+    }
+
+    private static void verifyControls(TemporalPilotDao read) throws SQLException {
         var reports = read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no FROM lab_temporal_report t
                 JOIN providerLabRouting p ON p.lab_no=t.lab_no AND p.lab_type='HL7' AND p.provider_no=?
@@ -212,7 +311,6 @@ final class EpsilonApplicationProbe {
         assertThat(reports).hasSize(2);
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT disposition FROM lab_temporal_attempt WHERE run_id=? AND patient_no=? ORDER BY lab_no"),
                 r -> r.getString(1), read.run, PATIENT)).containsExactly("FILED", "HELD");
-        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT lab_no FROM labMeasurementFilingQueue"), r -> r.getInt(1))).isEmpty();
         assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no,m.type,m.dataField,m.dateObserved FROM measurements m
                 LEFT JOIN lab_measurement_time t ON t.measurement_id=m.id AND t.run_id=?
