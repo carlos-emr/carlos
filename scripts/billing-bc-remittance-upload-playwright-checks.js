@@ -43,7 +43,7 @@ const bc = require('./lib/bc-billing-fixture');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
 const { authenticatedProbe } = require('./lib/authenticated-probe');
-const { requirePoppler, pdfTextBuffer, squash, parseCsv, saveDownload, scratchDir } = require('./lib/export-content-helpers');
+const { requirePoppler, pdfTextBuffer, squash, parseCsv } = require('./lib/export-content-helpers');
 
 const TIMEOUT = 60000;
 const UPLOAD_ROUTE = '/billing/CA/BC/ViewBillingTA';
@@ -320,7 +320,7 @@ async function workflow(s) {
       WHERE s21_id=${Number(raNo)} AND filename LIKE ${like};
       UPDATE teleplanS22 SET t_amtbilled=LPAD(CAST(t_amtbilled AS UNSIGNED),9,' '),
         t_amtpaid=LPAD(CAST(t_amtpaid AS UNSIGNED),9,' ') WHERE s21_id=${Number(raNo)} AND filename LIKE ${like};
-      UPDATE teleplanS00 SET t_paidamt=LPAD(CAST(t_paidamt AS UNSIGNED),9,' ')
+      UPDATE teleplanS00 SET t_paidamt=LPAD(CAST(t_paidamt AS UNSIGNED),7,' ')
       WHERE s21_id=${Number(raNo)} AND filename LIKE ${like}`);
     // Numbers, not names: the reports' columns can cut a long name.
     for (const [type, label, wanted] of [['REP_MSPREM', 'Billed PDF', [String(patient), PAID.code, REFUSED.code]],
@@ -334,19 +334,33 @@ async function workflow(s) {
       const text = squash(pdfTextBuffer(await response.body()));
       const missing = wanted.filter(value => !text.includes(squash(value)));
       h.assert(missing.length === 0, `The ${label} does not name ${JSON.stringify(missing)}: ${text.slice(0, 300)}`);
-      const directory = scratchDir();
-      s.cleanup(() => fs.rmSync(directory, { recursive: true, force: true }));
       const csvLink = listRow().locator(`a[href*="docFormat=csv&repType=${type}&"]`);
       h.assert(await csvLink.count() === 1, `The remittance row has no ${type} CSV link`);
-      const file = await saveDownload(admin, directory, () => csvLink.click(), { route: /createBillingReportAction$/ });
-      h.assert(file.status === 200 && /^application\/csv\b/.test(file.headers['content-type'] || ''), `${type} CSV failed to download`);
-      const csv = file.bytes.toString('utf8');
+      // Both links use target="_blank". Chromium may give the download to the
+      // popup or its opener, so listen on the context for this exact report.
+      const csvUrl = await csvLink.evaluate(a => a.href);
+      const match = { predicate: event => event.url() === csvUrl, timeout: TIMEOUT };
+      const [download, csvResponse] = await Promise.all([
+        s.context.waitForEvent('download', match),
+        s.context.waitForEvent('response', match),
+        csvLink.click(),
+      ]);
+      h.assert(csvResponse.status() === 200 && /^application\/csv\b/.test(csvResponse.headers()['content-type'] || ''),
+        `${type} CSV failed to download`);
+      const csv = fs.readFileSync(await download.path(), 'utf8');
+      await download.delete();
       const grid = parseCsv(csv);
       h.assert(grid.length > 1 && grid.every(row => row.length === grid[0].length), `${type} CSV has inconsistent rows`);
       h.assert(wanted.every(value => csv.includes(value)), `${type} CSV lost claim/payee/practitioner fields`);
       if (type === 'REP_MSPREM') {
         const types = grid.slice(1).map(row => row[1]).sort().join(',');
         h.assert(types === 'S01,S03', `Billed CSV must contain only the two local claims, got ${types}`);
+        const paidColumn = grid[0].indexOf('Paid (CAD)');
+        h.assert(paidColumn >= 0, 'Billed CSV is missing its payment column');
+        for (const [record, expected] of [['S01', PAID.amount], ['S03', '0.00']]) {
+          const amount = grid.find(row => row[1] === record)[paidColumn];
+          h.assert(amount === expected, `Billed CSV ${record} must show ${expected}, got ${amount}`);
+        }
       }
       if (type === 'REP_MSPREMSUM') h.assert(grid[0][0] === 'Record Type', 'Summary CSV is missing its flat record-type column');
     }
