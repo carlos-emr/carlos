@@ -122,6 +122,7 @@
         HCValidationResult validationResult = (HCValidationResult) request.getAttribute("validationResult");
 
         String responseCode = validationResult.getResponseCode();
+        String responseDescription = validationResult.getResponseDescription();
         String responseAction = validationResult.getResponseAction();
 
         String firstName = validationResult.getFirstName();
@@ -188,7 +189,7 @@
                 <fmt:message key="demographic.demographicswipe.invalidFormat"/>
             </c:when>
             <c:when test="${not empty requestScope.validationResult.responseDescription}">
-                <c:out value="${requestScope.validationResult.responseDescription}"/>
+                <carlos:encode value='<%= responseDescription %>' context="html"/>
             </c:when>
             <c:otherwise><fmt:message key="demographic.demographicswipe.noDescription"/></c:otherwise>
         </c:choose>
