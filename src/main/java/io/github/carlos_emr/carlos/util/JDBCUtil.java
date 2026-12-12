@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 
 public class JDBCUtil {
     private static final String XML_EXTENSION = ".xml";
+    private static final String COLUMN_ELEMENT = "Column";
     // Legacy built-in form table that is valid but not registered in encounterForm.
     private static final Set<String> INTERNAL_FORM_TABLES = Set.of("formGrowth0_36");
     private static final Set<String> IMPORT_TARGET_MANAGED_FIELDS = Set.of("demographic_no", "formEdited");
@@ -98,11 +99,19 @@ public class JDBCUtil {
             results.appendChild(row);
 
             for (int i = 1; i <= colCount; i++) {
-                String columnName = Encode.forXml(rsmd.getColumnName(i));
-                String value = Encode.forXml(Misc.getString(rs, i));
-
-                Element node = doc.createElement(columnName);
-                node.appendChild(doc.createTextNode(value));
+                String columnName = rsmd.getColumnName(i);
+                Element node;
+                if (startsWithDigit(columnName)) {
+                    // XML names cannot start with a digit (Vascular Tracker's 24UA fields).
+                    // The DOM serializer escapes attribute and text values exactly once.
+                    node = doc.createElement(COLUMN_ELEMENT);
+                    node.setAttribute("name", columnName);
+                    node.appendChild(doc.createTextNode(java.util.Objects.toString(rs.getString(i), "")));
+                } else {
+                    // Keep the existing archive representation for all ordinary columns.
+                    node = doc.createElement(Encode.forXml(columnName));
+                    node.appendChild(doc.createTextNode(Encode.forXml(Misc.getString(rs, i))));
+                }
                 row.appendChild(node);
             }
         }
@@ -171,13 +180,27 @@ public class JDBCUtil {
         return new FormImportRequest(target, values);
     }
 
+    private static boolean startsWithDigit(String name) {
+        return !name.isEmpty() && isAsciiDigit(name.charAt(0));
+    }
+
+    private static String importColumnName(Element element) {
+        if (COLUMN_ELEMENT.equals(element.getTagName())) {
+            String name = element.getAttribute("name");
+            if (startsWithDigit(name)) {
+                return name;
+            }
+        }
+        return element.getTagName();
+    }
+
     // Fixed structural XML tags use locale-stable case folding.
     // Physical column validation and identity from the filename independently guard the import.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "Fixed XML tags use Locale.ROOT; physical metadata validates columns and the archive filename owns patient/timestamp")
     private static void collectImportValues(Node node, Map<String, String> values) {
-        if (node.getNodeType() == Node.ELEMENT_NODE) {
-            String name = node.getNodeName();
+        if (node instanceof Element element) {
+            String name = importColumnName(element);
             String structuralName = name.toLowerCase(java.util.Locale.ROOT);
             if (!"results".equals(structuralName) && !"row".equals(structuralName)
                     && !"id".equals(structuralName) && !isImportTargetManagedField(name)) {

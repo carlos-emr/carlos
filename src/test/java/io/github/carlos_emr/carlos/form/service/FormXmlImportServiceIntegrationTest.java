@@ -57,7 +57,7 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
                 + " formCreated DATE DEFAULT '2026-01-02', formEdited DATETIME(6), notes VARCHAR(255),"
                 + " rawHistory VARCHAR(255), blankScore INT, zeroScore INT,"
                 + " blankCost DOUBLE, zeroCost DOUBLE, decimalCost DECIMAL(8,2),"
-                + " blankDate DATE, filledDate DATE)");
+                + " blankDate DATE, filledDate DATE, `24UAValue` VARCHAR(8), `24UAComments` VARCHAR(255))");
         registration = new EncounterForm();
         registration.setFormName(table);
         registration.setFormTable(table);
@@ -114,11 +114,14 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
     void shouldRestoreBlankIntegerAnswers_asNullWithoutLosingZeroOrBlankText() throws Exception {
         String xml = "<Results><Row><blankScore/><zeroScore>0</zeroScore>"
                 + "<blankCost>  </blankCost><zeroCost>0</zeroCost><decimalCost>12.50</decimalCost>"
+                + "<Column name=\"24UAValue\">0</Column><Column name=\"24UAComments\">FAKE &amp; &lt;5</Column>"
                 + "<blankDate/><filledDate>2026-03-15</filledDate><notes/></Row></Results>";
         Long id = service.importEntry(input(xml), name("2026-10-31T12:34:56"));
 
         var values = new io.github.carlos_emr.carlos.commn.dao.ClinicalDataRow(
                 forms.findPatientRecord(table, id.intValue(), 101));
+        assertThat(values.raw("24UAValue")).isEqualTo("0");
+        assertThat(values.raw("24UAComments")).isEqualTo("FAKE & <5");
         assertThat(values.raw("blankScore")).isNull();
         assertThat(values.raw("zeroScore")).isEqualTo("0");
         assertThat(values.raw("blankCost")).isNull();
