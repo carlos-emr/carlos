@@ -381,7 +381,9 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         program.setType(Program.SERVICE_TYPE);
         ClientManagerFormBean view = new ClientManagerFormBean();
         view.setTab("Forms");
-        ClientManager2Action action = new ClientManager2Action();
+        ClientManager2Action action = spy(new ClientManager2Action());
+        doReturn("Referral saved").when(action).getText("refer.success");
+        doReturn("Restriction saved").when(action).getText("restrict.success");
         action.setProgram(program);
         action.setView(view);
         return action;
