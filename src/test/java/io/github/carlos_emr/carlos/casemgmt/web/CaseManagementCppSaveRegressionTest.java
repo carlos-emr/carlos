@@ -116,8 +116,9 @@ class CaseManagementCppSaveRegressionTest {
         // note colour styling silently no-opped.
         assertThat(jsp)
                 .doesNotContain("<%=noteIndex%>")
-                .contains("\"bgColour\" + \"${carlos:forJavaScriptBlock(noteIndex)}\"")
-                .contains("\"summary\" + \"${carlos:forJavaScriptBlock(noteIndex)}\"");
+                .contains("data-index=\"${carlos:forHtmlAttribute(noteIndex)}\"");
+        assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
+                .contains("\"bgColour\" + data.index", "\"summary\" + data.index");
     }
 
     @Test
