@@ -16,6 +16,10 @@ TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegr
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
+    "MeasurementServiceWriteReadIntegrationTest":
+        "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
+    "EFormInstanceServiceIntegrationTest":
+        "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
     TIMELINE_FAMILY: TIMELINE_CLASS,
     STORED_UPLOAD_FAMILY: "io.github.carlos_emr.carlos.lab.ca.all." + STORED_UPLOAD_FAMILY,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
@@ -65,6 +69,8 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "MeasurementServiceWriteReadIntegrationTest": {"shouldStoreOneReading_whenDatedRequestsOverlap"},
+    "EFormInstanceServiceIntegrationTest": {"shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice"},
     TIMELINE_FAMILY: {
         "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
         "shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys",
@@ -459,6 +465,8 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
                        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
+                       "MeasurementServiceWriteReadIntegrationTest": 4,
+                       "EFormInstanceServiceIntegrationTest": 5,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
