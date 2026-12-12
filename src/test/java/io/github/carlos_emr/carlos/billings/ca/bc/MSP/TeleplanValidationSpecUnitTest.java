@@ -41,6 +41,7 @@ class TeleplanValidationSpecUnitTest {
     @Test
     void shouldAllowAnEmptyBcNumber_forAnotherInsurer() {
         assertThat(checker.checkMSPPHN("", "AB")).isEmpty();
+        assertThat(checker.checkMSPPHN("invalid", "AB")).contains("C02:P14");
     }
 
     @ParameterizedTest

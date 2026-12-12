@@ -127,6 +127,11 @@ public class TeleplanC12DaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should return records with non-error status")
         void shouldReturnNonErrorRecords_whenQueried() throws Exception {
             String folio = localFolio();
+            int skipped = dao.countInvalidCurrentFolios();
+            localRefusal("ABC1234", 'O');
+            localRefusal("", 'O');
+            localRefusal("invalid", 'E');
+            assertThat(dao.countInvalidCurrentFolios()).isEqualTo(skipped + 2);
             localRefusal(folio, 'O');
             localRefusal(folio, 'E');
             TeleplanC12 transferred = localRefusal(folio, 'O');

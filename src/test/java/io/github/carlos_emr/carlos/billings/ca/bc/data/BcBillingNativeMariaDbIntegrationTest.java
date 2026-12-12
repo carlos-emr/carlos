@@ -261,6 +261,8 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         refusals.applyRefusal(refusal(MASTER, "0000005"));
         refusals.applyRefusal(refusal(MASTER, "0000005"));
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        jdbc.update("DELETE FROM log_teleplantx WHERE billingmaster_no=?", MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(3);
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
                 .containsExactly(MSPReconcile.REJECTED, MSPReconcile.REJECTED);
@@ -291,6 +293,8 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing() {
         jdbc.update("UPDATE billingmaster SET billingstatus=? WHERE billingmaster_no=?", MSPReconcile.SETTLED, MASTER);
+        // The settled claim has a pre-receipt detail. There is no rejection to restore.
+        refusals.persist(refusal(MASTER, "0000005"));
         for (int master : new int[]{MASTER, MASTER + 1}) {
             refusals.applyRefusal(refusal(master, "0000005"));
             refusals.applyRefusal(refusal(master, "0000005"));
@@ -324,7 +328,9 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         upload(otherPayee, otherPractitioner);
         var reconcile = new MSPReconcile(true);
         assertThat(refusals.findByOfficeClaimNo(folio)).hasSize(2);
+        jdbc.update("INSERT INTO teleplanC12 (t_officefolioclaimno) VALUES ('BAD1234')");
         assertThat(reconcile.currentC12Records()).doesNotContainKey(folio);
+        assertThat(reconcile.getSkippedC12Count()).isOne();
         assertThat(reconcile.getSequenceNumbers(folio)).isEmpty();
         assertThat(reconcile.getAllC12Records(folio)).isEmpty();
         assertThat(refusals.findRejected()).isEmpty();
