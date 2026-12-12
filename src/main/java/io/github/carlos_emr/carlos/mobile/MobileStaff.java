@@ -85,8 +85,6 @@ public class MobileStaff extends OncePerRequestFilter {
         if ("POST".equals(req.getMethod()) && !MobileProof.matches(token, req.getParameter(guard.getTokenName()))) {
             throw new MobileError(403, "invalid_csrf");
         }
-        req.setAttribute("mobileCsrfName", guard.getTokenName());
-        req.setAttribute("mobileCsrfToken", token);
     }
 
     private boolean consent(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
@@ -135,12 +133,12 @@ public class MobileStaff extends OncePerRequestFilter {
 
     private boolean manage(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
         if ("POST".equals(req.getMethod())) {
-            String operation = req.getParameter("operation");
+            String operation = required(req, "operation");
             if ("enrol".equals(operation)) {
                 if (!"verified".equals(req.getParameter("verified"))) throw new MobileError(400, "verify_key");
                 admin.enrol(staff, required(req, "key"), number(req, "login"), required(req, "provider"), number(req, "facility"));
             } else {
-                admin.revoke(staff, required(req, "operation"), required(req, "ref"));
+                admin.revoke(staff, operation, "client".equals(operation) ? MobileSettings.CLIENT : required(req, "ref"));
             }
             res.setStatus(303);
             res.setHeader("Location", ContainerRequestPath.localPath(req, "/admin/mobile"));
@@ -154,6 +152,7 @@ public class MobileStaff extends OncePerRequestFilter {
             fields.put("status", row.active() ? "Active" : "Pending");
             fields.put("expires", Instant.ofEpochSecond(row.expires()).toString());
             fields.put("key", row.key());
+            fields.put("assignment", row.assignment());
             if (row.grant() != null) {
                 fields.put("grant", row.grant());
                 fields.put("grantExpiry", Instant.ofEpochSecond(row.grantExpiry()).toString());

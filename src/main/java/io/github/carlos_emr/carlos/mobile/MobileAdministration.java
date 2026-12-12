@@ -50,7 +50,9 @@ public class MobileAdministration {
         }
         var config = settings.read();
         if (!config.issuance()) throw new MobileError(503, "issuance_suspended");
-        if (clients.findById(MobileSettings.CLIENT) == null) clients.save(MobileClients.registration(config));
+        if (clients.findById(MobileSettings.CLIENT) == null) {
+            clients.save(MobileClients.registration(config), actor.getLoggedInSecurity().getId().toString());
+        }
         var assignment = new MobileDao.Device(key, login, provider, facility, now() + 90 * 86400L, false);
         identity.resolve(assignment, actor.getIp());
         dao.enrol(assignment, actor.getLoggedInSecurity().getId(), now());
@@ -69,12 +71,12 @@ public class MobileAdministration {
                 facility = flow.device().facility();
             }
             case "device" -> {
-                var device = dao.lockDevice(ref);
+                var device = dao.assignment(ref);
                 if (device == null || !dao.withdraw(ref)) throw new MobileError(404, "not_found");
                 facility = device.facility();
             }
             case "client" -> {
-                dao.disable();
+                dao.disable(actor.getLoggedInSecurity().getId().toString());
                 ref = MobileSettings.CLIENT;
             }
             default -> throw new MobileError(400, "invalid_request");
@@ -100,7 +102,6 @@ public class MobileAdministration {
 
     /** The event stays queued on rollback. SELECT FOR UPDATE serializes concurrent delivery attempts. */
     public void maintain() {
-        if (!settings.enabled()) return;
         try {
             transactions.executeWithoutResult(status -> {
                 for (var e : dao.deliveries()) {
@@ -112,6 +113,7 @@ public class MobileAdministration {
         } catch (RuntimeException failure) {
             LogManager.getLogger(getClass()).error("Mobile revocation audit delivery failed, retry pending");
         }
+        if (!settings.enabled()) return;
         try {
             transactions.executeWithoutResult(status -> dao.clean(now()));
         } catch (RuntimeException failure) {
@@ -139,20 +141,38 @@ public class MobileAdministration {
     void reconcile() throws IOException {
         var marker = settings.marker();
         if (!settings.enabled()) {
-            if (Files.deleteIfExists(marker)) invalidate();
+            if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return;
+            try {
+                // Invalidate the marker contents first. Even a failed unlink must not
+                // make a subsequent activation look like an ordinary restart.
+                Files.writeString(marker, "disabled", LinkOption.NOFOLLOW_LINKS,
+                        java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                Files.deleteIfExists(marker);
+            } finally {
+                // Storage independent of the marker may still be healthy.
+                invalidate();
+            }
             return;
         }
         settings.configuration();
-        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
+                || !active(marker)) {
             invalidate();
-            Files.createFile(marker);
+            Files.writeString(marker, "active", LinkOption.NOFOLLOW_LINKS,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
         }
         settings.initialized();
     }
 
+    private static boolean active(java.nio.file.Path marker) throws IOException {
+        try (var stream = Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS)) {
+            return java.util.Arrays.equals(stream.readNBytes(7), "active".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+    }
+
     private void invalidate() {
         transactions.executeWithoutResult(status -> {
-            if (dao.disable() > 0) queue("system", "disable", MobileSettings.CLIENT, null);
+            if (dao.disable("system") > 0) queue("system", "disable", MobileSettings.CLIENT, null);
         });
     }
 }

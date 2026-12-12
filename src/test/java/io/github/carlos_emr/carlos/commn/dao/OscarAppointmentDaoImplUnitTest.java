@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PessimisticLockException;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -59,6 +60,25 @@ class OscarAppointmentDaoImplUnitTest {
         entityManager = mock(EntityManager.class);
         query = mock(Query.class);
         dao.entityManager = entityManager;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldBindPatientProviderAndFacilityBeforePaging_whenReadingOwnHistory() {
+        TypedQuery<Appointment> history = mock(TypedQuery.class, org.mockito.Mockito.RETURNS_SELF);
+        var day = java.sql.Date.valueOf("2026-08-03");
+        var slot = new Appointment();
+        var statement = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(entityManager.createQuery(statement.capture(), eq(Appointment.class))).thenReturn(history);
+        when(history.getResultList()).thenReturn(List.of(slot));
+        assertThat(dao.getProviderHistory(101, "999001", 7, day, day, 100, 25)).containsExactly(slot);
+        assertThat(statement.getValue()).contains("a.demographicNo=:patient", "a.providerNo=:provider",
+                "p.facilityId=:facility", "p.facilityId is null", "a.startTime desc, a.id desc");
+        verify(history).setParameter("patient", 101);
+        verify(history).setParameter("provider", "999001");
+        verify(history).setParameter("facility", 7);
+        verify(history).setFirstResult(100);
+        verify(history).setMaxResults(25);
     }
 
     @Test

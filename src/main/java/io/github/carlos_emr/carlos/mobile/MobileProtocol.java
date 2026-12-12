@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.mobile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,7 @@ public class MobileProtocol extends OncePerRequestFilter {
     private final MobileGrants grants;
 
     private final MobileClinical clinical;
+    private final CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
 
     public MobileProtocol(MobileSettings settings, MobileGrants grants, MobileClinical clinical) {
         this.clinical = clinical;
@@ -78,6 +80,9 @@ public class MobileProtocol extends OncePerRequestFilter {
             error(body, id, code);
         } catch (Exception e) {
             LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
+            if (e instanceof DataAccessException storage && storage.getMostSpecificCause() instanceof java.sql.SQLException sql) {
+                LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, sql.getErrorCode());
+            }
             boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
             response.setStatus(unavailable ? 503 : 500);
             error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
@@ -92,6 +97,13 @@ public class MobileProtocol extends OncePerRequestFilter {
         JSON.writeValue(body, Map.of("error", code, "correlationId", id));
     }
 
+    private List<String> features(HttpServletRequest request, MobileSettings.Config config, Set<String> scopes) {
+        if (config.clinical() && maintenance.blocksClinicalAccess(request)) {
+            return scopes.contains("profile.read") ? List.of("profile.read") : List.of();
+        }
+        return clinical.features(config, scopes);
+    }
+
     private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
         boolean get = "GET".equals(req.getMethod());
         boolean post = "POST".equals(req.getMethod());
@@ -99,7 +111,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         if (get && "/mobile/v1/capabilities".equals(path)) {
             params(req, Set.of());
             return Map.of("issuer", config.issuer(), "protocol", "OAuth 2.0", "minimumBuild", 1,
-                    "features", clinical.features(config, Set.copyOf(MobileSettings.SCOPES)));
+                    "features", features(req, config, Set.copyOf(MobileSettings.SCOPES)));
         }
         if (get && "/oauth2/authorize".equals(path)) {
             var parameters = params(req, AUTH);
@@ -146,9 +158,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
             var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
                     "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
-                    "expiresAt", expiry.toString(), "features", clinical.features(config, access.scopes()));
+                    "expiresAt", expiry.toString(), "features", features(req, config, access.scopes()));
             MobileClinical.audit(access, "profile", null, "authorized");
             return result;
+        }
+        if (maintenance.blocksClinicalAccess(req)) {
+            res.setHeader("Retry-After", "60");
+            throw new MobileError(503, "clinical_maintenance");
         }
         if ("/mobile/v1/schedule".equals(path)) {
             return clinical.read(access, config, "schedule", null, params(req, Set.of("date", "cursor")), req.getLocale());

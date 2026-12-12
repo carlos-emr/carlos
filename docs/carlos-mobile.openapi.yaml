@@ -515,6 +515,7 @@ components:
           format: date-time
           example: '2026-12-12T09:30:00-05:00'
         durationMinutes:
+          description: Elapsed minutes between clinic start and end instants. Both use the first occurrence of a repeated time. Nonexistent local times fail the read.
           type: integer
           minimum: 1
         status:

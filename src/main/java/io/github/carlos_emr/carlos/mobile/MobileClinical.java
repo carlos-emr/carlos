@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -46,7 +47,9 @@ public class MobileClinical {
     private final ProgramDao programs;
     private final DemographicMergedDao merged;
     private final MobileSettings settings;
-    private volatile boolean unavailable;
+    // Only shared dependency failures affect discovery. Expire the signal even if clients
+    // wait for features to recover before attempting another clinical request.
+    private volatile Instant unavailableUntil = Instant.EPOCH;
 
     public MobileClinical(ScheduleManager schedule, AppointmentManager appointments, DemographicManager patients,
                           SecurityInfoManager policy, ProgramDao programs, DemographicMergedDao merged, MobileSettings settings) {
@@ -67,7 +70,7 @@ public class MobileClinical {
     record Page<T>(List<T> items, String nextCursor) {}
 
     public List<String> features(MobileSettings.Config config, Set<String> scopes) {
-        boolean clinical = config.clinical() && settings.mappingConfigured() && !unavailable;
+        boolean clinical = config.clinical() && settings.mappingConfigured() && !Instant.now().isBefore(unavailableUntil);
         return MobileSettings.SCOPES.stream().filter(scopes::contains)
                 .filter(scope -> clinical || scope.equals("profile.read")).toList();
     }
@@ -93,14 +96,20 @@ public class MobileClinical {
                 default -> throw new MobileError(404, "not_found");
             };
             audit(access, operation, ref, "authorized");
-            if (!"statuses".equals(operation)) unavailable = false;
+            unavailableUntil = Instant.EPOCH;
             return result;
         } catch (MobileError error) {
-            if (error.status >= 500) unavailable = true;
-            audit(access, operation, ref, error.code);
+            if ("audit_unavailable".equals(error.code)) {
+                unavailableUntil = Instant.now().plusSeconds(30);
+            } else {
+                audit(access, operation, ref, error.code);
+            }
             throw error;
-        } catch (RuntimeException error) {
-            unavailable = true;
+        } catch (jakarta.ws.rs.ForbiddenException denied) {
+            audit(access, operation, ref, "forbidden");
+            throw new MobileError(403, "forbidden");
+        } catch (org.springframework.dao.DataAccessException error) {
+            unavailableUntil = Instant.now().plusSeconds(30);
             throw error;
         }
     }
@@ -160,7 +169,7 @@ public class MobileClinical {
             int patient = row.getDemographicNo();
             if (patient <= 0 || !actor.getLoggedInProviderNo().equals(row.getProviderNo())
                     || !permitted.computeIfAbsent(patient, this::visible)) return null;
-            if (Set.of("C", "D", "N").contains(row.getStatus() == null ? "" : row.getStatus())) return null;
+            if (codes.excluded(row.getStatus(), historical)) return null;
             if (!facilities.computeIfAbsent(row.getProgramId(), this::facility).equals(actor.getCurrentFacility().getId())) {
                 return null;
             }

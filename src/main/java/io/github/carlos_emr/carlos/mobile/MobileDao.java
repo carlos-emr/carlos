@@ -30,7 +30,7 @@ public class MobileDao {
     record Flow(String id, Device device, String state, String challenge, Set<String> scopes, long issued,
                 long expiry, boolean approved, boolean exchanged, String codeHash) {}
     record Event(String id, String actor, String operation, String subject, Integer facility, long time) {}
-    record Listing(String key, int login, String provider, int facility, long expires, boolean active,
+    record Listing(String key, String assignment, int login, String provider, int facility, long expires, boolean active,
                    String grant, Long grantExpiry) {}
 
     private static final String JOIN = """
@@ -60,19 +60,22 @@ public class MobileDao {
                         r.getString("scopes"), r.getBoolean("enabled")), MobileSettings.CLIENT);
     }
 
-    void register(MobileSettings.Config config, String scopes) {
+    void register(MobileSettings.Config config, String scopes, String actor) {
         db.update("""
-                INSERT INTO mobile_client (client_id,issuer,redirect_uri,audience,scopes,enabled) VALUES (?,?,?,?,?,1)
+                INSERT INTO mobile_client (client_id,issuer,redirect_uri,audience,scopes,enabled,lastUpdateUser)
+                VALUES (?,?,?,?,?,1,?)
                 ON DUPLICATE KEY UPDATE issuer=VALUES(issuer), redirect_uri=VALUES(redirect_uri),
-                  audience=VALUES(audience), scopes=VALUES(scopes), enabled=1
-                """, MobileSettings.CLIENT, config.issuer(), config.redirect(), config.audience(), scopes);
+                  audience=VALUES(audience), scopes=VALUES(scopes), enabled=1,
+                  lastUpdateUser=VALUES(lastUpdateUser), lastUpdateDate=CURRENT_TIMESTAMP
+                """, MobileSettings.CLIENT, config.issuer(), config.redirect(), config.audience(), scopes, actor);
     }
 
     void enrol(Device d, int admin, long now) {
         db.update("""
-                INSERT INTO mobile_device (jkt,client_id,security_no,provider_no,facility_id,approved_by,approved_at,expires_at)
-                VALUES (?,?,?,?,?,?,?,?)
-                """, d.key(), MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now, d.expiry());
+                INSERT INTO mobile_device (jkt,assignment_id,client_id,security_no,provider_no,facility_id,approved_by,
+                    approved_at,expires_at,lastUpdateUser)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+                """, d.key(), MobileProof.random(), MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now, d.expiry(), Integer.toString(admin));
     }
 
     Device lockDevice(String key) {
@@ -82,8 +85,8 @@ public class MobileDao {
 
     void begin(String id, String key, String state, String challenge, String scopes, long now) {
         db.update("""
-                INSERT INTO mobile_authorization (flow_id,jkt,state_value,challenge,scopes,issued_at,expires_at)
-                VALUES (?,?,?,?,?,?,?)
+                INSERT INTO mobile_authorization (flow_id,jkt,state_value,challenge,scopes,issued_at,expires_at,lastUpdateUser)
+                VALUES (?,?,?,?,?,?,?,'carlos-mobileapp')
                 """, id, key, state, challenge, scopes, now, now + 300);
     }
 
@@ -105,34 +108,37 @@ public class MobileDao {
         return one(JOIN + " a.token_hash=?", FLOW, hash);
     }
 
-    void consent(String id, String scopes, long now) {
+    void consent(String id, String scopes, long now, int login) {
         changed(db.update("""
-                UPDATE mobile_authorization SET scopes=?,consent_at=?
+                UPDATE mobile_authorization SET scopes=?,consent_at=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP
                 WHERE flow_id=? AND consent_at IS NULL AND expires_at>?
-                """, scopes, now, id, now));
+                """, scopes, now, Integer.toString(login), id, now));
     }
 
-    void approve(String id, String hash, long now) {
+    void approve(String id, String hash, long now, int login) {
         changed(db.update("""
-                UPDATE mobile_authorization SET code_hash=?,state_value=NULL,issued_at=?,expires_at=?
+                UPDATE mobile_authorization SET code_hash=?,state_value=NULL,issued_at=?,expires_at=?,
+                    lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP
                 WHERE flow_id=? AND consent_at IS NOT NULL AND code_hash IS NULL AND token_hash IS NULL AND expires_at>?
-                """, hash, now, now + 60, id, now));
+                """, hash, now, now + 60, Integer.toString(login), id, now));
     }
 
-    void exchange(String id, String hash, long now, long expiry) {
+    void exchange(String id, String hash, long now, long expiry, int login) {
         changed(db.update("""
-                UPDATE mobile_authorization SET code_hash=NULL,challenge=NULL,token_hash=?,issued_at=?,expires_at=?
+                UPDATE mobile_authorization SET code_hash=NULL,challenge=NULL,token_hash=?,issued_at=?,expires_at=?,
+                    lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP
                 WHERE flow_id=? AND code_hash IS NOT NULL AND expires_at>?
-                """, hash, now, expiry, id, now));
+                """, hash, now, expiry, Integer.toString(login), id, now));
         db.update("""
-                UPDATE mobile_device SET activated_at=?
+                UPDATE mobile_device SET activated_at=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP
                 WHERE jkt=(SELECT jkt FROM mobile_authorization WHERE flow_id=?) AND activated_at IS NULL
-                """, now, id);
+                """, now, Integer.toString(login), id);
     }
 
-    void reserve(MobileProof proof, long now, int failure) {
+    void reserve(MobileProof proof, long now, int failure, int login) {
         try {
-            db.update("INSERT INTO mobile_proof (proof_hash,expires_at) VALUES (?,?)", proof.replayKey(), now + 90);
+            db.update("INSERT INTO mobile_proof (proof_hash,expires_at,lastUpdateUser) VALUES (?,?,?)",
+                    proof.replayKey(), now + 90, Integer.toString(login));
         } catch (DuplicateKeyException duplicate) {
             throw new MobileError(failure, "invalid_dpop_proof");
         }
@@ -145,11 +151,11 @@ public class MobileDao {
     List<Listing> list(long now) {
         return db.query("""
                 SELECT d.jkt,d.security_no,d.provider_no,d.facility_id,d.expires_at,d.activated_at,
-                       a.flow_id,a.expires_at grant_expiry
+                       a.flow_id,a.expires_at grant_expiry,d.assignment_id
                 FROM mobile_device d LEFT JOIN mobile_authorization a
                   ON d.jkt=a.jkt AND a.token_hash IS NOT NULL AND a.expires_at>?
                 ORDER BY d.approved_at DESC,d.jkt,a.flow_id
-                """, (r, i) -> new Listing(r.getString(1), r.getInt(2), r.getString(3), r.getInt(4),
+                """, (r, i) -> new Listing(r.getString(1), r.getString(9), r.getInt(2), r.getString(3), r.getInt(4),
                 r.getLong(5), r.getObject(6) != null, r.getString(7), r.getObject(8, Long.class)), now);
     }
 
@@ -157,8 +163,13 @@ public class MobileDao {
         return db.update("DELETE FROM mobile_authorization WHERE flow_id=?", id) == 1;
     }
 
-    boolean withdraw(String key) {
-        return db.update("DELETE FROM mobile_device WHERE jkt=?", key) == 1;
+    Device assignment(String id) {
+        return one("SELECT d.*, expires_at device_expiry FROM mobile_device d WHERE assignment_id=? FOR UPDATE",
+                (r, i) -> device(r), id);
+    }
+
+    boolean withdraw(String id) {
+        return db.update("DELETE FROM mobile_device WHERE assignment_id=?", id) == 1;
     }
 
     public int withdrawLogin(int login) {
@@ -169,16 +180,17 @@ public class MobileDao {
         return db.update("DELETE FROM mobile_device WHERE provider_no=?", provider);
     }
 
-    int disable() {
-        int count = db.update("UPDATE mobile_client SET enabled=0 WHERE client_id=? AND enabled=1", MobileSettings.CLIENT);
+    int disable(String actor) {
+        int count = db.update("UPDATE mobile_client SET enabled=0,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
+                + " WHERE client_id=? AND enabled=1", actor, MobileSettings.CLIENT);
         return count + db.update("DELETE FROM mobile_device WHERE client_id=?", MobileSettings.CLIENT);
     }
 
     void enqueue(Event event) {
         db.update("""
-                INSERT INTO mobile_revocation (event_id,actor,operation,subject_ref,facility_id,occurred_at)
-                VALUES (?,?,?,?,?,?)
-                """, event.id(), event.actor(), event.operation(), event.subject(), event.facility(), event.time());
+                INSERT INTO mobile_revocation (event_id,actor,operation,subject_ref,facility_id,occurred_at,lastUpdateUser)
+                VALUES (?,?,?,?,?,?,?)
+                """, event.id(), event.actor(), event.operation(), event.subject(), event.facility(), event.time(), event.actor());
     }
 
     List<Event> deliveries() {

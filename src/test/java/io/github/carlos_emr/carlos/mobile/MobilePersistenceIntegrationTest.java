@@ -22,6 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +38,7 @@ import static org.mockito.Mockito.when;
 @Tag("integration")
 class MobilePersistenceIntegrationTest {
     @Test
-    void shouldCommitLogoutExactlyOnceAndRejectReplays_whenAuditIsTemporarilyUnavailable() {
+    void shouldCommitLogoutExactlyOnceAndRejectReplays_whenAuditIsTemporarilyUnavailable() throws Exception {
         var source = new DriverManagerDataSource("jdbc:h2:mem:" + MobileProof.random() + ";MODE=MariaDB;DB_CLOSE_DELAY=-1");
         String url = System.getProperty("mobile.test.url");
         if (url != null) {
@@ -99,19 +102,41 @@ class MobilePersistenceIntegrationTest {
                     "code", decision.code().getTokenValue(), "code_verifier", verifier, "grant_type", "authorization_code");
             assertThrows(MobileError.class, () -> tx.execute(s -> service.exchange(config, exchange,
                     new MobileProof(second, MobileProof.random()), staff.getIp())));
-            var issued = tx.execute(s -> service.exchange(config, exchange,
-                    new MobileProof(key, MobileProof.random()), staff.getIp()));
+            var barrier = new CyclicBarrier(2);
+            java.util.concurrent.Callable<Map<String, Object>> attempt = () -> {
+                try (var threadLog = mockStatic(LogAction.class)) {
+                    barrier.await(20, TimeUnit.SECONDS);
+                    return tx.execute(s -> service.exchange(config, exchange,
+                            new MobileProof(key, MobileProof.random()), staff.getIp()));
+                } catch (MobileError rejected) {
+                    assertThat(rejected.status).isEqualTo(400);
+                    assertThat(rejected.code).isEqualTo("invalid_grant");
+                    return Map.of();
+                }
+            };
+            Map<String, Object> issued;
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var firstAttempt = pool.submit(attempt);
+                var secondAttempt = pool.submit(attempt);
+                var a = firstAttempt.get(40, TimeUnit.SECONDS);
+                var b = secondAttempt.get(40, TimeUnit.SECONDS);
+                assertThat(a.isEmpty()).isNotEqualTo(b.isEmpty());
+                issued = a.isEmpty() ? b : a;
+            }
             assertThrows(MobileError.class, () -> tx.execute(s -> service.exchange(config, exchange,
                     new MobileProof(key, MobileProof.random()), staff.getIp())));
             String token = (String) issued.get("access_token");
             assertThat(dao.token(token)).isNull();
             assertThat(dao.token(MobileProof.digest(token)).device().active()).isTrue();
+            for (String table : java.util.List.of("mobile_client", "mobile_authorization", "mobile_proof")) {
+                assertThat(sql.queryForObject("SELECT lastUpdateUser FROM " + table, String.class)).isEqualTo("17");
+            }
             var restarted = new MobileAuthorizations(new MobileDao(source), clients, settings);
             assertThat(restarted.findByToken(token, OAuth2TokenType.ACCESS_TOKEN).getId()).isEqualTo(id);
             var proof = new MobileProof(key, MobileProof.random());
             tx.execute(s -> service.authenticate(config, token, proof, staff.getIp(), false));
             assertThrows(MobileError.class, () -> tx.executeWithoutResult(s ->
-                    new MobileDao(sql.getDataSource()).reserve(proof, Instant.now().getEpochSecond(), 401)));
+                    new MobileDao(sql.getDataSource()).reserve(proof, Instant.now().getEpochSecond(), 401, 17)));
             tx.executeWithoutResult(s -> {
                 admin.withdrawLogin(17);
                 s.setRollbackOnly();
@@ -131,8 +156,10 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.deliveries()).containsExactly(event);
             assertThat(assertThrows(MobileError.class, () -> tx.execute(s -> service.authenticate(config,
                     token, new MobileProof(key, MobileProof.random()), staff.getIp(), true))).status).isEqualTo(401);
+            props.setProperty("mobile.enabled", "false");
             admin.maintain();
             admin.maintain();
+            props.setProperty("mobile.enabled", "true");
             assertThat(attempts.get()).isEqualTo(2);
             assertThat(dao.deliveries()).isEmpty();
             tx.executeWithoutResult(s -> admin.withdrawLogin(17));
@@ -140,6 +167,16 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.lockDevice(second)).isNotNull();
             tx.executeWithoutResult(s -> admin.withdrawProvider("720001"));
             assertThat(dao.lockDevice(second)).isNull();
+            tx.executeWithoutResult(s -> admin.enrol(staff, key, 17, "720001", 3));
+            String first = admin.list(staff).getFirst().assignment();
+            tx.executeWithoutResult(s -> admin.revoke(staff, "device", first));
+            tx.executeWithoutResult(s -> admin.enrol(staff, key, 17, "720001", 3));
+            assertThat(assertThrows(MobileError.class, () ->
+                    tx.executeWithoutResult(s -> admin.revoke(staff, "device", first))).status).isEqualTo(404);
+            assertThat(dao.lockDevice(key)).isNotNull();
+            tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
+            assertThat(dao.lockDevice(key)).isNull();
+            assertThat(clients.findById(MobileSettings.CLIENT)).isNull();
         }
     }
 }

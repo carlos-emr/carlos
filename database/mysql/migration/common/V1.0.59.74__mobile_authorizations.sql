@@ -6,13 +6,16 @@ CREATE TABLE IF NOT EXISTS mobile_client (
     redirect_uri VARCHAR(512) NOT NULL,
     audience VARCHAR(536) NOT NULL,
     scopes VARCHAR(160) NOT NULL,
-    enabled TINYINT(1) NOT NULL DEFAULT 0
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    lastUpdateUser VARCHAR(100) NOT NULL,
+    lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
 
 -- Exact login, provider and facility are checked against the live CARLOS rows.
 -- No FK to security: account deletion and audit retention have independent lifetimes.
 CREATE TABLE IF NOT EXISTS mobile_device (
     jkt CHAR(43) NOT NULL PRIMARY KEY,
+    assignment_id CHAR(43) NOT NULL UNIQUE,
     client_id VARCHAR(64) NOT NULL,
     security_no INT NOT NULL,
     provider_no VARCHAR(6) NOT NULL,
@@ -21,6 +24,8 @@ CREATE TABLE IF NOT EXISTS mobile_device (
     approved_at BIGINT NOT NULL,
     expires_at BIGINT NOT NULL,
     activated_at BIGINT NULL,
+    lastUpdateUser VARCHAR(100) NOT NULL,
+    lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY mobile_login (security_no),
     KEY mobile_provider (provider_no),
     KEY mobile_device_expiry (expires_at),
@@ -40,6 +45,8 @@ CREATE TABLE IF NOT EXISTS mobile_authorization (
     token_hash CHAR(43) NULL UNIQUE,
     issued_at BIGINT NOT NULL,
     expires_at BIGINT NOT NULL,
+    lastUpdateUser VARCHAR(100) NOT NULL,
+    lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY mobile_expiry (expires_at),
     KEY mobile_assignment (jkt),
     CONSTRAINT mobile_authorization_device FOREIGN KEY (jkt) REFERENCES mobile_device (jkt) ON DELETE CASCADE
@@ -48,6 +55,8 @@ CREATE TABLE IF NOT EXISTS mobile_authorization (
 CREATE TABLE IF NOT EXISTS mobile_proof (
     proof_hash CHAR(43) NOT NULL PRIMARY KEY,
     expires_at BIGINT NOT NULL,
+    lastUpdateUser VARCHAR(100) NOT NULL,
+    lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY mobile_proof_expiry (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
 
@@ -59,5 +68,7 @@ CREATE TABLE IF NOT EXISTS mobile_revocation (
     subject_ref VARCHAR(64) NOT NULL,
     facility_id INT NULL,
     occurred_at BIGINT NOT NULL,
+    lastUpdateUser VARCHAR(100) NOT NULL,
+    lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY mobile_delivery (occurred_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;

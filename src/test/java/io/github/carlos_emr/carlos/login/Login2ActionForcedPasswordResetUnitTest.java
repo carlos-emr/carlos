@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -949,6 +950,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        MobileBrowser.restore(request.getSession(), List.of("pending-flow"));
         String token = currentPendingMfaToken();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
@@ -964,6 +966,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(result).isEqualTo("mfaHandler");
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly("pending-flow");
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
                     .isEqualTo(Boolean.TRUE);
             assertThat(request.getSession(false).getAttribute(PENDING_MFA_ATTEMPTS_ATTR)).isEqualTo(1);
@@ -979,6 +982,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        MobileBrowser.restore(request.getSession(), List.of("pending-flow"));
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
@@ -992,6 +996,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("error");
             assertPendingMfaCleared();
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "mfa",
                     request.getRemoteAddr()));
         }

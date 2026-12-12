@@ -399,8 +399,8 @@ public final class Login2Action extends ActionSupport {
             result = executeLogin();
             return result;
         } finally {
-            if (!mobileLoginCompleted && (!"mfaHandler".equals(result)
-                    || request.getAttribute("mfaValidateCodeErr") != null)) {
+            // The handler retains a live challenge on an incorrect OTP below the retry limit.
+            if (!mobileLoginCompleted && !"mfaHandler".equals(result)) {
                 MobileBrowser.clear(request.getSession(false));
             }
         }

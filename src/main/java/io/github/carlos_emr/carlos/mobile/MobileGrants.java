@@ -123,6 +123,10 @@ public class MobileGrants {
         if (!verifier.matches("[a-zA-Z0-9._~-]{43,128}") || !code.matches("[a-zA-Z0-9_-]{43}")) {
             throw new MobileError(400, "invalid_grant");
         }
+        // Acquire the device lock before the first snapshot read. MariaDB with
+        // innodb_snapshot_isolation otherwise rejects the losing exchange with
+        // ER_CHECKREAD after the winner clears the code. Withdrawal uses the same row.
+        if (dao.lockDevice(proof.thumbprint()) == null) throw new MobileError(400, "invalid_grant");
         var authorization = authorizations.findByToken(code, new OAuth2TokenType("code"));
         if (authorization == null) throw new MobileError(400, "invalid_grant");
         var flow = dao.flow(authorization.getId());
@@ -135,7 +139,7 @@ public class MobileGrants {
         if (consent == null || !flow.scopes().equals(consent.getScopes())
                 || !flow.scopes().equals(identity.allowed(actor, flow.scopes()))) throw new MobileError(400, "invalid_grant");
         Instant now = Instant.now();
-        dao.reserve(proof, now.getEpochSecond(), 400);
+        dao.reserve(proof, now.getEpochSecond(), 400, flow.device().login());
         long expiry = Math.min(flow.device().expiry(), now.getEpochSecond() + 900);
         var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.DPOP, MobileProof.random(), now,
                 Instant.ofEpochSecond(expiry), flow.scopes());
@@ -153,7 +157,7 @@ public class MobileGrants {
             throw new MobileError(401, "invalid_token");
         }
         var actor = identity.resolve(grant.getAttribute("device"), ip);
-        dao.reserve(proof, Instant.now().getEpochSecond(), 401);
+        dao.reserve(proof, Instant.now().getEpochSecond(), 401, actor.getLoggedInSecurity().getId());
         if (logout) {
             authorizations.remove(grant);
             administration.queue(actor.getLoggedInProviderNo(), "logout", grant.getId(), actor.getCurrentFacility().getId());

@@ -26,6 +26,20 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class MobileAdministrationUnitTest {
     @Test
+    void shouldStillInvalidateDatabase_whenMarkerCannotBeRemoved(@TempDir Path directory) throws Exception {
+        var properties = new Properties();
+        properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
+        var settings = new MobileSettings(properties);
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var dao = mock(MobileDao.class);
+        var service = new MobileAdministration(dao, null, null, settings, manager);
+        Files.createDirectory(settings.marker());
+        assertThrows(java.io.IOException.class, service::reconcile);
+        verify(dao).disable("system");
+    }
+
+    @Test
     void shouldRequireInvalidationBeforeReenable_whenStorageFailedDuringDisable(@TempDir Path directory) throws Exception {
         var properties = new Properties();
         properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
@@ -39,7 +53,7 @@ class MobileAdministrationUnitTest {
         var admin = new MobileAdministration(dao, null, null, settings, manager);
         Files.createFile(settings.marker());
         var outage = new DataAccessResourceFailureException("synthetic storage outage");
-        when(dao.disable()).thenThrow(outage).thenThrow(outage).thenReturn(1);
+        when(dao.disable("system")).thenThrow(outage).thenThrow(outage).thenReturn(1);
         assertThrows(DataAccessResourceFailureException.class, admin::reconcile);
         assertThat(Files.exists(settings.marker())).isFalse();
         properties.setProperty("mobile.enabled", "true");
@@ -48,7 +62,7 @@ class MobileAdministrationUnitTest {
         admin.reconcile();
         assertThat(settings.read().issuer()).isEqualTo("https://clinic.example");
         admin.reconcile();
-        verify(dao, times(3)).disable();
+        verify(dao, times(3)).disable("system");
         verify(dao).enqueue(any());
     }
 }

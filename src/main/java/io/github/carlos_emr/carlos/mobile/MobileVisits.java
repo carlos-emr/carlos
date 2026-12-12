@@ -65,13 +65,19 @@ final class MobileVisits {
                 .map(code -> new Status(code, LABELS.get(code).get(language))).toList();
     }
 
+    boolean excluded(String status, boolean historical) {
+        if (status == null || status.isEmpty()) return false;
+        String code = status.substring(0, 1);
+        return EXCLUDED.contains(code) || "exclude".equals(mapped.get(code))
+                || !historical && Boolean.FALSE.equals(active.get(code));
+    }
+
     String resolve(String status, boolean historical) {
         if (status == null || status.isEmpty()) throw unavailable();
         String code = status.substring(0, 1);
-        if (EXCLUDED.contains(code)) return null;
+        if (excluded(status, historical)) return null;
         String result = mapped.get(code);
         if (result == null || !active.containsKey(code)) throw unavailable();
-        if ("exclude".equals(result) || !historical && !active.get(code)) return null;
         return result;
     }
 
@@ -94,14 +100,17 @@ final class MobileVisits {
         LocalDateTime start = day.atTime(time(appointment.getStartTime(), zone));
         LocalDateTime end = day.atTime(time(appointment.getEndTime(), zone));
         if (end.isBefore(start)) end = end.plusDays(1);
-        long duration = Duration.between(start, end).toMinutes();
-        var offsets = zone.getRules().getValidOffsets(start);
-        if (offsets.isEmpty() || duration <= 0 || appointment.getId() == null) {
-            throw new MobileError(503, "invalid_visit_time");
-        }
+        var from = atClinic(start, zone);
+        long duration = Duration.between(from, atClinic(end, zone)).toMinutes();
+        if (duration <= 0 || appointment.getId() == null) throw new MobileError(503, "invalid_visit_time");
+        return new Visit(appointment.getId(), appointment.getDemographicNo(), from, duration, status);
+    }
+
+    private static OffsetDateTime atClinic(LocalDateTime time, ZoneId zone) {
         // The source stores a wall time without a fold indicator. Use the first occurrence in autumn.
-        return new Visit(appointment.getId(), appointment.getDemographicNo(), start.atOffset(offsets.getFirst()),
-                duration, status);
+        var offsets = zone.getRules().getValidOffsets(time);
+        if (offsets.isEmpty()) throw new MobileError(503, "invalid_visit_time");
+        return time.atOffset(offsets.getFirst());
     }
 
     static String birth(DemographicHeaderDTO patient) {

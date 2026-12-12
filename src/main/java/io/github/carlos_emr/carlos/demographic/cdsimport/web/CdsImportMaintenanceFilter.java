@@ -126,24 +126,28 @@ public final class CdsImportMaintenanceFilter implements Filter {
             chain.doFilter(request, response);
             return;
         }
-        boolean blocked;
+        UnavailableReason reason = reason(http);
+        if (reason == null) {
+            chain.doFilter(request, response);
+        } else {
+            unavailable(reply, reason);
+        }
+    }
+
+    /** The terminal mobile filter uses the same admission decision with its own JSON response. */
+    public boolean blocksClinicalAccess(HttpServletRequest request) {
+        return reason(request) != null;
+    }
+
+    private UnavailableReason reason(HttpServletRequest http) {
         try {
-            blocked = maintenance.get().isClinicalAccessBlocked();
+            if (maintenance.get().isClinicalAccessBlocked()) return UnavailableReason.IMPORT_MAINTENANCE;
         } catch (RuntimeException unavailable) {
-            blocked = true;
+            return UnavailableReason.IMPORT_MAINTENANCE;
         }
-        if (!blocked) {
-            Object startup =
-                    http.getServletContext().getAttribute(ClinicalStartupCoordinator.ATTRIBUTE);
-            if (!(startup instanceof ClinicalStartupCoordinator coordinator)
-                    || coordinator.isReady()) {
-                chain.doFilter(request, response);
-                return;
-            }
-            unavailable(reply, UnavailableReason.STARTUP_PENDING);
-            return;
-        }
-        unavailable(reply, UnavailableReason.IMPORT_MAINTENANCE);
+        Object startup = http.getServletContext().getAttribute(ClinicalStartupCoordinator.ATTRIBUTE);
+        return startup instanceof ClinicalStartupCoordinator coordinator && !coordinator.isReady()
+                ? UnavailableReason.STARTUP_PENDING : null;
     }
 
     private static void unavailable(HttpServletResponse reply, UnavailableReason reason)

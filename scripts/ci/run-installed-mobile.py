@@ -128,7 +128,7 @@ def run(args):
             self.end_headers()
             self.wfile.write(b"Callback received")
 
-    server = http.server.HTTPServer(("127.0.0.1", 9444), Receiver)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 9444), Receiver)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(tls / "test.pem", tls / "test.key")
@@ -184,14 +184,18 @@ def run(args):
         login(admin)
         admin.goto(base + "/admin/mobile")
         status(admin, "admin")
-        admin.locator("[name=login]").fill("128")
-        admin.locator("[name=provider]").fill("999998")
-        admin.locator("[name=facility]").fill("1")
-        admin.locator("[name=key]").fill(jkt)
-        admin.locator("[name=verified]").check()
-        admin.locator("[value=enrol]").click()
-        status(admin, "enrolled")
-        assert jkt in admin.locator("body").inner_text()
+
+        def enrol(admin):
+            admin.locator("[name=login]").fill("128")
+            admin.locator("[name=provider]").fill("999998")
+            admin.locator("[name=facility]").fill("1")
+            admin.locator("[name=key]").fill(jkt)
+            admin.locator("[name=verified]").check()
+            admin.locator("[value=enrol]").click()
+            status(admin, "enrolled")
+            assert jkt in admin.locator("body").inner_text()
+
+        enrol(admin)
         p = tab()
         verifier = secrets.token_urlsafe(40)
         state = secrets.token_urlsafe(24)
@@ -244,7 +248,9 @@ def run(args):
             conn = http.client.HTTPSConnection(
                 target.hostname,
                 target.port,
-                context=ssl.create_default_context(cafile=os.environ.get("MOBILE_TEST_CA_FILE",tls / "test.pem")),
+                context=ssl.create_default_context(
+                    cafile=os.environ.get("MOBILE_TEST_CA_FILE", tls / "test.pem")
+                ),
                 timeout=60,
             )
             try:
@@ -265,7 +271,9 @@ def run(args):
 
         with ThreadPoolExecutor(2) as pool:
             exchanges = list(pool.map(exchange, range(2)))
-        assert sorted(status for status, _ in exchanges) == [200, 400]
+        outcomes = sorted(status for status, _ in exchanges)
+        print("Concurrent exchange", outcomes, flush=True)
+        assert outcomes == [200, 400]
         issued = next(data for status, data in exchanges if status == 200)
         assert set(issued) == {"token_type", "expires_in", "access_token", "scope"}
         assert issued["token_type"] == "DPoP" and 0 < issued["expires_in"] <= 900
@@ -365,6 +373,7 @@ def run(args):
             )
             call(when(2), 503)
             call(when(3), 503)
+            assert "schedule.read" in call("/me", 200)["features"]
             assert call(when(4), 200)["items"] == []
             call(when(8), 400)
             call(when() + "&provider=999999", 400)
@@ -422,13 +431,22 @@ def run(args):
                 else:
                     patient = call(target, 200)["patientRef"]
                     call("/patients/" + patient + "/appointments", 403)
-            call("/logout", 204, "POST")
+            if "patient.basic.read" not in scopes:
+                call("/logout", 204, "POST")
+        call("/me", 200)
         checks["scope-narrowing"] = True
         p.goto(base + "/admin/mobile")
         device = p.locator("section").filter(has_text=jkt)
         device.locator("[value=device]").click()
         assert jkt not in p.locator("body").inner_text()
+        call("/me", 401)
+        enrol(p)
+        p.locator("[value=client]").click()
+        assert jkt not in p.locator("body").inner_text()
+        assert p.locator("[name=login]").is_visible()
         checks["withdrawal"] = True
+        if failed_pages:
+            print("Unexpected navigation status", sorted(failed_pages), flush=True)
         assert not failed_pages
         browser.close()
     server.shutdown()

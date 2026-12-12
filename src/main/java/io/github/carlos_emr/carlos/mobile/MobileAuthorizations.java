@@ -52,9 +52,13 @@ class MobileClients implements RegisteredClientRepository {
 
     @Override
     public void save(RegisteredClient client) {
+        save(client, "system");
+    }
+
+    void save(RegisteredClient client, String actor) {
         var config = settings.read();
         if (!registration(config).equals(client)) throw new IllegalArgumentException("Unexpected public client");
-        dao.register(config, String.join(" ", MobileSettings.SCOPES));
+        dao.register(config, String.join(" ", MobileSettings.SCOPES), actor);
     }
 
     @Override
@@ -91,7 +95,7 @@ class MobileConsents implements OAuth2AuthorizationConsentService {
         var flow = dao.flow(consent.getPrincipalName());
         if (!CLIENT.equals(consent.getRegisteredClientId()) || flow == null || consent.getScopes().isEmpty()
                 || !flow.scopes().containsAll(consent.getScopes())) throw new MobileError(400, "invalid_scope");
-        dao.consent(flow.id(), String.join(" ", consent.getScopes()), Instant.now().getEpochSecond());
+        dao.consent(flow.id(), String.join(" ", consent.getScopes()), Instant.now().getEpochSecond(), flow.device().login());
     }
 
     @Override
@@ -138,11 +142,12 @@ public class MobileAuthorizations implements OAuth2AuthorizationService {
                     || token.getExpiresAt().getEpochSecond() > Math.min(now + 900, flow.device().expiry())) {
                 throw new MobileError(400, "invalid_grant");
             }
-            dao.exchange(flow.id(), MobileProof.digest(token.getTokenValue()), now, token.getExpiresAt().getEpochSecond());
+            dao.exchange(flow.id(), MobileProof.digest(token.getTokenValue()), now, token.getExpiresAt().getEpochSecond(),
+                    flow.device().login());
         } else {
             var code = value.getToken(OAuth2AuthorizationCode.class);
             if (code == null) throw new MobileError(400, "invalid_grant");
-            dao.approve(flow.id(), MobileProof.digest(code.getToken().getTokenValue()), now);
+            dao.approve(flow.id(), MobileProof.digest(code.getToken().getTokenValue()), now, flow.device().login());
         }
     }
 

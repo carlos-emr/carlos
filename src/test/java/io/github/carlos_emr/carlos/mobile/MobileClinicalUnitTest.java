@@ -5,6 +5,9 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
@@ -97,7 +100,7 @@ class MobileClinicalUnitTest {
         assertThat(catalogue.resolve("B", true)).isEqualTo("completed");
         assertThat(catalogue.resolve("B", false)).isNull();
         assertThat(catalogue.resolve("t1", false)).isEqualTo("booked");
-        for (String code : List.of("C", "D", "N")) assertThat(catalogue.resolve(code, true)).isNull();
+        for (String code : List.of("C", "CS", "D", "DS", "N", "NS")) assertThat(catalogue.resolve(code, true)).isNull();
         assertThat(assertThrows(MobileError.class, () -> catalogue.resolve("?", true)).status).isEqualTo(503);
         assertThrows(MobileError.class, () -> new MobileVisits("C:booked", statuses));
     }
@@ -130,7 +133,12 @@ class MobileClinicalUnitTest {
         row.setStartTime(Time.valueOf("02:00:00"));
         row.setEndTime(Time.valueOf("02:15:00"));
         assertThat(assertThrows(MobileError.class, () -> MobileVisits.project(row, ZONE, "booked")).status).isEqualTo(503);
+        row.setStartTime(Time.valueOf("01:45:00"));
+        assertThrows(MobileError.class, () -> MobileVisits.project(row, ZONE, "booked"));
+        row.setEndTime(Time.valueOf("03:15:00"));
+        assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(30);
         row.setAppointmentDate(Date.valueOf("2026-11-01"));
+        assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(150);
         row.setStartTime(Time.valueOf("01:00:00"));
         row.setEndTime(Time.valueOf("01:15:00"));
         assertThat(MobileVisits.project(row, ZONE, "booked").start().toString()).isEqualTo("2026-11-01T01:00-04:00");
@@ -153,6 +161,57 @@ class MobileClinicalUnitTest {
         var standard = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
         assertThrows(IllegalArgumentException.class,
                 () -> standard.getProviderHistory(1, "1", 1, null, null, 0, 251));
+    }
+
+    @Test
+    void shouldIsolateMappingErrorsAndDistinguishPermissionOutages_fromAValidEmptyDay() {
+        var props = new Properties();
+        props.setProperty("mobile.facilityMapping", "program");
+        props.setProperty("mobile.statuses", "H:arrived");
+        var schedule = org.mockito.Mockito.mock(ScheduleManager.class);
+        var policy = org.mockito.Mockito.mock(SecurityInfoManager.class);
+        var merged = org.mockito.Mockito.mock(DemographicMergedDao.class);
+        var clinical = new MobileClinical(schedule, null, null, policy, null, merged, new MobileSettings(props));
+        var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
+        var actor = new LoggedInInfo();
+        var provider = new Provider();
+        provider.setProviderNo("720001");
+        actor.setLoggedInProvider(provider);
+        var facility = new Facility();
+        facility.setId(7);
+        actor.setCurrentFacility(facility);
+        var login = new Security();
+        login.setId(1);
+        actor.setLoggedInSecurity(login);
+        var grant = org.mockito.Mockito.mock(OAuth2Authorization.class);
+        org.mockito.Mockito.when(grant.getId()).thenReturn("synthetic");
+        var access = new MobileGrants.Access(actor, grant, Set.of("schedule.read"));
+        var code = new AppointmentStatus();
+        code.setStatus("H");
+        code.setActive(1);
+        org.mockito.Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
+        var day = Date.valueOf(java.time.LocalDate.now(ZONE));
+        var slot = new Appointment();
+        slot.setProviderNo("720001");
+        slot.setDemographicNo(100);
+        slot.setStatus("CS");
+        org.mockito.Mockito.when(schedule.getDayAppointments(actor, "720001", day)).thenReturn(List.of(slot));
+        org.mockito.Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
+        org.mockito.Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", "100")).thenReturn(true);
+        org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(true);
+        java.util.function.Supplier<Object> read = () -> clinical.read(access, config, "schedule", null,
+                Map.of("date", day.toString()), Locale.ENGLISH);
+        try (var logs = org.mockito.Mockito.mockStatic(LogAction.class)) {
+            assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
+            slot.setStatus("H");
+            assertThat(assertThrows(MobileError.class, read::get).code).isEqualTo("facility_mapping_unavailable");
+            assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
+            org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(false)
+                    .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
+            assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
+            assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, read::get);
+            assertThat(clinical.features(config, access.scopes())).isEmpty();
+        }
     }
 
     @Test
