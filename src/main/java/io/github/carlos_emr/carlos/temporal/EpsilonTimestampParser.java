@@ -35,6 +35,7 @@ public final class EpsilonTimestampParser {
     private EpsilonTimestampParser() { }
 
     /**
+     * Interpret an unformatted EPSILON timestamp at its source precision.
      * @param token original time component, null only if the field is absent
      * @param senderZone authoritative sender zone, empty if none is known
      * @return source precision and disposition, with an instant only for a resolved clock

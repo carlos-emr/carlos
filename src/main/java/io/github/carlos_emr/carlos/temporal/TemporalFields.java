@@ -41,15 +41,17 @@ public enum TemporalFields {
         this.precisionColumn = precisionColumn;
     }
 
+    /** {@return the physical table containing this role} */
     public String table() {
         return table;
     }
 
+    /** {@return the physical column holding the temporal value} */
     public String column() {
         return column;
     }
 
-    /** Empty for legacy projections. Their SQL scale does not indicate source precision. */
+    /** {@return the source precision column, or empty for legacy projections without one} */
     public Optional<String> precisionColumn() {
         return Optional.ofNullable(precisionColumn);
     }

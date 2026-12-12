@@ -29,6 +29,7 @@ public final class UtcDateTime {
     }
 
     /**
+     * Convert an instant to the clock stored in a UTC column.
      * @param instant resolved event, with SQL nulls handled by the caller
      * @return UTC wall clock for a direct DATETIME(6) binding
      * @throws IllegalArgumentException if precision or range would be lost
@@ -42,6 +43,7 @@ public final class UtcDateTime {
     }
 
     /**
+     * Interpret the stored clock in UTC without consulting the JVM default.
      * @param utc clock read directly from a UTC DATETIME(6) column
      * @return the stored instant, independent of the host time zone
      * @throws IllegalArgumentException if outside DATETIME(6) range or scale

@@ -14,21 +14,36 @@ import java.util.Objects;
 /**
  * A booked local clock in its named zone. Resolve each recurrence on its own
  * calendar day so an offset change cannot silently move the appointment.
+ * @param localDate booked calendar day
+ * @param localTime wall time on that day
+ * @param bookingZone named zone in which the appointment was made
  */
 public record ScheduledTime(LocalDate localDate, LocalTime localTime, ZoneId bookingZone) {
 
+    /**
+     * Keep the booked clock intact until the caller resolves this occurrence.
+     * @param localDate booked calendar day
+     * @param localTime wall time on that day
+     * @param bookingZone named zone in which the appointment was made
+     * @throws NullPointerException if any component is null
+     * @throws IllegalArgumentException if the zone ID is absent from the named zone database
+     */
     public ScheduledTime {
         Objects.requireNonNull(localDate);
         Objects.requireNonNull(localTime);
         ClinicZone.requireNamed(bookingZone);
     }
 
-    /** A gap has no valid offsets. An overlap has multiple choices for the caller to confirm. */
+    /** {@return an immutable list of valid offsets, empty in a gap and multiple in an overlap} */
     public List<ZoneOffset> validOffsets() {
         return List.copyOf(bookingZone.getRules().getValidOffsets(localDate.atTime(localTime)));
     }
 
-    /** Resolve only a unique local clock. A gap cannot be shifted to the next valid time. */
+    /**
+     * Resolve a booking only when a single offset fits the local clock.
+     * @return the unique occurrence at the booked local time
+     * @throws DateTimeException when the local time falls in a gap or an overlap
+     */
     public ZonedDateTime resolve() {
         var offsets = validOffsets();
         if (offsets.isEmpty()) {
@@ -40,7 +55,13 @@ public record ScheduledTime(LocalDate localDate, LocalTime localTime, ZoneId boo
         return ZonedDateTime.ofStrict(localDate.atTime(localTime), offsets.getFirst(), bookingZone);
     }
 
-    /** Apply a confirmed choice for this occurrence, rechecking it against the booking zone. */
+    /**
+     * Recheck the chosen offset against the zone rules for this occurrence.
+     * @param confirmedOffset offset chosen for this occurrence
+     * @return the occurrence at the confirmed offset in the booking zone
+     * @throws NullPointerException if the offset is null
+     * @throws DateTimeException if the offset is invalid for this clock in the booking zone
+     */
     public ZonedDateTime resolve(ZoneOffset confirmedOffset) {
         Objects.requireNonNull(confirmedOffset);
         LocalDateTime clock = localDate.atTime(localTime);

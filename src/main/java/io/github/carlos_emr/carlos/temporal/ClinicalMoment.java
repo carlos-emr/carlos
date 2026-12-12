@@ -18,42 +18,110 @@ import java.util.OptionalInt;
  * distinct views. Only a resolved reading can participate in exact ordering.
  */
 public sealed interface ClinicalMoment {
+    /** How the original field was interpreted. */
     enum Status {
-        MISSING, EMPTY, EXPLICIT_NULL, INVALID, PARTIAL,
-        ZONE_UNKNOWN, GAP, AMBIGUOUS, CONFLICT, UNREPRESENTABLE, RESOLVED
+        /** The source field is absent. */
+        MISSING,
+        /** The field is present with no characters. */
+        EMPTY,
+        /** The sender supplied the HL7 null marker. */
+        EXPLICIT_NULL,
+        /** The token violates the supported syntax or calendar rules. */
+        INVALID,
+        /** The source stops before seconds and admits no exact ordering. */
+        PARTIAL,
+        /** The clock has neither a supplied offset nor a trusted sender zone. */
+        ZONE_UNKNOWN,
+        /** The local clock falls in a skipped interval in the sender zone. */
+        GAP,
+        /** Multiple offsets fit the clock and the sender did not select one. */
+        AMBIGUOUS,
+        /** The supplied offset disagrees with the sender zone over the entire stated interval. */
+        CONFLICT,
+        /** The instant falls outside the UTC storage contract. */
+        UNREPRESENTABLE,
+        /** A unique instant fits the UTC storage contract. */
+        RESOLVED
     }
 
+    /** Finest unit explicitly present in the source. */
     enum Precision {
-        UNKNOWN, YEAR, MONTH, DAY, HOUR, MINUTE, SECOND, FRACTION_1, FRACTION_2, FRACTION_3, FRACTION_4
+        /** No usable source precision. */
+        UNKNOWN,
+        /** Calendar year only. */
+        YEAR,
+        /** Year and month. */
+        MONTH,
+        /** Complete calendar date. */
+        DAY,
+        /** Clock through the hour. */
+        HOUR,
+        /** Clock through the minute. */
+        MINUTE,
+        /** Clock through whole seconds. */
+        SECOND,
+        /** Clock with one fractional second digit. */
+        FRACTION_1,
+        /** Clock with two fractional second digits. */
+        FRACTION_2,
+        /** Clock with three fractional second digits. */
+        FRACTION_3,
+        /** Clock with four fractional second digits. */
+        FRACTION_4
     }
 
+    /** {@return the interpretation, including any reason that prevents exact ordering} */
     Status status();
+
+    /** {@return the source precision, or {@link Precision#UNKNOWN} for unavailable values} */
     Precision precision();
 
-    /** The explicit offset, even for a partial or conflicting observation. */
+    /** {@return the explicit offset even on conflict, or empty if none was retained} */
     default Optional<ZoneOffset> suppliedOffset() {
         return Optional.empty();
     }
 
+    /** {@return the sender calendar at its original precision, or empty for an unavailable value} */
     default Optional<ClinicalDate> sourceDate() {
         return Optional.empty();
     }
 
+    /** {@return the ordering instant only for {@link Status#RESOLVED}, otherwise empty} */
     default Optional<Instant> resolvedInstant() {
         return Optional.empty();
     }
 
+    /**
+     * View the same instant in a caller-selected zone.
+     * @param zone zone for viewing the resolved instant
+     * @return the local date and time in that zone, or empty when the instant is unresolved
+     * @throws NullPointerException if the zone is null, even for an unresolved value
+     */
     default Optional<ZonedDateTime> inZone(ZoneId zone) {
         Objects.requireNonNull(zone);
         return resolvedInstant().map(value -> value.atZone(zone));
     }
 
+    /**
+     * Derive the local day from the instant in the requested zone.
+     * @param zone zone for viewing the resolved instant
+     * @return the calendar day in that zone, or empty when the instant is unresolved
+     * @throws NullPointerException if the zone is null, even for an unresolved value
+     */
     default Optional<LocalDate> calendarDateIn(ZoneId zone) {
         return inZone(zone).map(ZonedDateTime::toLocalDate);
     }
 
+    /** Source states with no usable calendar value. */
     enum Unavailable implements ClinicalMoment {
-        MISSING, EMPTY, EXPLICIT_NULL, INVALID;
+        /** Corresponds to {@link Status#MISSING}. */
+        MISSING,
+        /** Corresponds to {@link Status#EMPTY}. */
+        EMPTY,
+        /** Corresponds to {@link Status#EXPLICIT_NULL}. */
+        EXPLICIT_NULL,
+        /** Corresponds to {@link Status#INVALID}. */
+        INVALID;
 
         @Override
         public Status status() {
@@ -71,13 +139,41 @@ public sealed interface ClinicalMoment {
         }
     }
 
-    /** Neither an absent minute nor an absent hour becomes a zero. */
+    /**
+     * Preserves omitted clock components without inventing zeroes.
+     * @param date source calendar at its supplied precision
+     * @param hour optional local hour from 0 through 23
+     * @param minute optional minute from 0 through 59
+     * @param suppliedOffset offset explicitly supplied with the reading
+     * @param senderZone trusted named sender zone, if known
+     */
     record Partial(ClinicalDate date, OptionalInt hour, OptionalInt minute,
                    Optional<ZoneOffset> suppliedOffset, Optional<ZoneId> senderZone) implements ClinicalMoment {
+        /**
+         * Construct a reading without a trusted sender zone.
+         * @param date source calendar at its supplied precision
+         * @param hour optional local hour from 0 through 23
+         * @param minute optional minute from 0 through 59
+         * @param suppliedOffset offset explicitly supplied with the reading
+         * @throws NullPointerException if any argument is null
+         * @throws IllegalArgumentException if the hour lacks a day or the minute lacks an hour
+         * @throws java.time.DateTimeException if a clock component is out of range
+         */
         public Partial(ClinicalDate date, OptionalInt hour, OptionalInt minute, Optional<ZoneOffset> suppliedOffset) {
             this(date, hour, minute, suppliedOffset, Optional.empty());
         }
 
+        /**
+         * Validate the source precision, clock components and optional zone name.
+         * @param date source calendar at its supplied precision
+         * @param hour optional local hour from 0 through 23
+         * @param minute optional minute from 0 through 59
+         * @param suppliedOffset offset explicitly supplied with the reading
+         * @param senderZone trusted named sender zone, if known
+         * @throws NullPointerException if any argument is null
+         * @throws IllegalArgumentException for an unnamed zone, an hour without a day or a minute without an hour
+         * @throws java.time.DateTimeException if a clock component is out of range
+         */
         public Partial {
             senderZone.ifPresent(ClinicZone::requireNamed);
             Objects.requireNonNull(date);
@@ -196,10 +292,12 @@ public sealed interface ClinicalMoment {
             instant = null;
         }
 
+        /** {@return the original wall time, including when the instant remains unresolved} */
         public LocalDateTime local() {
             return local;
         }
 
+        /** {@return the trusted sender zone, or empty if no zone was supplied} */
         public Optional<ZoneId> senderZone() {
             return senderZone;
         }

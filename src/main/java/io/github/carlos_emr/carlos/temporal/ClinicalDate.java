@@ -12,20 +12,50 @@ import java.util.Optional;
  * Calendar bounds follow the proleptic Gregorian calendar used by CDS.
  */
 public sealed interface ClinicalDate {
-    enum Precision { YEAR, MONTH, DAY }
+    /** Finest calendar component supplied by the source. */
+    enum Precision {
+        /** Calendar year only. */
+        YEAR,
+        /** Year and month. */
+        MONTH,
+        /** Complete calendar date. */
+        DAY
+    }
 
+    /**
+     * Retain a year without selecting a month or day.
+     * @param year source year
+     * @return a calendar value with year precision
+     * @throws NullPointerException if the input is null
+     * @throws IllegalArgumentException if the year is outside 1 through 9999
+     */
     static ClinicalDate of(Year year) {
         return new YearOnly(year);
     }
 
+    /**
+     * Retain a year and month without selecting a day.
+     * @param month source month
+     * @return a calendar value with month precision
+     * @throws NullPointerException if the input is null
+     * @throws IllegalArgumentException if the year is outside 1 through 9999
+     */
     static ClinicalDate of(YearMonth month) {
         return new MonthOnly(month);
     }
 
+    /**
+     * Preserve an exact date without adding a clock.
+     * @param day source day
+     * @return a calendar value with day precision
+     * @throws NullPointerException if the input is null
+     * @throws IllegalArgumentException if the year is outside 1 through 9999
+     */
     static ClinicalDate of(LocalDate day) {
         return new Day(day);
     }
 
+    /** {@return the finest known calendar component} */
     default Precision precision() {
         return switch (this) {
             case YearOnly _ -> Precision.YEAR;
@@ -34,12 +64,12 @@ public sealed interface ClinicalDate {
         };
     }
 
-    /** Empty for partial dates, even when the storage anchor happens to be January 1. */
+    /** {@return the known day, or empty for year and month values even if stored as January 1} */
     default Optional<LocalDate> exactDate() {
         return this instanceof Day(LocalDate value) ? Optional.of(value) : Optional.empty();
     }
 
-    /** Both bounds are inclusive. Neither bound is a claim about an unknown day. */
+    /** {@return inclusive bounds on possible days, equal for a known day} */
     default DayRange possibleDays() {
         return switch (this) {
             case YearOnly(Year year) -> new DayRange(year.atDay(1), year.atDay(year.length()));
@@ -54,7 +84,17 @@ public sealed interface ClinicalDate {
         }
     }
 
+    /**
+     * A year with no known month or day.
+     * @param value source year
+     */
     record YearOnly(Year value) implements ClinicalDate {
+        /**
+         * Validate the clinical year.
+         * @param value source year
+         * @throws NullPointerException if the input is null
+         * @throws IllegalArgumentException if the year is outside 1 through 9999
+         */
         public YearOnly {
             requireYear(value.getValue());
         }
@@ -65,7 +105,17 @@ public sealed interface ClinicalDate {
         }
     }
 
+    /**
+     * A calendar month with no known day.
+     * @param value source month
+     */
     record MonthOnly(YearMonth value) implements ClinicalDate {
+        /**
+         * Validate the clinical year.
+         * @param value source month
+         * @throws NullPointerException if the input is null
+         * @throws IllegalArgumentException if the year is outside 1 through 9999
+         */
         public MonthOnly {
             requireYear(value.getYear());
         }
@@ -76,7 +126,17 @@ public sealed interface ClinicalDate {
         }
     }
 
+    /**
+     * An exact calendar day.
+     * @param value source day
+     */
     record Day(LocalDate value) implements ClinicalDate {
+        /**
+         * Validate the clinical year.
+         * @param value source day
+         * @throws NullPointerException if the input is null
+         * @throws IllegalArgumentException if the year is outside 1 through 9999
+         */
         public Day {
             requireYear(value.getYear());
         }
@@ -87,7 +147,19 @@ public sealed interface ClinicalDate {
         }
     }
 
+    /**
+     * Inclusive bounds on the source date.
+     * @param earliest first possible day
+     * @param latest last possible day
+     */
     record DayRange(LocalDate earliest, LocalDate latest) {
+        /**
+         * Check both calendar years and the order of the bounds.
+         * @param earliest first possible day
+         * @param latest last possible day
+         * @throws NullPointerException if either bound is null
+         * @throws IllegalArgumentException if a year is outside 1 through 9999 or the bounds are reversed
+         */
         public DayRange {
             requireYear(earliest.getYear());
             requireYear(latest.getYear());

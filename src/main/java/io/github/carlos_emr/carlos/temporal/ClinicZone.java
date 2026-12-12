@@ -7,10 +7,17 @@ import java.util.Set;
 /**
  * The clinic zone supplied by a verified site record. No host or province
  * fallback. Check original settings before any launcher default is applied.
+ * @param zone named time zone recorded for the clinic
  */
 public record ClinicZone(ZoneId zone) {
     private static final Set<String> NAMED_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
+    /**
+     * Validate the configured zone against the runtime zone database.
+     * @param zone named time zone recorded for the clinic
+     * @throws NullPointerException if the zone is null
+     * @throws IllegalArgumentException if the ID is absent from the named zone database
+     */
     public ClinicZone {
         requireNamed(zone);
     }
