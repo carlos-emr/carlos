@@ -473,6 +473,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     private void stubActiveFaxConfig() {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setFaxNumber("4165553434");
         config.setFaxUser("fax-user");
         config.setSenderEmail("fax@example.invalid");
@@ -590,7 +591,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).contains("fax-success").doesNotContain("<p>null (");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxConfigDao).getActiveConfigByNumber("4165553434");
             ArgumentCaptor<FaxJob> faxJobCaptor = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxManager).persistAndLogFaxJob(any(), faxJobCaptor.capture(), eq(TransactionType.RX), eq(SCRIPT_ID));
@@ -1168,7 +1169,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(retryResponse.getContentAsString()).contains("fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
         } finally {
             restoreProperty("DOCUMENT_DIR", previousDocumentDir);
@@ -1206,7 +1207,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("fax-failure", "fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
 
             MockHttpServletResponse retryResponse = new MockHttpServletResponse();
             serviceAs(servlet, request, retryResponse, loggedInInfo);
@@ -1216,7 +1217,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("fax-failure", "fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(
                     any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
         } finally {
@@ -1261,9 +1262,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).contains("fax-success").doesNotContain("fax-failure");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(
-                    any(), org.mockito.ArgumentMatchers.argThat(job -> "4165551212".equals(job.getDestination())),
+                    any(), org.mockito.ArgumentMatchers.argThat(job -> "14165551212".equals(job.getDestination())),
                     eq(TransactionType.RX), eq(SCRIPT_ID));
             logActionMock.verify(() -> LogAction.addLog("999998", LogConst.SENT, LogConst.CON_FAX,
                     "PRESCRIPTION prescription_rx-123.pdf"));
@@ -1315,7 +1316,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
                 verify(faxManager).persistAndLogFaxJob(
-                        any(), org.mockito.ArgumentMatchers.argThat(job -> "6045550123".equals(job.getDestination())
+                        any(), org.mockito.ArgumentMatchers.argThat(job -> "16045550123".equals(job.getDestination())
                                 && "FAKE Pharmacy".equals(job.getRecipient())), eq(TransactionType.RX), eq(SCRIPT_ID));
             }
         } finally {
