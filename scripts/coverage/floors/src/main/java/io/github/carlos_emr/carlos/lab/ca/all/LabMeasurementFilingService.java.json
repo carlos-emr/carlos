@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.23076923076923,
-    "instructions": 99.81060606060606,
+    "lines": 99.71014492753623,
+    "instructions": 99.95169082125604,
     "branches": 100.0,
     "sourceBlob": "0def2027f4a73f65da017e3ada0e75e6ecd2b2c7"
   },
-  "evidenceSha256": "8858d1d85957bb9c6910f0c74953c39f81aafd6db091a05a77174b25cc9a0fce"
+  "evidenceSha256": "806ac0ac634f285713b6f94798d78672fa5d50de8bda468ef4d9b94f4a73e693"
 }
