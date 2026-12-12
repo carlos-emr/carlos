@@ -65,3 +65,28 @@ The Python checker accepts only the ten expected fixture files there.
 Keep these files and the separate SQL logs under `target/bc-teleplan-reports`
 out of version control, caches and uploaded artifacts. The smoke test uses
 a temporary directory.
+
+## Verify the browser report
+
+Run `node scripts/billing-bc-teleplan-file-playwright-checks.js` on an isolated
+BC installation with `NEW_BC_TELEPLAN=yes`. Use the repository’s Playwright
+harness settings and point `HOME_DIR` at the server’s Teleplan output directory.
+Run this check alone because the batch counter and sequence are clinic-wide.
+
+The check uses two ordinary MSP claims, a Pay Patient newborn and a WC claim.
+It first introduces a conflicting newborn suffix. Simulation must link to the
+claim for correction and leave the other three visible. Generation must return
+HTTP 400 without creating files, changing bill status, advancing the sequence
+or recording a batch, submission link or log entry.
+
+After correction, the four claims total $79.50. The check compares the displayed
+health numbers and local IDs with the expected values, reads the generated C02
+fields and downloads the saved batch. A second simulation must omit all four.
+The check restores the original sequence and removes its files and rows.
+It never sends the batch to MSP.
+
+The separate two-claim example below shows the Ministry’s sample PHN with
+the newborn suffix 66 and the WC suffix 00. Local ID identifies the claim used
+for correction. The file carries its own sequence in P04.
+
+![BC Teleplan simulation with two fictional claims totalling $54.50](../images/issue-6937/bc-teleplan-preview.png)
