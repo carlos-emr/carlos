@@ -73,6 +73,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -1569,8 +1570,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private List<?> filedWithMappingByName(String type, String identifier, String name) {
-        var report = mock(MessageHandler.class);
+    private List<FiledMeasurementDto> filedWithMappingByName(String type, String identifier, String name) {
+        return filedWithMappingByName(mock(MessageHandler.class), type, identifier, name);
+    }
+
+    private List<FiledMeasurementDto> filedWithMappingByName(MessageHandler report, String type,
+            String identifier, String name) {
         when(report.getMsgType()).thenReturn(type);
         when(report.getOBRCount()).thenReturn(1);
         when(report.getOBXCount(0)).thenReturn(1);
@@ -1596,6 +1601,27 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         assertThat(filedWithMappingByName("ExcellerisON", "GLU", "Glucose")).hasSize(1);
         verify(mappings).findOntarioFlowsheet("GLU", "Glucose", false);
+        verify(mappings, never()).findMeasurements(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFileTheOntarioFlowsheetMapping_usingTheReportsSharedLoincPermission(boolean allowShared) {
+        var report = mock(ExcellerisOntarioHandler.class);
+        when(report.permitsSharedLoinc(0, 0)).thenReturn(allowShared);
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+        String type = allowShared ? "QSH" : "QON";
+        String instruction = allowShared ? "FAKE shared instruction" : "FAKE Ontario instruction";
+        when(mappings.findOntarioFlowsheet("2345-7", "Glucose", allowShared))
+                .thenReturn(Collections.singletonList(new Object[]{type, instruction}));
+
+        assertThat(filedWithMappingByName(report, "ExcellerisON", "2345-7", "Glucose"))
+                .singleElement().satisfies(filed -> {
+                    assertThat(filed.measurement().getType()).isEqualTo(type);
+                    assertThat(filed.measurement().getMeasuringInstruction()).isEqualTo(instruction);
+                    assertThat(filed.measurement().getDataField()).isEqualTo("4.3");
+                });
+        verify(mappings).findOntarioFlowsheet("2345-7", "Glucose", allowShared);
         verify(mappings, never()).findMeasurements(any(), any(), any());
     }
 

@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
@@ -102,6 +104,13 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
         store(3, "ExcellerisON", encoded("ORIGINAL"));
 
         assertThat(Hl7textResultsData.currentVersion(new String[]{"1", "2", "3"}, false, true)).isEqualTo("2");
+    }
+
+    @Test
+    void shouldKeepTheOnlyOntarioReport_withoutReadingAResendHistory() {
+        assertThat(Hl7textResultsData.currentVersion(new String[]{"1"}, false, true)).isEqualTo("1");
+
+        verify(messages, never()).findByIds(anyList());
     }
 
     @Test

@@ -249,6 +249,7 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
             var key = new CommonLabTestValues.LabTestKey(name, code);
             var notes = new LinkedHashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
             CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(patient), notes, ignored -> true);
+            assertThat(CommonLabTestValues.findUniqueLabsForPatient(Integer.toString(patient))).hasSize(1);
             assertThat(notes).containsOnlyKeys(key);
             assertThat(notes.get(key)).singleElement().satisfies(note -> {
                 assertThat(note.report()).isEqualTo(Integer.toString(report));

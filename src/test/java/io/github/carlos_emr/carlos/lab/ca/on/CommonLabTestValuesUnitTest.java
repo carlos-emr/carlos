@@ -99,7 +99,10 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         when(dao.findFiledLabPositions(17, "100")).thenReturn(List.<Object[]>of(new Object[]{"0-0", "FAKE-3007", "Pending"}));
         when(dao.findFiledLabPositions(17, "200")).thenReturn(List.<Object[]>of(new Object[]{null, "FAKE-3007", "Pending"}));
         MessageHandler exact = handler("2026-01-01 10:00", "Pending", "Pending");
-        MessageHandler legacy = handler("2026-01-02 10:00", "Pending");
+        MessageHandler legacy = handler("2026-01-02 10:00", "Pending", "7.1");
+        when(legacy.getOBXIdentifier(0, 1)).thenReturn("FAKE-OTHER");
+        when(legacy.getOBXName(0, 1)).thenReturn("FAKE OTHER");
+        when(legacy.getOBXResultStatus(0, 1)).thenReturn("Final");
         for (var report : List.of(exact, legacy)) {
             when(report.getOBXResultStatus(0, 0)).thenReturn("Final");
             when(report.getOBXName(0, 0)).thenReturn("FAKE GLUCOSE");
@@ -116,6 +119,45 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
                     new CommonLabTestValues.PendingObservation("100", "0-1", "2026-01-01 10:00")));
             var history = CommonLabTestValues.findValuesForTest("HL7", 17, "FAKE GLUCOSE", "FAKE-3007");
             assertThat(history).extracting(row -> row.get("lab_no")).containsExactlyInAnyOrder("100", "200");
+        }
+    }
+
+    @Test
+    void shouldKeepBlockedAndAmbiguousObservationsOutOfHistoryAndDeduplicateSourceNotices() {
+        var routes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var dao = createAndRegisterMock(MeasurementDao.class);
+        var first = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(100, "HL7", 17);
+        var second = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(200, "HL7", 17);
+        when(routes.findByDemographicAndLabType(17, "HL7")).thenReturn(List.of(first, first, second));
+        when(routes.findByDemographicAndLabType(0, "HL7")).thenReturn(List.of(first));
+        when(dao.findLabNumbers(17, "FAKE-3007")).thenReturn(List.of("invalid", "100", "200"));
+        when(dao.findFiledLabPositions(17, "200")).thenReturn(List.of(
+                new Object[]{" ", null, "5.7"}, new Object[]{"0-2", "FAKE-OTHER", null}));
+
+        MessageHandler visible = handler("2026-01-01 10:00", "Pending", "Pending");
+        MessageHandler ambiguous = handler("2026-01-02 10:00", "Pending");
+        for (var report : List.of(visible, ambiguous)) {
+            when(report.getOBXResultStatus(0, 0)).thenReturn("Final");
+            when(report.getOBXName(0, 0)).thenReturn("FAKE GLUCOSE");
+        }
+        when(visible.isTestResultBlocked(0, 0)).thenReturn(true);
+        when(visible.getOBXResultStatus(0, 1)).thenReturn("Final");
+        when(visible.getOBXName(0, 1)).thenReturn("FAKE GLUCOSE");
+        when(visible.getTimeStamp(0, 1)).thenReturn(" ");
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler("100")).thenReturn(visible);
+            factory.when(() -> Factory.getHandler("200")).thenReturn(ambiguous);
+            var notes = new java.util.HashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+            var key = new CommonLabTestValues.LabTestKey("FAKE GLUCOSE", "FAKE-3007");
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text("17", notes, ignored -> true);
+            assertThat(notes).containsOnlyKeys(key);
+            assertThat(notes.get(key)).containsExactly(new CommonLabTestValues.PendingObservation("100", "0-1", "2026-01-01 10:00"));
+            assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, key.name(), key.code(), ignored -> true)).isEmpty();
+            factory.verify(() -> Factory.getHandler("invalid"), never());
+            assertThat(CommonLabTestValues.findUniqueLabsForPatientHL7Text("17")).hasSize(1);
+            notes.clear();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text("0", notes, ignored -> true);
+            assertThat(notes).isEmpty();
         }
     }
 
@@ -226,8 +268,9 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
      * Observations of other codes and empty results are not rows, and a report with no service date takes
      * each observation's own time (#6142 review: the loop now walks every observation).
      */
-    @Test
-    void shouldSkipOtherCodesAndEmptyResults_andTakeTheObservationTimeWithoutAServiceDate() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void shouldSkipOtherCodesAndEmptyResults_andTakeTheObservationTimeWithoutAServiceDate(String serviceDate) {
         var dao = createAndRegisterMock(MeasurementDao.class);
         when(dao.findLabNumbers(17, "FAKE-3007")).thenReturn(List.of("300"));
         when(dao.findTextResultPositions(17, "FAKE-3007")).thenReturn(List.<Object[]>of());
@@ -239,7 +282,7 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         when(report.getOBXResult(0, 1)).thenReturn("");
         when(report.getOBXIdentifier(0, 2)).thenReturn("FAKE-3007");
         when(report.getOBXResult(0, 2)).thenReturn("6.2");
-        when(report.getServiceDate()).thenReturn("");
+        when(report.getServiceDate()).thenReturn(serviceDate);
         when(report.getTimeStamp(0, 2)).thenReturn("2026-02-03 09:00");
 
         try (MockedStatic<Factory> factory = mockStatic(Factory.class)) {
