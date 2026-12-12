@@ -74,8 +74,7 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
 .MainTableTopRowLeftColumn {
     padding: 6px 12px;
     color: #fff;
-    background: #265e8e;
-    background: color-mix(in srgb, var(--carlos-primary) 74%, #002747);
+    background: var(--carlos-primary, #337ab7);
 }
 .TopStatusBar { gap: 5px 18px; overflow-wrap: anywhere; }
 .TopStatusBar .patient-header-name {
@@ -573,7 +572,6 @@ body#demographiceditdemographic .demo-toolbar .btn {
 }
 body#demographiceditdemographic .demo-toolbar .btn-link { color: var(--record-link); }
 body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(--record-tint); }
-body#demographiceditdemographic .demo-toolbar .btn-primary { background-color: var(--record-link); }
 #editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid #125caa; outline-offset: -2px; }
 #editDemographicWrapper :is(.btn-primary, h3 a):focus-visible { outline-color: white; }
 .hide-empties .empty-field, #searchTable:not(.show-search) { display: none !important; }

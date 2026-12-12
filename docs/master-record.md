@@ -2,16 +2,16 @@
 
 This change targets `release/2026.08`. The design keeps the [OSCAR 19 Master Record](https://bitbucket.org/oscaremr/oscar/src/a7900d569d3faf741993e5e1da8c14021bbefede/src/main/webapp/demographic/demographiceditdemographic.jsp) reading order. The first MVC change covers the patient banner and linked charts. The existing update transaction, database, and external URLs stay in place.
 
-![Master Record with synthetic patient details](images/master-record/desktop.png)
+![Master Record with synthetic patient details](images/master-record/carlos-blue.png)
 
-[Before the change](images/master-record/before.png) · [Narrow screen](images/master-record/narrow.png)
+[Before the change](images/master-record/before.png) · [Narrow screen](images/master-record/carlos-blue-narrow.png)
 
 The examples show a fictional patient in a synthetic Ontario fixture. Chromium rendered the JSPs with mocked data services, a stand-in search form and stand-ins for the care-team includes. The exact sections and actions depend on configuration and access.
 
 ## How the screen works
 
 - Check the patient in the sticky banner. The name, age, date of birth, health number when available and next appointment stay together. A failed appointment query shows an unavailable state, distinct from an empty schedule.
-- Use the left column for appointments, billing, clinical modules and resources. On the right, the Master Record number and authorized source charts sit beside Search Patient, Show all fields and Edit. Search stays collapsed until requested. A merged source stays read-only.
+- Use the left column for appointments, billing, clinical modules and resources. At phone widths, Shortcuts expands this list. On the right, the Master Record number and authorized source charts sit beside Search Patient, Show all fields and Edit. Search stays collapsed until requested. A merged source stays read-only.
 - Read demographic, contact, roster, alert, paper chart, consent and custom details down the first column. Contact information, insurance, provider schedules, clinic assignments, notes and programs stay in the second. Below 961 CSS pixels they stack in that order. Text wraps. Field visibility changes the summary only. History controls stay reachable when a current value is blank.
 - Use the Bootstrap and Font Awesome assets already in `global-head.jspf`. The CARLOS primary blue marks all section headings. Icons are decorative. Two pixels of vertical row padding, six-pixel gutters and alternating row backgrounds leave room for data. Keep alerts recognizable by wording and icon as well as colour.
 - Keep the full form, keyboard order, save controls, print and export actions. The existing mobile-optimized session path is distinct from the responsive desktop view.

@@ -165,6 +165,16 @@ async function checkMasterRecordLayout(page, timeout) {
   const banner = page.locator('.TopStatusBar');
   assert(await banner.isVisible(), 'The Master Record patient context is hidden');
   assert(!await banner.evaluate(el => el.textContent.includes('???')), 'The banner contains an unresolved translation');
+  const uniformHeaders = await page.evaluate(() => {
+    const sample = document.createElement('span');
+    sample.style.backgroundColor = 'var(--carlos-primary)';
+    document.body.append(sample);
+    const expected = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    const headers = document.querySelectorAll('.MainTableTopRowLeftColumn, .MainTableLeftColumn .Header td, #viewDemographics2 .demographicSection > h3');
+    return headers.length > 1 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
+  });
+  assert(uniformHeaders, 'A Master Record header does not use CARLOS primary blue');
   const toggle = page.locator('#toggleEmptyFields');
   const readView = page.locator('#viewDemographics2');
   await toggle.press('Enter', { timeout });
