@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4799a975b937ac3458e18df6326d912c79fd9426",
+  "comparisonSha256": "5d8bff669e0cf74c9ab994a7ca1f58848428d0df79f9a7718cee0e674a2609b6",
+  "baselineCommit": "7c4acd03716974ed68f6bf4e018b4b75675b89ec",
+  "baselineSourceTree": "4799a975b937ac3458e18df6326d912c79fd9426",
+  "baselineTestSourceTree": "7adee3a5f9e19cb8a1870f93821b8e9b058a42f6",
+  "baselineReportSha256": "35e23a95cb5b3e6619192787b21c894e2499dbdf3adafd3815e157f1945f8ae7",
+  "baselineLane": "Focused appointment, measurement, chart and eForm tests with Eclipse Temurin 25.0.5.1, Maven 3.9.11 and JaCoCo 0.8.16. Per-source freshness evidence only. Full release qualification remains separate.",
+  "baselineTestCounts": {
+    "tests": 653,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ConsultDocsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoFindIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImplUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoQueryIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoWriteIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceUnitTest",
+    "io.github.carlos_emr.carlos.encounter.data.EctProgramUnitTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleLegacySyncIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleManagerUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceReadAccessUnitTest"
+  ],
+  "baselineTestReportsSha256": "986a06b85d6e1fb410d2a9bb46becec500b09780fc2a3e8e0a13c377f7f52ea4",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineMavenLogSha256": "b4f511a31f68135a8a50d65e406924945ca521296f3b37d10fedd09615c8cf60",
+  "baselineTestCountMethod": "Individual Surefire testcase elements, checked against the successful Maven summary",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 69.23076923076923,
+      "instructions": 60.278745644599304,
+      "branches": 50.0,
+      "missedLines": [
+        66,
+        73,
+        79,
+        85,
+        91,
+        101,
+        102,
+        111,
+        112,
+        114,
+        115,
+        117,
+        118,
+        119,
+        121,
+        122
+      ],
+      "missedBranchLines": [
+        101,
+        111,
+        114,
+        115,
+        118,
+        119,
+        889,
+        894
+      ],
+      "executableLines": 52,
+      "sourceBlob": "50e7561b0acc22065f071fb0d6b46b104ce17720"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "b6e803adb5b35e2243e71fda6f1a8329aec0f916"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 61,
+      "sourceBlob": "0c521f917152864a8541d6badaacbc766075b6dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 66.66666666666667,
+      "instructions": 64.38356164383562,
+      "branches": 100.0,
+      "missedLines": [
+        146,
+        147,
+        211,
+        214,
+        218
+      ],
+      "missedBranchLines": [],
+      "executableLines": 15,
+      "sourceBlob": "2c4e82396ce67953604d4c5db10e02267fe7a3cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 87.3015873015873,
+      "instructions": 88.28229027962716,
+      "branches": 97.77777777777777,
+      "missedLines": [
+        497,
+        581,
+        582,
+        589,
+        590,
+        598,
+        599,
+        603,
+        604,
+        605,
+        618,
+        619,
+        620,
+        632,
+        633,
+        634
+      ],
+      "missedBranchLines": [
+        347,
+        350
+      ],
+      "executableLines": 126,
+      "sourceBlob": "bf4bb94aede4ce10e56ac2f3da13ae87f0614bde"
+    }
+  }
+}
