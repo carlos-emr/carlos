@@ -1,5 +1,8 @@
 # Forward plan: phone number normalization
 
+> **Recovery update.** Start with the [integration review](integration-review.md) and [proposed PR text](proposed-pull-request.md). The original handoff below describes earlier revisions and historical results.
+
+
 Updated as each task completes. Use this if the work stops before it is finished. The
 authority is the spec (binding), then the plan. The ledger (`progress.md`) has every step,
 review and ruling in order.

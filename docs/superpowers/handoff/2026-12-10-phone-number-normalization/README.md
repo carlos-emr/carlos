@@ -1,5 +1,8 @@
 # Phone and fax number normalization: handoff
 
+> **Recovery update.** Start with the [integration review](integration-review.md) and [proposed PR text](proposed-pull-request.md). The original handoff below describes earlier revisions and historical results.
+
+
 This folder lets another agent or person pick up the work at any point. It is updated
 after every task. The files next to this README are copies of the working notes that
 were kept outside git while the work ran:

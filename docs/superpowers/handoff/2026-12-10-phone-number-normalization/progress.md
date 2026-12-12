@@ -618,3 +618,7 @@ The exact combined Maven WAR for `f57141213ce` has SHA-256 `ee8012cf92bc93a3cc1e
 B28's separate fresh import with the reviewed 438,720-byte installed companion package exited zero. P7 passed with 64 arrival report entries, 14 joins across both synthetic charts, three content tables, two inserted extra rows and zero content discrepancies. All six independent content signatures matched the adopted donor. The guest verified the route inputs and logs, then synchronized storage for a cold snapshot. The complete final application package upgrade and strict log audit remain.
 
 The B12 corrective browser replay on combined WAR `ee8012cf92bc` passed with the phone script active and blocked. Both modes verified exact native first and last names, omitted residence-phone data, six ordinary work-number forms, refused inputs and the single expected work-phone correction archive. Both changed action classes were bound to the deployed artifact. The native browser JaCoCo SHA-256 is `2f04660930de6c8b9e0430731533ae31eb76fb76fa4d22582e7d66b5981dd223`.
+
+## Integration recovery from the published PR head
+
+The [integration review](integration-review.md) records the replacement work and current verification against `500fd3e22`. The [proposed PR text](proposed-pull-request.md) lists the behavior changes and tests. The older results above refer to their original revisions. Release decisions and environment-specific checks remain open.
