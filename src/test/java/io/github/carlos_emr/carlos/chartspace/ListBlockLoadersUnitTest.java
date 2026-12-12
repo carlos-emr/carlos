@@ -42,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -340,6 +342,59 @@ class ListBlockLoadersUnitTest {
             RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("AR1", "First");
             assertThat(dto.items()).extracting(RowBlockDto.Row::date).containsExactly("2025-01-01", "2024-01-01");
+        }
+
+        /**
+         * FrmData.getShortcutFormValue opens AR1 in the latest AR2005 record, else the latest AR
+         * record, and AR2 in the latest AR record, before their own XML rows; the row is dated by
+         * the record the link opens.
+         */
+        @ParameterizedTest(name = "AR2005 record started: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("should date the old antenatal forms by the record their latest link opens")
+        void shouldDateAntenatalForms_byTheRecordTheirShortcutOpens(boolean ar2005Started) {
+            allow("_form");
+            EncounterFormDao dao = mock(EncounterFormDao.class);
+            when(dao.findAll()).thenReturn(List.of(form("AR1", "form"), form("AR2", "form")));
+            when(dao.findByFormName("AR2005")).thenReturn(List.of(form("AR2005", "formONAREnhanced")));
+            when(dao.findByFormName("AR")).thenReturn(List.of(form("AR", "formONAR")));
+            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
+            when(dao.findLatestPatientFormId("form", "2", "ar2_99_08", false)).thenReturn("9");
+            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
+                    new EncounterFormDao.HistoryRow(9, 2, day(2023, 1, 1), day(2023, 1, 1)),
+                    new EncounterFormDao.HistoryRow(8, 2, day(2024, 1, 1), day(2024, 1, 1))));
+            try (MockedStatic<EctFormData> forms = mockStatic(EctFormData.class)) {
+                forms.when(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAREnhanced")).thenReturn(ar2005Started
+                        ? new EctFormData.PatientForm("AR2005", 31, 2, day(2026, 3, 1), day(2026, 3, 3)) : null);
+                forms.when(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAR"))
+                        .thenReturn(new EctFormData.PatientForm("AR", 21, 2, day(2025, 6, 1), day(2025, 6, 6)));
+
+                RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
+
+                assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("AR1", "AR2");
+                assertThat(dto.items()).extracting(RowBlockDto.Row::date)
+                        .containsExactly(ar2005Started ? "2026-03-03" : "2025-06-06", "2025-06-06");
+            }
+        }
+
+        @Test
+        @DisplayName("should date an old antenatal form by its own XML row when no newer record is started")
+        void shouldDateAntenatalForm_byItsOwnRowWhenNoNewerRecordExists() {
+            allow("_form");
+            EncounterFormDao dao = mock(EncounterFormDao.class);
+            when(dao.findAll()).thenReturn(List.of(form("AR1", "form")));
+            when(dao.findByFormName("AR2005")).thenReturn(List.of(form("AR2005", "formONAREnhanced")));
+            when(dao.findByFormName("AR")).thenReturn(List.of(form("AR", "formONAR")));
+            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
+            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
+                    new EncounterFormDao.HistoryRow(8, 2, day(2024, 1, 1), day(2024, 1, 1))));
+            try (MockedStatic<EctFormData> forms = mockStatic(EctFormData.class)) {
+                RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
+
+                assertThat(dto.items()).extracting(RowBlockDto.Row::date).containsExactly("2024-01-01");
+                forms.verify(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAREnhanced"));
+                forms.verify(() -> EctFormData.getShortcutLatestPatientForm("2", "formONAR"));
+            }
         }
 
         @Test

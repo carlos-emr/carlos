@@ -138,6 +138,11 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
     /** The legacy box's reads. Stateless: the loader is a shared bean. */
     static final class LegacyFormReads implements FormReads {
 
+        /** The records FrmData.getShortcutFormValue opens instead of an XML form, in its order. */
+        private static final Map<String, List<String>> SHORTCUT_REPLACEMENTS = Map.of(
+                "AR1", List.of("AR2005", "AR"),
+                "AR2", List.of("AR"));
+
         private final EncounterFormDao encounterFormDao;
 
         LegacyFormReads(EncounterFormDao encounterFormDao) {
@@ -153,25 +158,61 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
 
         @Override
         public EctFormData.PatientForm latestPatientForm(String demographicNo, String table, String formName) {
-            if ("form".equals(table)) {
-                // Shared XML table. Match FrmData.getShortcutFormValue by name and row ID,
-                // including the two names used before the antenatal forms were migrated.
-                String legacyName = switch (formName) {
-                    case "AR1" -> "ar1_99_12";
-                    case "AR2" -> "ar2_99_08";
-                    default -> formName;
-                };
-                String id = encounterFormDao.findLatestPatientFormId(table, demographicNo, legacyName, false);
-                if ("0".equals(id)) {
-                    return null;
-                }
-                return encounterFormDao.findPatientHistory(table, demographicNo, false).stream()
-                        .filter(row -> Integer.toString(row.id()).equals(id))
-                        .map(row -> new EctFormData.PatientForm(formName, row.id(), row.demographicNo(),
-                                row.created(), row.edited()))
-                        .findFirst().orElse(null);
+            if (!"form".equals(table)) {
+                return EctFormData.getShortcutLatestPatientForm(demographicNo, table);
             }
-            return EctFormData.getShortcutLatestPatientForm(demographicNo, table);
+            EctFormData.PatientForm own = latestXmlRow(demographicNo, formName);
+            if (own == null) {
+                return null;
+            }
+            // FrmData.getShortcutFormValue opens the old XML antenatal pages in the records that
+            // replaced them when the patient has one: AR1 the latest AR2005 row, else the latest AR
+            // row; AR2 the latest AR row. Only when those have none does it open the XML row. The
+            // block dates the row by the record the link opens, so the date is that record's.
+            for (String replacement : SHORTCUT_REPLACEMENTS.getOrDefault(formName, List.of())) {
+                EctFormData.PatientForm opened = latestRegisteredRow(demographicNo, replacement);
+                if (opened != null) {
+                    return opened;
+                }
+            }
+            return own;
+        }
+
+        /**
+         * The latest row of a form named by the shortcut, read from the table it is registered with
+         * (the last registration, as FrmData does); {@code null} when it is not registered, has no
+         * table or has no row for the patient.
+         */
+        private EctFormData.PatientForm latestRegisteredRow(String demographicNo, String formName) {
+            List<EncounterForm> registered = encounterFormDao.findByFormName(formName);
+            String table = registered.isEmpty() ? null : registered.get(registered.size() - 1).getFormTable();
+            if (table == null || table.isEmpty()) {
+                return null;
+            }
+            return "form".equals(table) ? latestXmlRow(demographicNo, formName)
+                    : EctFormData.getShortcutLatestPatientForm(demographicNo, table);
+        }
+
+        /**
+         * The shared XML table's latest row for one form, matched as FrmData.getShortcutFormValue
+         * matches it: by name (with the two names used before the antenatal forms were migrated)
+         * and highest row ID.
+         */
+        private EctFormData.PatientForm latestXmlRow(String demographicNo, String formName) {
+            String legacyName = switch (formName) {
+                case "AR1" -> "ar1_99_12";
+                case "AR2" -> "ar2_99_08";
+                default -> formName;
+            };
+            String id = encounterFormDao.findLatestPatientFormId("form", demographicNo, legacyName, false);
+            if ("0".equals(id)) {
+                return null;
+            }
+            return encounterFormDao.findPatientHistory("form", demographicNo, false).stream()
+                    .filter(row -> Integer.toString(row.id()).equals(id))
+                    .map(row -> new EctFormData.PatientForm(formName, row.id(), row.demographicNo(),
+                            row.created(), row.edited()))
+                    .findFirst().orElse(null);
         }
 
         @Override
