@@ -7,8 +7,8 @@
  * User path: Master Record ▸ Contacts ▸ Add (professional) ▸ External ▸ Search ▸ Add/Edit Professional Contact ▸ the
  * form ▸ Save; Master Record ▸ Other Contacts ▸ details ▸ Edit ▸ Save; Contacts ▸ Add (professional) ▸ External ▸
  * Search for the new contact.
- * Asserts: the form stores one record with the typed name, specialty, CPSO and work phone (today a professional
- * specialist); a personal contact's Edit stores the changed details on the same Contact row, with no second row; LAST,
+ * Asserts: the form stores one external professional contact with the typed name, specialty, CPSO and work phone;
+ * a personal contact's Edit stores the changed details on the same Contact row, with no second row; LAST,
  * the External search lists the contact just added, so it can be chosen.
  * Requires: NEW_CONTACTS_UI and NEW_CONTACTS_UI_EXTERNAL_CONTACT true (the packaged default).
  * Fixtures: the runWorkflow FAKE- patient; the professional record it creates and a SQL-seeded personal contact with its
@@ -39,8 +39,7 @@ async function workflow(s) {
     editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
   };
   const pro = name => editor.locator(`[name="procontact_1.${name}"]`);
-  // The professional search's Add/Edit link opens the form as a professional specialist (contactType=3), so the saved
-  // record lands in professionalSpecialists today; #4987 decides whether that or an external contact is the target.
+  // The external row must create a ProfessionalContact, never a duplicate specialist (#4987).
   const saved = () => sql.rows(`SELECT 'specialist', IFNULL(fName,''), IFNULL(specType,''), IFNULL(referralNo,''), IFNULL(phone,'')
     FROM professionalSpecialists WHERE lName=${sqlString(proName)}
     UNION ALL SELECT 'contact', IFNULL(firstName,''), IFNULL(specialty,''), IFNULL(cpso,''), IFNULL(workPhone,'')
@@ -53,23 +52,28 @@ async function workflow(s) {
     await pro('type').selectOption(TYPE_CONTACT);
     return s.popup(editor, editor.locator('#procontact_1 a[onclick*="doProfessionalSearch"]').first(), 'professional-search');
   };
-  let specialty;
-
   await s.step('the professional search\'s Add/Edit form stores one record with what was typed', async () => {
     const search = await searchFromExternalRow();
     await clickAndAwaitReload(search, search.locator('a[href*="/demographic/Contact?method=addProContact"]').first());
     await search.locator('[name="pcontact.lastName"]').fill(proName);
     await search.locator('[name="pcontact.firstName"]').fill('Specialist');
-    specialty = await search.locator('select[name="pcontact.specialty"] option').nth(1).getAttribute('value');
-    await search.locator('select[name="pcontact.specialty"]').selectOption(specialty);
+    // Clinics without the Health Care Team panel enter the specialty as free text.
+    const field = search.locator('[name="pcontact.specialty"]');
+    if (await field.evaluate(element => element.tagName === 'SELECT')) {
+      await field.selectOption({ index: 1 });
+    } else {
+      await field.fill('Cardiology');
+    }
+    const specialty = await field.inputValue();
+    assert(specialty, 'The professional contact form has no usable specialty');
     await search.locator('[name="pcontact.cpso"]').fill('99123');
     await search.locator('[name="pcontact.workPhone"]').fill('416-555-0142');
-    await clickAndAwaitReload(search, search.locator('input[name="submitbtn"]'));
+    await search.locator('input[name="submitbtn"]').click();
+    if (!search.isClosed()) await search.waitForEvent('close');
     const rows = saved();
     assert(rows.length === 1, `Save stored ${rows.length} professional records: ${JSON.stringify(rows)}`);
-    assert(JSON.stringify(rows[0].slice(1)) === JSON.stringify(['Specialist', specialty, '99123', '416-555-0142']),
+    assert(JSON.stringify(rows[0]) === JSON.stringify(['contact', 'Specialist', specialty, '99123', '416-555-0142']),
       `The stored professional record is ${JSON.stringify(rows[0])}`);
-    await search.close();
     await editor.close();
   });
 
