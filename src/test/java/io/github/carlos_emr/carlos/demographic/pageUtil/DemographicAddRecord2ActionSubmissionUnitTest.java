@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import java.util.List;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
@@ -115,6 +117,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     private String nameUsed;
     /** The waiting list the next {@link #submit} picks; none when null. */
     private String waitingListId;
+    private String consentChoice;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
@@ -177,6 +180,9 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         request.setParameter("month_of_birth", "01");
         request.setParameter("date_of_birth", "15");
         request.setParameter("postal", "M5W 1E6");
+        if (consentChoice != null) {
+            request.setParameter("fixture", consentChoice);
+        }
         if (nameUsed != null) {
             request.setParameter("nameUsed", nameUsed);
         }
@@ -270,6 +276,87 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
         verify(originals, times(2)).save(any(), eq("321"));
+    }
+
+    @Test
+    void shouldAllowCorrectionBeforeRegistering_whenConsentIsInvalid() {
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, 321, 1, true, true)).thenReturn(true);
+        when(consents.addEditConsentRecord(info, 321, 1, true, false)).thenReturn(true);
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            consentChoice = "2";
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo("validationError");
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
+            verify(demographics, never()).save(any(Demographic.class));
+            assertThat(transactions.commits).isZero();
+
+            consentChoice = "1";
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+            verify(consents).addEditConsentRecord(info, 321, 1, true, true);
+            consentChoice = "0";
+            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(ActionSupport.SUCCESS);
+            verify(consents).addEditConsentRecord(info, 321, 1, true, false);
+        }
+    }
+
+    @Test
+    void shouldRollBackRegistrationAndAllowRetry_whenConsentCannotBeRecorded() {
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, 321, 1, true, true)).thenReturn(false, true);
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            consentChoice = "1";
+            assertThatThrownBy(() -> submit(token, "FAKE-ROLLBACK"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
+            assertThat(transactions.commits).isZero();
+            assertThat(transactions.rollbacks).isOne();
+            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(transactions.commits).isOne();
+        }
+    }
+
+    @Test
+    void shouldIgnoreConsentFields_whenModuleIsDisabled() {
+        var config = mock(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            consentChoice = "invalid";
+            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+        }
+        verify(consents, never()).getActiveConsentTypes();
+    }
+
+    @Test
+    void configuredFieldsDoNotOverwriteValidatedPhonesOrRepeatACommittedRegistration() {
+        var config = mock(CarlosProperties.class);
+        when(config.getProperty("demographicExt")).thenReturn("demo_cell|FAKE status");
+        when(config.getProperty("demographicExt", "")).thenReturn("demo_cell|FAKE status");
+        fields.put("FAKE_status", "Active");
+        fields.put("demo_cell", "613-555-0142");
+        fields.put("rps", "unavailable");
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
+        }
+        verify(extras).addKey(any(), eq(321), eq("FAKE_status"), eq("Active"), eq(""));
+        verify(extras, never()).addKey(any(), eq(321), eq("demo_cell"), eq("613-555-0142"), any());
     }
 
     @Test

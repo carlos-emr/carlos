@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -55,6 +56,75 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private DemographicSetsDao dao;
+
+    @Autowired
+    private DemographicDao demographicDao;
+
+    private int createPatient(String firstName) {
+        Demographic patient = new Demographic();
+        patient.setLastName("SetTest");
+        patient.setFirstName(firstName);
+        patient.setPrefName("");
+        patient.setPatientStatus("AC");
+        patient.setProviderNo("999998");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("15");
+        patient.setSex("M");
+        demographicDao.save(patient);
+        hibernateTemplate.flush();
+        return patient.getDemographicNo();
+    }
+
+    @Test
+    void repeatedReportSavesPreserveEligibilityAndAddOnlyMissingMembers() {
+        int first = createPatient("First");
+        int second = createPatient("Second");
+        var report = new io.github.carlos_emr.carlos.report.data.DemographicSets();
+        report.addDemographicSet("Repeat", String.valueOf(first));
+        DemographicSets original = dao.findBySetName("Repeat").getFirst();
+        original.setEligibility("1");
+        dao.merge(original);
+        report.addDemographicSet("Repeat", List.of("" + second, "" + first, "" + second));
+        report.addDemographicSet("Other", String.valueOf(first));
+        hibernateTemplate.flush();
+
+        assertThat(dao.findBySetNamePage("Repeat", 0, 10))
+                .extracting(DemographicSets::getDemographicNo, DemographicSets::getEligibility)
+                .containsExactly(tuple(first, "1"), tuple(second, null));
+        assertThat(dao.findBySetName("Other")).extracting(DemographicSets::getDemographicNo)
+                .containsExactly(first);
+        assertThat(dao.findBySetNamePage("Repeat", 1, 1)).extracting(DemographicSets::getDemographicNo)
+                .containsExactly(second);
+    }
+
+    @Test
+    void rejoiningKeepsArchivedEligibilitySeparate() {
+        int patient = createPatient("Archived");
+        dao.addActiveMembers("Rejoin", List.of(patient));
+        DemographicSets archived = dao.findBySetName("Rejoin").getFirst();
+        archived.setArchive("1");
+        archived.setEligibility("0");
+        dao.merge(archived);
+        dao.addActiveMembers("Rejoin", List.of(patient));
+        hibernateTemplate.flush();
+
+        assertThat(dao.findBySetNameAndDemographicNo("Rejoin", patient))
+                .extracting(DemographicSets::getArchive, DemographicSets::getEligibility)
+                .containsExactlyInAnyOrder(tuple("1", "0"), tuple("0", null));
+    }
+
+    @Test
+    void validatesTheEntireReportBeforeWriting() {
+        int patient = createPatient("Valid");
+        var report = new io.github.carlos_emr.carlos.report.data.DemographicSets();
+        report.addDemographicSet("NoRows", List.of());
+        assertThatThrownBy(() -> report.addDemographicSet("NoRows", List.of("" + patient, "bad")))
+                .isInstanceOf(NumberFormatException.class);
+        assertThat(dao.findBySetName("NoRows")).isEmpty();
+        assertThatThrownBy(() -> dao.addActiveMembers("NoRows", List.of(patient, -1)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 
     private DemographicSets createSet(String name, String archive) throws Exception {
         DemographicSets entity = new DemographicSets();

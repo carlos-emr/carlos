@@ -140,12 +140,14 @@ test('formatInput leaves an already-formatted value untouched', () => {
 
 test('the search form loads the helper and validates through it', () => {
   assert.match(FORM_JSP, /share\/javascript\/dobSearchKeyword\.js/);
-  assert.match(FORM_JSP, /CarlosDobSearch\.formatInput\(input\)/);
-  assert.match(FORM_JSP, /!CarlosDobSearch\.isValid\(dobValue\)/);
+  assert.match(FORM_JSP, /\/js\/demographic\/record-search\.js/);
+  const script = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic/record-search.js'), 'utf8');
+  assert.match(script, /CarlosDobSearch\.formatInput\(input\)/);
+  assert.match(script, /!CarlosDobSearch\.isValid\(dobValue\)/);
   // The old 8-digit rule is what issue #3956 removed.
-  assert.ok(!/dobValue\.length < 8/.test(FORM_JSP), 'the 8-digit length check must not come back');
+  assert.ok(!/dobValue\.length < 8/.test(script), 'the 8-digit length check must not come back');
   // The alert text is localized and JavaScript-encoded, never a raw literal.
-  assert.match(FORM_JSP, /carlos:forJavaScript\(dobFormatMessage\)/);
+  assert.match(FORM_JSP, /carlos:forHtmlAttribute\(dobFormatMessage\)/);
 });
 
 test('the DAO binds the parsed segments, not a raw split of the keyword', () => {

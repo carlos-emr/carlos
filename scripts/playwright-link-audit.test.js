@@ -240,13 +240,18 @@ test('window.open and target="_blank" are classified as popups, like popupPage()
     anchorDouble({ href: '#', onclick: "window.open('/carlos/report/reportIndex')" }, 'Reports'),
     anchorDouble({ href: '/carlos/oscarMessenger/DisplayMessages', target: '_blank' }, 'Messenger'),
     anchorDouble({ href: '/carlos/admin/systemMessage' }, 'System Messages'),
+    anchorDouble({ href: '/carlos/encounter', 'data-popup': 'chart' }, 'Encounter'),
+    anchorDouble({ href: '#', 'data-popup': 'named', 'data-popup-url': '/carlos/demographic/Contact' }, 'Contacts'),
   ]);
   assert.deepEqual(items.map((item) => [item.text, item.opensPopup]), [
     ['Add Provider', true],
     ['Reports', true],
     ['Messenger', true],
     ['System Messages', false],
+    ['Encounter', true],
+    ['Contacts', true],
   ]);
+  assert.equal(items.at(-1).route, '/carlos/demographic/Contact');
 });
 
 test('relative and bare onclick routes are catalogued, not only absolute ones', async () => {

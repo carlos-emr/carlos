@@ -50,6 +50,7 @@
  * finds are recorded in docs/ui-tests/app-findings-log.md, not worked around.
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const {
   assert, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
 } = require('./lib/playwright-harness');
@@ -160,6 +161,81 @@ async function openMasterRecord(context, schedulePage, recorder, options) {
   return { masterPage, searchPage };
 }
 
+/** Assert the layout without copying chart values into test diagnostics. */
+async function checkMasterRecordLayout(page, timeout) {
+  const banner = page.locator('.TopStatusBar');
+  assert(await banner.isVisible(), 'The Master Record patient context is hidden');
+  assert(!await banner.evaluate(el => el.textContent.includes('???')), 'The banner contains an unresolved translation');
+  const correctPalette = await page.evaluate(() => {
+    const matches = (selector, expected) => {
+      const headers = document.querySelectorAll(selector);
+      return headers.length > 0 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
+    };
+    return matches('.MainTableTopRowLeftColumn', 'rgb(0, 51, 153)')
+      && matches('.MainTableLeftColumn .Header td', 'rgb(102, 153, 204)')
+      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(204, 204, 255)')
+      && [...document.querySelectorAll('.demo-toolbar button, .record-actions input[type="button"], .record-actions a')]
+        .every(button => {
+          const style = getComputedStyle(button);
+          return style.backgroundColor === 'rgb(51, 122, 183)' && style.color === 'rgb(255, 255, 255)';
+        });
+  });
+  assert(correctPalette, 'The Master Record banner, sidebar, heading or action button has an unexpected colour');
+  await checkDemographicLayout(page, '#updatedelete');
+  const toggle = page.locator('#toggleEmptyFields');
+  const readView = page.locator('#viewDemographics2');
+  await toggle.press('Enter', { timeout });
+  assert(await toggle.getAttribute('aria-expanded') === 'true'
+    && !await readView.evaluate(el => el.classList.contains('hide-empties')), 'Show all fields did not expand the view');
+  await toggle.press('Space', { timeout });
+  assert(await toggle.getAttribute('aria-expanded') === 'false'
+    && await readView.evaluate(el => el.classList.contains('hide-empties')), 'Hide empty fields did not restore the view');
+  const search = page.locator('#masterRecordSearch');
+  await search.click({ timeout });
+  const searchPanel = page.locator('#searchTable');
+  assert(await searchPanel.isVisible(), 'Search did not open');
+  assert(await searchPanel.locator('[name="keyword"]').evaluate(input => document.activeElement === input),
+    'Search did not move focus to the keyword field');
+  await checkDemographicLayout(page, '#searchTable');
+  await search.click({ timeout });
+  assert(await page.locator('#searchTable').isHidden(), 'Search did not close');
+
+  const viewport = page.viewportSize();
+  if (!viewport) return;
+  try {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.emulateMedia({ media: 'print' });
+    const fillsPage = await page.locator('.MainTable').first().evaluate(table => {
+      const main = table.querySelector('.MainTableRightColumn');
+      return main.getBoundingClientRect().width >= table.getBoundingClientRect().width * 0.95;
+    });
+    assert(fillsPage, 'The printed summary is constrained to the hidden shortcuts column');
+    await page.emulateMedia({ media: null });
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 860 });
+      if (width === 390) {
+        const shortcuts = page.locator('#recordShortcuts');
+        await shortcuts.click({ timeout });
+        assert(await page.locator('#appt_table').isVisible(), 'The shortcuts did not open on a narrow screen');
+        await shortcuts.click({ timeout });
+        assert(await page.locator('#recordLinks').isHidden(), 'The shortcuts did not close on a narrow screen');
+      }
+      const layout = await readView.evaluate(view => {
+        const left = view.querySelector('.leftSection').getBoundingClientRect();
+        const right = view.querySelector('.rightSection').getBoundingClientRect();
+        const clipped = [...view.querySelectorAll('li > .info')].some(el =>
+          el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1);
+        return { stacked: right.top >= left.bottom - 1, clipped };
+      });
+      assert(layout.stacked === (width < 961), 'Master Record sections did not adapt to the viewport');
+      assert(!layout.clipped, 'A Master Record value overflows its row');
+    }
+  } finally {
+    await page.emulateMedia({ media: null });
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function main() {
   const config = readConfig();
   const searchTerm = process.env.MASTER_RECORD_SEARCH || 'FAKE-';
@@ -172,6 +248,7 @@ async function main() {
   const browser = await launchBrowser(config);
   try {
     const context = await newContext(browser, config);
+    const checkScripts = await require('./lib/master-record-scripts').monitorRecordScripts(context);
     const schedulePage = await login(context, config, recorder);
     const { masterPage } = await openMasterRecord(context, schedulePage, recorder, {
       searchTerm, preferredDemographicNo, timeout,
@@ -183,6 +260,8 @@ async function main() {
     // recorded and thrown away.
     assertStrictPage(recorder, ['login', 'patient-search', 'master-record']);
 
+    await checkMasterRecordLayout(masterPage, timeout);
+    await checkScripts(masterPage);
     const items = dedupe(await catalogueLinks(masterPage));
     assert(items.length > 0, 'The Master Record offered no navigable links at all');
 
@@ -211,4 +290,4 @@ if (require.main === module) {
   runCheck({ name: 'master-record-tabs', run: main });
 }
 
-module.exports = { SKIP_ITEMS, main, openMasterRecord };
+module.exports = { SKIP_ITEMS, checkMasterRecordLayout, main, openMasterRecord };

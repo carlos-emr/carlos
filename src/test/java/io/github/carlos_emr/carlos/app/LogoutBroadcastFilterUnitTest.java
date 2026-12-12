@@ -258,6 +258,50 @@ class LogoutBroadcastFilterUnitTest {
         return (String) field.get(null);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardStaleLengthAndRetainOtherHeadersForBothScriptModes(boolean linked) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicEdit");
+        request.setContextPath("/carlos");
+        request.getSession().setAttribute("user", "123");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            req.setAttribute("carlosLinkedScripts", linked);
+            req.setAttribute("cspNonce", "testNonce");
+            res.setContentType("text/html;charset=UTF-8");
+            HttpServletResponse http = (HttpServletResponse) res;
+            http.addHeader("Content-Length", null);
+            http.addHeader("Content-Length", "4");
+            http.addHeader("Vary", "Accept-Language");
+            http.setIntHeader("X-Page", 1);
+            http.addIntHeader("X-Count", 2);
+            res.getWriter().write("body");
+        });
+
+        assertThat(response.getHeader("Content-Length")).isNull();
+        assertThat(response.getHeader("Vary")).isEqualTo("Accept-Language");
+        assertThat(response.getHeader("X-Page")).isEqualTo("1");
+        assertThat(response.getHeader("X-Count")).isEqualTo("2");
+        assertThat(response.getContentAsString()).startsWith("body<script")
+                .contains(linked ? "integrity=\"sha384-" : "nonce=\"testNonce\"");
+    }
+
+    @Test
+    void shouldLinkVerifiedSessionScriptForMigratedViews() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicEdit");
+        request.setContextPath("/carlos");
+        request.getSession().setAttribute("user", "123");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            req.setAttribute("carlosLinkedScripts", Boolean.TRUE);
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().write("<html><body>record</body></html>");
+        });
+
+        assertThat(response.getContentAsString()).contains("/js/carlos-logout.js", "integrity=\"sha384-",
+                "data-minutes=\"60\"", "data-message=\"").doesNotContain("(function()", "BroadcastChannel(");
+    }
+
     @Test
     @DisplayName("should append logout script when response is flushed during rendering")
     void shouldAppendLogoutScript_whenResponseIsFlushedDuringRendering() throws Exception {

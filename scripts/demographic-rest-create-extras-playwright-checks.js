@@ -7,7 +7,7 @@
  *
  * Step 1: an extra sent with a client-chosen demographicNo is linked to the new patient anyway: the
  * extension row carries the new demographic_no, the client's number gets no row, and the summary
- * endpoint shows the value as the patient's alternative phone. Before the fix the row was stored
+ * endpoint shows the value in the patient's cellPhone field. Before the fix the row was stored
  * under the number the client sent (or null), so the patient never showed it.
  * Step 2: an extra sent without a demographicNo is likewise stored under the new patient.
  * Step 3: an extra sent with the id of another patient's existing extension row is created as a new
@@ -32,12 +32,19 @@ async function workflow(s) {
   const programId = s.sql.value('SELECT id FROM program ORDER BY id LIMIT 1', []);
   h.assert(/^[1-9]\d*$/.test(programId), 'The install has no program to admit the new patient to');
 
-  const cellA = `${s.marker}-cellA`;
-  const cellB = `${s.marker}-cellB`;
+  // Only real phone syntax reaches demo_cell. Nonnumeric notes go to phoneComment.
+  const cellA = '+16135550184';
+  const cellB = '+16135550185';
+  const claimed = '+16135550186';
+  const numbers = [cellA, cellB, claimed];
+  const phoneRows = () => s.sql.value(
+    "SELECT COUNT(*) FROM demographicExt WHERE key_val='demo_cell' AND value IN (?,?,?)", numbers);
+  h.assert(phoneRows() === '0', 'The synthetic REST phone fixtures are already in use');
   const likeMarker = `${s.marker}%`;
   s.cleanup(() => {
-    // Extensions are matched by this run's marker value, wherever they were stored (the new patient,
-    // the client-chosen number, or no patient at all); patients and admissions by the marker last name.
+    // Never delete by phone number. Only the marked patients own these extension rows.
+    s.sql.execute(`DELETE FROM demographicExt WHERE demographic_no IN
+      (SELECT demographic_no FROM demographic WHERE last_name LIKE ?)`, [likeMarker]);
     s.sql.execute('DELETE FROM demographicExt WHERE value LIKE ?', [likeMarker]);
     s.sql.execute(`DELETE FROM admission WHERE client_id IN
       (SELECT demographic_no FROM demographic WHERE last_name LIKE ?)`, [likeMarker]);
@@ -46,6 +53,7 @@ async function workflow(s) {
       'Owned REST patients were not removed');
     h.assert(s.sql.value('SELECT COUNT(*) FROM demographicExt WHERE value LIKE ?', [likeMarker]) === '0',
       'Owned extension rows were not removed');
+    h.assert(phoneRows() === '0', 'A phone extension was left outside the owned patient rows');
   });
 
   const body = (lastName, extras) => ({
@@ -73,12 +81,12 @@ async function workflow(s) {
     const linked = s.sql.rows('SELECT key_val,value FROM demographicExt WHERE demographic_no=?', [patient]);
     h.assert(linked.length === 1 && linked[0][0] === 'demo_cell' && linked[0][1] === cellA,
       `The new patient's extension rows are ${JSON.stringify(linked)}, expected one demo_cell row`);
-    h.assert(count('SELECT COUNT(*) FROM demographicExt WHERE demographic_no=? AND value LIKE ?',
-      [CLIENT_CHOSEN_NO, likeMarker]) === 0, 'An extension row was stored under the demographic number the client chose');
+    h.assert(count('SELECT COUNT(*) FROM demographicExt WHERE demographic_no=? AND value=?',
+      [CLIENT_CHOSEN_NO, cellA]) === 0, 'An extension row was stored under the demographic number the client chose');
     const summary = await s.context.request.get(`${s.config.baseUrl}/ws/rs/demographics/summary/${patient}`);
     h.assert(summary.status() === 200, `summary expected HTTP 200, received ${summary.status()}`);
-    h.assert((await summary.json()).alternativePhone === cellA,
-      'The summary endpoint does not show the saved cell phone as the alternative phone');
+    h.assert((await summary.json()).cellPhone === '613-555-0184',
+      'The summary endpoint does not show the saved cell phone in the cellPhone field');
     await summary.dispose();
   });
 
@@ -111,7 +119,6 @@ async function workflow(s) {
     const victimExt = s.sql.value('SELECT id FROM demographicExt WHERE value=?', [victimValue]);
     h.assert(/^[1-9]\d*$/.test(victimExt), 'The victim extension fixture was not created');
 
-    const claimed = `${s.marker}-claimed`;
     const response = await s.context.request.post(endpoint, {
       data: body(`${s.marker}-D`, [{ id: Number(victimExt), ...extra('demo_cell', claimed, null) }]),
     });

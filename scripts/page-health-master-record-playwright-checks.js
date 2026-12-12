@@ -69,7 +69,7 @@ function assertPopupScope(links, hostUrl) {
 }
 
 async function assertPopupDestinations(page) {
-  const links = await page.locator('.MainTableLeftColumn a[onclick]').evaluateAll(elements => elements.map(link => ({
+  const links = await page.locator('.MainTableLeftColumn a[data-popup], .MainTableLeftColumn a[data-record-click="inbox"]').evaluateAll(elements => elements.map(link => ({
     href: link.getAttribute('href'), url: link.href, label: link.textContent.trim(),
   })));
   assertPopupScope(links, page.url());

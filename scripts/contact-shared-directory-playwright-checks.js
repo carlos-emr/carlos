@@ -87,8 +87,9 @@ async function workflow(s) {
   const [b,c]=ownedPatients;
   control=sql.value(`INSERT INTO Contact(type,lastName,firstName,deleted) VALUES('Contact',${q(marker+' Control')},'Unrelated',0); SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(control),'Control contact was not created');
-  sql.execute(`INSERT INTO DemographicContact(demographicNo,contactId,type,category,role,sdm,ec,consentToContact,active,note,deleted)
-    VALUES(${c.id},${control},2,'personal','Guardian','','',1,1,${q(marker+' CONTROL')},0)`);
+  sql.execute(`INSERT INTO DemographicContact
+    (facilityId,creator,created,updateDate,demographicNo,contactId,type,category,role,sdm,ec,consentToContact,active,note,deleted)
+    VALUES(0,${q(provider)},NOW(),NOW(),${c.id},${q(control)},2,'personal','Guardian','','',1,1,${q(marker+' CONTROL')},0)`);
   const controlState=()=>JSON.stringify({patient:sql.rows(`SELECT * FROM demographic WHERE demographic_no=${c.id}`),
     contact:sql.rows(`SELECT * FROM Contact WHERE id=${control}`),link:sql.rows(`SELECT * FROM DemographicContact WHERE demographicNo=${c.id} ORDER BY id`)});
   const unchanged=controlState();

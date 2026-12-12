@@ -713,14 +713,17 @@ public class Contact2Action extends ActionSupport {
 
         boolean editing = id != null && !id.isEmpty() && !"0".equals(id);
         Contact row = editing ? contactDao.find(Integer.parseInt(id)) : new Contact();
-        if (row != null) {
-            String error = saveDirectoryContact("contact.", contact, row, () -> {
-                if (editing) contactDao.merge(row);
-                else contactDao.persist(row);
-            });
-            if (error != null) return error;
-            if (!editing) id = String.valueOf(row.getId());
+        if (row == null || row.isDeleted()) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute("contactUnavailable", Boolean.TRUE);
+            return "cForm";
         }
+        String error = saveDirectoryContact("contact.", contact, row, () -> {
+            if (editing) contactDao.merge(row);
+            else contactDao.persist(row);
+        });
+        if (error != null) return error;
+        if (!editing) id = String.valueOf(row.getId());
 
         // slingshot the DemographicContact details back to the request.
         // the saveManage method is to difficult to re-engineer
@@ -851,13 +854,18 @@ public class Contact2Action extends ActionSupport {
             } else {
 
                 ProfessionalContact savedContact = proContactDao.find(contactId);
-                if (savedContact != null) {
-
-                    String error = saveDirectoryContact("pcontact.", contact, savedContact,
-                            () -> proContactDao.merge(savedContact));
-                    if (error != null) return error;
-                    contactRole = savedContact.getSpecialty();
+                if (savedContact == null || savedContact.isDeleted()) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    request.setAttribute("contactUnavailable", Boolean.TRUE);
+                    request.setAttribute("specialties", contactSpecialtyDao.findAll());
+                    request.setAttribute("contactType", contactType);
+                    request.setAttribute("demographicContactId", demographicContactId);
+                    return "pForm";
                 }
+                String error = saveDirectoryContact("pcontact.", contact, savedContact,
+                        () -> proContactDao.merge(savedContact));
+                if (error != null) return error;
+                contactRole = savedContact.getSpecialty();
             }
 
             // Otherwise this is a new contact
@@ -954,6 +962,9 @@ public class Contact2Action extends ActionSupport {
                     "cellPhone", "workPhone", "workPhoneExtension", "fax");
             write.run();
         }, row::getId);
+        // The returned editor is bound to the submitted object, not the persisted copy.
+        // Its next save must update this same directory row.
+        bound.setId(row.getId());
         return null;
     }
 

@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -108,7 +107,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
      * Processes a demographic add form POST, persisting all related records and
      * setting response attributes for the view template.
      *
-     * @return {@code "success"}, {@code "duplicate"}, or {@code "methodNotAllowed"}
+     * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, or {@code "methodNotAllowed"}
      * @throws SecurityException if the session is missing or the provider lacks
      *                           {@code _demographic} write privilege
      */
@@ -150,6 +149,10 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             return addRecord(loggedInInfo, claim);
+        } catch (DemographicConsentInput.InvalidChoiceException invalid) {
+            request.setAttribute("invalidConsent", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
         } catch (RuntimeException e) {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
@@ -163,8 +166,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
     }
 
     /**
-     * Builds, validates and stores the new patient and its related rows. The patient and its
-     * contact fields and phone originals commit together (the later related writes are separate), so the claim is told the
+     * Builds, validates and stores the new patient and its related rows. The patient, consent,
+     * contact fields and original phone values commit together. The claim is told the
      * patient was saved as soon as that row exists: a later failure must not let a repeat of the
      * form register the patient a second time.
      */
@@ -337,6 +340,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
             }
         }
 
+        // Check the entire submission before registration commits and spends the form token.
+        boolean useConsent = CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true");
+        PatientConsentManager patientConsents = useConsent ? SpringUtils.getBean(PatientConsentManager.class) : null;
+        List<DemographicConsentInput> consentChoices = useConsent
+                ? DemographicConsentInput.parse(patientConsents.getActiveConsentTypes(), request::getParameterValues, false)
+                : List.of();
+
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
@@ -344,6 +354,12 @@ public class DemographicAddRecord2Action extends ActionSupport {
                 claim.storageStarted();
             }
             demographicDao.save(demographic);
+            for (DemographicConsentInput input : consentChoices) {
+                if (!patientConsents.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
+                        input.typeId(), true, input.choice() == DemographicConsentInput.Choice.OPT_OUT)) {
+                    throw new IllegalStateException("Consent was not recorded during patient registration");
+                }
+            }
             DemographicPhoneForm.saveExtrasAndOriginals(request, demographic, proNo, new LinkedHashMap<>(),
                     phones, demographicExtDao);
         });
@@ -357,28 +373,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
         // --- DemographicCust (built and checked before the save above) ---
         demographicCust.setId(demographic.getDemographicNo());
         demographicCustDao.persist(demographicCust);
-
-        // --- Patient consents ---
-        if (CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            List<ConsentType> consentTypes = patientConsentManager.getActiveConsentTypes();
-            boolean explicitConsent = Boolean.TRUE;
-            for (ConsentType consentType : consentTypes) {
-                String type = consentType.getType();
-                String consentRecord = request.getParameter(type);
-                if (consentRecord != null) {
-                    boolean optOut;
-                    try {
-                        optOut = Integer.parseInt(consentRecord) == 1;
-                    } catch (NumberFormatException e) {
-                        logger.warn("DemographicAddRecord2Action: invalid consent value={}, defaulting to false", LogSafe.sanitize(consentRecord));
-                        optOut = false;
-                    }
-                    patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
-                            consentType.getId(), explicitConsent, optOut);
-                }
-            }
-        }
 
         // --- DemographicExt keys ---
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "aboriginal", request.getParameter("aboriginal"), "");

@@ -187,7 +187,7 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         /** Registers all SpringUtils beans needed by execute(). */
         private void registerSpringBeans() {
             replaceSpringUtilsBean(OscarLogDao.class, mockOscarLogDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(UserPropertyDAO.class, mockUserPropertyDAO);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);
@@ -215,6 +215,14 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             String result = executeAction(action);
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        @Test
+        void shouldKeepTheScriptAndDirectoryOptionsOnPhonePostback() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("recordScripts")).isInstanceOf(MasterRecordScriptOptions.class);
+            assertThat(mockRequest.getAttribute("countryList")).isEqualTo(java.util.List.of());
         }
 
         @Test

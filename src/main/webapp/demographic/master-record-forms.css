@@ -1,0 +1,125 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* OSCAR 19 palette shared by the registration, summary and update screens. */
+#addDemographicPage, #editDemographicWrapper {
+    --record-title: #003399;
+    --record-heading: #ccccff;
+    --record-panel: #eeeeff;
+    --record-ink: #172b45;
+}
+
+body#demographiceditdemographic .demographicSection > h3,
+#editDemographicWrapper .category_table_heading > td,
+#addDemographicPage .record-heading {
+    background: var(--record-heading);
+    color: var(--record-ink);
+    text-align: left;
+    font: 650 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    padding: 0 5px;
+    margin: 0;
+}
+
+.demographicSection > h3 > i,
+.category_table_heading h3 > i,
+#addDemographicPage .record-heading > i {
+    width: 16px;
+    margin-right: 4px;
+    text-align: center;
+}
+:is(#addDemographicTbl, #editDemographic) img[id$="_cal"] {
+    box-sizing: content-box;
+    padding: 4px 3px;
+    cursor: pointer;
+}
+#addDemographicPage a { color: #154e87; }
+#addDemographicTbl .btn-outline-secondary { color: #364961; }
+#addDemographicTbl .btn-outline-secondary:hover { color: white; background: #364961; }
+#addDemographicTbl .text-danger { --bs-danger-rgb: 162, 26, 40; }
+#addDemographicTbl .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#addDemographicTbl .col-12:has(> input[type="submit"]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+#addDemographicPage {
+    color: var(--record-ink);
+    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+
+#addDemographicPage .card {
+    border: 0;
+    border-radius: 0;
+}
+
+#addDemographicPage .record-title {
+    background: var(--record-title);
+    color: white;
+    border-radius: 0;
+    padding: 5px 9px;
+}
+
+#addDemographicPage .record-title h1 {
+    font-size: 17px;
+    font-weight: 650;
+}
+
+#addDemographicTbl {
+    background: var(--record-panel);
+    border: 1px solid var(--record-heading);
+}
+
+#addDemographicTbl .row {
+    --bs-gutter-x: 8px;
+    margin-inline: 0;
+    padding-block: 1px;
+}
+
+#addDemographicTbl .row.mb-2 {
+    /* Bootstrap's mb-2 utility uses !important, including on the nested rows. */
+    margin-bottom: 0 !important;
+}
+
+#addDemographicTbl .col-form-label {
+    font-size: 12px;
+}
+
+#addDemographicTbl :is(.form-control, .form-select, .btn) {
+    font-size: 13px;
+    min-height: 26px;
+    border-radius: 3px;
+    padding-block: 2px;
+}
+
+#addDemographicTbl :is(.form-control, .form-select) {
+    padding-left: 5px;
+    border-color: #aec0d6;
+}
+
+#addDemographicTbl .btn-primary {
+    --bs-btn-bg: #337ab7;
+    --bs-btn-border-color: #337ab7;
+    --bs-btn-hover-bg: #285b89;
+    --bs-btn-hover-border-color: #285b89;
+}
+
+#addDemographicTbl #referralDocNoCell a { white-space: nowrap; }
+#addDemographicTbl .record-custom :is(select, input[type="text"]) {
+    width: 100%;
+    min-height: 26px;
+    padding: 2px 5px;
+    border: 1px solid #aec0d6;
+    border-radius: 3px;
+}
+
+#addDemographicTbl .record-submit { padding-block: 4px; background: white; }
+
+@media (max-width: 575px) {
+    #addDemographicTbl .text-end { text-align: left !important; }
+    #addDemographicTbl .col-form-label { margin-top: 3px; }
+    #addDemographicTbl :is(.form-control, .form-select, .btn) { min-height: 32px; }
+}
+
+@media print {
+    #addDemographicPage .record-title,
+    #addDemographicPage .record-heading { background: white; color: black; }
+}

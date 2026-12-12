@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.16,
-    "sourceBlob": "e2e51ffb92fca75a2d164d2e4863ffdaeadce8c0",
-    "instructions": 96.81,
-    "branches": 80.64
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 89.0625,
+    "sourceBlob": "f97fd1082792ca93c0f8d35993c97e6b90cf516d"
   },
-  "evidenceSha256": "f5ba8c77d90c36d186fa1de6181e9594c7519548dec1f5b95b0f306aa3c2422c"
+  "evidenceSha256": "287931b9f84f73144556b91a3ce24b161fe98bba29ca198aac4caed40ae2d0ad"
 }

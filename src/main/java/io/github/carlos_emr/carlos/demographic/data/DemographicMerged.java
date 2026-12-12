@@ -39,23 +39,17 @@
 
 package io.github.carlos_emr.carlos.demographic.data;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -65,7 +59,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
  */
 public class DemographicMerged {
 
-    Logger logger = MiscUtils.getLogger();
     private DemographicMergedDao dao = SpringUtils.getBean(DemographicMergedDao.class);
     private SecObjPrivilegeDao secObjPrivilegeDao = SpringUtils.getBean(SecObjPrivilegeDao.class);
     private RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
@@ -210,21 +203,7 @@ public class DemographicMerged {
      * deliver data (an incoming lab) must leave it unresolved rather than attach it to an arbitrary member.
      */
     public Integer findHead(Integer demographic_no) {
-        Set<Integer> visited = new HashSet<>();
-        Integer current = demographic_no;
-        while (visited.add(current)) {
-            Integer next = null;
-            for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dao.findCurrentByDemographicNo(current)) {
-                next = dm.getMergedTo();
-            }
-            if (next == null) {
-                return current;
-            }
-            current = next;
-        }
-        logger.warn("Merge cycle detected in demographic_merged chain starting at demographic {}",
-                LogSafe.sanitizeObject(demographic_no));
-        return null;
+        return new DemographicMergeResolver(dao).legacyHead(demographic_no);
     }
 
     public boolean hasMergedChildren(int patient) {
@@ -232,21 +211,6 @@ public class DemographicMerged {
     }
 
     public ArrayList<String> getTail(String demographic_no) {
-        int head = Integer.parseInt(demographic_no);
-        var records = new ArrayList<String>();
-        var remaining = new ArrayDeque<Integer>();
-        Set<Integer> seen = new HashSet<>();
-        seen.add(head);
-        remaining.add(head);
-        while (!remaining.isEmpty()) {
-            for (var link : dao.findCurrentByMergedTo(remaining.remove())) {
-                int child = link.getDemographicNo();
-                if (seen.add(child)) {
-                    records.add(Integer.toString(child));
-                    remaining.add(child);
-                }
-            }
-        }
-        return records;
+        return new DemographicMergeResolver(dao).getTail(Integer.parseInt(demographic_no));
     }
 }

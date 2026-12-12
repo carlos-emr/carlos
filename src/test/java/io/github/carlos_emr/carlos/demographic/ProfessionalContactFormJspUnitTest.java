@@ -40,8 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The professional contact form (demographic/addEditProfessionalContact.jsp) hands a saved contact back to the Health
- * Care Team panel, with its name and specialty, from its own script (#4986). A contact named O'Brien has to reach the
- * panel like any other, so every value the script quotes passes through the JavaScript encoder. Unit tests have no EL
+ * Care Team panel, with its name and specialty, through a linked script (#4986). A contact named O'Brien has to reach the
+ * panel like any other, so each data value passes through the HTML attribute encoder. Unit tests have no EL
  * implementation, so this reads the page.
  *
  * @since 2026-10-18
@@ -53,10 +53,13 @@ class ProfessionalContactFormJspUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp");
 
-    /** The EL expressions that the page's script quotes as string values: {@code var x = '${...}';}. */
-    private static List<String> quotedScriptValues() throws IOException {
-        String page = Files.readString(PAGE, StandardCharsets.UTF_8).replaceAll("(?s)<%--.*?--%>", "");
-        Matcher value = Pattern.compile("var\\s+\\w+\\s*=\\s*'(\\$\\{[^}]*\\})'").matcher(page);
+    /** Values supplied to the linked script through its data attributes. */
+    private static List<String> scriptInputs() throws IOException {
+        String page = Files.readString(PAGE, StandardCharsets.UTF_8);
+        int start = page.indexOf("/js/demographic/professional-contact-editor.js");
+        assertThat(start).as("linked professional contact editor").isNotNegative();
+        String attributes = page.substring(start, page.indexOf("></script>", start));
+        Matcher value = Pattern.compile("data-[a-z-]+=\"(\\$\\{[^}]+})\"").matcher(attributes);
         List<String> values = new ArrayList<>();
         while (value.find()) {
             values.add(value.group(1));
@@ -65,38 +68,39 @@ class ProfessionalContactFormJspUnitTest {
     }
 
     @Test
-    void shouldHandBackTheSavedNameAndSpecialty_throughTheJavaScriptEncoder() throws IOException {
-        assertThat(quotedScriptValues()).contains(
-                "${carlos:forJavaScript(requestScope.contactName)}",
-                "${carlos:forJavaScript(requestScope.contactRole)}",
-                "${carlos:forJavaScript(requestScope.contactId)}");
+    void shouldHandBackTheSavedNameAndSpecialty_throughTheHtmlAttributeEncoder() throws IOException {
+        assertThat(scriptInputs()).contains(
+                "${carlos:forHtmlAttribute(requestScope.contactName)}",
+                "${carlos:forHtmlAttribute(requestScope.contactRole)}",
+                "${carlos:forHtmlAttribute(requestScope.contactId)}");
     }
 
     @Test
-    void shouldQuoteNoValueInThePageScript_withoutTheJavaScriptEncoder() throws IOException {
-        List<String> values = quotedScriptValues();
-        assertThat(values).as("the values the page's script quotes").hasSizeGreaterThanOrEqualTo(8)
-                .allSatisfy(value -> assertThat(value).startsWith("${carlos:forJavaScript("));
+    void shouldEncodeEveryDynamicAttribute_onTheLinkedEditorScript() throws IOException {
+        List<String> values = scriptInputs();
+        assertThat(values).as("data attributes on the editor script").hasSizeGreaterThanOrEqualTo(11)
+                .allSatisfy(value -> assertThat(value).startsWith("${carlos:forHtmlAttribute("));
     }
 
     @Test
     void shouldHandTheContactToTheContactsEditorRow_throughTheEncodedParentFields() throws IOException {
         // #4987: the Contacts editor has no popUpData, so the form fills the row the search was opened for.
-        assertThat(quotedScriptValues()).contains(
-                "${carlos:forJavaScript(param.parentForm)}",
-                "${carlos:forJavaScript(param.parentElementId)}",
-                "${carlos:forJavaScript(param.parentElementName)}");
+        assertThat(scriptInputs()).contains(
+                "${carlos:forHtmlAttribute(param.parentForm)}",
+                "${carlos:forHtmlAttribute(param.parentElementId)}",
+                "${carlos:forHtmlAttribute(param.parentElementName)}");
         String page = Files.readString(PAGE, StandardCharsets.UTF_8);
-        assertThat(page).contains("typeof opener.popUpData === 'function'", "fillParentFields(contactId, contactName, contactType)")
-                .contains(
+        assertThat(Files.readString(Path.of("src/main/webapp/js/demographic/professional-contact-editor.js")))
+                .contains("typeof opener.popUpData === 'function'", "fillParentFields(contactId, contactName, contactType)");
+        assertThat(page).contains(
                 "name=\"parentForm\" value=\"${carlos:forHtmlAttribute(param.parentForm)}\"",
                 "name=\"parentElementId\" value=\"${carlos:forHtmlAttribute(param.parentElementId)}\"",
                 "name=\"parentElementName\" value=\"${carlos:forHtmlAttribute(param.parentElementName)}\"");
     }
 
     @Test
-    void shouldKeepANameWithAnApostrophe_inOneScriptString() {
-        assertThat(SafeEncode.forJavaScript("O'Brien, Team"))
-                .doesNotContain("'").isEqualTo("O\\x27Brien,\\x20Team");
+    void shouldKeepANameWithAnApostrophe_inOneAttribute() {
+        assertThat(SafeEncode.forHtmlAttribute("O'Brien, Team"))
+                .doesNotContain("'").contains("Brien, Team");
     }
 }

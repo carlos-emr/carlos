@@ -58,24 +58,12 @@ public class DemographicSets {
     }
 
     public void addDemographicSet(String setName, String demographic) {
-        List<String> list = new ArrayList<String>();
-        list.add(demographic);
-        addDemographicSet(setName, list);
+        addDemographicSet(setName, List.of(demographic));
     }
 
     public void addDemographicSet(String setName, List<String> demoList) {
-
-        for (int i = 0; i < demoList.size(); i++) {
-            String demographicNo = demoList.get(i);
-            io.github.carlos_emr.carlos.commn.model.DemographicSets ds = new io.github.carlos_emr.carlos.commn.model.DemographicSets();
-            ds.setName(setName);
-            ds.setDemographicNo(Integer.parseInt(demographicNo));
-            ds.setArchive("0");
-            demographicSetsDao.persist(ds);
-        }
-
+        demographicSetsDao.addActiveMembers(setName, demoList.stream().map(Integer::valueOf).toList());
     }
-
 
     public List<String> getDemographicSet(String setName) {
         List<String> retval = new ArrayList<String>();

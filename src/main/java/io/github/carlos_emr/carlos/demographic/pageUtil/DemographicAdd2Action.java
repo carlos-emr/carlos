@@ -25,13 +25,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
-import io.github.carlos_emr.carlos.commn.model.CountryCode;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
@@ -109,8 +107,7 @@ public class DemographicAdd2Action extends ActionSupport {
         String defaultCity = "ON".equals(prov) && "N".equals(billingCentre) ? "Toronto" : "";
 
         // --- Country codes ---
-        CountryCodeDao ccDAO = SpringUtils.getBean(CountryCodeDao.class);
-        List<CountryCode> countryList = ccDAO.getAllCountryCodes();
+        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
 
         // --- HC Type ---
         UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
@@ -150,6 +147,7 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Set request attributes ---
         request.setAttribute("curUser_no", curUser_no);
         request.setAttribute("oscarProps", oscarProps);
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps, false));
         request.setAttribute("prov", prov);
         request.setAttribute("curYear", curYear);
         request.setAttribute("curMonth", curMonth);
@@ -157,7 +155,6 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("billingCentre", billingCentre);
         request.setAttribute("defaultCity", defaultCity);
         request.setAttribute("countryList", countryList);
-        request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("userPropertyDAO", userPropertyDAO);
         request.setAttribute("HCType", HCType);
         request.setAttribute("defaultProvince", defaultProvince);

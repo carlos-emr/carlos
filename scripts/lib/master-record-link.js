@@ -24,7 +24,8 @@ function masterRecordLink(master, ...urlFragments) {
   }
   const href = urlFragments.map(fragment => `[href*="${fragment}"]`).join('');
   const onclick = urlFragments.map(fragment => `[onclick*="${fragment}"]`).join('');
-  return master.locator(`.patient-nav a${href}, a${onclick}, a${href}[onclick*="this.href"]`);
+  const popup = urlFragments.map(fragment => `[data-popup-url*="${fragment}"]`).join('');
+  return master.locator(`a${popup}, a${href}[data-popup], .patient-nav a${href}, a${onclick}, a${href}[onclick*="this.href"]`);
 }
 
 module.exports = { masterRecordLink };

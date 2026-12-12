@@ -490,7 +490,9 @@ public class LogoutBroadcastFilter implements Filter {
                               String contextPath, Locale locale)
             throws IOException {
 
-        String script = buildScript(contextPath, locale, cspNonce(request));
+        String script = Boolean.TRUE.equals(request.getAttribute("carlosLinkedScripts"))
+                ? linkedScript(contextPath, locale)
+                : buildScript(contextPath, locale, cspNonce(request));
 
         if (delegatingResponse.isResponseWriterObtained()) {
             writeScriptToWriter(delegatingResponse, script);
@@ -690,6 +692,16 @@ public class LogoutBroadcastFilter implements Filter {
 
                 "})();" +
                 "</script>";
+    }
+
+    /** Supplies the same session behaviour without executable markup on migrated MVC views. */
+    private String linkedScript(String contextPath, Locale locale) {
+        String context = SafeEncode.forHtmlAttribute(contextPath);
+        return "<script src=\"" + context + "/js/carlos-logout.js\""
+                + " integrity=\"sha384-2LXMri6Wzw/T4d1KQT93vmuDU1P4OHIaOG4gLVuwAxrjsMUlUSZTMUox1HASW4tq\""
+                + " data-context-path=\"" + context + "\""
+                + " data-minutes=\"" + getInactivityLimitMins() + "\""
+                + " data-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }
 
     /**

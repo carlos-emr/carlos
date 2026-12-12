@@ -14,7 +14,6 @@
 
 <%@ page import="io.github.carlos_emr.carlos.commn.OtherIdManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
@@ -25,7 +24,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
@@ -33,7 +31,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
@@ -56,7 +53,6 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -99,7 +95,6 @@
     List<CareTeamProviderOptions.Option> midwifeOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("midwifeOptions");
     List<CareTeamProviderOptions.Option> residentOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("residentOptions");
     List<CareTeamProviderOptions.Option> enrolledToOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("enrolledToOptions");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
     String privacyConsent = (String) request.getAttribute("privacyConsent");
@@ -122,7 +117,6 @@
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
     WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
     DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
@@ -131,16 +125,13 @@
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
-    
+
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -171,7 +162,7 @@
         selectableWaitingLists = java.util.Collections.emptyList();
     }
     String wLReadonly = selectableWaitingLists.isEmpty() ? "readonly" : "";
-    
+
     String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
     if (warningLevel == null) warningLevel = "0";
 
@@ -181,7 +172,7 @@
     java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
     LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
     LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
+
     // View section variables also used in edit sections
     String hasPrimaryCarePhysician = "N/A";
     String employmentStatus = "N/A";
@@ -204,11 +195,11 @@
         propDemoExt = demographicExt.split("\\|");
     }
 
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     int nStrShowLen = 20;
     String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
@@ -241,7 +232,7 @@
     String birthMonth = (String) request.getAttribute("birthMonth");
     String birthDate = (String) request.getAttribute("birthDate");
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
+
     // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -252,6 +243,9 @@
                                                     <oscar:oscarPropertiesCheck
                                                             property="DEMOGRAPHIC_PATIENT_CLINIC_STATUS" value="true">
 
+                                                        <tr class="category_table_heading">
+                                                            <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3></td>
+                                                        </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b>
                                                                 <% if (oscarProps.getProperty("demographicLabelDoctor") != null) {
@@ -332,13 +326,14 @@
                                                                     }
 
                                                                 %> <select name="r_doctor" <%=getDisabled("r_doctor")%>
-                                                                           onChange="changeRefDoc()"
+                                                                           data-record-change="referral"
                                                                            style="width: 200px">
                                                                 <option value=""></option>
                                                                 <% for (int k = 0; k < vecRef.size(); k++) {
                                                                     prop = (Properties) vecRef.get(k);
                                                                 %>
                                                                 <option
+                                                                        data-referral-no="<%=SafeEncode.forHtmlAttribute(prop.getProperty("referral_no"))%>"
                                                                         value="<%=SafeEncode.forHtmlAttribute(prop.getProperty("last_name")+","+prop.getProperty("first_name"))%>"
                                                                         <%=prop.getProperty("referral_no").equals(rdohip) ? "selected" : ""%>>
                                                                     <%=SafeEncode.forHtmlContent(prop.getProperty("last_name") + "," + prop.getProperty("first_name"))%>
@@ -347,24 +342,7 @@
 
                                                                 %>
                                                             </select>
-                                                                <script type="text/javascript" language="Javascript">
-                                                                    //<!--
-                                                                    function changeRefDoc() {
-//alert(document.updatedelete.r_doctor.value);
-                                                                        var refName = document.updatedelete.r_doctor.options[document.updatedelete.r_doctor.selectedIndex].value;
-                                                                        var refNo = "";
-                                                                        <% for(int k=0; k<vecRef.size(); k++) {
-  		prop= (Properties) vecRef.get(k);
-  	%>
-                                                                        if (refName == "<%=SafeEncode.forJavaScript(prop.getProperty("last_name")+","+prop.getProperty("first_name"))%>") {
-                                                                            refNo = '<%=SafeEncode.forJavaScript(prop.getProperty("referral_no", ""))%>';
-                                                                        }
-                                                                        <% } %>
-                                                                        document.updatedelete.r_doctor_ohip.value = refNo;
-                                                                    }
 
-                                                                    //-->
-                                                                </script>
                                                                 <% } else {%> <input type="text" name="r_doctor"
                                                                                      size="30"
                                                                                      maxlength="40" <%=getDisabled("r_doctor")%>
@@ -377,7 +355,7 @@
                                                                                     size="20" maxlength="6"
                                                                                     value="<%=SafeEncode.forHtmlAttribute(rdohip)%>"> <% if ("ON".equals(prov)) { %>
                                                                 <a
-                                                                        href="javascript:referralScriptAttach2('r_doctor_ohip','r_doctor')"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/>
+                                                                        href="#" data-record-click="referral-search"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/>
                                                                     #</a> <% } %>
                                                             </td>
                                                         </tr>
@@ -389,6 +367,9 @@
                                                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_ROSTERING"
                                                                                 value="true">
 
+                                                        <tr class="category_table_heading">
+                                                            <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h3></td>
+                                                        </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formRosterStatus"/>:
                                                             </b></td>
@@ -403,7 +384,7 @@
                                                                        value="<%=SafeEncode.forHtmlAttribute(rosterStatus)%>"/>
                                                                 <select id="roster_status" name="roster_status"
                                                                         style="width: 120px;" <%=getDisabled("roster_status")%>
-                                                                        onchange="checkRosterStatus2(); updateEnrolledTo();">
+                                                                        data-record-change="roster">
                                                                     <option value=""></option>
                                                                     <option value="RO"
                                                                             <%="RO".equals(rosterStatus) ? " selected" : ""%>>
@@ -433,7 +414,7 @@
                                                                 <security:oscarSec roleName="<%=roleName$%>"
                                                                                    objectName="_admin.demographic"
                                                                                    rights="r" reverse="<%=false%>">
-                                                                    <input type="button" onClick="newStatus1();"
+                                                                    <input type="button" data-record-click="new-status1"
                                                                            value="<fmt:message key="demographic.demographiceditdemographic.btnAddNew"/>">
                                                                 </security:oscarSec>
                                                             </td>
@@ -559,7 +540,7 @@
                                                                    value="<%=SafeEncode.forHtmlAttribute(patientStatus)%>">
                                                             <select name="patient_status"
                                                                     style="width: 120px" <%=getDisabled("patient_status")%>
-                                                                    onChange="updatePatientStatusDate()">
+                                                                    data-record-change="update-patient-status-date">
                                                                 <option value="AC"
                                                                         <%="AC".equals(patientStatus) ? " selected" : ""%>>
                                                                     <fmt:message key="demographic.demographiceditdemographic.optActive"/></option>
@@ -588,7 +569,7 @@
                                                             <security:oscarSec roleName="<%=roleName$%>"
                                                                                objectName="_admin.demographic"
                                                                                rights="r" reverse="<%=false%>">
-                                                                <input type="button" onClick="newStatus();"
+                                                                <input type="button" data-record-click="new-status"
                                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnAddNew"/>">
                                                             </security:oscarSec>
                                                         </td>
@@ -671,7 +652,7 @@
                                                             %>
                                                             <select name="paper_chart_archived"
                                                                     id="paper_chart_archived" <%=getDisabled("paper_chart_archived")%>
-                                                                    onChange="updatePaperArchive()">
+                                                                    data-record-change="update-paper-archive">
                                                                 <option value="" <%="".equals(paperChartIndicator) ? " selected" : ""%>>
                                                                 </option>
                                                                 <option value="NO" <%="NO".equals(paperChartIndicator) ? " selected" : ""%>>
@@ -821,6 +802,11 @@
                                                         if (hasDemoExt) {
                                                             boolean bExtForm = oscarProps.getProperty("demographicExtForm") != null ? true : false;
                                                             String[] propDemoExtForm = bExtForm ? (oscarProps.getProperty("demographicExtForm", "").split("\\|")) : null;
+                                                            %>
+                                                            <tr class="category_table_heading">
+                                                                <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h3></td>
+                                                            </tr>
+                                                            <%
                                                             for (int k = 0; k < propDemoExt.length; k = k + 2) {
                                                     %>
                                                     <tr valign="top">
@@ -874,16 +860,14 @@
 
                                                         <tr valign="top">
                                                             <td colspan="4">
-                                                                <table id="privacyConsentTable">
+                                                                <table role="presentation" id="privacyConsentTable">
                                                                     <tr id="privacyConsentHeading"
                                                                         class="category_table_heading"
-                                                                        style="display:none;">
-                                                                        <th class="alignLeft" colspan="4">Privacy
-                                                                            Consent
-                                                                        </th>
+                                                                        <c:if test="${not masterRecord.programConsent and empty consentTypes}">hidden</c:if>>
+                                                                        <td class="alignLeft" colspan="4"><h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="web.record.details.privacyConsent"/></h3></td>
                                                                     </tr>
 
-                                                                    <% if (showConsentsThisTime) { %>
+                                                                    <c:if test="${masterRecord.programConsent}">
                                                                     <tr>
                                                                         <td width="30%">
                                                                             <input type="hidden" name="usSignedOrig"
@@ -924,19 +908,19 @@
                                                                                        id="usSignedYes"
                                                                                        value="signed" <%=usSigned.equals("signed") ? "checked" : ""%>>
                                                                                 <label style="font-weight:bold;"
-                                                                                       for="usSigned">U.S. Resident
+                                                                                       for="usSignedYes">U.S. Resident
                                                                                     Consent Form Signed </label>
 
                                                                                 <input type="radio" name="usSigned"
                                                                                        id="usSignedNo"
                                                                                        value="unsigned" <%=usSigned.equals("unsigned") ? "checked" : ""%>>
                                                                                 <label style="font-weight:bold;"
-                                                                                       for="usSigned">U.S. Resident
+                                                                                       for="usSignedNo">U.S. Resident
                                                                                     Consent Form NOT Signed</label>
                                                                             </div>
                                                                         </td>
                                                                     </tr>
-                                                                    <% } %>
+                                                                    </c:if>
 
                                                                         <%-- This block of code was designed to eventually manage all of the patient consents. --%>
                                                                     <oscar:oscarPropertiesCheck
@@ -957,7 +941,7 @@
                                                                                 id="${ count.index }">
                                                                                 <td class="alignRight"
                                                                                     style="width:16%;vertical-align:top;">
-                                                                                    <div style="font-weight:bold;white-space:nowrap;">
+                                                                                    <div id="consentName_${count.index}" style="font-weight:bold;">
                                                                                         ${carlos:forHtml(consentType.name)}
                                                                                     </div>
 
@@ -984,44 +968,45 @@
                                                                                     ${carlos:forHtml(consentType.description)}
                                                                                 </td>
 
-                                                                                <td id="consentStatusDate"
-                                                                                    style="width:31%;vertical-align:top;">
-                                                                                    <input type="radio"
-                                                                                           name="${ consentType.type }"
-                                                                                           id="optin_${ consentType.type }"
-                                                                                           value="0"
-                                                                                            <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
-                                                                                                ${carlos:forHtml('checked')}
-                                                                                            </c:if>
-                                                                                    />
-                                                                                    <label for="optin_${ consentType.type }"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
-                                                                                    <input type="radio"
-                                                                                           name="${ consentType.type }"
-                                                                                           id="optout_${ consentType.type }"
-                                                                                           value="1"
-                                                                                            <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
-                                                                                                ${carlos:forHtml('checked')}
-                                                                                            </c:if>
-                                                                                    />
-                                                                                    <label for="optout_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.optOut"/></label>
-                                                                                    <fmt:message key="demographic.demographiceditdemographic.clear" var="consentClearLabel"/>
-                                                                                    <input type="button"
-                                                                                           name="clearRadio_${carlos:forHtmlAttribute(consentType.type)}_btn"
-                                                                                           onclick="consentClearBtn('${carlos:forJavaScript(consentType.type)}')"
-                                                                                           value="${carlos:forHtmlAttribute(consentClearLabel)}"/>
+                                                                                <td style="width:31%;vertical-align:top;">
+                                                                                    <fieldset>
+                                                                                        <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
+                                                                                        <input type="radio"
+                                                                                               name="${ consentType.type }"
+                                                                                               id="optin_${ consentType.type }"
+                                                                                               value="0"
+                                                                                                <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
+                                                                                                    ${carlos:forHtml('checked')}
+                                                                                                </c:if>
+                                                                                        />
+                                                                                        <label for="optin_${ consentType.type }"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
+                                                                                        <input type="radio"
+                                                                                               name="${ consentType.type }"
+                                                                                               id="optout_${ consentType.type }"
+                                                                                               value="1"
+                                                                                                <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
+                                                                                                    ${carlos:forHtml('checked')}
+                                                                                                </c:if>
+                                                                                        />
+                                                                                        <label for="optout_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.optOut"/></label>
+                                                                                        <fmt:message key="demographic.demographiceditdemographic.clear" var="consentClearLabel"/>
+                                                                                        <input type="button"
+                                                                                               name="clearRadio_${carlos:forHtmlAttribute(consentType.type)}_btn"
+                                                                                               data-record-click="clear-consent" data-consent="${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               value="${carlos:forHtmlAttribute(consentClearLabel)}"/>
 
-                                                                                        <%-- Was this consent set by the user? Or by the database?  --%>
-                                                                                    <input type="hidden"
-                                                                                           name="consentPreset_${consentType.type}"
-                                                                                           id="consentPreset_${consentType.type}"
-                                                                                           value="${ not empty patientConsent }"/>
+                                                                                            <%-- Was this consent set by the user? Or by the database?  --%>
+                                                                                        <input type="hidden"
+                                                                                               name="consentPreset_${consentType.type}"
+                                                                                               id="consentPreset_${consentType.type}"
+                                                                                               value="${ not empty patientConsent }"/>
 
-                                                                                        <%-- This consent will be labeled for delete when the clear button is clicked. --%>
-                                                                                    <input type="hidden"
-                                                                                           name="deleteConsent_${consentType.type}"
-                                                                                           id="deleteConsent_${consentType.type}"
-                                                                                           value="0"/>
-
+                                                                                            <%-- This consent will be labeled for delete when the clear button is clicked. --%>
+                                                                                        <input type="hidden"
+                                                                                               name="deleteConsent_${consentType.type}"
+                                                                                               id="deleteConsent_${consentType.type}"
+                                                                                               value="0"/>
+                                                                                    </fieldset>
                                                                                 </td>
 
                                                                             </tr>
@@ -1081,13 +1066,11 @@
 
                                                         <tr valign="top">
                                                             <td colspan="4">
-                                                                <table border="0" cellspacing="0" cellpadding="0"
-                                                                       width="100%" id="waitingListTable">
+                                                                <table role="presentation" class="w-100" id="waitingListTable">
 
                                                                     <tr id="waitingListHeading"
                                                                         class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft">Waiting List
-                                                                        </th>
+                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h3></td>
                                                                     </tr>
                                                                     <tr>
                                                                         <td align="right" nowrap><b>
@@ -1183,11 +1166,9 @@
 
                                                         <tr>
                                                             <td colspan="4">
-                                                                <table style="width:100%;">
+                                                                <table role="presentation" style="width:100%;">
                                                                     <tr class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft">Program
-                                                                            Admissions
-                                                                        </th>
+                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></td>
                                                                     </tr>
                                                                     <tr>
                                                                         <td><b>Residential Status:</b></td>
@@ -1197,7 +1178,7 @@
                                                                                 <%
                                                                                     String _pvid = loggedInInfo.getLoggedInProviderNo();
                                                                                     ProgramManager tempPm = SpringUtils.getBean(ProgramManager.class);
-                                                                                    
+
                                                                                     // Get providers's programs for permission checking - recreating getActiveProviderPrograms logic
                                                                                     Set<Program> pset = new HashSet<Program>();
                                                                                     for (Program providerProgram : tempPm.getProgramDomain(_pvid)) {
@@ -1205,7 +1186,7 @@
                                                                                             pset.add(providerProgram);
                                                                                         }
                                                                                     }
-                                                                                    
+
                                                                                     Program[] bedP = new Program[0];
                                                                                     Program oscarp = programDao.getProgramByName("OSCAR");
 
@@ -1263,10 +1244,9 @@
 
                                                     <tr valign="top">
                                                         <td colspan="4">
-                                                            <table id="rxinteractionTable" style="width:100%;">
+                                                            <table role="presentation" id="rxinteractionTable" style="width:100%;">
                                                                 <tr class="category_table_heading">
-                                                                    <th class="alignLeft" colspan="4">
-                                                                        <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></th>
+                                                                    <td class="alignLeft" colspan="4"><h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3></td>
                                                                 </tr>
                                                                 <tr>
                                                                     <td class="alignRight">
@@ -1305,11 +1285,11 @@
                                                         <%-- PATIENT NOTES MODULE --%>
                                                     <tr>
                                                         <td nowrap colspan="4">
-                                                            <table width="100%"
+                                                            <table role="presentation" class="w-100"
                                                                    id="demographicPatientNotes">
                                                                 <tr id="paitientNotesHeading"
                                                                     class="category_table_heading">
-                                                                    <th colspan="4" class="alignLeft"><fmt:message key="demographic.demographiceditdemographic.patientNotes"/></th>
+                                                                    <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h3></td>
                                                                 </tr>
 
                                                                 <tr>
@@ -1343,27 +1323,29 @@
                                                 <div class="toolbar-row toolbar-primary">
                                                     <div class="toolbar-left">
                                                         <span id="updateButton" style="display: none;">
-                                                            <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
+                                                            <c:if test="${requestScope.masterRecordEditable}">
                                                                 <input type="submit" class="btn-toolbar-update"
                                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnUpdate"/>">
-                                                            </security:oscarSec>
+                                                            </c:if>
                                                         </span>
                                                         <security:oscarSec roleName="<%=roleName$%>" objectName="_demographicExport" rights="r" reverse="<%=false%>">
                                                             <input type="button" class="btn-toolbar-secondary"
                                                                    value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
-                                                                   onclick="window.open('<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>');"/>
+                                                                   data-record-click="open" data-url="<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>"/>
                                                         </security:oscarSec>
                                                         <c:set var="__enc_1"><carlos:encode value='<%= demographic.getDemographicNo().toString() %>' context="uriComponent"/></c:set>
                                                         <input type="button" class="btn-toolbar-secondary"
                                                                value="<fmt:message key="demographic.demographiceditdemographic.btnAuditInfo"/>"
-                                                               onclick="window.open('<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptAttribute"/>/demographic/ViewDemographicAudit?demographic_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>');"/>
+                                                               data-record-click="open" data-url="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/demographic/ViewDemographicAudit?demographic_no=<carlos:encode value='${__enc_1}' context="htmlAttribute"/>"/>
                                                     </div>
                                                     <div class="toolbar-right">
-                                                        <span id="swipeButtonBottom" style="display: none;">
-                                                            <input type="button" name="Button" class="btn-toolbar-secondary"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                                                   onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
-                                                        </span>
+                                                        <c:if test="${requestScope.masterRecordEditable}">
+                                                            <span id="swipeButtonBottom">
+                                                                <input type="button" name="Button" class="btn-toolbar-secondary"
+                                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
+                                                                       data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
+                                                            </span>
+                                                        </c:if>
                                                         <div class="dropdown">
                                                             <button class="btn-toolbar-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                                                 <fmt:message key="demographic.demographiceditdemographic.printAndLabels"/>
@@ -1372,19 +1354,19 @@
                                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                                                     <li><a class="dropdown-item" href="<%=request.getContextPath()%>/report/ViewGenerateLetters?demo=<carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/>" target="_blank" rel="noopener"><fmt:message key="report.GenerateLetters.title"/></a></li>
                                                                 </security:oscarSec>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printEnvelope%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/></a></li>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printLbl%><%=demographic.getDemographicNo()%>&appointment_no=<carlos:encode value='<%= appointment != null ? appointment : "" %>' context="uriComponent"/>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/></a></li>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printAddressLbl%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/></a></li>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printChartLbl%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printEnvelope%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLbl%><%=demographic.getDemographicNo()%>&appointment_no=<carlos:encode value='<%= appointment != null ? appointment : "" %>' context="uriComponent"/>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printAddressLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/></a></li>
                                                                 <% if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) { %>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/></a></li>
                                                                 <% } %>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(600,800,'<%=printHtmlLbl%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/></a></li>
-                                                                <li><a class="dropdown-item" href="#" onclick="popupPage(400,700,'<%=printLabLbl%><%=demographic.getDemographicNo()%>');return false;"><fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/></a></li>
+                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLabLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/></a></li>
                                                             </ul>
                                                         </div>
                                                         <input type="button" name="Button" id="cancelButton" class="btn-toolbar-back"
-                                                               value="<fmt:message key="global.btnBack"/>" onclick="self.close();">
+                                                               value="<fmt:message key="global.btnBack"/>" data-record-click="close">
                                                     </div>
                                                 </div>
                                                 </table>

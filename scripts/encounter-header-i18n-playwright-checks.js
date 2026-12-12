@@ -239,7 +239,7 @@ async function readChartRequestLanguage(requests) {
  */
 async function openChart(context, masterPage, recorder, timeout) {
   // The record's navigation (#4468) marks its E-Chart link data-nav-popup="echart"; older pages call popupEChart().
-  const chartLink = masterPage.locator('.patient-nav a[data-nav-popup="echart"], a[onclick*="popupEChart"]').first();
+  const chartLink = masterPage.locator('.patient-nav a[data-nav-popup="echart"], a[data-popup="chart"], a[onclick*="popupEChart"]').first();
   assert(await chartLink.count() > 0,
     'The Master Record offers no E-Chart control, so a clinician cannot open the chart from the patient record');
   const { page } = await clickOpensPopupOrNavigates(masterPage, chartLink, {

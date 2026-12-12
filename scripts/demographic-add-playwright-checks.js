@@ -33,6 +33,7 @@
  * Optional: CHROME_PATH, DEMOGRAPHIC_ADD_SCREENSHOT_DIR (default /tmp).
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { execFileSync } = require('child_process');
@@ -169,6 +170,7 @@ legacyHarness.runLegacyCheck('demographic-add', async () => {
       `add.jsp inline script did not define parseHINforVC (${JSON.stringify(scriptState)})`);
     assert(recorder.pageErrors.length === 0,
       `add-demographic form raised page errors: ${JSON.stringify(recorder.pageErrors)}`);
+    await checkDemographicLayout(searchPage, '#adddemographic');
     await screenshot(searchPage, config.screenshotDir, 'demographic-add-form');
 
     // Fill a minimal valid patient the way a user would. The HIN stays empty
@@ -176,6 +178,23 @@ legacyHarness.runLegacyCheck('demographic-add', async () => {
     // the brace regression), and an empty HIN cannot trip the ON checksum
     // validator into an alert that would silently cancel the save.
     const form = searchPage.locator('form[name="adddemographic"]');
+    const identity = {};
+    if (await form.locator('#statusNum').isVisible()) {
+      identity.statusNum = '1234567801';
+      identity.ethnicity = '6';
+      const status = form.getByLabel('Status Number:', { exact: true });
+      await status.fill(identity.statusNum);
+      await status.blur();
+      await form.getByLabel('First Nation Status:', { exact: true }).selectOption(identity.ethnicity);
+      if (await form.locator('#fNationCom').isVisible()) {
+        identity.fNationFamilyNumber = '45678';
+        identity.fNationFamilyPosition = '01';
+        assert(await form.getByLabel('Family Number:', { exact: true }).inputValue() === identity.fNationFamilyNumber,
+          'Status number did not populate the family number');
+        assert(await form.getByLabel('Family Position:', { exact: true }).inputValue() === identity.fNationFamilyPosition,
+          'Status number did not populate the family position');
+      }
+    }
     await form.locator('input[name="last_name"]').fill(fixtureLastName);
     await form.locator('input[name="first_name"]').fill(fixtureFirstName);
     await form.locator('select[name="sex"]').selectOption('F');
@@ -215,6 +234,10 @@ legacyHarness.runLegacyCheck('demographic-add', async () => {
     const found = sql(`SELECT demographic_no FROM demographic WHERE last_name='${fixtureLastName}' AND first_name='${fixtureFirstName}'`);
     assert(/^\d+$/.test(found), `saved patient not found in the database (got '${found}')`);
     createdDemographicNo = found;
+    for (const [key, value] of Object.entries(identity)) {
+      assert(sql(`SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${found}
+        AND key_val='${key}' AND value='${value}'`) === '1', `Registration lost the ${key} value`);
+    }
 
     const fatalConsole = recorder.consoleIssues.filter((issue) => /is not defined|SyntaxError|ReferenceError/i.test(issue.text || ''));
     assert(fatalConsole.length === 0, `fatal console errors during add flow: ${JSON.stringify(fatalConsole)}`);

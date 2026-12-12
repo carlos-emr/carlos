@@ -6,10 +6,8 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp'), 'utf8');
-const script = [...jsp.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)]
-  .map(match => match[1]).find(source => source.includes('function onSave('));
-assert.ok(script, 'The contact editor script is missing');
-
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/contact-editor.js'), 'utf8');
+assert.ok(jsp.includes('/js/demographic/contact-editor.js'));
 function setup(locale, includeLastName = true) {
   const properties = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'utf8');
   const message = key => {
@@ -19,20 +17,16 @@ function setup(locale, includeLastName = true) {
   };
   const variables = {};
   for (const [, key, variable] of jsp.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\s*\/>/g)) variables[variable] = message(key);
-  // Model the JSP message substitution and the declared JavaScript encoder context. The live
-  // browser check exercises the real tag, and CarlosEncodeTagUnitTest round-trips both messages
-  // through that tag in every locale; raw fmt output must fail parsing here.
-  const source = script.replace(/<fmt:message key='([^']+)'\s*\/>/g, (_, key) => message(key))
-    .replace(/<carlos:encode value='\$\{([^}]+)\}' context='javaScriptBlock'\s*\/>/g, (_, variable) => {
-      assert.equal(typeof variables[variable], 'string');
-      return JSON.stringify(variables[variable]).slice(1, -1).replaceAll('<', '\\u003c');
-    });
+  const source = script;
+  for (const field of ['contactLastNameRequired', 'contactFirstNameRequired']) {
+    assert.ok(jsp.includes('${carlos:forHtmlAttribute(' + field + ')}'));
+  }
   const events = [];
   const last = { value: 'Contact', focus() { events.push('focus'); }, select() { events.push('select'); } };
   const first = { value: 'Synthetic' };
   const elements = { 'contact.firstName': first };
   if (includeLastName) elements['contact.lastName'] = last;
-  const context = vm.createContext({ document: { forms: [{ elements }] }, focus() {}, alert: value => events.push(value) });
+  const context = vm.createContext({ document: { currentScript: { dataset: variables }, forms: [{ elements }] }, focus() {}, alert: value => events.push(value) });
   vm.runInContext(source, context);
   return { context, events, last, first, message };
 }

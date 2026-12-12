@@ -21,6 +21,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { freshOntarioHin, removeMarkedPatients } = require('./lib/gap-records-fixtures');
+const { track } = require('./patient-swipe-card-search-playwright-checks');
 
 const TIMEOUT = 30000;
 
@@ -37,6 +38,7 @@ async function openAddForm(s, term) {
 }
 
 async function workflow(s) {
+  const checkScripts = await require('./lib/master-record-scripts').monitorRecordScripts(s.context);
   const { sql, marker, config } = s;
   const hin = freshOntarioHin(sql);
   s.cleanup(() => removeMarkedPatients(sql, marker));
@@ -52,6 +54,7 @@ async function workflow(s) {
 
   await s.step('the add form is reached from Search ▸ Create Demographic and refuses an empty submit', async () => {
     add = await openAddForm(s, marker);
+    await checkScripts(add);
     const url = add.url();
     for (const name of ['roster_date', 'date_joined', 'end_date', 'hc_renew_date', 'eff_date']) {
       h.assert(await add.locator(`input[name="${name}"]`).inputValue() === '', `${name} unexpectedly defaults to a date`);
@@ -123,7 +126,7 @@ async function workflow(s) {
       newsletter, family_doctor FROM ${row}`);
     // The form upper-cases first and middle names (upCaseCtrl), by design.
     const want = [typed.first.toUpperCase(), typed.middle.toUpperCase(), 'MS', 'French', 'Afar', typed.address, typed.city, 'CA-ON', typed.postal,
-      typed.resAddress, typed.resCity, typed.resPostal, typed.phone, typed.work, typed.email, '1985', '07', '09',
+      typed.resAddress, typed.resCity, typed.resPostal, '+16135550101', '+16135550102', typed.email, '1985', '07', '09',
       'F', hin, 'AB', 'ON', 'FS', typed.chart, 'IN', provider, 'Paper'];
     const names = ['first_name', 'middleNames', 'title', 'official_lang', 'spoken_lang', 'address', 'city', 'province', 'postal',
       'residentialAddress', 'residentialCity', 'residentialPostal', 'phone', 'phone2', 'email', 'year_of_birth', 'month_of_birth',
@@ -138,7 +141,7 @@ async function workflow(s) {
       AND date_joined IS NULL AND end_date IS NULL AND eff_date IS NULL AND hc_renew_date IS NULL AND roster_date IS NULL`) === '1',
       'An untouched optional date was silently stored');
     const ext = Object.fromEntries(sql.rows(`SELECT key_val, value FROM demographicExt WHERE demographic_no=${id}`));
-    h.assert(ext.demo_cell === typed.cell && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext
+    h.assert(ext.demo_cell === '+16135550103' && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext
       && ext.phoneComment === typed.comment && ext.aboriginal === 'No', 'The extension keys (cell, extensions, comment, aboriginal) were not stored');
     h.assert(sql.value(`SELECT roster_enrolled_to FROM demographic WHERE demographic_no=${id}`) === provider,
       'The roster "enrolled to" provider was not stored');
@@ -262,6 +265,38 @@ async function workflow(s) {
     }
     await add.close();
     h.assert(problems.length === 0, `Typed dates were lost or refused: ${problems.join('; ')} (the date boxes do not fill their hidden year/month/day parts)`);
+  });
+  await s.step('Swipe Card fills the visible dates and Add Record saves the confirmed card', async () => {
+    const last = marker + 'C';
+    const card = { hin: freshOntarioHin(sql), last, first: 'A', sex: '2', dob: '19820402',
+      version: 'AB', expiry: '3012', issued: '250115' };
+    s.cleanup(() => removeMarkedPatients(sql, last));
+    add = await openAddForm(s, last);
+    const swipe = await s.popup(add, add.locator('#btnSwipeCard'), 'registration-card');
+    await swipe.locator('input[name="magneticStripe"]').fill(track(card));
+    await ui.clickAndAwaitReload(swipe, swipe.getByRole('button', { name: 'Validate' }), { label: 'Validate card' });
+    h.assert(await swipe.locator('input[name="hin"]').inputValue() === card.hin, 'The validated card changed');
+    h.assert(await swipe.getByRole('textbox', { name: '', exact: true }).count() === 0,
+      'A card field has no accessible name');
+    await Promise.all([
+      swipe.waitForEvent('close', { timeout: TIMEOUT }),
+      swipe.getByRole('button', { name: 'Confirm' }).click({ noWaitAfter: true }).catch(error => {
+        // Chromium can acknowledge window.close() before it acknowledges the click.
+        if (!/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }),
+    ]);
+    for (const [name, value] of Object.entries({ inputDOB: '1982-04-02', eff_date: '2025-01-15',
+      hc_renew_date: '2030-12-02', first_name: card.first, hin: card.hin, ver: card.version, sex: 'F' })) {
+      h.assert(await add.locator(`#adddemographic [name="${name}"]`).inputValue() === value,
+        `The confirmed swipe did not fill ${name}`);
+    }
+    await add.locator('#adddemographic input[name="postal"]').fill(typed.postal);
+    await add.locator('#btnAddRecord').click();
+    await add.getByText(/Successful Addition of a Demographic Record/i).waitFor({ timeout: TIMEOUT });
+    await expectValue(sql, `SELECT CONCAT_WS('|',first_name,sex,hin,ver,year_of_birth,month_of_birth,date_of_birth,
+      DATE(eff_date),DATE(hc_renew_date)) FROM demographic WHERE last_name=${h.sqlString(last)}`,
+      `${card.first}|F|${card.hin}|${card.version}|1982|04|02|2025-01-15|2030-12-02`, 'The registration lost card fields on save');
+    await add.close();
   });
 }
 

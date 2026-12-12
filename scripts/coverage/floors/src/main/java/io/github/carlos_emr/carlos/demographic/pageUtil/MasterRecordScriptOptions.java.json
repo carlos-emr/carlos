@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordScriptOptions.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f1ef9dab3bec6b849507a8bbf0c3e0a87ef06d06"
+  },
+  "evidenceSha256": "287931b9f84f73144556b91a3ce24b161fe98bba29ca198aac4caed40ae2d0ad"
+}

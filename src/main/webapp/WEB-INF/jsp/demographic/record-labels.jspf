@@ -1,0 +1,14 @@
+<%-- Shared, localized qualifiers for controls that share a single visible field label. --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js" integrity="sha384-isBJDbBDVUqOfKauP7IOIvRiRefBifBgYqcuEJrBpRTRSrR+oz7aMcLPZ86NyDkZ"></script>
+<div hidden>
+    <span id="record-year"><fmt:message key="global.year"/></span>
+    <span id="record-month"><fmt:message key="admin.jobs.month"/></span>
+    <span id="record-day"><fmt:message key="global.day"/></span>
+    <span id="record-ver"><fmt:message key="web.record.details.hinVer"/></span>
+    <span id="record-country"><fmt:message key="demographic.addFormPersonal.labelFilterByCountry"/></span>
+    <span id="record-ext"><fmt:message key="demographic.demographiceditdemographic.msgExt"/></span>
+    <span id="record-archive"><fmt:message key="demographic.demographiceditdemographic.paperChartIndicator.dateArchived"/></span>
+    <span id="record-calendar"><fmt:message key="oscar.billing.ca.on.billingON.chooseDate"/></span>
+</div>

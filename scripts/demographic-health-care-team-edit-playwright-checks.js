@@ -47,6 +47,9 @@ async function workflow(s) {
   /** External ▸ Search ▸ Add/Edit Professional Contact ▸ the form ▸ Save, for a new professional. */
   async function addNew(name, specialty) {
     if (!await panel.locator('#searchHealthCareTeamButton').isVisible()) await panel.locator('#searchInternalExternal').selectOption(TYPE_CONTACT);
+    for (const role of ['combobox', 'textbox']) {
+      h.assert(await panel.getByRole(role, { name: '', exact: true }).count() === 0, 'Unnamed external provider ' + role);
+    }
     const search = await s.popup(master, panel.locator('#searchHealthCareTeamButton'), 'team-search');
     await search.locator('a[href*="method=addProContact"]').first().click();
     await search.locator('[name="pcontact.lastName"]').waitFor({ timeout: TIMEOUT });
@@ -54,9 +57,11 @@ async function workflow(s) {
     await search.locator('[name="pcontact.firstName"]').fill('Team');
     await search.locator('select[name="pcontact.specialty"]').selectOption(specialty);
     await search.locator('[name="pcontact.workPhone"]').fill('416-555-0150');
-    await Promise.all([search.waitForEvent('load'), search.locator('input[name="submitbtn"]').click()]);
-    await master.waitForTimeout(1500); // the form hands the contact to the panel, which saves it and redraws the list
-    if (!search.isClosed()) await search.close();
+    await Promise.all([
+      search.waitForEvent('close', { timeout: TIMEOUT }),
+      search.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
+    ]);
+    h.assert(await master.locator('#teamRequestError').isHidden(), 'The team request failed');
   }
 
   let specId;
@@ -67,7 +72,7 @@ async function workflow(s) {
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
     await addNew(plainName, first[0]);
     const pros = specialist(plainName);
-    h.assert(pros.length === 1 && pros[0][1] === first[0] && pros[0][2] === '416-555-0150', `The saved professional is ${JSON.stringify(pros)}`);
+    h.assert(pros.length === 1 && pros[0][1] === first[0] && pros[0][2] === '+14165550150', `The saved professional is ${JSON.stringify(pros)}`);
     [specId] = pros[0];
     const rows = team(specId);
     h.assert(rows.length === 1 && rows[0][1] === '3' && rows[0][2] === first[0] && rows[0][3] === '0', `The team rows are ${JSON.stringify(rows)}`);
@@ -87,11 +92,13 @@ async function workflow(s) {
     h.assert(await form.locator('[name="demographicContactId"]').inputValue() === memberId, 'The edit form is not tied to the member\'s team row');
     await form.locator('select[name="pcontact.specialty"]').selectOption(second[0]);
     await form.locator('[name="pcontact.workPhone"]').fill('416-555-0188');
-    await Promise.all([form.waitForEvent('load'), form.locator('input[name="submitbtn"]').click()]);
-    await master.waitForTimeout(1500);
-    if (!form.isClosed()) await form.close();
+    await Promise.all([
+      form.waitForEvent('close', { timeout: TIMEOUT }),
+      form.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
+    ]);
+    h.assert(await master.locator('#teamRequestError').isHidden(), 'The team request failed');
     await expectValue(sql, `SELECT CONCAT(IFNULL(specType,''),'|',IFNULL(phone,'')) FROM professionalSpecialists WHERE specId=${specId}`,
-      `${second[0]}|416-555-0188`, 'The edit did not store the new specialty and phone on the same professional');
+      `${second[0]}|+14165550188`, 'The edit did not store the new specialty and phone on the same professional');
     const rows = team(specId);
     h.assert(rows.length === 1 && rows[0][0] === memberId && rows[0][2] === second[0] && rows[0][3] === '0',
       `After the edit the team rows are ${JSON.stringify(rows)}`);

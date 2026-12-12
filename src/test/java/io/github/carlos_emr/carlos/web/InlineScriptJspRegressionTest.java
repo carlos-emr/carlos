@@ -115,8 +115,9 @@ class InlineScriptJspRegressionTest {
     /** The pages whose inline scripts #1787 split. Add a page here when fixing another one. */
     static Stream<Path> pagesSplitByTheEncoderRewrite() {
         return Stream.of(
-                // #4089: waiting-list confirm branch of the demographic update result page
-                Path.of("src/main/webapp/WEB-INF/jsp/demographic/demographicupdatearecord.jsp"),
+                // #4089 moved to linked scripts. Keep checking both paths through the same parser.
+                Path.of("src/main/webapp/js/demographic/waiting-list-confirm.js"),
+                Path.of("src/main/webapp/js/demographic/waiting-list-submit.js"),
                 Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/documentManager/documentBrowser.jsp"));
     }
@@ -196,7 +197,12 @@ class InlineScriptJspRegressionTest {
     }
 
     private static List<ScriptBlock> inlineScriptBlocks(Path jsp) throws IOException {
-        String rendered = replaceJspConstructs(Files.readString(jsp, StandardCharsets.UTF_8));
+        String source = Files.readString(jsp, StandardCharsets.UTF_8);
+        if (jsp.toString().endsWith(".js")) {
+            assertThat(source).isNotBlank();
+            return List.of(new ScriptBlock(1, source));
+        }
+        String rendered = replaceJspConstructs(source);
         List<ScriptBlock> blocks = new ArrayList<>();
         Matcher script = SCRIPT_BLOCK.matcher(rendered);
         while (script.find()) {

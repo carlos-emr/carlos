@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -44,10 +45,13 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion.Difference;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
+import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -69,6 +73,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -94,6 +99,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT = 123;
 
+    private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographics = mock(DemographicDao.class);
     private final DemographicExtDao extensions = mock(DemographicExtDao.class);
@@ -131,6 +137,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicCustDao.class, customs);
         registerMock(DemographicArchiveDao.class, archives);
         registerMock(DemographicExtArchiveDao.class, extensionArchives);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
         registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
         registerMock(PatientConsentManager.class, consents);
@@ -225,6 +233,25 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(cell)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "2147483647"})
+    void invalidOrMissingPatientDoesNotWriteOrRevealThePatientNumber(String number) throws Exception {
+        request.setParameter("demographic_no", number);
+        var action = new DemographicUpdate2Action();
+        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.getActionErrors()).hasSize(1).noneMatch(message -> message.contains(number));
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void staleSubmissionWithoutHomePhoneStillRequiresReview() throws Exception {
+        databaseAfterAnotherSave();
+        request.removeParameter("phone");
+        request.setParameter(DemographicEditVersion.PARAMETER, "a".repeat(64));
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
     @Test
     void shouldRefuseAndWriteNothing_whenTheFormWasRenderedBeforeAnotherSave() throws Exception {
         String renderedVersion = DemographicEditVersion.of(stored(""), storedExtensions(), storedCust());
@@ -311,6 +338,150 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
         verify(demographics).findForUpdate(PATIENT);
         assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldConfirmCommittedUpdateWithoutRedirect_whenChartCannotReopen(boolean unavailable) throws Exception {
+        databaseAfterAnotherSave();
+        if (unavailable) {
+            when(merges.findHead(PATIENT)).thenThrow(new IllegalStateException("lookup unavailable"));
+        } else {
+            when(merges.findHead(PATIENT)).thenReturn(null);
+        }
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
+        assertThat(transactions.commits).isEqualTo(1);
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldKeepListConfirmationInsteadOfReopening_whenAWaitingListWasSelected() throws Exception {
+        databaseAfterAnotherSave();
+        var available = mock(WaitingListAvailabilityService.class);
+        registerMock(WaitingListAvailabilityService.class, available);
+        when(available.isSelectable(null, 12)).thenReturn(true);
+        request.setParameter("list_id", "12");
+        request.setParameter("waiting_list_note", "Follow up");
+        request.setParameter("waiting_list_referral_date", "2026-01-02");
+
+        try (var lists = mockStatic(WLWaitingListUtil.class)) {
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+            lists.verify(() -> WLWaitingListUtil.updateWaitingListRecord("12", "Follow up",
+                    Integer.toString(PATIENT), "2026-01-02"));
+        }
+        assertThat(request.getAttribute("addToWl")).isEqualTo(true);
+        assertThat(request.getAttribute("wlNote")).isEqualTo("Follow up");
+        assertThat(request.getAttribute("wlReferralDate")).isEqualTo("2026-01-02");
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(merges, never()).findHead(anyInt());
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fixture", "deleteConsent_fixture", "duplicate"})
+    void shouldRejectInvalidConsentBeforeAnyWrite(String field) throws Exception {
+        databaseAfterAnotherSave();
+        var first = new ConsentType();
+        first.setId(1);
+        first.setType("valid");
+        var second = new ConsentType();
+        second.setId(2);
+        second.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(first, second));
+        request.setParameter("valid", "1");
+        if ("duplicate".equals(field)) {
+            request.setParameter("fixture", new String[]{"0", "1"});
+        } else {
+            request.setParameter(field, "invalid");
+        }
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("validationError");
+        }
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(consents, never()).addEditConsentRecord(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
+        verify(consents, never()).deleteConsent(any(), anyInt(), anyInt());
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+    }
+
+    @Test
+    void shouldRollBackUpdate_whenConsentCannotBeRecorded() {
+        databaseAfterAnotherSave();
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, true)).thenReturn(false);
+        request.setParameter("fixture", "1");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DemographicUpdate2Action().execute())
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
+        }
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldRetainConsentProcessing_whenReopeningIsUnavailableAfterCommit() throws Exception {
+        databaseAfterAnotherSave();
+        var types = new ArrayList<ConsentType>();
+        for (int id = 1; id <= 5; id++) {
+            var type = new ConsentType();
+            type.setId(id);
+            type.setType("fixture" + id);
+            types.add(type);
+        }
+        when(consents.getActiveConsentTypes()).thenReturn(types);
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, false)).thenReturn(true);
+        when(consents.addEditConsentRecord(info, PATIENT, 2, true, true)).thenReturn(true);
+        when(merges.findHead(PATIENT)).thenReturn(null);
+        request.setParameter("usSignedOrig", "0");
+        request.setParameter("fixture1", "0");
+        request.setParameter("fixture2", "1");
+        request.setParameter("deleteConsent_fixture3", "1");
+        request.setParameter("deleteConsent_fixture4", "0");
+        request.setParameter("deleteConsent_fixture2", "1");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+        }
+        verify(consents).addEditConsentRecord(info, PATIENT, 1, true, false);
+        verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
+        verify(consents).deleteConsent(info, PATIENT, 3);
+        verify(consents, never()).deleteConsent(info, PATIENT, 4);
+        verify(consents, never()).addEditConsentRecord(info, PATIENT, 5, true, false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void omittedIdentityFieldsSurviveButAnExplicitBlankClearsTheValue() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("ethnicity", "");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey).doesNotContain("aboriginal");
+        assertThat(saved.getAllValues()).filteredOn(row -> "ethnicity".equals(row.getKey()))
+                .singleElement().extracting(DemographicExt::getValue).isEqualTo("");
     }
 
     @ParameterizedTest
@@ -537,7 +708,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.removeParameter("demo_cell");
         DemographicExt stored = new DemographicExt(78, "999998", PATIENT, key, "Retired");
-        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(stored));
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(
+                List.of(stored, new DemographicExt(79, "999998", PATIENT, "cytolNum", "previous")));
         if (posted != null) {
             request.setParameter(key, posted);
         }

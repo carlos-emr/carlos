@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDemographicEditDemographicJs2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "78a7c3b79c170b0217fe28061df137062bd712da"
+  },
+  "evidenceSha256": "287931b9f84f73144556b91a3ce24b161fe98bba29ca198aac4caed40ae2d0ad"
+}

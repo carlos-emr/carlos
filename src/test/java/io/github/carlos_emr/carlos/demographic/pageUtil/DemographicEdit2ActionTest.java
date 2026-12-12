@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -103,12 +104,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicEdit2Action();
-
-        // Inject mocks via reflection (fields initialized at declaration time)
-        java.lang.reflect.Field secField = DemographicEdit2Action.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = new DemographicEdit2Action(mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
     }
 
     @Nested
@@ -466,7 +462,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(DemographicExtArchiveDao.class, mockExtArchiveDao);
             replaceSpringUtilsBean(AdmissionManager.class, mockAdmissionManager);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(CaseManagementManager.class, mockCaseManagementManager);
             replaceSpringUtilsBean(ProgramManager2.class, mockProgramManager2);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);
@@ -509,6 +505,17 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
                     .thenReturn(new ArrayList<>());
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"YES", "no"})
+        void shouldRenderTheCurrentEncounterPreference(String preference) throws Exception {
+            UserProperty property = new UserProperty();
+            property.setValue(preference);
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
+        }
+
         @Test
         @DisplayName("should return SUCCESS when valid demographic record exists")
         void shouldReturnSuccess_whenDemographicExists() throws Exception {
@@ -518,9 +525,28 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should refuse a chart with cyclic merge links without rendering the form")
+        void shouldReturnConflict_whenThereIsNoPrimaryChart() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
+                    .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
+            action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockRequest.getAttribute("masterRecord")).isNull();
+        }
+
+        @Test
         @DisplayName("should set demographic and demographic_no request attributes on success")
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            var model = mock(MasterRecordViewModel.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
+            replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
+            action = new DemographicEdit2Action(mockSecurityInfoManager, null);
             executeAction(action);
+
+            assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);
@@ -672,6 +698,23 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("rd")).isEqualTo("");
             assertThat(mockRequest.getAttribute("rdohip")).isEqualTo("");
             assertThat(mockRequest.getAttribute("family_doc")).isEqualTo("");
+        }
+
+        @Test
+        void rejectedPhoneRetainsOriginalVersionForConcurrentEditDetection() throws Exception {
+            String submitted = "a".repeat(64);
+            addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
+        }
+
+        @Test
+        void rejectedPhoneWithoutSubmittedVersionUsesTheLoadedVersion() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("demographicEditVersion").toString()).matches("[0-9a-f]{64}");
         }
 
         @Test

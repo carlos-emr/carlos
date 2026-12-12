@@ -34,39 +34,18 @@
 
 <html>
 <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%= request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+    <script type="text/javascript" src="<%= request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+    <script src="<%= request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
     <link href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <title>PATIENT DETAIL INFO</title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script language="JavaScript">
-        <!--
-
-        function verifyInput() {
-            var input = document.forms[0].magneticStripe.value;
-            var tracks = input.split(";");
-            track1 = tracks[0];
-
-            if (track1.length == 78 || track1.length == 79) {
-                return true;
-            }
-
-            alert("I didn't get that.  Try scanning again");
-            document.forms[0].magneticStripe.value = "";
-            return false;
-        }
-
-        function setfocus() {
-            document.forms[0].magneticStripe.focus();
-        }
-
-        //-->
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-V8kq0pnbITXX84021xRFeLdU3472x8lYBAC3hDIwvW5DpR8fufknmU2KqV3moc46"></script>
 </head>
-<body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" onLoad="setfocus()" topmargin="0" leftmargin="0"
-      rightmargin="0" onload="setfocus()">
+<body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" data-record-load="setfocus" topmargin="0" leftmargin="0"
+      rightmargin="0">
 
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
@@ -76,15 +55,15 @@
     </tr>
 </table>
 
-<form method="post" action="<%=request.getContextPath() %>/demographic/ValidateSwipeCard" onsubmit="return verifyInput();">
+<form method="post" action="<%=request.getContextPath() %>/demographic/ValidateSwipeCard" data-record-submit="verify-input">
     <div class="container">
 
         <p class="row">
         <p class="span">
-            Swipe card
+            <label for="magneticStripe">Swipe card</label>
         </p>
         <p class="span">
-            <input type="text" name="magneticStripe" size="79" />
+            <input type="text" name="magneticStripe" id="magneticStripe" autocomplete="off" size="79" class="form-control" />
         </p>
         </p>
 
@@ -99,7 +78,7 @@
 <br>
 <br>
 <form>
-    <input type="button" name="Button" value="Cancel" onclick=self.close();>
+    <input type="button" name="Button" value="Cancel" data-record-click="close">
 </form>
 </body>
 </html>

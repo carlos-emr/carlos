@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.data;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
@@ -146,6 +147,24 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
         assertThat(merged.getTail("1")).containsExactly("2", "3");
         assertThatThrownBy(() -> merged.Merge(info, "1", "4")).isInstanceOf(IllegalArgumentException.class);
         verify(dao, never()).persist(any());
+    }
+
+    @Test
+    void shouldStopResolvingTheSourceToItsOldHead_afterUnmerge() {
+        var row = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+        row.setDemographicNo(2);
+        row.setMergedTo(1);
+        when(dao.findCurrentByDemographicNo(2))
+                .thenAnswer(call -> row.getDeleted() == 0 ? List.of(row) : List.of());
+        assertThat(merged.getHead("2")).isEqualTo("1");
+
+        merged.UnMerge(info, "2", "999998");
+        logActionMock.verify(() -> LogAction.addLogStrict(info, "DemographicMerged.UnMerge", "demographic",
+                "2", "2", "unmerged_demographic_no=2"));
+
+        verify(dao).merge(row);
+        assertThat(row.getLastUpdateUser()).isEqualTo("999998");
+        assertThat(merged.getHead("2")).isEqualTo("2");
     }
 
     @Test
