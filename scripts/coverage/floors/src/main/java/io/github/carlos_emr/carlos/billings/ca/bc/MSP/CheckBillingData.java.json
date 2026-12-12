@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.72727272727273,
+    "sourceBlob": "4d46224203f5619b1d059a03d0e5fbf8a88482a5"
+  },
+  "evidenceSha256": "cf55d120998777ed5b7dccc16ce33c95fb783842c7d2717324215b5e1d29b0ec"
+}
