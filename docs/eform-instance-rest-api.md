@@ -96,7 +96,10 @@ A save through the API does what the browser save does, apart from the handoffs 
   directive the template declares. Documents, preventions and messages require `_edoc`,
   `_prevention` and `_msg` respectively. Preventions also require patient-scoped write access.
   Consultation requests and changes to attached consultation requests or responses require
-  `_con` write access for the patient.
+  `_con` write access for the patient. In scoped OAuth mode the client also needs
+  `consultation.write` for a template that creates a referral or a revision that moves
+  active consultation request or response attachments. Missing that grant returns
+  HTTP 403 with `insufficient_scope` before the form or any links change.
   Ticklers require `_tickler` both globally and for the patient. Encounter and CPP notes
   require `_eChart` and `_casemgmt.notes` for the patient. CPP notes also require
   `_casemgmt.issues` for the patient.

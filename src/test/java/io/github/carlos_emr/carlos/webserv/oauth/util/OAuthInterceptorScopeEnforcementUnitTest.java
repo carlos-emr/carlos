@@ -106,6 +106,19 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         CarlosProperties.getInstance().setProperty(LEGACY_ACCESS_PROPERTY, access);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "eform.write,false", "eform.write consultation.read,false", "eform.write consultation.write,true"
+    })
+    void shouldRecordDelegatedConsultationAuthority_whenRevisingAnEform(String grants, boolean permitted) {
+        enableEnforcement();
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        var request = servletRequest("PUT", "/services/eform/instance/5");
+        interceptor.handleMessage(messageWith(request));
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(permitted);
+    }
+
     @Test
     @DisplayName("should raise fault with HTTP 403 when token scope does not cover the endpoint")
     void shouldRaiseFault_withHttp403WhenScopeInsufficient() {

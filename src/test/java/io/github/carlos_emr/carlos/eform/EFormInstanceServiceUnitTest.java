@@ -268,6 +268,20 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         assertThat(persistedValues()).isEmpty();
     }
 
+    @Test
+    void shouldRefuseReferralDirectives_whenTheClientOnlyHasEformWrite() {
+        useChartTemplate("<consultRequest><reason>$t{answer}</reason></consultRequest>");
+        EFormData source = instance(5, true);
+        when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(source);
+        Map<String, String> values = Map.of("answer", "FAKE referral");
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT, false))
+                .isInstanceOf(EFormInstanceService.ConsultationScopeRequiredException.class);
+        assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT, false))
+                .isInstanceOf(EFormInstanceService.ConsultationScopeRequiredException.class);
+        verifyNoInteractions(eformDataManager);
+        assertThat(source.isCurrent()).isTrue();
+    }
+
     private void useChartTemplate(String actions) {
         EForm form = template(true, null);
         form.setFormHtml("<form action='/original'><input name=answer></form><!-- <template>"
@@ -1516,6 +1530,26 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                         .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SUPERSEDED);
                 verifyNoInteractions(eformDataManager);
             }
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+        void shouldRequireDelegatedConsultationWrite_whenRevisingALinkedForm(boolean responseLink) {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
+            var packet = new io.github.carlos_emr.carlos.commn.model.ConsultDocs(40, 5, "E", "111");
+            if (responseLink) {
+                when(consultResponseDocDao.findActiveEFormLinksForUpdate(5)).thenReturn(List.of(response));
+            } else {
+                when(consultDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(packet));
+            }
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, "42")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT, false))
+                    .isInstanceOf(EFormInstanceService.ConsultationScopeRequiredException.class);
+            verifyNoInteractions(eformDataManager);
+            assertThat(response.getDocumentNo()).isEqualTo(5);
+            assertThat(packet.getDocumentNo()).isEqualTo(5);
         }
 
         @Test

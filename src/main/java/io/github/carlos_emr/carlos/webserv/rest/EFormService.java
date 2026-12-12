@@ -438,8 +438,10 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		try {
 			EFormData saved = eFormInstanceService.create(getLoggedInInfo(), request.getFid(),
-					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl());
+					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl(), consultationWriteGranted());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
+		} catch (EFormInstanceService.ConsultationScopeRequiredException e) {
+			throw insufficientConsultationScope();
 		} catch (SecurityException _) {
 			return RestResponse.errorResponse("Access Denied");
 		} catch (EFormInstanceException e) {
@@ -485,7 +487,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		return existingInstanceResponse(() -> {
 			EFormData saved = eFormInstanceService.revise(getLoggedInInfo(), fdid, request.getSubject(),
-					request.getValues(), applicationUrl());
+					request.getValues(), applicationUrl(), consultationWriteGranted());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
 		});
 	}
@@ -515,6 +517,19 @@ public class EFormService extends AbstractServiceImpl {
 			eFormInstanceService.delete(getLoggedInInfo(), fdid);
 			return RestResponse.successResponse(fdid);
 		});
+	}
+
+	private static jakarta.ws.rs.WebApplicationException insufficientConsultationScope() {
+		return new jakarta.ws.rs.WebApplicationException(Response.status(Response.Status.FORBIDDEN)
+				.type(MediaType.TEXT_PLAIN).entity("insufficient_scope").build());
+	}
+
+	/** The OAuth interceptor records a decision on scoped writes. Session and legacy calls retain provider checks. */
+	private boolean consultationWriteGranted() {
+		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) return true;
+		var request = getHttpServletRequest();
+		return request == null || !Boolean.FALSE.equals(request.getAttribute(
+				io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED));
 	}
 
 	/** The application base URL used in links added to patient notes. */
@@ -559,6 +574,8 @@ public class EFormService extends AbstractServiceImpl {
 	private static <T> RestResponse<T> existingInstanceResponse(Supplier<RestResponse<T>> operation) {
 		try {
 			return operation.get();
+		} catch (EFormInstanceService.ConsultationScopeRequiredException e) {
+			throw insufficientConsultationScope();
 		} catch (EFormInstanceService.InstanceAccessDeniedException e) {
 			throw instanceHttpError(Response.Status.NOT_FOUND, EFormInstanceException.Reason.NOT_FOUND);
 		} catch (SecurityException e) {

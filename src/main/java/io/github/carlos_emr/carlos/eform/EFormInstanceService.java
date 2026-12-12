@@ -233,6 +233,13 @@ public class EFormInstanceService {
     @Transactional
     public EFormData create(LoggedInInfo loggedInInfo, int fid, int demographicNo, String subject,
                             Map<String, String> values, String applicationUrl) {
+        return create(loggedInInfo, fid, demographicNo, subject, values, applicationUrl, true);
+    }
+
+    /** Apply the delegated consultation decision if this template would create a referral. */
+    @Transactional
+    public EFormData create(LoggedInInfo loggedInInfo, int fid, int demographicNo, String subject,
+                            Map<String, String> values, String applicationUrl, boolean consultationWriteGranted) {
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
         requireValidFieldNames(values);
         requireValidSubject(subject);
@@ -258,7 +265,7 @@ public class EFormInstanceService {
 
         String effectiveSubject = subject != null ? subject : template.getSubject();
         return saveFromTemplate(loggedInInfo, template, demographicNo, effectiveSubject,
-                new SaveInputs(values, Map.of(), null, true, applicationUrl));
+                new SaveInputs(values, Map.of(), null, true, applicationUrl, consultationWriteGranted));
     }
 
     /**
@@ -298,6 +305,13 @@ public class EFormInstanceService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
                             String applicationUrl) {
+        return revise(loggedInInfo, fdid, subject, values, applicationUrl, true);
+    }
+
+    /** Scoped clients need delegated consultation write access only when the revision moves a link. */
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
+                            String applicationUrl, boolean consultationWriteGranted) {
         // WRITE, as the browser re-save (AddEForm2Action) needs; an UPDATE-only role cannot re-save
         // an eForm in the browser either.
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
@@ -343,9 +357,10 @@ public class EFormInstanceService {
                             && values.get(entry.getKey()) == null))) {
             throw new EFormInstanceException(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
         }
-        ConsultationLinks links = lockConsultationLinks(loggedInInfo, previous.getDemographicId(), fdid);
+        ConsultationLinks links = lockConsultationLinks(loggedInInfo, previous.getDemographicId(), fdid,
+                consultationWriteGranted);
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
-                new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl));
+                new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl, consultationWriteGranted));
 
         previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
@@ -367,12 +382,20 @@ public class EFormInstanceService {
 
     private record ConsultationLinks(List<ConsultDocs> requests, List<ConsultResponseDoc> responses) { }
 
-    private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid) {
+    /** A scoped request would update consultation content outside its delegated grant. */
+    public static final class ConsultationScopeRequiredException extends SecurityException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid,
+                                                     boolean consultationWriteGranted) {
         var requests = consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid);
         var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid);
-        if ((!requests.isEmpty() || !responses.isEmpty())
-                && !securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
-            throw new SecurityException("Updating consultation attachments requires consultation write access");
+        if (!requests.isEmpty() || !responses.isEmpty()) {
+            if (!consultationWriteGranted) throw new ConsultationScopeRequiredException();
+            if (!securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
+                throw new SecurityException("Updating consultation attachments requires consultation write access");
+            }
         }
         return new ConsultationLinks(requests, responses);
     }
@@ -458,9 +481,10 @@ public class EFormInstanceService {
      * @param prefill whether fields the caller leaves out get the template's {@code oscarDB=} values,
      *                as on the new-form page (create only: a browser re-save does not refresh them)
      * @param applicationUrl the application base URL, for the chart writes' links
+     * @param consultationWriteGranted whether the client can write consultation content
      */
     private record SaveInputs(Map<String, String> values, Map<String, String> previousValues,
-                              String previousHtml, boolean prefill, String applicationUrl) {
+                              String previousHtml, boolean prefill, String applicationUrl, boolean consultationWriteGranted) {
     }
 
     /**
@@ -502,7 +526,7 @@ public class EFormInstanceService {
         Map<String, String> chartWriteValues = collectChartWriteValues(form, plan, inputs.previousValues());
 
         // Authorize the authored directives before filing the form or any of its chart entries.
-        requireChartAccess(loggedInInfo, form.getTemplate(), String.valueOf(demographicNo));
+        requireChartAccess(loggedInInfo, form.getTemplate(), String.valueOf(demographicNo), inputs.consultationWriteGranted());
 
         // The manager re-checks _eform and writes the same ADD audit row the browser save writes.
         Integer savedId = eformDataManager.saveEformData(loggedInInfo, form);
@@ -523,12 +547,13 @@ public class EFormInstanceService {
         return saved;
     }
 
-    private void requireChartAccess(LoggedInInfo caller, String template, String patient) {
+    private void requireChartAccess(LoggedInInfo caller, String template, String patient, boolean consultationWriteGranted) {
         if (StringUtils.isBlank(template)) return;
         if (EFormUtil.declaresAction(template, "document")) {
             requireWrite(caller, "_edoc", "");
         }
         if (EFormUtil.declaresAction(template, "consultRequest")) {
+            if (!consultationWriteGranted) throw new ConsultationScopeRequiredException();
             requireWrite(caller, "_con", patient);
         }
         if (EFormUtil.declaresAction(template, "tickler")) {

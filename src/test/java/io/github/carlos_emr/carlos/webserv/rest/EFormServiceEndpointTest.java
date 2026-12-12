@@ -229,14 +229,14 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn404_whenInstanceAccessDenied() {
             when(mockInstanceService.get(any(), eq(5)))
                 .thenThrow(new EFormInstanceService.InstanceAccessDeniedException("missing required sec object (_eform)"));
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceService.InstanceAccessDeniedException("missing required sec object (_eform)"));
             doThrow(new EFormInstanceService.InstanceAccessDeniedException("missing required sec object (_eform)"))
                 .when(mockInstanceService).delete(any(), eq(5));
 
             when(mockInstanceService.get(any(), eq(9)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
-            when(mockInstanceService.revise(any(), eq(9), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(9), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
             doThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND))
                 .when(mockInstanceService).delete(any(), eq(9));
@@ -270,7 +270,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             mockServletRequest.setContextPath(contextPath);
             mockServletRequest.setRequestURI(contextPath + "/ws/rs/eform/instance");
             when(mockInstanceService.create(any(), eq(3), eq(42), eq("Follow-up"), eq(Map.of("bp", "120/80")),
-                    eq("https://clinic.example:8443" + contextPath)))
+                    eq("https://clinic.example:8443" + contextPath), eq(true)))
                 .thenReturn(instanceRow(77, true));
 
             String json = "{\"fid\":3,\"demographicNo\":42,\"subject\":\"Follow-up\",\"values\":{\"bp\":\"120/80\"}}";
@@ -299,7 +299,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should report the reason when the template cannot be used")
         void shouldReportReason_whenTemplateUnavailable() {
-            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any()))
+            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.TEMPLATE_UNAVAILABLE));
 
             Response response = request().path("/eform/instance")
@@ -316,9 +316,18 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
     class ReviseInstance {
 
         @Test
+        void shouldRespondWithInsufficientScope_whenConsultationWriteIsRequired() {
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
+                    .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
+            Response response = request().path("/eform/instance/5").put(jakarta.ws.rs.client.Entity.json("{}"));
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
+        }
+
+        @Test
         @DisplayName("should return the new revision when the instance is current")
         void shouldReturnNewRevision_whenInstanceCurrent() {
-            when(mockInstanceService.revise(any(), eq(5), isNull(), anyMap(), any())).thenReturn(instanceRow(78, true));
+            when(mockInstanceService.revise(any(), eq(5), isNull(), anyMap(), any(), eq(true))).thenReturn(instanceRow(78, true));
 
             // A GET response sent back with a different body fdid: the URL's fdid is the one revised.
             String json = "{\"fdid\":9,\"fid\":3,\"demographicNo\":42,\"current\":true,\"formHtml\":\"x\",\"values\":{\"bp\":\"130/85\"}}";
@@ -327,13 +336,13 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/body/fdid").intValue()).isEqualTo(78);
-            verify(mockInstanceService).revise(any(), eq(5), isNull(), eq(Map.of("bp", "130/85")), any());
+            verify(mockInstanceService).revise(any(), eq(5), isNull(), eq(Map.of("bp", "130/85")), any(), eq(true));
         }
 
         @Test
         @DisplayName("should return 409 when the instance was already deleted or revised")
         void shouldReturn409_whenInstanceRetired() {
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED));
 
             Response response = request().path("/eform/instance/5")
@@ -346,7 +355,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 409 when a newer form of a latest-only template replaced the instance")
         void shouldReturn409_whenInstanceSuperseded() {
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED));
 
             Response response = request().path("/eform/instance/5")
@@ -360,7 +369,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @org.junit.jupiter.params.provider.EnumSource(value = EFormInstanceException.Reason.class,
                 names = {"SELECT_CONFLICT", "AMBIGUOUS_CHECKBOXES", "VALUE_CONFLICT"})
         void shouldReturn409_whenTheTemplateCannotPreserveAnAnswer(EFormInstanceException.Reason reason) {
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                     .thenThrow(new EFormInstanceException(reason));
 
             Response response = request().path("/eform/instance/5")
@@ -373,7 +382,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should pass a body without values to the service as missing, not as an empty map")
         void shouldPassMissingValues_whenBodyNamesNone() {
-            when(mockInstanceService.revise(any(), eq(5), any(), isNull(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), isNull(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.VALUES_REQUIRED));
 
             Response response = request().path("/eform/instance/5")
@@ -381,7 +390,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             assertThat(responseJson(response).at("/error/message").textValue())
                 .isEqualTo(EFormInstanceException.Reason.VALUES_REQUIRED.message());
-            verify(mockInstanceService).revise(any(), eq(5), eq("only a subject"), isNull(), any());
+            verify(mockInstanceService).revise(any(), eq(5), eq("only a subject"), isNull(), any(), eq(true));
         }
     }
 
@@ -511,7 +520,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("POST should report the reason when the patient does not exist")
         void shouldReportReason_whenPatientMissing() {
-            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any()))
+            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.PATIENT_NOT_FOUND));
 
             Response response = request().path("/eform/instance")
@@ -524,7 +533,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("POST should report the reason when a field name is blank")
         void shouldReportReason_whenFieldNameBlank() {
-            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any()))
+            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.INVALID_FIELD_NAME));
 
             Response response = request().path("/eform/instance")
@@ -537,7 +546,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("POST should answer access denied when the service refuses the patient")
         void shouldAnswerAccessDenied_whenServiceRefusesCreate() {
-            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any()))
+            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))
                 .thenThrow(new SecurityException("missing required sec object (_eform)"));
 
             Response response = request().path("/eform/instance")
@@ -549,19 +558,19 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("PUT should pass a new subject through to the revision")
         void shouldPassSubjectThrough_whenRevising() {
-            when(mockInstanceService.revise(any(), eq(5), eq("Corrected"), anyMap(), any())).thenReturn(instanceRow(78, true));
+            when(mockInstanceService.revise(any(), eq(5), eq("Corrected"), anyMap(), any(), eq(true))).thenReturn(instanceRow(78, true));
 
             Response response = request().path("/eform/instance/5")
                 .put(jakarta.ws.rs.client.Entity.json("{\"subject\":\"Corrected\",\"values\":{\"bp\":\"1\"}}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockInstanceService).revise(any(), eq(5), eq("Corrected"), eq(Map.of("bp", "1")), any());
+            verify(mockInstanceService).revise(any(), eq(5), eq("Corrected"), eq(Map.of("bp", "1")), any(), eq(true));
         }
 
         @Test
         @DisplayName("PUT should return 404 when no instance has the id")
         void shouldReturn404_whenRevisingMissingInstance() {
-            when(mockInstanceService.revise(any(), eq(9), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(9), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
 
             Response response = request().path("/eform/instance/9")
@@ -573,7 +582,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("PUT should answer access denied when the service refuses the patient")
         void shouldAnswerAccessDenied_whenServiceRefusesRevise() {
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                 .thenThrow(new SecurityException("missing required sec object (_eform)"));
 
             Response response = request().path("/eform/instance/5")
@@ -585,7 +594,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("PUT should report the attachment refusal reason when a lab link can no longer be carried")
         void shouldReportReason_whenLabAttachmentUnavailable() {
-            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(true)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.ATTACHMENT_UNAVAILABLE));
 
             Response response = request().path("/eform/instance/5")
