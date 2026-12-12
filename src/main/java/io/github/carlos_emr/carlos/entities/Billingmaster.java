@@ -86,7 +86,7 @@ public class Billingmaster {
     @Column(name = "demographic_no")
     private int demographicNo;
     @Column(name = "appointment_no")
-    private int appointmentNo;
+    private Integer appointmentNo;
     private String claimcode;
     private String datacenter;
     @Column(name = "payee_no")
@@ -199,6 +199,7 @@ public class Billingmaster {
      * Class constructor with no arguments.
      */
     public Billingmaster() {
+        appointmentNo = 0;
     }
 
     /**
@@ -402,7 +403,8 @@ public class Billingmaster {
      * @return int appointmentNo
      */
     public int getAppointmentNo() {
-        return appointmentNo;
+        // Like Billing, keep legacy SQL NULLs intact and expose zero for an unlinked claim.
+        return appointmentNo == null ? 0 : appointmentNo;
     }
 
     /**

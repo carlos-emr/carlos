@@ -41,6 +41,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HtmlTeleplanHelperUnitTest {
 
     @Test
+    void shouldLabelCorrectionIdentifiersAsLocal_whenRenderingBothReportHeaders() {
+        for (String header : List.of(HtmlTeleplanHelper.htmlNewProviderSection("12345", new java.util.Date()),
+                HtmlTeleplanHelper.htmlContentHeaderGen("12345", "20261212", ""))) {
+            assertThat(header).contains("style='padding-right:0.75em'>DX3</td>",
+                    "align='left' class='bodytext'>LOCAL ID</td>").doesNotContain(">SEQUENCE</td>");
+        }
+        assertThat(HtmlTeleplanHelper.htmlLine("17", "42", "TEST", "", "", "", "", "", "", "12345"))
+                .contains("billingmaster_no=0000017", "style='padding-right:0.75em'>12345</td>", ">0000017</td>");
+    }
+
+    @Test
     void shouldEncodeBillingMasterNumber_whenRenderingAdjustmentLink() {
         String html = HtmlTeleplanHelper.htmlLine(
                 "1&2=3#4",
@@ -118,6 +129,15 @@ class HtmlTeleplanHelperUnitTest {
         assertThat(wcb)
                 .contains("billingTeleplanCorrectionWCB?billing_no=0000007")
                 .doesNotContain("<b>");
+    }
+
+    @Test
+    void shouldDistinguishTheOverallTotal_whenNoProviderNumberIsPresent() {
+        for (String number : new String[]{null, "", "  "}) {
+            assertThat(HtmlTeleplanHelper.htmlFooter(number, 2, new java.math.BigDecimal("54.50")))
+                    .contains("Report total: 2 RECORDS PROCESSED", "TOTAL: 54.50")
+                    .doesNotContain("Billing No:");
+        }
     }
 
     @Test
