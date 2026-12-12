@@ -460,7 +460,7 @@ public final class Login2Action extends ActionSupport {
         }
 
         if (!forcedPasswordChangeRequest && hasMfaCode) {
-            return validateMfaAndCompleteLogin(ip, isMobileOptimized, submitType, ajaxResponse);
+            return validateMfaAndCompleteLogin(cl, ip, isMobileOptimized, submitType, ajaxResponse);
         }
 
         // Forced password reset submit path.
@@ -862,7 +862,16 @@ public final class Login2Action extends ActionSupport {
      * broken TOTP key. Retryable user-code failures intentionally keep the pending state so the
      * user can enter a new OTP.</p>
      *
-     * @param ip remote address used for logging and final login audit
+     * <p>A wrong code is a failed sign-in: it counts toward the same lockout as a wrong password,
+     * under the same key (the client address, or the account at that address when
+     * {@code login_lock=true}). That count lives in {@link LoginList}, not in the pending
+     * session, so signing in with the password again does not reset it, and once it locks, both
+     * the password step and this step refuse the account until the lockout expires. The
+     * per-challenge limit ({@code MAX_PENDING_MFA_ATTEMPTS}) still applies, including to
+     * addresses exempt from the lockout ({@code login_local_ip}).</p>
+     *
+     * @param cl this request's lockout check, as the password step uses it
+     * @param ip remote address used for the lockout, logging and final login audit
      * @param isMobileOptimized whether mobile session flags should be applied after success
      * @param submitType mobile/full-site submit mode from the original request
      * @param ajaxResponse whether the final response should be JSON instead of a Struts result
@@ -871,8 +880,8 @@ public final class Login2Action extends ActionSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String validateMfaAndCompleteLogin(String ip, boolean isMobileOptimized, String submitType,
-                                               boolean ajaxResponse) throws IOException {
+    private String validateMfaAndCompleteLogin(LoginCheckLogin cl, String ip, boolean isMobileOptimized,
+                                               String submitType, boolean ajaxResponse) throws IOException {
         HttpSession session = request.getSession(false);
         if (!hasPendingMfaSession(session)) {
             logger.info("Rejected MFA verification without valid pending challenge: remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -956,9 +965,34 @@ public final class Login2Action extends ActionSupport {
             }
         }
 
+        // Reserve a lockout slot before the code is checked, as the password step does before the
+        // password check, so concurrent submissions are counted the same way. The key is the one
+        // the password step used for this account and address.
+        String lockoutUserName = security.getUserName();
+        if (cl.isBlockAndReserve(ip, lockoutUserName)) {
+            if (cl.wasRefusedAsBusy()) {
+                // Nothing was counted and the code was not checked: the challenge stays, and the
+                // user may submit a code again in a moment.
+                return mfaRetryResult(security, mfaSecret, registrationChallenge, message("login.errorSignInBusy"));
+            }
+            LogAction.addLog(security.getProviderNo(), "login", "mfa_locked", "login_lockout", ip);
+            logger.warn("MFA verification refused by sign-in lockout: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(security.getProviderNo()),
+                    LogSafe.sanitize(String.valueOf(security.getSecurityNo())),
+                    LogSafe.sanitize(ip));
+            // Ends the challenge (and drops its cached credentials): a locked account starts again
+            // at the password step, which refuses it until the lockout expires.
+            clearPendingMfaSession(session);
+            return loginFailureResult(message("login.errorAccountLocked"));
+        }
+
         boolean validCode;
         try {
             validCode = isValidTotpCode(mfaSecret, this.code);
+            if (!validCode) {
+                // Commits the reserved slot as a failed sign-in, exactly as a wrong password does.
+                cl.updateLoginList(ip, lockoutUserName);
+            }
         } catch (InvalidKeyException e) {
             logger.error("Unable to validate MFA code: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(security.getProviderNo()),
@@ -967,6 +1001,10 @@ public final class Login2Action extends ActionSupport {
                     e);
             clearPendingMfaSession(session);
             return loginFailureResult(message("login.errorUnableToProcess"));
+        } finally {
+            // A correct code, or a check that could not run, frees the slot without counting it.
+            // After a wrong code the slot is already committed and this does nothing.
+            cl.releaseReservedAttempt();
         }
 
         if (!validCode) {
@@ -982,13 +1020,7 @@ public final class Login2Action extends ActionSupport {
                 clearPendingMfaSession(session);
                 return loginFailureResult(message("login.errorUnableToProcess"));
             }
-            if (registrationChallenge) {
-                request.setAttribute("mfaRegistrationRequired", true);
-                request.setAttribute("qrData", this.mfaManager.getQRCodeImageData(security.getId(), mfaSecret));
-            }
-            request.setAttribute("mfaValidateCodeErr", "Invalid MFA Code");
-            request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
-            return "mfaHandler";
+            return mfaRetryResult(security, mfaSecret, registrationChallenge, "Invalid MFA Code");
         }
 
         PendingMfaChallengeCache.PendingMfaChallenge terminalChallenge =
@@ -1047,6 +1079,21 @@ public final class Login2Action extends ActionSupport {
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
         return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
                 ajaxResponse, terminalChallenge.authStartEpoch());
+    }
+
+    /**
+     * Shows the code page again for the same pending challenge, with an error line. A pending
+     * registration also gets its QR code again, since the page cannot be completed without it.
+     */
+    private String mfaRetryResult(Security security, String mfaSecret, boolean registrationChallenge,
+                                  String error) {
+        if (registrationChallenge) {
+            request.setAttribute("mfaRegistrationRequired", true);
+            request.setAttribute("qrData", this.mfaManager.getQRCodeImageData(security.getId(), mfaSecret));
+        }
+        request.setAttribute("mfaValidateCodeErr", error);
+        request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
+        return "mfaHandler";
     }
 
     /**
