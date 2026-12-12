@@ -33,6 +33,9 @@ It checks complete records, validation messages and submission totals.
 The Python check independently parses each file by byte position, checks
 CRLF endings, sequences across files, unique folios, amounts and note
 pairing, and rejects 18 deliberate mutations made only in memory.
+Six additional tests exercise missing, extra, linked and truncated batches,
+duplicate folios across files and 14 more field changes. They use temporary
+copies and check that each corruption fails for the expected reason.
 
 The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
 The fee combinations and amounts are artificial, including a 999-unit
@@ -49,6 +52,7 @@ BC_TELEPLAN_SYNTHETIC_LARGE=true mvn -B -ntp test \
   -Dtest=BcTeleplanOutgoingSyntheticIntegrationTest -Dtest.forkCount=1 \
   -Dmaven.test.redirectTestOutputToFile=true -Dtest.reportsDirectory=target/bc-teleplan-reports
 python3 scripts/check_bc_teleplan_synthetic.py
+python3 scripts/test_bc_teleplan_synthetic.py
 ```
 
 CI reuses compiled classes with `surefire:test`. Large runs require a fresh

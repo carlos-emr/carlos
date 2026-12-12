@@ -294,6 +294,18 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheDefaultLocationsOnlyWhenTheVisitTableIsEmpty_forP40() {
+        CheckBillingData edits = new CheckBillingData();
+        when(services.findVisitTypes()).thenReturn(List.of("O"));
+        assertThat(edits.checkSrvLocation("O")).isEmpty();
+        assertThat(edits.checkSrvLocation("E")).contains("C02:P40");
+        when(services.findVisitTypes()).thenReturn(List.of());
+        assertThat(edits.checkSrvLocation("E")).isEmpty();
+        assertThat(edits.checkSrvLocation("Q")).contains("C02:P40");
+        assertThat(edits.checkSrvLocation(null)).contains("C02:P40");
+    }
+
+    @Test
     void shouldKeepTheConfiguredHeaderAndLeaveThePreviewEmpty_whenThereAreNoBills() {
         when(masters.hasBcExtractInvoices()).thenReturn(false);
         ExtractBean bean = preview();

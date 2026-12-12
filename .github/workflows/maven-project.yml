@@ -229,6 +229,7 @@ jobs:
               -Dtest=BcTeleplanOutgoingSyntheticIntegrationTest -Dtest.forkCount=1 \
               -Dmaven.test.redirectTestOutputToFile=true -Dtest.reportsDirectory=target/bc-teleplan-reports
             python3 scripts/check_bc_teleplan_synthetic.py
+            python3 scripts/test_bc_teleplan_synthetic.py
           '
 
       - name: Exercise permission-sensitive startup refusal
