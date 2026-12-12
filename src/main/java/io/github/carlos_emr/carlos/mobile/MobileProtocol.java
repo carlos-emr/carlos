@@ -41,6 +41,7 @@ public class MobileProtocol extends OncePerRequestFilter {
     private final MobileClinical clinical;
     private final CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
 
+    /** Handles the isolated mobile protocol routes using the clinic configuration and current grant policy. */
     public MobileProtocol(MobileSettings settings, MobileGrants grants, MobileClinical clinical) {
         this.clinical = clinical;
         this.settings = settings;
@@ -158,7 +159,7 @@ public class MobileProtocol extends OncePerRequestFilter {
             var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
                     "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
                     "expiresAt", expiry.toString(), "features", features(req, config, access.scopes()));
-            MobileClinical.audit(access, "profile", null, "authorized");
+            clinical.audit(access, "profile", null, "authorized");
             return result;
         }
         if (maintenance.blocksClinicalAccess(req)) {

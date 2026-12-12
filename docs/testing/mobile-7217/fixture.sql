@@ -8,8 +8,6 @@ BEGIN NOT ATOMIC
        OR NOT EXISTS (SELECT 1 FROM security WHERE security_no=128 AND provider_no='999998') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected a fresh isolated mobile fixture';
     END IF;
-END //
-DELIMITER ;
 SET @clinic_today=COALESCE(@clinic_today,CURRENT_DATE);
 INSERT INTO Facility(id,name,hic,disabled,orgId,sectorId,enableHealthNumberRegistry,enableDigitalSignatures,enableOcanForms,enableCbiForm,enableAnonymous,enablePhoneEncounter,lastUpdated,enableEncounterTime,enableEncounterTransportationTime,rxInteractionWarningLevel,displayAllVacancies)
 VALUES(2,'Other synthetic clinic',0,0,0,0,0,0,0,0,0,0,now(),0,0,0,0);
@@ -38,3 +36,5 @@ UPDATE appointment SET name=IF(demographic_no=0,'','Synthetic visit'), notes=IFN
        reason=IFNULL(reason,''),location='',type='',style='',billing=IFNULL(billing,''),
        resources='',createdatetime=now(),updatedatetime=now()
 WHERE provider_no IN ('999998','999999') AND demographic_no IN (7217,7218,0);
+END //
+DELIMITER ;

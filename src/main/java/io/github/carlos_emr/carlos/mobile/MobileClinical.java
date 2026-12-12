@@ -51,6 +51,7 @@ public class MobileClinical {
     // wait for features to recover before attempting another clinical request.
     private volatile Instant unavailableUntil = Instant.EPOCH;
 
+    /** Uses the existing schedule, appointment, chart and access services with clinic-specific mappings. */
     public MobileClinical(ScheduleManager schedule, AppointmentManager appointments, DemographicManager patients,
                           SecurityInfoManager policy, ProgramDao programs, DemographicMergedDao merged, MobileSettings settings) {
         this.schedule = schedule;
@@ -69,12 +70,23 @@ public class MobileClinical {
     record Card(String patientRef, String name, String birthDate, String secondaryIdentifier) {}
     record Page<T>(List<T> items, String nextCursor) {}
 
+    /**
+     * Returns the enabled subset of the supplied scopes in registration order. A storage or audit
+     * outage hides clinical features for up to 30 seconds or until a successful audited clinical read.
+     */
     public List<String> features(MobileSettings.Config config, Set<String> scopes) {
         boolean clinical = config.clinical() && settings.mappingConfigured() && !Instant.now().isBefore(unavailableUntil);
         return MobileSettings.SCOPES.stream().filter(scopes::contains)
                 .filter(scope -> clinical || scope.equals("profile.read")).toList();
     }
 
+    /**
+     * Reads statuses or a schedule with {@code schedule.read}. A card also requires
+     * {@code patient.basic.read}, and history requires all three clinical scopes. The caller
+     * supplies an authenticated grant with current rights. The result is released only after the
+     * independent read audit commits. A failed audit raises {@code audit_unavailable}, including
+     * when recording a rejected request.
+     */
     @Transactional(readOnly = true)
     public Object read(MobileGrants.Access access, MobileSettings.Config config, String operation, String ref,
                        Map<String, String> parameters, Locale locale) {
@@ -99,9 +111,7 @@ public class MobileClinical {
             unavailableUntil = Instant.EPOCH;
             return result;
         } catch (MobileError error) {
-            if ("audit_unavailable".equals(error.code)) {
-                unavailableUntil = Instant.now().plusSeconds(30);
-            } else {
+            if (!"audit_unavailable".equals(error.code)) {
                 audit(access, operation, ref, error.code);
             }
             throw error;
@@ -114,13 +124,15 @@ public class MobileClinical {
         }
     }
 
-    static void audit(MobileGrants.Access access, String operation, String ref, String result) {
+    void audit(MobileGrants.Access access, String operation, String ref, String result) {
         var actor = access.actor();
         try {
             LogAction.addLogStrictInNewTransaction(actor, "Mobile." + operation, result,
                     MobileProof.digest(access.grant().getId() + ":" + (ref == null ? operation : ref)), null,
                     "login=" + actor.getLoggedInSecurity().getId() + " facility=" + actor.getCurrentFacility().getId());
         } catch (RuntimeException failure) {
+            // This includes audits of rejected reads from the exception handlers above.
+            unavailableUntil = Instant.now().plusSeconds(30);
             throw new MobileError(503, "audit_unavailable");
         }
     }

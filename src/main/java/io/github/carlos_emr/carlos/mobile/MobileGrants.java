@@ -33,6 +33,7 @@ public class MobileGrants {
     private final MobileIdentity identity;
     private final MobileAdministration administration;
 
+    /** Combines the persistent Spring adapters with live CARLOS identity and withdrawal checks. */
     public MobileGrants(MobileDao dao, MobileClients clients, MobileConsents consents,
                          MobileAuthorizations authorizations, MobileIdentity identity, MobileAdministration administration) {
         this.dao = dao;
@@ -52,6 +53,10 @@ public class MobileGrants {
         }
     }
 
+    /**
+     * Starts one short-lived authorization for an enrolled key. Pass unique parameters from a
+     * validated HTTPS request. Keep the returned handle in the initiating staff browser session.
+     */
     public String start(MobileSettings.Config config, Map<String, String> params, String ip) {
         checkClient(config, params);
         if (clients.findByClientId(CLIENT) == null) throw new MobileError(400, "invalid_client");
@@ -78,6 +83,10 @@ public class MobileGrants {
         return id;
     }
 
+    /**
+     * Loads the open attempt for a handle already bound to the current staff session.
+     * Expired attempts, completed approvals and unavailable registrations are rejected.
+     */
     public MobileDao.Flow pending(String id, MobileSettings.Config config) {
         if (!config.issuance()) throw new MobileError(503, "temporarily_unavailable");
         var flow = dao.flow(id);
@@ -87,6 +96,10 @@ public class MobileGrants {
         return flow;
     }
 
+    /**
+     * Completes a session-bound attempt. Approval requires a CSRF-checked staff POST. A denial,
+     * identity mismatch or changed rights removes the attempt and returns a decision without a code.
+     */
     public Decision decide(String id, MobileSettings.Config config, LoggedInInfo staff, boolean approve) {
         var flow = pending(id, config);
         if (!approve || !MobileIdentity.matches(flow.device(), staff)) {
@@ -111,6 +124,10 @@ public class MobileGrants {
         return new Decision(flow.state(), granted, code);
     }
 
+    /**
+     * Consumes the code and issues one opaque grant after PKCE, key and live permission checks.
+     * The caller must verify the DPoP signature, time, method and external token URL first.
+     */
     public Map<String, Object> exchange(MobileSettings.Config config, Map<String, String> params,
                                          MobileProof proof, String ip) {
         checkClient(config, params);
@@ -149,6 +166,11 @@ public class MobileGrants {
                 String.join(" ", flow.scopes()), "expires_in", expiry - now.getEpochSecond());
     }
 
+    /**
+     * Resolves the presented grant and reloads the exact staff account and facility. The caller must
+     * verify DPoP for the request method, external URL and token hash first. Logout deletes only
+     * this grant and queues its audit event, returning {@code null} on success.
+     */
     public Access authenticate(MobileSettings.Config config, String token, MobileProof proof, String ip, boolean logout) {
         var grant = authorizations.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
         if (grant == null || !config.issuer().equals(grant.getAttribute("iss"))

@@ -37,6 +37,7 @@ public class MobileStaff extends OncePerRequestFilter {
     private final MobileGrants grants;
     private final MobileAdministration admin;
 
+    /** Connects the staff-only consent and administration pages to their transactional services. */
     public MobileStaff(MobileSettings settings, MobileGrants grants, MobileAdministration admin) {
         this.settings = settings;
         this.grants = grants;

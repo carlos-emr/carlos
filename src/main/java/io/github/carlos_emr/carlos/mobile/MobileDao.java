@@ -21,6 +21,7 @@ import java.util.Set;
 public class MobileDao {
     private final JdbcTemplate db;
 
+    /** Uses the same clinic data source as the application transaction manager. */
     public MobileDao(@Qualifier("dataSource") DataSource source) {
         db = new JdbcTemplate(source);
     }
@@ -172,10 +173,12 @@ public class MobileDao {
         return db.update("DELETE FROM mobile_device WHERE assignment_id=?", id) == 1;
     }
 
+    /** Deletes assignments for one login inside the account transaction and returns the number withdrawn. */
     public int withdrawLogin(int login) {
         return db.update("DELETE FROM mobile_device WHERE security_no=?", login);
     }
 
+    /** Deletes assignments across all logins of the provider and returns the number withdrawn. */
     public int withdrawProvider(String provider) {
         return db.update("DELETE FROM mobile_device WHERE provider_no=?", provider);
     }

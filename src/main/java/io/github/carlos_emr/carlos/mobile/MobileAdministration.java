@@ -19,6 +19,7 @@ import java.nio.file.LinkOption;
 import java.time.Instant;
 import java.util.List;
 
+/** Controls device enrolment, durable withdrawal and audit delivery for the public mobile client. */
 @Service
 public class MobileAdministration {
     private final MobileDao dao;
@@ -27,6 +28,7 @@ public class MobileAdministration {
     private final MobileSettings settings;
     private final TransactionTemplate transactions;
 
+    /** Uses the application transaction manager for both startup reconciliation and scheduled maintenance. */
     public MobileAdministration(MobileDao dao, MobileClients clients, MobileIdentity identity,
                                 MobileSettings settings, org.springframework.transaction.PlatformTransactionManager tm) {
         this.dao = dao;
@@ -36,12 +38,17 @@ public class MobileAdministration {
         this.transactions = new TransactionTemplate(tm);
     }
 
+    /** Lists assignments and unexpired grants for a staff member with administrative read access. */
     @Transactional
     public List<MobileDao.Listing> list(LoggedInInfo actor) {
         identity.admin(actor, "r");
         return dao.list(now());
     }
 
+    /**
+     * Binds a staff-verified key to an eligible login at one facility. The first exchange activates it.
+     * The assignment and approval audit commit together. A duplicate key requires explicit withdrawal.
+     */
     @Transactional
     public void enrol(LoggedInInfo actor, String key, int login, String provider, int facility) {
         identity.admin(actor, "w");
@@ -60,6 +67,10 @@ public class MobileAdministration {
                 "approved login=" + login + " facility=" + facility);
     }
 
+    /**
+     * Withdraws a grant, assignment or client with administrative write permission.
+     * The transaction includes the pending audit event so a failure to enqueue rolls back withdrawal.
+     */
     @Transactional
     public void revoke(LoggedInInfo actor, String kind, String ref) {
         identity.admin(actor, "w");
@@ -88,10 +99,19 @@ public class MobileAdministration {
         dao.enqueue(new MobileDao.Event(MobileProof.random(), actor, operation, MobileProof.digest(ref), facility, now()));
     }
 
+    /**
+     * Withdraws all devices for this login when mobile is enabled. The account service must call this
+     * inside its account-change transaction and propagate storage failures so both changes roll back.
+     * Other logins for the same provider keep their independent assignments.
+     */
     public void withdrawLogin(int login) {
         if (settings.enabled() && dao.withdrawLogin(login) > 0) queue("system", "login", Integer.toString(login), null);
     }
 
+    /**
+     * Withdraws every linked login when mobile is enabled. Call inside the provider-change transaction.
+     * Deletion and audit storage failures propagate to roll back the provider change.
+     */
     public void withdrawProvider(String provider) {
         if (settings.enabled() && dao.withdrawProvider(provider) > 0) queue("system", "provider", provider, null);
     }
@@ -141,15 +161,16 @@ public class MobileAdministration {
     void reconcile() throws IOException {
         var marker = settings.marker();
         if (!settings.enabled()) {
-            if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return;
             try {
-                // Invalidate the marker contents first. Even a failed unlink must not
-                // make a subsequent activation look like an ordinary restart.
-                Files.writeString(marker, "disabled", LinkOption.NOFOLLOW_LINKS,
-                        java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
-                Files.deleteIfExists(marker);
+                if (!Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+                    // An interrupted unlink must not look like an ordinary restart.
+                    Files.writeString(marker, "disabled", LinkOption.NOFOLLOW_LINKS,
+                            java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                    Files.deleteIfExists(marker);
+                }
             } finally {
-                // Storage independent of the marker may still be healthy.
+                // A previous disable may have removed the marker while storage was offline.
+                // This is idempotent and queues an event only for an actual withdrawal.
                 invalidate();
             }
             return;

@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import java.util.Properties;
 import java.util.Set;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -39,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Tag("unit")
-class MobileClinicalUnitTest {
+class MobileClinicalUnitTest extends CarlosUnitTestBase {
     private static final ZoneId ZONE = ZoneId.of("America/Toronto");
 
     @Test
@@ -201,17 +202,15 @@ class MobileClinicalUnitTest {
         org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(true);
         java.util.function.Supplier<Object> read = () -> clinical.read(access, config, "schedule", null,
                 Map.of("date", day.toString()), Locale.ENGLISH);
-        try (var logs = org.mockito.Mockito.mockStatic(LogAction.class)) {
-            assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
-            slot.setStatus("H");
-            assertThat(assertThrows(MobileError.class, read::get).code).isEqualTo("facility_mapping_unavailable");
-            assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
-            org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(false)
-                    .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
-            assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
-            assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, read::get);
-            assertThat(clinical.features(config, access.scopes())).isEmpty();
-        }
+        assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
+        slot.setStatus("H");
+        assertThat(assertThrows(MobileError.class, read::get).code).isEqualTo("facility_mapping_unavailable");
+        assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
+        org.mockito.Mockito.when(policy.isAllowedAccessToPatientRecord(actor, 100)).thenReturn(false)
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"));
+        assertThat(((MobileClinical.Page<?>) read.get()).items()).isEmpty();
+        assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, read::get);
+        assertThat(clinical.features(config, access.scopes())).isEmpty();
     }
 
     @Test
@@ -238,15 +237,24 @@ class MobileClinicalUnitTest {
         code.setStatus("H");
         code.setActive(1);
         org.mockito.Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
-        try (var logs = org.mockito.Mockito.mockStatic(LogAction.class)) {
-            logs.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "authorized",
-                    MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7"))
-                    .thenThrow(new IllegalStateException("unavailable"));
-            var failure = assertThrows(MobileError.class, () ->
-                    clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH));
-            assertThat(failure.status).isEqualTo(503);
-            assertThat(failure.code).isEqualTo("audit_unavailable");
-            assertThat(clinical.features(config, access.scopes())).isEmpty();
-        }
+        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "invalid_date",
+                MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7"))
+                .thenThrow(new IllegalStateException("unavailable"));
+        var invalid = assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "schedule", null, Map.of("date", "invalid"), Locale.ENGLISH));
+        assertThat(invalid.status).isEqualTo(503);
+        assertThat(invalid.code).isEqualTo("audit_unavailable");
+        assertThat(clinical.features(config, access.scopes())).isEmpty();
+        clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH);
+        assertThat(clinical.features(config, access.scopes())).containsExactly("schedule.read");
+
+        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "authorized",
+                MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7"))
+                .thenThrow(new IllegalStateException("unavailable"));
+        var failure = assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH));
+        assertThat(failure.status).isEqualTo(503);
+        assertThat(failure.code).isEqualTo("audit_unavailable");
+        assertThat(clinical.features(config, access.scopes())).isEmpty();
     }
 }

@@ -15,15 +15,18 @@ import java.util.List;
 /** Carry only random handles between the two staff session rotations. No OAuth credentials in URLs. */
 public final class MobileBrowser {
     private static final String PENDING = MobileBrowser.class.getName();
+    /** Context-relative destination after authentication and facility selection. */
     public static final String CONSENT = "/oauth2/consent";
 
     private MobileBrowser() {}
 
+    /** Returns an immutable snapshot of the pending attempt handles before session rotation. */
     public static List<String> pending(HttpSession session) {
         if (session == null || !(session.getAttribute(PENDING) instanceof List<?> values)) return List.of();
         return values.stream().filter(String.class::isInstance).map(String.class::cast).toList();
     }
 
+    /** Restores the saved handles in the newly established staff session. */
     public static void restore(HttpSession session, List<String> handles) {
         if (!handles.isEmpty()) session.setAttribute(PENDING, List.copyOf(handles));
     }
@@ -43,6 +46,7 @@ public final class MobileBrowser {
         return CONSENT + "?request=" + id;
     }
 
+    /** Detaches pending attempts after authentication fails or the login must be reset. */
     public static void clear(HttpSession session) {
         if (!pending(session).isEmpty()) session.removeAttribute(PENDING);
     }

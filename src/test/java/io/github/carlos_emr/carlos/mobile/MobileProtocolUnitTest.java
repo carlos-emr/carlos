@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @Tag("unit")
-class MobileProtocolUnitTest {
+class MobileProtocolUnitTest extends CarlosUnitTestBase {
     private final Properties properties = new Properties();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 

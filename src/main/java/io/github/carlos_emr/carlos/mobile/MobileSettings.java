@@ -27,6 +27,7 @@ public class MobileSettings {
     private final Properties properties;
     private volatile boolean initialized;
 
+    /** Reads the clinic configuration. Activation also requires successful startup reconciliation. */
     @Autowired
     public MobileSettings() {
         this(CarlosProperties.getInstance());

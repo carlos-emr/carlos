@@ -12,6 +12,7 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Tag("unit")
-class MobileProofUnitTest {
+class MobileProofUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldBindProof_toMethodUriTimeKeyAndAccessToken() throws Exception {
         Instant now = Instant.ofEpochSecond(1_800_000_000);
@@ -38,6 +39,12 @@ class MobileProofUnitTest {
         String proof = jwt.serialize();
         var accepted = MobileProof.verify(proof, "GET", uri, token, now);
         assertThat(accepted.thumbprint()).isEqualTo(key.computeThumbprint().toString());
+        // The changed time is still in the accepted window. Only the signature should fail.
+        var changed = new JWTClaimsSet.Builder(claims).issueTime(Date.from(now.minusSeconds(1))).build();
+        String altered = jwt.getHeader().toBase64URL() + "." + changed.toPayload().toBase64URL()
+                + "." + jwt.getSignature();
+        assertThat(assertThrows(MobileError.class, () ->
+                MobileProof.verify(altered, "GET", uri, token, now)).code).isEqualTo("invalid_dpop_proof");
         assertThrows(MobileError.class, () -> MobileProof.verify(null, "GET", uri, token, now));
         assertThrows(MobileError.class, () -> MobileProof.verify(proof, "POST", uri, token, now));
         assertThrows(MobileError.class, () -> MobileProof.verify(proof, "GET", uri + "2", token, now));

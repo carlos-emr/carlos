@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
-class MobileAdministrationUnitTest {
+class MobileAdministrationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStillInvalidateDatabase_whenMarkerCannotBeRemoved(@TempDir Path directory) throws Exception {
         var properties = new Properties();
@@ -37,6 +38,28 @@ class MobileAdministrationUnitTest {
         Files.createDirectory(settings.marker());
         assertThrows(java.io.IOException.class, service::reconcile);
         verify(dao).disable("system");
+    }
+
+    @Test
+    void shouldCompleteWithdrawalOnDisabledRestart_whenMarkerWasAlreadyRemoved(@TempDir Path directory) throws Exception {
+        var properties = new Properties();
+        properties.setProperty("BASE_DOCUMENT_DIR", directory.toString());
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var dao = mock(MobileDao.class);
+        var settings = new MobileSettings(properties);
+        Files.writeString(settings.marker(), "active");
+        when(dao.disable("system")).thenThrow(new DataAccessResourceFailureException("offline"))
+                .thenReturn(1).thenReturn(0);
+        var first = new MobileAdministration(dao, null, null, settings, manager);
+        assertThrows(DataAccessResourceFailureException.class, first::reconcile);
+        assertThat(Files.exists(settings.marker())).isFalse();
+        var restarted = new MobileAdministration(dao, null, null, new MobileSettings(properties), manager);
+        restarted.reconcile();
+        restarted.reconcile();
+        verify(dao, times(3)).disable("system");
+        verify(dao).enqueue(any());
+        assertThat(Files.exists(settings.marker())).isFalse();
     }
 
     @Test

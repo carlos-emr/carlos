@@ -50,6 +50,7 @@ class MobileClients implements RegisteredClientRepository {
                         .accessTokenTimeToLive(Duration.ofMinutes(15)).build()).build();
     }
 
+    /** Persists the single configured public registration after checking the complete client definition. */
     @Override
     public void save(RegisteredClient client) {
         save(client, "system");
@@ -61,11 +62,13 @@ class MobileClients implements RegisteredClientRepository {
         dao.register(config, String.join(" ", MobileSettings.SCOPES), actor);
     }
 
+    /** Resolves the registration by its fixed internal identifier. */
     @Override
     public RegisteredClient findById(String id) {
         return findByClientId(id);
     }
 
+    /** Returns an enabled registration matching the clinic configuration or fails on configuration drift. */
     @Override
     public RegisteredClient findByClientId(String id) {
         if (!CLIENT.equals(id)) return null;
@@ -90,6 +93,7 @@ class MobileConsents implements OAuth2AuthorizationConsentService {
         this.dao = dao;
     }
 
+    /** Records the approved subset against this attempt only, in the caller’s authorization transaction. */
     @Override
     public void save(OAuth2AuthorizationConsent consent) {
         var flow = dao.flow(consent.getPrincipalName());
@@ -98,11 +102,13 @@ class MobileConsents implements OAuth2AuthorizationConsentService {
         dao.consent(flow.id(), String.join(" ", consent.getScopes()), Instant.now().getEpochSecond(), flow.device().login());
     }
 
+    /** Withdraws the attempt and its associated consent for the registered client. */
     @Override
     public void remove(OAuth2AuthorizationConsent consent) {
         if (CLIENT.equals(consent.getRegisteredClientId())) dao.remove(consent.getPrincipalName());
     }
 
+    /** Returns the approved scopes of a live attempt identified by the supplied principal handle. */
     @Override
     public OAuth2AuthorizationConsent findById(String client, String principal) {
         if (!CLIENT.equals(client)) return null;
@@ -121,12 +127,17 @@ public class MobileAuthorizations implements OAuth2AuthorizationService {
     private final MobileClients clients;
     private final MobileSettings settings;
 
+    /** Reconstructs authorizations from stored lookup hashes and the active clinic registration. */
     public MobileAuthorizations(MobileDao dao, MobileClients clients, MobileSettings settings) {
         this.dao = dao;
         this.clients = clients;
         this.settings = settings;
     }
 
+    /**
+     * Stores a code or exchanges it for an expiring DPoP grant within the caller’s transaction.
+     * A missing approval or a mismatched client, staff account or scope set aborts the update.
+     */
     @Override
     public void save(OAuth2Authorization value) {
         var flow = dao.flow(value.getId());
@@ -151,6 +162,7 @@ public class MobileAuthorizations implements OAuth2AuthorizationService {
         }
     }
 
+    /** Removes one live client grant. The caller must enqueue the corresponding audit in the same transaction. */
     @Override
     public void remove(OAuth2Authorization value) {
         if (!CLIENT.equals(value.getRegisteredClientId()) || !dao.remove(value.getId())) {
@@ -158,11 +170,16 @@ public class MobileAuthorizations implements OAuth2AuthorizationService {
         }
     }
 
+    /** Returns live grant metadata by handle, without any raw code or access token. */
     @Override
     public OAuth2Authorization findById(String id) {
         return restore(dao.flow(id), null);
     }
 
+    /**
+     * Looks up a presented secret by digest. With no type hint, checks access tokens and then codes.
+     * The caller verifies the proof and live staff rights before allowing resource access.
+     */
     @Override
     public OAuth2Authorization findByToken(String token, OAuth2TokenType type) {
         String hash = MobileProof.digest(token);
