@@ -37,11 +37,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -307,12 +310,74 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingDao, never()).merge(any(Billing.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Submit", "Settle Bill"})
+    void shouldKeepTheClinicalCodesAndSeparateEstimateDate_whenCorrectingAnInvoice(String submit) throws Exception {
+        var action = postedSave(submit);
+        action.setW_reporttype("F");
+        action.setW_icd9("780");
+        action.setW_bp("011");
+        action.setW_noi("022");
+        action.setW_estimate("2");
+        action.setW_estimatedate("2026-05-15");
+        when(mockBillingmasterDao.getBillingmaster(41)).thenReturn(new Billingmaster());
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getReportType()).isEqualTo("F");
+        assertThat(saved.getIcd9()).isEqualTo("780");
+        assertThat(saved.getBp()).isEqualTo("011");
+        assertThat(saved.getNoi()).isEqualTo("022");
+        assertThat(saved.getEstimate()).isEqualTo("2");
+        assertThat(saved.getEstimateDate()).isEqualTo("2026-05-15");
+        assertThat(saved.getExtraFeeItem()).isEqualTo("12345");
+    }
+
+    @Test
+    void shouldPreserveOmittedLegacyCodes_butAllowAnExplicitClear() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_bp("");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getIcd9()).isEqualTo("401");
+        assertThat(saved.getBp()).isEmpty();
+        assertThat(saved.getNoi()).isEqualTo("012");
+    }
+
+    private Wcb saveInvoiceClaim(TeleplanCorrectionActionWCB2Action action) throws Exception {
+        action.setDemographicNumber("42");
+        action.setProviderNo("101");
+        action.setW_duration("1");
+        var patient = new Demographic(42, "Fixture", "Worker");
+        patient.setYearOfBirth("1990");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("03");
+        patient.setPhone2("416-555-0100");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
+        var claim = new Wcb();
+        claim.setIcd9("401");
+        claim.setBp("020");
+        claim.setNoi("012");
+        claim.setExtraFeeItem("12345");
+        when(mockWcbDao.findByBillingNo(40)).thenReturn(List.of(claim));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
+        verify(mockWcbDao, org.mockito.Mockito.atLeastOnce()).merge(claim);
+        return claim;
+    }
+
     @Test
     @DisplayName("should post one id field and the Settle Bill value the action reads, from the correction page")
     void shouldPostOneIdAndTheSettleValue_fromCorrectionPage() throws IOException {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp"),
                 StandardCharsets.UTF_8);
 
+        assertThat(page).contains("<form name=\"TeleplanCorrectionFormWCB\"");
+        for (String field : List.of("w_icd9", "w_bp", "w_noi", "w_reporttype")) {
+            assertThat(page).contains("type=\"text\" name=\"" + field + "\"");
+        }
         // Struts joins a repeated field ("41, 41"), so a second id made every save fail to read its bill.
         assertThat(Pattern.compile("name=\"id\"").matcher(page).results().count()).isEqualTo(1);
         assertThat(page).contains("name=\"submit\" value=\"" + TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE + "\"");

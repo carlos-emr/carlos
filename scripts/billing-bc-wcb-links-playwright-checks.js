@@ -14,7 +14,8 @@
  *   - Select Forms adds BC-WCB, and the chart's Forms menu offers it;
  *   - Chart ▸ Forms ▸ BC-WCB opens a new WCB form for the patient;
  *   - the simulation lists the owned WCB claim, and its invoice link opens that claim's correction page;
- *   - Settle Bill on the correction page comes back to it, and the claim is settled (status S, one history row);
+ *   - Settle Bill on the correction page comes back to it, and the claim is settled (status S, one history row)
+ *     with the report type, clinical codes and estimate date preserved;
  *   - LAST: Select Forms removes BC-WCB again, preserving the original visible menu and its relative order
  *     (Select Forms renumbers the shown forms 1..n, #4952, so the stored numbers themselves can change).
  * Fixtures: the owned FAKE- patient made a BC patient; one billing physician saved through Administration before
@@ -159,9 +160,11 @@ function seedWcbClaim(s, phn) {
       '0','0','19800102','0','','N',6); SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(billingmasterNo), 'The WCB claim\'s billingmaster row was not created');
   sql.execute(`INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,w_reporttype,w_fname,w_lname,
-      w_dob,w_city,w_phn,w_servicedate,w_doi,status,w_feeitem,w_extrafeeitem,w_duration,formNeeded,w_icd9,w_pracno,w_payeeno)
+      w_dob,w_city,w_phn,w_servicedate,w_doi,status,w_feeitem,w_extrafeeitem,w_duration,formNeeded,w_icd9,w_pracno,w_payeeno,
+      w_bp,w_noi,w_estimate,w_estimatedate)
     VALUES (${billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'F','Workflow',${q(marker.slice(0, 18))},'1980-01-02',
-      'Vancouver',${q(phn)},CURDATE(),CURDATE(),'O',${q(WCB_FEE_ITEM)},'',1,0,'780',${q(physician.ohipNo)},${q(physician.payeeNo)})`);
+      'Vancouver',${q(phn)},CURDATE(),CURDATE(),'O',${q(WCB_FEE_ITEM)},'',1,0,'780',${q(physician.ohipNo)},${q(physician.payeeNo)},
+      '01100','01000','2','2026-05-15')`);
   return { billingNo, billingmasterNo };
 }
 
@@ -291,6 +294,11 @@ async function runScenario(s) {
     `The invoice link opened ${opened.pathname}, not the claim's correction page`);
     h.assert(await correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]').count() === 1,
       'The correction page shows no correction form');
+    for (const [name, code] of [['w_icd9', '780'], ['w_bp', '01100'], ['w_noi', '01000']]) {
+      const input = correction.locator(`input[type="text"][name="${name}"]`);
+      h.assert(await input.count() === 1 && await input.inputValue() === code,
+        `The correction page did not load ${name} into its text field`);
+    }
     await sim.close();
   });
 
@@ -308,6 +316,10 @@ async function runScenario(s) {
       'Settle Bill did not settle the claim');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo}
+      AND w_reporttype='F' AND w_icd9='780' AND w_bp='01100' AND w_noi='01000'
+      AND w_estimate='2' AND w_estimatedate='2026-05-15'`) === '1',
+    'Settle Bill changed the WCB report type, clinical codes or estimate date');
     await correction.close();
   });
 

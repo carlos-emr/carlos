@@ -188,7 +188,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             for (Wcb w : wcbDao.findByBillingNo(Integer.parseInt(this.getBillingNo()))) {
                 w.setFormEdited(new Date());
                 w.setStatus("O");
-                w.setReportType(this.getW_reportype());
+                if (getW_reporttype() != null) w.setReportType(this.getW_reporttype());
                 w.setBillAmount(getItemAmt);
                 w.setfName(d.getFirstName());
                 w.setlName(d.getLastName());
@@ -212,10 +212,10 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 w.setProblem(this.getW_problem());
                 w.setServiceDate(ConversionUtils.fromDateString(this.getW_servicedate()));
                 w.setDiagnosis(this.getW_diagnosis());
-                w.setIcd9(this.getW_icd9());
-                w.setBp(this.getW_bp());
+                if (getW_icd9() != null) w.setIcd9(this.getW_icd9());
+                if (getW_bp() != null) w.setBp(this.getW_bp());
                 w.setSide(this.getW_side());
-                w.setNoi(this.getW_noi());
+                if (getW_noi() != null) w.setNoi(this.getW_noi());
                 w.setWork(this.getW_work());
                 w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
                 w.setClinicInfo(this.getW_clinicinfo());
@@ -226,13 +226,13 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 w.setRehabType(this.getW_rehabtype());
                 w.setWcbAdbvisor(this.getW_wcbadvisor());
                 w.setfTreatment(this.getW_ftreatment());
-                w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimate()));
+                if (getW_estimatedate() != null) w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimatedate()));
                 w.setToFollow(this.getW_tofollow());
                 w.setPracNo(this.getW_pracno());
                 w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
                 w.setServiceLocation(this.getServiceLocation());
                 w.setFeeItem(this.getW_feeitem());
-                w.setExtraFeeItem(this.getW_extrafeeitem());
+                if (getW_extrafeeitem() != null) w.setExtraFeeItem(this.getW_extrafeeitem());
 
                 wcbDao.merge(w);
             }
@@ -276,7 +276,10 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return "0.00";
     }
 
-    private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_reportype = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_icd9 = "", w_bp = "", w_side = "", w_noi = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_estimatedate = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", w_extrafeeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
+    private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_side = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
+    // The earlier JSP omitted unchecked code fields. Keep omitted values, while accepting an
+    // explicit edit (including clearing a text field). Extra fee is absent even on the current form.
+    private String w_reporttype, w_icd9, w_bp, w_noi, w_extrafeeitem, w_estimatedate;
     private String xml_status;
     private String adjType;
     private String adjAmount;
@@ -461,13 +464,13 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         this.dataSeqNo = dataSeqNo;
     }
 
-    public String getW_reportype() {
-        return w_reportype;
+    public String getW_reporttype() {
+        return w_reporttype;
     }
 
     @StrutsParameter
-    public void setW_reportype(String w_reportype) {
-        this.w_reportype = w_reportype;
+    public void setW_reporttype(String w_reporttype) {
+        this.w_reporttype = w_reporttype;
     }
 
     public String getW_mname() {
