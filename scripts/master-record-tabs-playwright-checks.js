@@ -50,6 +50,7 @@
  * finds are recorded in docs/ui-tests/app-findings-log.md, not worked around.
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const {
   assert, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
 } = require('./lib/playwright-harness');
@@ -165,16 +166,22 @@ async function checkMasterRecordLayout(page, timeout) {
   const banner = page.locator('.TopStatusBar');
   assert(await banner.isVisible(), 'The Master Record patient context is hidden');
   assert(!await banner.evaluate(el => el.textContent.includes('???')), 'The banner contains an unresolved translation');
-  const uniformHeaders = await page.evaluate(() => {
-    const sample = document.createElement('span');
-    sample.style.backgroundColor = 'var(--carlos-primary)';
-    document.body.append(sample);
-    const expected = getComputedStyle(sample).backgroundColor;
-    sample.remove();
-    const headers = document.querySelectorAll('.MainTableTopRowLeftColumn, .MainTableLeftColumn .Header td, #viewDemographics2 .demographicSection > h3');
-    return headers.length > 1 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
+  const correctPalette = await page.evaluate(() => {
+    const matches = (selector, expected) => {
+      const headers = document.querySelectorAll(selector);
+      return headers.length > 0 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
+    };
+    return matches('.MainTableTopRowLeftColumn', 'rgb(0, 51, 153)')
+      && matches('.MainTableLeftColumn .Header td', 'rgb(102, 153, 204)')
+      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(204, 204, 255)')
+      && [...document.querySelectorAll('.demo-toolbar button, .record-actions input[type="button"], .record-actions a')]
+        .every(button => {
+          const style = getComputedStyle(button);
+          return style.backgroundColor === 'rgb(51, 122, 183)' && style.color === 'rgb(255, 255, 255)';
+        });
   });
-  assert(uniformHeaders, 'A Master Record header does not use CARLOS primary blue');
+  assert(correctPalette, 'The Master Record banner, sidebar, heading or action button has an unexpected colour');
+  await checkDemographicLayout(page, '#updatedelete');
   const toggle = page.locator('#toggleEmptyFields');
   const readView = page.locator('#viewDemographics2');
   await toggle.press('Enter', { timeout });

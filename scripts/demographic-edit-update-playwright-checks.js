@@ -59,6 +59,7 @@
  * finds are recorded in docs/ui-tests/app-findings-log.md, not worked around.
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const {
   assert, assertStrictPage, createSqlRunner, createRecorder, launchBrowser, login, newContext, readConfig,
   runCheck, sqlString,
@@ -95,7 +96,7 @@ const UNTOUCHED_COLUMN = 'last_name';
  * Put the Master Record into edit mode.
  *
  * It is a BUTTON that toggles in place, not a link that navigates: edit.jsp
- * renders <button id="editBtn" onclick="showHideDetail()">, and showHideDetail()
+ * renders the editBtn button. Its handler invokes showHideDetail(), which
  * reveals #editDemographic and #updateButton without a request. Waiting for a
  * navigation here would wait out the whole timeout and then type into inputs
  * that are still display:none.
@@ -111,6 +112,7 @@ async function openEditForm(masterPage, timeout) {
   // it every fill() below would fail one at a time with a less useful message.
   await masterPage.locator('#editDemographic').waitFor({ state: 'visible', timeout });
   await masterPage.locator('#updateButton').waitFor({ state: 'visible', timeout });
+  await checkDemographicLayout(masterPage, '#updatedelete');
   return masterPage;
 }
 

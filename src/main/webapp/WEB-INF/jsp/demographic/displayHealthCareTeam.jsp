@@ -157,7 +157,7 @@
 
             <%-- DETACHED VIEW ENABLED  --%>
 
-        <h3 id="tableTitle"><fmt:message key="demographic.manageHealthCareTeam.heading"/></h3>
+        <h3 id="tableTitle"><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.manageHealthCareTeam.heading"/></h3>
 
             <%-- END DETACHED VIEW ENABLED  --%>
 

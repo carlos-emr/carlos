@@ -187,6 +187,7 @@
                             String selectedHcType = prefillHcType.isEmpty() ? HCType : prefillHcType;
                         %>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h2>
                         <div class="row mb-2 align-items-center" id="rowWithLastName">
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formLastName"/>:</label>
@@ -289,6 +290,7 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="addrLbl">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formAddress"/>:</label>
@@ -765,6 +767,7 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="dobLbl">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red">*</span><fmt:message key="demographic.demographicaddrecordhtm.formDOB"/>:</label>
@@ -830,6 +833,7 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="hinLbl">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formHIN"/>:</label>
@@ -1029,5 +1033,6 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h2>
                         <%-- Cross-file row: label cells are in add-form-clinical.jsp --%>
                         <div class="row mb-2 align-items-center">

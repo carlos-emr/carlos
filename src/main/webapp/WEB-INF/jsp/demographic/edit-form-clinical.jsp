@@ -252,6 +252,9 @@
                                                     <oscar:oscarPropertiesCheck
                                                             property="DEMOGRAPHIC_PATIENT_CLINIC_STATUS" value="true">
 
+                                                        <tr class="category_table_heading">
+                                                            <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3></th>
+                                                        </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b>
                                                                 <% if (oscarProps.getProperty("demographicLabelDoctor") != null) {
@@ -389,6 +392,9 @@
                                                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_ROSTERING"
                                                                                 value="true">
 
+                                                        <tr class="category_table_heading">
+                                                            <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h3></th>
+                                                        </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formRosterStatus"/>:
                                                             </b></td>
@@ -821,6 +827,11 @@
                                                         if (hasDemoExt) {
                                                             boolean bExtForm = oscarProps.getProperty("demographicExtForm") != null ? true : false;
                                                             String[] propDemoExtForm = bExtForm ? (oscarProps.getProperty("demographicExtForm", "").split("\\|")) : null;
+                                                            %>
+                                                            <tr class="category_table_heading">
+                                                                <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h3></th>
+                                                            </tr>
+                                                            <%
                                                             for (int k = 0; k < propDemoExt.length; k = k + 2) {
                                                     %>
                                                     <tr valign="top">
@@ -874,13 +885,11 @@
 
                                                         <tr valign="top">
                                                             <td colspan="4">
-                                                                <table id="privacyConsentTable">
+                                                                <table role="presentation" id="privacyConsentTable">
                                                                     <tr id="privacyConsentHeading"
                                                                         class="category_table_heading"
                                                                         style="display:none;">
-                                                                        <th class="alignLeft" colspan="4">Privacy
-                                                                            Consent
-                                                                        </th>
+                                                                        <th class="alignLeft" colspan="4"><h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="web.record.details.privacyConsent"/></h3></th>
                                                                     </tr>
 
                                                                     <% if (showConsentsThisTime) { %>
@@ -1081,13 +1090,12 @@
 
                                                         <tr valign="top">
                                                             <td colspan="4">
-                                                                <table border="0" cellspacing="0" cellpadding="0"
+                                                                <table role="presentation" border="0" cellspacing="0" cellpadding="0"
                                                                        width="100%" id="waitingListTable">
 
                                                                     <tr id="waitingListHeading"
                                                                         class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft">Waiting List
-                                                                        </th>
+                                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h3></th>
                                                                     </tr>
                                                                     <tr>
                                                                         <td align="right" nowrap><b>
@@ -1183,11 +1191,9 @@
 
                                                         <tr>
                                                             <td colspan="4">
-                                                                <table style="width:100%;">
+                                                                <table role="presentation" style="width:100%;">
                                                                     <tr class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft">Program
-                                                                            Admissions
-                                                                        </th>
+                                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></th>
                                                                     </tr>
                                                                     <tr>
                                                                         <td><b>Residential Status:</b></td>
@@ -1263,10 +1269,9 @@
 
                                                     <tr valign="top">
                                                         <td colspan="4">
-                                                            <table id="rxinteractionTable" style="width:100%;">
+                                                            <table role="presentation" id="rxinteractionTable" style="width:100%;">
                                                                 <tr class="category_table_heading">
-                                                                    <th class="alignLeft" colspan="4">
-                                                                        <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></th>
+                                                                    <th class="alignLeft" colspan="4"><h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3></th>
                                                                 </tr>
                                                                 <tr>
                                                                     <td class="alignRight">
@@ -1305,11 +1310,11 @@
                                                         <%-- PATIENT NOTES MODULE --%>
                                                     <tr>
                                                         <td nowrap colspan="4">
-                                                            <table width="100%"
+                                                            <table role="presentation" width="100%"
                                                                    id="demographicPatientNotes">
                                                                 <tr id="paitientNotesHeading"
                                                                     class="category_table_heading">
-                                                                    <th colspan="4" class="alignLeft"><fmt:message key="demographic.demographiceditdemographic.patientNotes"/></th>
+                                                                    <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h3></th>
                                                                 </tr>
 
                                                                 <tr>

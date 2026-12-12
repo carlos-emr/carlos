@@ -52,8 +52,7 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
    2. Patient banner and OSCAR-style navigation
    ============================================================ */
 #editDemographicWrapper {
-    --record-ink: #193752;
-    --record-rule: #cedce7;
+    --record-rule: var(--record-heading);
     --record-link: #215e91;
     --record-tint: #e5eff9;
     background: #fff;
@@ -72,9 +71,9 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
     z-index: 100;
 }
 .MainTableTopRowLeftColumn {
-    padding: 6px 12px;
+    padding: 4px 8px;
     color: #fff;
-    background: var(--carlos-primary, #337ab7);
+    background: var(--record-title);
 }
 .TopStatusBar { gap: 5px 18px; overflow-wrap: anywhere; }
 .TopStatusBar .patient-header-name {
@@ -92,19 +91,19 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
 .patient-header-appt { margin-left: auto; }
 .TopStatusBar i, .Header i, .demo-toolbar i { margin-right: 4px; }
 
-.record-rail { width: 11rem; }
+.record-rail { width: 9.5rem; }
 .MainTableLeftColumn {
-    width: 11rem;
-    background: #f5f8fb;
+    width: 9.5rem;
+    background: var(--record-panel);
     border-right: 1px solid var(--record-rule);
 }
 .MainTableLeftColumn td { padding: 0; }
 .MainTableLeftColumn .Header td {
-    background: var(--carlos-primary, #337ab7);
-    color: #fff;
+    background: #6699cc;
+    color: #071d35;
     font-size: 12px;
     font-weight: 650;
-    padding: 5px 9px;
+    padding: 2px 6px;
 }
 .MainTableLeftColumn .Header i { width: 15px; text-align: center; }
 
@@ -112,7 +111,7 @@ body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger
     display: block;
     width: 100%;
     margin: 0;
-    padding: 5px 10px;
+    padding: 2px 7px;
     border: none;
     border-radius: 0;
     background: transparent;
@@ -132,29 +131,17 @@ body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 6px;
+    gap: 3px;
 }
 .demographicSection {
     min-width: 0;
-    margin-bottom: 6px;
+    margin-bottom: 2px;
     border: 1px solid var(--record-rule);
-    border-radius: 5px;
-    background: white;
+    background: var(--record-panel);
     overflow-wrap: anywhere;
 }
-body#demographiceditdemographic .demographicSection > h3 {
-    background-color: var(--carlos-primary, #337ab7);
-    color: #fff;
-    padding: 4px 8px;
-    margin: 0;
-    border-radius: 4px 4px 0 0;
-    font-size: 13px;
-    font-weight: 650;
-    line-height: 1.4;
-}
-.demographicSection > h3 i { width: 16px; text-align: center; margin-right: 4px; }
 body#demographiceditdemographic .demographicSection > h3 a:any-link {
-    color: inherit;
+    color: #143c77;
     font-size: 12px;
     font-weight: 500;
     text-decoration: underline;
@@ -164,17 +151,14 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
 .demographicSection ul { list-style: none; padding: 0; margin: 0; }
 .demographicSection li {
     font-size: 13px;
-    line-height: 1.35;
-    padding: 2px 8px;
+    line-height: 1.3;
+    padding: 1px 5px;
     white-space: normal;
 }
-.demographicSection li:nth-child(even) { background-color: #f5f8fb; }
-.hide-empties .demographicSection li:nth-child(odd of :not(.empty-field)) { background: white; }
-.hide-empties .demographicSection li:nth-child(even of :not(.empty-field)) { background: #f5f8fb; }
 #contactInformation .popup {
     margin-inline: 2px;
     color: var(--record-link);
-    cursor: help;
+    cursor: pointer;
     text-decoration: underline dotted;
     text-underline-offset: 2px;
 }
@@ -185,19 +169,11 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
     grid-template-columns: minmax(7rem, 38%) minmax(0, 1fr);
     gap: 0 10px;
 }
-.demographicSection .label { color: #4e6276; }
+.demographicSection .label { color: #394762; }
 .demographicSection .info { font-weight: 500; }
 .demographicSection li:hover { background: #ebf3fc; }
-#legacyDemographicText, #alert > b { display: block; padding: 4px 10px; }
+#legacyDemographicText, #alert > b { display: block; padding: 2px 5px; }
 
-/* ============================================================
-   6. WRAPPER & BACKGROUND COLORS — #eeeeff/#EEEEFF → #f5f5f5
-   encounterStyles: #viewDemographics2, div.demographicWrapper, .lightPurple { background-color: #eeeeff }
-   encounterStyles: .darkPurple { background-color: #CCCCFF }
-   encounterStyles: .demographicDetail { background-color: #CCCCFF }
-   encounterStyles: div.demographicDetail { background-color: #eeeeff }
-   HTML inline: bgcolor="#EEEEFF"
-   ============================================================ */
 #viewDemographics2 { background-color: #fff; }
 .lightPurple { background-color: #fff; }
 .darkPurple {
@@ -209,26 +185,11 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
 div.demographicDetail { background-color: #fff; }
 .encounterTable { background-color: var(--carlos-bg-light, #f5f5f5); }
 
-/* Override inline bgcolor="#EEEEFF" on edit table */
-table#editDemographic,
-table#editDemographic[bgcolor],
+/* Keep nested layout tables neutral. */
 table[bgcolor="#EEEEFF"],
 #demographicPatientNotes,
 #demographicPatientNotes[bgcolor] {
     background-color: #fff;
-}
-
-/* ============================================================
-   7. CATEGORY TABLE HEADINGS — used by Health Care Team, Patient Notes, Rx Interaction
-   ============================================================ */
-.category_table_heading,
-.category_table_heading th {
-    font: normal 500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background-color: var(--carlos-primary, #337ab7);
-    color: white;
-    font-variant: normal;
-    text-transform: none;
-    padding: 8px 12px;
 }
 
 /* ============================================================
@@ -286,15 +247,13 @@ table[bgcolor="#EEEEFF"],
 /* ============================================================
    12. EDIT FORM TABLE
    ============================================================ */
-table#editDemographic { width: 100%; padding: 0; margin: 0; }
+table#editDemographic { width: 100%; padding: 0; margin: 0; background: var(--record-panel); }
 
-table#editDemographic tr,
-table#editDemographic tr td table#waitingListTable tr {
+table#editDemographic tr {
     display: table-row;
 }
 
-table#editDemographic tr td,
-table#editDemographic tr td table#waitingListTable tr td {
+table#editDemographic tr td {
     display: table-cell;
     vertical-align: middle;
     margin: 0;
@@ -313,9 +272,9 @@ table#editDemographic tr td select,
 table#editDemographic tr td textarea {
     width: 100%;
     font-size: 13px;
-    padding: 6px 12px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
+    padding: 2px 5px;
+    border: 1px solid #aec0d6;
+    border-radius: 3px;
     background-color: #fff;
     color: var(--carlos-text, #333);
     line-height: 1.5;
@@ -331,7 +290,7 @@ table#editDemographic tr td input[type="number"]:focus,
 table#editDemographic tr td input[type="date"]:focus,
 table#editDemographic tr td input:not([type]):focus,
 table#editDemographic tr td select:focus,
-table#editDemographic tr td textare:focus {
+table#editDemographic tr td textarea:focus {
     border-color: #80bdff;
     outline: 0;
     box-shadow: 0 0 0 0.2rem rgba(51,122,183,0.25);
@@ -340,8 +299,12 @@ table#editDemographic tr td textare:focus {
 table#editDemographic tr td b,
 table#editDemographic tr td strong { font-size: 12px; color: #555; text-indent: 5px; }
 
-table#editDemographic tr:nth-of-type(odd) { background-color: #fff; }
-table#editDemographic tr:nth-of-type(even) { background-color: #f8f9fa; }
+table#editDemographic tr { background-color: var(--record-panel); }
+table#editDemographic tr td { padding: 1px 4px; }
+table#editDemographic tr td input#age { width: 7rem; }
+table#editDemographic tr td input#hinBox { width: 55%; }
+table#editDemographic tr td input:is(#hPhoneExt, #wPhoneExt) { width: 4.5rem; }
+table#editDemographic tr td input:is([name="phone"], [name="phone2"]) { width: calc(100% - 8rem); }
 
 /* ============================================================
    12b. INLINE DATE-PART INPUTS
@@ -359,7 +322,7 @@ table#editDemographic tr td input[name="year_of_birth"] {
     display: inline-block;
     width: auto;
     min-width: 3em;
-    padding: 4px 6px;
+    padding: 2px 5px;
     vertical-align: middle;
 }
 
@@ -369,7 +332,7 @@ table#editDemographic tr td input#dob {
     width: auto;
     min-width: 9em;
     max-width: 12em;
-    padding: 4px 6px;
+    padding: 2px 5px;
     vertical-align: middle;
 }
 
@@ -530,50 +493,60 @@ div.topBox { border-color: var(--carlos-border, #ddd); }
 div.leftBox { border-color: var(--carlos-border, #ddd); }
 
 /* ============================================================
-   20. HEALTH CARE TEAM TABLE
-   ============================================================ */
-#listHealthCareTeam .category_table_heading th,
-#addEditHealthCareTeam .category_table_heading th {
-    background-color: var(--carlos-primary, #337ab7);
-    color: #fff;
-}
-
-/* ============================================================
    21. Record toolbar
    ============================================================ */
 #editDemographicWrapper.editing #toggleEmptyFields { display: none; }
-.demo-toolbar { padding: 3px 0; }
-.record-actions { border-top: 1px solid var(--record-rule); padding: 4px 0; }
+.demo-toolbar { padding: 2px 0; }
+.record-actions { border-top: 1px solid var(--record-rule); padding: 2px 0; }
+body#demographiceditdemographic .demo-toolbar .btn,
 body#demographiceditdemographic .record-actions :is(input[type="button"], a) {
     display: inline-block;
-    background: #fff;
-    border: 1px solid #c3d4e4;
+    background: var(--carlos-primary, #337ab7);
+    border: 1px solid var(--carlos-primary, #337ab7);
     padding: 3px 7px;
     border-radius: 4px;
-    color: var(--record-link);
+    color: white;
     font-size: 12px;
+    font-weight: 500;
     line-height: 1.45;
     white-space: normal;
     text-align: center;
-}
-body#demographiceditdemographic .record-actions :is(input[type="button"], a):hover {
-    background: var(--record-tint);
-    border-color: var(--record-link);
-}
-.record-text { white-space: pre-wrap; padding: 6px 10px; }
-.demo-toolbar-id { font-size: 15px; overflow-wrap: anywhere; }
-.demo-toolbar-id strong { margin-right: 4px; }
-body#demographiceditdemographic .demo-toolbar .btn {
-    font-size: 13px;
-    padding: 3px 9px;
-    font-weight: 500;
-    white-space: normal;
     text-decoration: none;
 }
-body#demographiceditdemographic .demo-toolbar .btn-link { color: var(--record-link); }
-body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(--record-tint); }
-#editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid #125caa; outline-offset: -2px; }
-#editDemographicWrapper :is(.btn-primary, h3 a):focus-visible { outline-color: white; }
+body#demographiceditdemographic .demo-toolbar .btn:hover,
+body#demographiceditdemographic .record-actions :is(input[type="button"], a):hover {
+    background: #285b89;
+    border-color: #285b89;
+}
+.record-text { white-space: pre-wrap; padding: 2px 5px; }
+.demo-toolbar-id { font-size: 15px; overflow-wrap: anywhere; }
+.demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
+.MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
+body#demographiceditdemographic .category_table_heading h3 { font: inherit; margin: 0; }
+body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger) { min-height: 24px; }
+body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection, #editDemographic) a {
+    color: #154e87;
+    text-decoration: underline;
+}
+#editDemographic tr td a { display: inline-block; min-height: 24px; }
+#recordHistory {
+    max-width: min(95vw, 34rem);
+    max-height: 85vh;
+    border: 1px solid var(--record-title);
+    color: var(--record-ink);
+    overflow-wrap: anywhere;
+}
+#recordHistory::backdrop { background: rgb(0 22 55 / 40%); }
+#recordHistory h2 { font-size: 17px; }
+#historyItems { margin-block: 8px; }
+#recordHistory ul { padding-left: 20px; }
+#editDemographicWrapper [role="button"]:focus-visible { outline: 2px solid var(--record-title); }
+#editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid #003399; outline-offset: -2px; }
+#editDemographicWrapper .btn-primary:focus-visible,
+#editDemographicWrapper .record-actions :is(a, input):focus-visible {
+    outline: 2px solid white;
+    outline-offset: -3px;
+}
 .hide-empties .empty-field, #searchTable:not(.show-search) { display: none !important; }
 .searchBox .select-group, .searchBox div.input-group {
     display: flex;
@@ -585,6 +558,39 @@ body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(
 #editDemographicWrapper:not(.editing) .MainTable { table-layout: fixed; }
 #editDemographicWrapper:not(.editing) .MainTable .MainTableRightColumn > table,
 #editDemographicWrapper:not(.editing) .MainTable table.demographicDetail { table-layout: fixed; }
+/* Stack each label and its control in DOM order on narrow edit popups. */
+@media (max-width: 1080px) {
+    #editDemographicWrapper .MainTable,
+    #editDemographicWrapper .MainTableRightColumn > table,
+    #editDemographicWrapper .demographicDetail,
+    table#editDemographic { table-layout: fixed; }
+    table#editDemographic tbody { display: block; width: 100%; }
+    table#editDemographic td table { width: 100%; table-layout: fixed; }
+    table#editDemographic tr {
+        display: grid;
+        grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+        align-items: center;
+    }
+    table#editDemographic tr :is(td, th) {
+        width: auto;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    table#editDemographic tr > :is(th, [colspan]) { grid-column: 1 / -1; width: 100%; }
+    table#editDemographic tr.category_table_heading { background: var(--record-heading); }
+    table#editDemographic tr td :is(input, select, textarea) { max-width: 100%; }
+}
+@media (max-width: 575px) {
+    table#editDemographic tr { grid-template-columns: minmax(0, 1fr); }
+    table#editDemographic tr td { text-align: left; }
+    /* Several legacy field labels carry an inline text-align. */
+    table#editDemographic tr td:has(> strong) { text-align: left !important; }
+    table#editDemographic tr td:is([align="right"], :has(> b)) { padding-top: 4px; }
+    table#editDemographic tr td:empty { padding: 0; }
+    table#editDemographic tr td :is(input[type="text"], select) { min-height: 30px; }
+}
+
 @media (max-width: 960px) {
     .demographicWrapper { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .patient-header-appt { margin-left: 0; }
@@ -622,8 +628,8 @@ body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(
 .toolbar-row {
     display: flex;
     align-items: center;
-    padding: 6px 0;
-    gap: 6px;
+    padding: 3px 0;
+    gap: 5px;
     flex-wrap: wrap;
 }
 
@@ -636,8 +642,9 @@ body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(
 
 .toolbar-left, .toolbar-right {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
 }
 
@@ -645,21 +652,33 @@ body#demographiceditdemographic .demo-toolbar .btn-link:hover { background: var(
     justify-content: flex-start;
 }
 
-.toolbar-right .dropdown {
-    display: inline-block;
+.toolbar-right .dropdown { display: inline-block; }
+:is(.demo-toolbar, .record-actions, .toolbar-row, .toolbar-left, .toolbar-right) > * {
+    max-width: 100%;
+    min-width: 0;
+}
+body#demographiceditdemographic :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+}
+.toolbar-row .dropdown-menu {
+    min-width: min(10rem, 85vw);
+    max-width: 85vw;
 }
 
-/* Update Record button — prominent green */
+/* Primary save control */
 body#demographiceditdemographic .btn-toolbar-update {
-    background-color: #28a745;
-    border-color: #28a745;
+    background-color: var(--carlos-primary, #337ab7);
+    border-color: var(--carlos-primary, #337ab7);
     color: #fff;
     padding: 8px 20px;
     font-size: 13px;
     font-weight: 600;
 }
 body#demographiceditdemographic .btn-toolbar-update:hover {
-    background-color: #218838;
+    background-color: #285b89;
     border-color: #1e7e34;
 }
 

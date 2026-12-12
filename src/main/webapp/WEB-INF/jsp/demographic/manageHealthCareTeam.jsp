@@ -396,7 +396,7 @@
                     <c:set value="${ demographicContacts }" var="demographicContactList" scope="page"/>
 
                     <tr id="tableTitle" class="category_table_heading">
-                        <th colspan="6" class="alignLeft"><fmt:message key="demographic.manageHealthCareTeam.heading"/></th>
+                        <th colspan="6" class="alignLeft"><h3><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.manageHealthCareTeam.heading"/></h3></th>
                     </tr>
 
                     <c:if test="${ not empty demographicContactList }">

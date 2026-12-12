@@ -77,7 +77,7 @@
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
 
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.request.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -96,6 +96,7 @@
         <link rel="stylesheet" href="<%=request.getContextPath() %>/demographic/demographiceditdemographic.css"
               type="text/css"/>
 
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css"/>
         <!-- main calendar program -->
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js"></script>
 
@@ -654,6 +655,9 @@
                         homePhoneHistory = generateMarkup(addresses, 'phone', 'Phone #');
                         workPhoneHistory = generateMarkup(addresses, 'phone2', 'Phone #');
                         cellPhoneHistory = generateMarkup(addresses, 'cell', 'Phone #');
+                        document.dispatchEvent(new CustomEvent("record-history", {detail: addresses}));
+                    }).fail(function () {
+                        document.dispatchEvent(new CustomEvent("record-history", {detail: null}));
                     });
             });
 
@@ -922,7 +926,7 @@
     <%
         pageContext.setAttribute("demographic", demographic, PageContext.PAGE_SCOPE);
     %>
-    <div id="editDemographicWrapper">
+    <main id="editDemographicWrapper">
         <table role="presentation" class="MainTable" id="scrollNumber1" name="encounterTable">
             <colgroup><col class="record-rail"><col></colgroup>
             <tr class="MainTableTopRow">
@@ -958,10 +962,10 @@
                         <i class="fa-solid fa-bars" aria-hidden="true"></i>
                         <fmt:message key="demographic.demographicsearchresults.module"/>
                     </button>
-                    <div id="recordLinks">
+                    <nav id="recordLinks">
                     <table role="presentation" border=0 cellspacing=0 width="100%" id="appt_table">
                         <tr class="Header">
-                            <td><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgAppt"/></td>
+                            <td><h2><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgAppt"/></h2></td>
                         </tr>
                         <tr id="appt_hx">
                             <td><a
@@ -983,7 +987,7 @@
                         <%}%>
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
                             <tr class="Header">
-                                <td><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i> <fmt:message key="admin.admin.billing"/></td>
+                                <td><h2><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i> <fmt:message key="admin.admin.billing"/></h2></td>
                             </tr>
                             <tr>
                                 <td>
@@ -1076,7 +1080,7 @@
 
                         </security:oscarSec>
                         <tr class="Header">
-                            <td><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalModules"/></td>
+                            <td><h2><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalModules"/></h2></td>
                         </tr>
                         <tr>
                             <td><c:url var="masterRecordLink3" value="/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests">
@@ -1163,7 +1167,7 @@
                         </tr>
                         <% } %>
                     <tr class="Header">
-                            <td><i class="fa-solid fa-folder-open" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalResources"/></td>
+                            <td><h2><i class="fa-solid fa-folder-open" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalResources"/></h2></td>
                         </tr>
                         <special:SpecialPlugin moduleName="inboxmnger">
                             <tr>
@@ -1210,7 +1214,7 @@
                         </tr>
 
                     </table>
-                    </div>
+                    </nav>
                 </td>
                 <td class="MainTableRightColumn" valign="top">
                     <!-- A list used in the mobile version for users to pick which information they'd like to see -->
@@ -1229,7 +1233,7 @@
                             <li><a onClick="showHideMobileSections(new Array('notes'))"><fmt:message key="demographic.demographiceditdemographic.formNotes"/></a></li>
                         </ul>
                     </div>
-                    <table border=0 width="100%">
+                    <table role="presentation" border=0 width="100%">
                         <tr id="searchTable">
                             <td>
                                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch"/>
@@ -1246,12 +1250,12 @@
                                          form opened before another user's save is refused, not applied over it. --%>
                                     <input type="hidden" name="demographicVersion"
                                            value="<carlos:encode value='${demographicEditVersion}' context="htmlAttribute"/>">
-                                    <table width="100%" class="demographicDetail">
+                                    <table role="presentation" width="100%" class="demographicDetail">
                                         <tr>
                                             <td>
                                                 <div class="demo-toolbar d-flex flex-wrap align-items-center gap-2">
                                                     <div class="demo-toolbar-id me-auto">
-                                                        <strong><fmt:message key="encounter.Index.masterFile"/></strong>
+                                                        <h2><fmt:message key="encounter.Index.masterFile"/></h2>
                                                         <c:forEach var="chart" items="${masterRecord.charts}" varStatus="row">
                                                             <c:if test="${not row.first}">, </c:if>
                                                             <c:choose>
@@ -1268,14 +1272,14 @@
                                                             <span class="small"><fmt:message key="demographic.merged.reviewSourceCharts"/></span>
                                                         </c:if>
                                                     </div>
-                                                    <button type="button" id="masterRecordSearch" class="btn btn-sm btn-link"
+                                                    <button type="button" id="masterRecordSearch" class="btn btn-sm btn-primary"
                                                             aria-controls="searchTable" aria-expanded="false">
                                                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                                                         <fmt:message key="demographic.demographiceditdemographic.searchPatient"/>
                                                     </button>
                                                     <fmt:message key="demographic.demographiceditdemographic.showAllFields" var="showFields"/>
                                                     <fmt:message key="demographic.demographiceditdemographic.hideEmptyFields" var="hideFields"/>
-                                                    <button type="button" id="toggleEmptyFields" class="btn btn-sm btn-link"
+                                                    <button type="button" id="toggleEmptyFields" class="btn btn-sm btn-primary"
                                                             aria-controls="viewDemographics2" aria-expanded="false" hidden
                                                             data-show-text="${carlos:forHtmlAttribute(showFields)}" data-hide-text="${carlos:forHtmlAttribute(hideFields)}">
                                                         <i class="fa-solid fa-list" aria-hidden="true"></i>
@@ -1283,11 +1287,11 @@
                                                     </button>
                                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
                                                         <c:if test="${masterRecord.head}">
-                                                            <button type="button" id="editBtn" class="btn btn-sm btn-primary demo-toolbar-btn">
+                                                            <button type="button" id="editBtn" aria-controls="editDemographic" class="btn btn-sm btn-primary demo-toolbar-btn">
                                                                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                                                                 <fmt:message key="demographic.demographiceditdemographic.msgEdit"/>
                                                             </button>
-                                                            <button type="button" id="closeBtn" class="btn btn-sm btn-secondary demo-toolbar-btn" style="display:none;"><fmt:message key="global.btnClose"/></button>
+                                                            <button type="button" id="closeBtn" aria-controls="viewDemographics2" class="btn btn-sm btn-primary demo-toolbar-btn" style="display:none;"><fmt:message key="global.btnClose"/></button>
                                                         </c:if>
                                                     </security:oscarSec>
                                                 </div>
@@ -1362,7 +1366,16 @@
                 <td class="MainTableBottomRowRightColumn"></td>
             </tr>
         </table>
-    </div>
+    <dialog id="recordHistory" aria-labelledby="historyHeading">
+            <h2 id="historyHeading"></h2>
+            <div role="status" id="historyItems"></div>
+            <button type="button" class="btn btn-primary"><fmt:message key="global.btnClose"/></button>
+        </dialog>
+        <span hidden id="historyLoading"><fmt:message key="demographic.demographiceditdemographic.msgLoading"/></span>
+        <span hidden id="historyEmpty"><fmt:message key="global.none"/></span>
+        <span hidden id="historyUnavailable"><fmt:message key="appointment.appointmentgrouprecords.legendUnavailable"/></span>
+        <%@ include file="record-labels.jspf" %>
+        </main>
     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_WAITING_LIST" value="true">
         <script type="text/javascript">
             Calendar.setup({

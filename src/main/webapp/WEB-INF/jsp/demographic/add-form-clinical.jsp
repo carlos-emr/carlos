@@ -221,6 +221,7 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="rosterStatusLbl">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPCNRosterStatus"/>:</label>
@@ -436,9 +437,12 @@
                                 boolean bExtForm = oscarVariables.getProperty("demographicExtForm") != null ? true : false;
                                 String[] propDemoExtForm = bExtForm ? (oscarVariables.getProperty("demographicExtForm", "").split("\\|")) : null;
                                 String[] propDemoExt = oscarVariables.getProperty("demographicExt", "").split("\\|");
+                                %>
+                                <h2 class="record-heading"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h2>
+                                <%
                                 for (int k = 0; k < propDemoExt.length; k = k + 2) {
                         %>
-                        <div class="row mb-2 align-items-center">
+                        <div class="row mb-2 align-items-center record-custom">
                             <div class="col-sm-2 text-end"><label class="fw-bold col-form-label py-0"><%= SafeEncode.forHtmlContent(propDemoExt[k]) %>:</label></div>
                             <div class="col-sm-4">
                                 <% if (bExtForm) {
@@ -470,9 +474,9 @@
                         <div class="row mb-2">
                             <div class="col-12">
                                 <jsp:include page="<%=fieldJSP%>"/>
-                                <%}%>
                             </div>
                         </div>
+                        <% } %>
 
                         <%
                             String wLReadonly = "";
@@ -481,9 +485,10 @@
                                 wLReadonly = "readonly";
                             }
                         %>
+                        <h2 class="record-heading"><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h2>
                         <div class="row mb-2">
                             <div class="col-12" id="waitListTbl">
-                                <div class="border p-2">
+                                <div>
                                     <div class="row mb-2 align-items-center">
                                         <div class="col-sm-2 text-end">
                                             <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddarecordhtm.msgWaitList"/>:</label>
@@ -607,6 +612,7 @@
                         <input type="hidden" name="sp" value="<%= SafeEncode.forHtmlAttribute(programId) %>" >
 
 
+                        <h2 class="record-heading"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h2>
                         <div class="row mb-2">
                             <div class="col-12">
                                 <div class="row mb-2 align-items-center">
@@ -650,7 +656,7 @@
                             </div>
                         </div>
 
-                        <div class="row mb-2 py-2" style="background-color:#CCCCFF;">
+                        <div class="row record-submit">
                             <div class="col-12">
                                 <input type="hidden" name="dboperation" value="add_record">
                                 <input type="hidden" name="displaymode" value="Add Record">

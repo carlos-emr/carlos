@@ -236,8 +236,11 @@
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
 
 <%-- === Original content begins here === --%>
-                                                <table width="100%" bgcolor="#EEEEFF" border=0 id="editDemographic"
+                                                <table role="presentation" width="100%" bgcolor="#EEEEFF" border=0 id="editDemographic"
                                                        style="display: none;">
+                                                    <tr class="category_table_heading">
+                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3></th>
+                                                    </tr>
                                                     <tr>
                                                         <td align="right"
                                                             title='<%=demographic.getDemographicNo()%>'>
@@ -382,6 +385,9 @@
 
                                                     </tr>
 
+                                                    <tr class="category_table_heading">
+                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3></th>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formAddr"/>: </b>
                                                         </td>
@@ -938,10 +944,9 @@
                                                         <td align="left">
                                                             <input type="text" name="phone"
                                                                    onblur="formatPhoneNum(this);" <%=getDisabled("phone")%>
-                                                                   style="display: inline; width: auto;"
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demographic.getPhone())) %>' context="htmlAttribute"/>">
                                                             <label for="hPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input type="text"
                                                                    name="hPhoneExt"
                                                                    id="hPhoneExt" <%=getDisabled("hPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"
@@ -954,10 +959,9 @@
                                                         <td align="left"><input type="text"
                                                                                 name="phone2" <%=getDisabled("phone2")%>
                                                                                 onblur="formatPhoneNum(this);"
-                                                                                style="display: inline; width: auto;"
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="htmlAttribute"/>">
                                                             <label for="wPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input type="text"
                                                                    name="wPhoneExt"
                                                                    id="wPhoneExt" <%=getDisabled("wPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"
@@ -1056,6 +1060,9 @@
                                                         <%--            								<input type="radio" value="unset" id="consentToUseEmailForCareE" name="consentToUseEmailForCare"  <% if (demographic.getConsentToUseEmailForCare() == null){ out.write("checked"); } %> />--%>
                                                         <%--								</td>--%>
                                                         <%--							</tr>--%>
+                                                    <tr class="category_table_heading">
+                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h3></th>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formDOB"/>
                                                             <fmt:message key="demographic.demographiceditdemographic.formDOBDetais"/>:</b>
@@ -1095,6 +1102,9 @@
                                                         </td>
                                                     </tr>
 
+                                                    <tr class="category_table_heading">
+                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3></th>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formHin"/>: </b>
                                                         </td>

@@ -98,6 +98,8 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/searchBox.css"/>
         <link rel="stylesheet" type="text/css" href="<%=request.getContextPath() %>/css/Demographic.css"/>
 
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
         <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
@@ -695,13 +697,13 @@
         </script>
     </head>
 
-    <body>
-    <div class="container-fluid py-2">
+    <body id="addDemographicPage">
+    <main class="container-fluid p-0">
         <div class="card">
-            <div class="card-header bg-primary text-white py-2">
-                <h5 class="mb-0"><fmt:message key="demographic.demographicaddrecordhtm.msgMainLabel"/></h5>
+            <div class="card-header record-title">
+                <h1 class="mb-0"><fmt:message key="demographic.demographicaddrecordhtm.msgMainLabel"/></h1>
             </div>
-            <div class="card-body p-2">
+            <div class="card-body p-1">
 
                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
 
@@ -717,7 +719,8 @@
 
             </div><%-- /.card-body — form closes inside add-form-clinical.jsp --%>
         </div><%-- /.card --%>
-    </div><%-- /.container-fluid --%>
+        <%@ include file="record-labels.jspf" %>
+    </main>
 
     <script type="text/javascript">
       document.addEventListener('DOMContentLoaded', () => {

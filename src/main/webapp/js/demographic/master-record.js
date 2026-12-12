@@ -26,6 +26,49 @@
         });
     }
 
+    // Retain the hover preview and expose the same rows in a keyboard-accessible
+    // dialog. Render data as text, including values containing markup.
+    const history = document.getElementById('recordHistory');
+    const historyItems = document.getElementById('historyItems');
+    let records;
+    function showHistory() {
+        historyItems.replaceChildren();
+        if (!records) {
+            const message = records === null ? 'historyUnavailable' : 'historyLoading';
+            historyItems.textContent = document.getElementById(message).textContent;
+            return;
+        }
+        const items = document.createElement('ul');
+        for (const entry of records) {
+            if (entry?.type !== history.dataset.type) continue;
+            const item = document.createElement('li');
+            item.textContent = [entry.dateSeen, entry.name].join(' — ');
+            items.append(item);
+        }
+        if (items.children.length) historyItems.append(items);
+        else historyItems.textContent = document.getElementById('historyEmpty').textContent;
+    }
+    document.addEventListener('record-history', event => {
+        records = event.detail;
+        if (history.open) showHistory();
+    });
+    history.querySelector('button').addEventListener('click', () => history.close());
+    for (const link of document.querySelectorAll('[data-history]')) {
+        link.setAttribute('aria-label', link.title);
+        link.addEventListener('click', () => {
+            history.dataset.type = link.dataset.history;
+            document.getElementById('historyHeading').textContent = link.title;
+            showHistory();
+            history.showModal();
+        });
+        link.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                link.click();
+            }
+        });
+    }
+
     // Collapse only plain empty values. A history link, control, or additional text
     // outside the value must remain available even when the current value is empty.
     const view = document.getElementById('viewDemographics2');

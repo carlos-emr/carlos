@@ -33,6 +33,7 @@
  * Optional: CHROME_PATH, DEMOGRAPHIC_ADD_SCREENSHOT_DIR (default /tmp).
  */
 
+const { checkDemographicLayout } = require('./lib/demographic-layout');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { execFileSync } = require('child_process');
@@ -169,6 +170,7 @@ legacyHarness.runLegacyCheck('demographic-add', async () => {
       `add.jsp inline script did not define parseHINforVC (${JSON.stringify(scriptState)})`);
     assert(recorder.pageErrors.length === 0,
       `add-demographic form raised page errors: ${JSON.stringify(recorder.pageErrors)}`);
+    await checkDemographicLayout(searchPage, '#adddemographic');
     await screenshot(searchPage, config.screenshotDir, 'demographic-add-form');
 
     // Fill a minimal valid patient the way a user would. The HIN stays empty
