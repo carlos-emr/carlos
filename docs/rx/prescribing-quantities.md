@@ -1,0 +1,47 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later -->
+# Checking prescription quantities
+
+For prescribers using the CARLOS prescription card or full-page editor in release 2026.08.
+The examples show how CARLOS counts doses. They are fictional and give no treatment recommendations.
+
+## On the prescription card
+
+1. Put the administration instructions first. Include the amount per dose, route or eye, frequency and duration. Put monitoring and follow-up in a separate sentence.
+2. Leave the instructions field to let CARLOS update the card. Check the frequency, duration and quantity against what you wrote.
+3. Check the **dispensing unit** separately. For example, 16 drops describes the amount used over the course. To dispense a bottle, enter the intended number of bottles and the unit. CARLOS cannot infer the size of a bottle from a drop count.
+4. If the schedule has no calculated quantity, enter or verify the intended quantity yourself. A previous manual amount can remain visible when you edit the instructions. Review it again after each change.
+
+For example, in “Take 1 tablet by mouth every Monday for 4 weeks. Monitor blood pressure twice weekly,” the monitoring schedule applies to blood pressure. CARLOS leaves the weekday schedule for manual entry. If you entered 4 tablets, the card keeps 4. In “Take 1 tablet by mouth daily for 7 days. Check blood pressure 2–3 times daily,” the medication count is 7.
+
+## Writing eye-drop instructions
+
+Spell out the eye and the frequency. **OD** can mean the right eye or once daily. Use “in each eye” when the amount applies separately to both eyes. State a combined amount explicitly if that is what you mean.
+
+All four examples below use the same schedule of twice weekly for four weeks, or eight administrations.
+
+| Directions per administration | Drops per administration | Drops in the course |
+| --- | ---: | ---: |
+| Instill 1 drop in the right eye | 1 | 8 |
+| Instill 1 drop in each eye | 2 | 16 |
+| Instill 1 drop in the right eye and 1 in the left | 2 | 16 |
+| Instill 2 drops total (1 in each eye) | 2 | 16 |
+
+If the two eyes need different doses, use separate directions for each eye. For a taper, write the dose, frequency and duration of each step, joined by “then.” Review the entire course before issuing it.
+
+## Reopening a prescription in the full-page editor
+
+- **Quantity** is the amount to dispense. **Calculated** shows the suggestion. Opening the editor preserves the stored quantity and directions.
+- **auto** lets changes to dosing fields update the quantity. The **`<<`** button copies the suggested maximum into Quantity. Check the unit alongside it.
+- **RD** redraws the directions from the selected fields. Read the resulting text, especially any site, taper or monitoring instructions that were entered by hand.
+- A taper, a manual change to the directions or a change away from a per-eye route can leave **Calculated** blank and turn off **auto**. Review the existing quantity and enter the intended amount. A blank suggestion does not mean zero.
+- Before **Update, Print and Save**, compare the final directions, quantity, dispensing unit and repeats on every prescription being submitted. If the editor cannot reconcile a change, correct the text to match the fields.
+
+## When CARLOS asks for clarification
+
+| What you see | What to check |
+| --- | --- |
+| An unclear eye site or frequency, such as “1 drop OD 2 or 3 times a day” | Confirm the intended site and schedule. Write one supported frequency per step. An entered quantity alone cannot resolve conflicting instructions. |
+| A total that disagrees with the amount per eye | Check whether the total describes one administration or the entire course. Correct the amounts before saving. |
+| A warning when several prescriptions are open | Check the other prescriptions as well. A problem on another card can stop the whole submission. |
+
+If the intended directions cannot be represented accurately, stop and clarify the order before issuing it. For implementation and test details, see [Prescription quantity calculation](prescribing-quantity-calculation.md).
