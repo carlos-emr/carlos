@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.WcbSb;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmission;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class WcbContactPhoneUnitTest {
@@ -24,6 +29,34 @@ class WcbContactPhoneUnitTest {
     @ValueSource(strings = {"+442079460100", "+44 20 7946 0100", ""})
     void shouldLeaveTeleplanNumberBlank_whenUnsupported(String value) {
         assertThat(WcbContactPhone.read(value)).isEqualTo(new WcbContactPhone("", ""));
+    }
+
+    @Test
+    void shouldKeepClaimBytesAndBilledCentsUnchangedWhenCorrectingTheWorkerPhone() {
+        var manager = mock(DemographicManager.class);
+        var info = mock(LoggedInInfo.class);
+        var patient = new Demographic();
+        patient.setFirstName("Synthetic");
+        patient.setLastName("Worker");
+        when(manager.getDemographic(info, "42")).thenReturn(patient);
+
+        var submission = new WCBTeleplanSubmission();
+        submission.setDemographicManager(manager);
+        var billing = new Billingmaster();
+        billing.setDemographicNo(42);
+        billing.setBillingUnit("1");
+        billing.setBillingCode("19950");
+        billing.setBillAmount("12.34");
+        billing.setServiceDate("20260101");
+        var correction = new WCB();
+        correction.setW_doi(new java.util.Date(0));
+
+        String claim = submission.Line1(info, "1", billing, correction);
+        var worker = WcbContactPhone.home("+16045550123;ext=001");
+        correction.setW_area(worker.area());
+        correction.setW_phone(worker.number());
+        assertThat(submission.Line1(info, "1", billing, correction)).isEqualTo(claim);
+        assertThat(claim.substring(51, 63)).isEqualTo("199500001234");
     }
 
     @Test
