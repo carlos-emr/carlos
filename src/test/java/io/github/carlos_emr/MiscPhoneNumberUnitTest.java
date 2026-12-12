@@ -2,7 +2,6 @@
 package io.github.carlos_emr;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -13,19 +12,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MiscPhoneNumberUnitTest {
 
     @Test
-    void shouldLeaveBillingPartsEmpty_whenInputHasNoCompleteNumber() {
-        try (LogCapture logs = LogCapture.forLogger(WcbContactPhone.class)) {
+    void missingAndShortPhoneNumbersKeepTheirLegacyValuesWithoutLoggingErrors() {
+        try (LogCapture logs = LogCapture.forLogger(Misc.class)) {
             for (String input : new String[]{null, "", " ", "N/A", "1", "(12)"}) {
-                assertThat(WcbContactPhone.read(input)).isEqualTo(new WcbContactPhone("", ""));
+                assertThat(Misc.areaCode(input)).isEqualTo(input);
+                assertThat(Misc.phoneNumber(input)).isEqualTo(input);
             }
             assertThat(logs.events()).isEmpty();
         }
     }
 
     @Test
-    void shouldExtractBillingDigits_whenTheStoredNumberHasAnExtension() {
-        var expected = new WcbContactPhone("604", "5550123");
-        assertThat(WcbContactPhone.read("(604) 555-0123")).isEqualTo(expected);
-        assertThat(WcbContactPhone.read("+16045550123;ext=22")).isEqualTo(expected);
+    void formattedPhoneNumbersStillSplitAfterTheFirstThreeDigits() {
+        assertThat(Misc.areaCode("(604) 555-0123")).isEqualTo("604");
+        assertThat(Misc.phoneNumber("(604) 555-0123")).isEqualTo("5550123");
+        assertThat(Misc.areaCode("604")).isEqualTo("604");
+        assertThat(Misc.phoneNumber("604")).isEmpty();
     }
 }

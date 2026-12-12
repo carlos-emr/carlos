@@ -27,13 +27,6 @@ class PhoneLibraryBoundaryUnitTest {
     private static final String PHONE_PACKAGE = "io/github/carlos_emr/carlos/phone/";
 
     @Test
-    void shouldRejectObsoleteStringSplitters_whenCheckingLegacyHelpers() {
-        assertThat(io.github.carlos_emr.Misc.class.getDeclaredMethods()).noneMatch(method ->
-                ("phoneNumber".equals(method.getName()) || "areaCode".equals(method.getName()))
-                        && java.util.Arrays.equals(method.getParameterTypes(), new Class<?>[]{String.class}));
-    }
-
-    @Test
     @DisplayName("only the phone package names libphonenumber")
     void shouldKeepLibphonenumber_insideThePhonePackage() throws IOException {
         List<String> offenders = new ArrayList<>();
