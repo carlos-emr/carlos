@@ -182,18 +182,20 @@ public class RxUtil {
     private static final Pattern CLAUSE_BREAK = Pattern.compile("(?i)[(,;\\r\\n]|\\.(?=\\s|$)|\\band\\b|\\z");
     // A measurement followed by a count can introduce another schedule even without
     // punctuation. A condition ("if BP high") does not introduce one.
-    private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)\\b(?:BP|INR|SpO2|O2\\h++sats?|blood\\h++(?:pressure|glucose|sugar))"
-                    + "(?:\\h++checks?)?(?=\\h++(?:in\\h++)?\\d++\\h*+(?:hours?|days?|weeks?)\\b|"
-                    + COUNTED_FREQUENCY.pattern() + ")");
-    private static final Pattern PARENTHETICAL = Pattern.compile("\\(([^()]*+)\\)");
+    private static final Pattern MEASUREMENT = Pattern.compile(
+            "(?i)\\b(?:BP|INR|SpO2|O2\\h++sats?|blood\\h++(?:pressure|glucose|sugar))\\b");
+    private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(MEASUREMENT.pattern()
+            + "(?:\\h++checks?)?(?=\\h++(?:in\\h++)?\\d++\\h*+(?:hours?|days?|weeks?)\\b|"
+            + COUNTED_FREQUENCY.pattern() + ")");
+    // Allow a qualifier inside a monitoring note, as in "(check BP (sitting) before each dose)".
+    private static final Pattern PARENTHETICAL = Pattern.compile("\\(((?:[^()]++|\\([^()]*+\\))*+)\\)");
     private static final Set<String> DOSING_VERBS = Set.of("use", "instill", APPLY_WORD, "take");
     private static final Pattern CODE_PUNCTUATION = Pattern.compile("(?<=[a-zA-Z])[,;](?=\\s|$)");
     // Consume a strip's purpose as a unit so its verb cannot start a separate monitoring clause.
     private static final Pattern MONITORING_CLAUSE = Pattern.compile(
             "(?i)(?<stripUse>\\bstrips?\\h++to\\h++(?:test|check|monitor|measure)\\b)"
                     + "|(?:^|[(,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
-                    + "(?:recheck|check|review|reassess|monitor|measure|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
+                    + "(?:recheck|check|review|reassess|monitor|measure|weigh|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
     private static final Pattern SUPPLY_CLAUSE = Pattern.compile(
             "(?i)\\b(?:dispense|disp|qty|quantity|supply|mitte)\\b");
     /**
@@ -1103,11 +1105,10 @@ public class RxUtil {
 
     // A closed aside can interrupt the dose, frequency or course. Only skip the aside
     // for parsing, leaving parenthesized doses, strengths and the written directions intact.
-    private static String withoutScheduleAsides(String written) {
+    private static String withoutMonitoringAsides(String written) {
         return PARENTHETICAL.matcher(written).replaceAll(match -> {
             String aside = match.group(1).stripLeading();
-            if (monitoringStart(aside) == 0 || MEASUREMENT_SCHEDULE.matcher(aside).lookingAt()
-                    || SUPPLY_CLAUSE.matcher(aside).lookingAt()) {
+            if (monitoringStart(aside) == 0 || MEASUREMENT.matcher(aside).lookingAt()) {
                 return " ";
             }
             return Matcher.quoteReplacement(match.group());
@@ -1171,6 +1172,8 @@ public class RxUtil {
             Matcher frequency = pattern.matcher(clause);
             if (!frequency.find()) continue;
             String subject = clause.substring(0, frequency.start()).strip();
+            // A reading or target range such as BP 120/80 or INR 2.0-3.0 is not a dose.
+            if (MEASUREMENT.matcher(subject).lookingAt()) return Schedule.OTHER;
             if (hasDoseAmount(subject)) return Schedule.DOSE;
             // A continuation ("1 drop OD, use twice daily") has no separate subject.
             if (subject.isEmpty() || SUPPLY_CLAUSE.matcher(subject).find() || DOSING_VERBS.contains(lowerCase(subject))) {
@@ -1227,7 +1230,9 @@ public class RxUtil {
             // A dispensing amount before the dose ("dispense 30 tabs po tid") is not a schedule.
             int start = skipWhitespaceForward(directions, supply.end());
             int end = skipWhitespaceBackward(directions, supply.start());
-            if (end > 0 && ",;.".indexOf(directions.charAt(end - 1)) >= 0) {
+            // Exclude the dispensing schedule from frequency matching only. Its
+            // parenthesis may also contain the course ("dispense weekly for 4 weeks").
+            if (end > 0 && "(,;.".indexOf(directions.charAt(end - 1)) >= 0) {
                 return directions.substring(0, end - 1).stripTrailing();
             }
             if (count.region(start, directions.length()).lookingAt()
@@ -1340,7 +1345,7 @@ public class RxUtil {
         //do we have some policies/restrictions we want to run?
         List<String> policyViolations = RxInstructionPolicy.checkInstructions(instructions.trim());
         String writtenDirections = instructions;
-        instructions = prescribedSchedule(dosingDirections(withoutScheduleAsides(writtenDirections)));
+        instructions = prescribedSchedule(dosingDirections(withoutMonitoringAsides(writtenDirections)));
 
         // Only whether "prn" stands as a word matters. The last pattern starts where a run of
         // whitespace starts, so a long run of spaces is scanned once, not once per position.

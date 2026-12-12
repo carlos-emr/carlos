@@ -4329,7 +4329,7 @@
     "Interactive patient forms (B12): Demographic now copies native phone columns into its readable history snapshot, preserving NULL and legacy text. CDS demographic import and export continue to use their existing accessors and mapping.",
     "Interactive contact forms (B12): Contact.storedWorkPhone reads the workPhone column separately from its extension when filing an original. The CDS contact mappings and readable accessors are unchanged.",
     "Interactive writers (B12) whole-record regression: the Demographic copy constructor now preserves both native phone columns when a non-contact service re-saves the record. CDS accessors and their mapping are unchanged.",
-    "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. Separate monitoring instructions no longer override the dose schedule. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged."
+    "2026-12-12 medication review (#7210) applies the existing concentration and rate reconciliation rule to written denominators such as 250 mg per 5 mL and 25 mcg per hour. A single matching dose unit still needs no reconciliation. RxUtil preserves counted schedules and decimal courses. The parser separates monitoring intervals and digits in measurement names from dose amounts. A closed monitoring note keeps the surrounding course intact. Test strip directions retain the testing frequency. These parsing changes leave the CDS supply and timing mappings unchanged. RxWriteScript2Action clears explicitly emptied refill limits. The source description, standard Strength, wire paths and schema pins are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4466,7 +4466,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "e81588c683c904261f31be474233f21b1c3f3d3bc881d03da915b70af5fb9a5f",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "c1456df9d6bbf68b34247f971b8e606834ade7d01ed3cbb7c7f8b504491440f4",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "ccf24df155612ba91a3198208d0aea303d30d0f79a022474d0bfec5b4af335c0",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "722a9c01e191ec193385aa1439e7734181d2d342582dccb67dbb46523365132b",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "b4c8910c336f84ebc8baea5de6c4c42aa0f4b1de9bab1aa7fa4fbf1a6c527199",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",
