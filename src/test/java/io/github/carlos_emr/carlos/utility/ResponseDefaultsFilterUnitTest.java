@@ -330,6 +330,22 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
+    @DisplayName("should scope the mobile return exception to the exact consent GET")
+    void shouldKeepStaffFormPolicy_whenNotRenderingMobileConsent() {
+        String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "GET", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "POST", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "HEAD", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent/", "GET", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/select_facility", "GET", baseline))
+                .isEqualTo(baseline);
+    }
+
+    @Test
     @DisplayName("should preserve ETag stripping and null-safe setContentType on wrapper")
     void shouldStripWeakETagAndHandleNullContentType_onResponseWrapper() {
         MockHttpServletResponse raw = new MockHttpServletResponse();
