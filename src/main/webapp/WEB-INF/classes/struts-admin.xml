@@ -40,6 +40,10 @@
             <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
         </global-exception-mappings>
 
+        <action name="admin/phoneReview" class="io.github.carlos_emr.carlos.phone.review.PhoneReview2Action" method="execute">
+            <result name="success">/WEB-INF/jsp/admin/phoneReview.jsp</result>
+        </action>
+
         <action name="lookupListManagerAction" class="io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action">
             <result name="success">/WEB-INF/jsp/admin/lookUpLists/index.jsp</result>
         </action>

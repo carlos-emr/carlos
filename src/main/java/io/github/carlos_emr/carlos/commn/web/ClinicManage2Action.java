@@ -74,6 +74,11 @@ public class ClinicManage2Action extends ActionSupport {
 
     public String view() {
         Clinic clinic = clinicDAO.getClinic();
+        String expected = request.getParameter("expectedClinicId");
+        if (expected != null && !matchesManagedClinic(clinic, expected)) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         this.setClinic(ClinicFormDto.from(clinic));
         request.setAttribute("clinicForm", clinic);
@@ -91,6 +96,12 @@ public class ClinicManage2Action extends ActionSupport {
             dto = new ClinicFormDto();
         }
         Clinic previous = clinicDAO.getClinic();
+        String expected = request.getParameter("clinic.id");
+        if (previous != null && (previous.getId() == null || previous.getId() <= 0)
+                || expected != null && !(expected.isEmpty() && previous == null) && !matchesManagedClinic(previous, expected)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         Clinic entity = previous == null ? new Clinic() : previous;
         var phones = new PhoneColumnForm(request, "clinic", null);
         String phone = "appointment.addappointment.msgPhone";
@@ -122,6 +133,11 @@ public class ClinicManage2Action extends ActionSupport {
     }
 
     private ClinicFormDto clinic = new ClinicFormDto();
+
+    private static boolean matchesManagedClinic(Clinic clinic, String expected) {
+        return clinic != null && clinic.getId() != null && clinic.getId() > 0
+                && clinic.getId().toString().equals(expected);
+    }
 
     @StrutsParameter(depth = 1)
     public ClinicFormDto getClinic() {
