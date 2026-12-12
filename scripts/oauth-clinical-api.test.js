@@ -264,3 +264,12 @@ test('Rx list checks distinguish active and archived medication IDs and fail emp
   await checkRxReads(ctx, '12', false, ['11']);
   assert.deepEqual(failures, ['/ws/services/rx/drugs/current/42', '/ws/services/rx/drugs/longterm/42']);
 });
+
+test('provider availability requires an exact boolean and no patient or appointment details', () => {
+  const { requireAvailability } = require('./oauth-clinical-api-playwright-checks');
+  requireAvailability({ available: true }, true);
+  requireAvailability({ available: false }, false);
+  for (const body of [null, {}, { available: 'false' }, { available: true }, { available: false, appointment: {} }]) {
+    assert.throws(() => requireAvailability(body, false), /availability boolean/);
+  }
+});

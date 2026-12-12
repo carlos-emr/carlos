@@ -17,8 +17,8 @@
  * local-transport tests cannot verify the OAuth handshake, scope enforcement,
  * database persistence, or deployed routing.
  *
- * The check owns one synthetic patient, two BP measurements (a SQL fixture and,
- * when the measurement-write group runs, the API reading), one synthetic
+ * The check owns one synthetic patient, BP readings and their correction archive,
+ * a temporary schedule and booking, one synthetic
  * medication/prescription, two eForm templates and the patient's saved eForm
  * instances, OAuth clients, and their issued credentials. Cleanup removes only rows keyed by the unique run markers,
  * including when a request fails part-way through or the run is interrupted
@@ -26,8 +26,8 @@
  * cleanup). It requires
  * CARLOS_DISPOSABLE_HOST=true and EXPECT_OAUTH_MODE=scoped.
  *
- * Measurement rows are immutable. The REST write operation records a separate
- * new measurement for the patient and leaves previous readings unchanged.
+ * Measurement rows are immutable. A correction archives the original and records
+ * a replacement. The check verifies both tables and the patient audit.
  *
  * eForm templates (eform rows, /eform/{id}) and saved patient eForm instances
  * (eform_data rows, /eform/instance/{fdid}) are both covered. Instances are
@@ -362,11 +362,12 @@ async function cleanup(state) {
           assert(sql.value(`SELECT (SELECT COUNT(*) FROM drugs WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM prescription WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM measurements WHERE demographicNo=?)
+              + (SELECT COUNT(*) FROM measurementsDeleted WHERE demographicNo=?)
               + (SELECT COUNT(*) FROM eform_data WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM eform_values WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM eChart WHERE demographicNo=?)
               + (SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=?)`,
-          [id, id, id, id, id, id, id]) === '0',
+          [id, id, id, id, id, id, id, id]) === '0',
           'Owned clinical test rows remain after cleanup');
           if (labCleanupError) throw labCleanupError;
         }
@@ -951,6 +952,59 @@ async function checkMeasurementRead({
     'limited token (demographic.read measurement.read) accepted for the measurement read');
 }
 
+async function checkMeasurementCorrection({
+  sql, signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo,
+}, originalId, original) {
+  const path = '/ws/services/measurements/{demographicNo}/{measurementId}/correct';
+  const route = '/ws/services/measurements/' + patientNo + '/' + originalId + '/correct';
+  const payload = { ...original, dataField: '123/81', comments: original.comments + ' corrected' };
+  delete payload.dateObserved;
+  const denied = await signedRequest('POST', route, limitedToken, payload);
+  await expectInsufficientScope(denied, 'OAuth measurement correction without measurement.write');
+  recordEndpoint('POST', path, denied, 'measurement.read cannot correct a reading');
+  const bad = await signedRequest('POST', route, fullToken, { ...payload, dataField: 'invalid' });
+  await expectStatus(bad, 400, 'OAuth invalid BP correction');
+  assert((await bad.json()).code === 'VALUE_REJECTED', 'Invalid correction must fail BP validation');
+  assert(sql.value('SELECT dataField FROM measurements WHERE id=? AND demographicNo=?',
+    [originalId, patientNo]) === original.dataField && sql.value(
+    'SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=? AND demographicNo=?', [originalId, patientNo]) === '0',
+  'A refused correction changed the active or archived reading');
+  recordEndpoint('POST', path, bad, 'invalid BP and insufficient scope left the original intact');
+
+  const corrected = await signedRequest('POST', route, fullToken, payload);
+  await expectStatus(corrected, 200, 'OAuth measurement correction');
+  const body = await corrected.json();
+  const replacementId = sqlId(body.measurement?.id, 'corrected measurement id');
+  assert(String(body.archivedMeasurementId) === originalId && replacementId !== originalId
+    && String(body.measurement.demographicId) === patientNo && body.measurement.dataField === payload.dataField
+    && body.measurement.dateObserved === Math.floor(original.dateObserved / 1000) * 1000,
+  'Correction returned the wrong identity, value, or observation time');
+  const repeated = await signedRequest('POST', route, fullToken, payload);
+  await expectStatus(repeated, 409, 'Repeated correction');
+  assert((await repeated.json()).code === 'ARCHIVED', 'Repeated correction must identify the archived original');
+  assert(sql.value('SELECT COUNT(*) FROM measurements WHERE id=?', [originalId]) === '0'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, payload.comments]) === '1' && sql.value(
+    'SELECT COUNT(*) FROM measurements m JOIN measurementsDeleted d ON d.demographicNo=m.demographicNo'
+      + ' WHERE m.demographicNo=? AND m.id=? AND d.originalId=? AND m.dateObserved=d.dateObserved'
+      + ' AND m.dataField=? AND d.dataField=? AND d.comments=? AND m.providerNo=? AND m.type=d.type',
+    [patientNo, replacementId, originalId, payload.dataField, original.dataField, original.comments, providerNo]) === '1',
+  'Correction must archive the original and retain exactly one active replacement');
+  assert(sql.value('SELECT COUNT(*) FROM log WHERE action=? AND demographic_no=? AND contentId=? AND data=?',
+    ['MeasurementManager.correctMeasurement', patientNo, replacementId,
+      'originalId=' + originalId + ' replacementId=' + replacementId]) === '1',
+  'Correction audit did not identify both measurements under the patient');
+  recordEndpoint('POST', path, corrected, 'original archived, replacement saved and both IDs audited');
+  recordEndpoint('POST', path, repeated, 'retired ID refused without a second replacement');
+
+  const read = await signedRequest('POST', '/ws/services/measurements/' + patientNo, fullToken, { types: ['BP'] });
+  await expectStatus(read, 200, 'OAuth read after correction');
+  const rows = (await read.json()).measurements?.BP;
+  assert(Array.isArray(rows) && rows.some((row) => String(row.id) === replacementId && row.dataField === payload.dataField)
+    && !rows.some((row) => String(row.id) === originalId), 'Measurement read did not reflect the correction');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', read, 'only the replacement remains current');
+}
+
 async function checkMeasurementWrite({
   state, sql, config, recorder, sessionContext, signedRequest, fullToken, limitedToken,
   recordEndpoint, runMarker, marker, providerNo, patientNo, measurementComment, measurementId,
@@ -1016,20 +1070,9 @@ async function checkMeasurementWrite({
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', newMeasurementReadResponse,
     'new reading persisted and previous reading retained on read-after-write');
 
-  // Correcting an existing measurement is not implemented (#6136): the service routes no PUT.
-  // Sent with the full token, which holds measurement.write, so a 404/405 is the missing route
-  // and not a scope refusal.
-  const measurementCorrectionResponse = await signedRequest(
-    'PUT', `/ws/services/measurements/${patientNo}`, fullToken,
-    { id: Number(newMeasurementId), dataField: '123/81' },
-  );
-  assert([404, 405].includes(measurementCorrectionResponse.status()),
-    `Measurement correction route should be unavailable, got HTTP ${measurementCorrectionResponse.status()}`);
-  assert(sql.value('SELECT dataField FROM measurements WHERE id=?', [newMeasurementId])
-    === newMeasurementPayload.dataField,
-  'The unrouted measurement correction changed the stored reading');
-  recordEndpoint('PUT', '/ws/services/measurements/{demographicNo}', measurementCorrectionResponse,
-    'measurement correction is not implemented (see #6136); PUT is not routed', 'GAP');
+  await checkMeasurementCorrection({
+    sql, signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo,
+  }, newMeasurementId, newMeasurementPayload);
 
   // Free-text measurement (up to 4,000 chars) on an uncached blank-validation type, verified
   // over OAuth REST (exact retry idempotency, case-sensitive MariaDB retry distinction, 4,001-char
@@ -1188,6 +1231,22 @@ async function checkMeasurementWrite({
       }
     }
   }
+
+  const changedReport = freeTextReport.replace('end-report-', 'new-report-');
+  assert(changedReport.length === 4000 && changedReport !== freeTextReport, 'Missing replacement text fixture');
+  const correctedReport = await signedRequest('POST',
+    '/ws/services/measurements/' + patientNo + '/' + freeTextId + '/correct', fullToken,
+    { ...freeTextPayload, dataField: changedReport });
+  await expectStatus(correctedReport, 200, 'OAuth correction of a 4,000-character report');
+  const correctedBody = await correctedReport.json();
+  const replacementId = sqlId(correctedBody.measurement?.id, 'replacement report id');
+  assert(correctedBody.measurement.dataField === changedReport && replacementId !== freeTextId
+    && sql.value('SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=? AND demographicNo=?'
+      + ' AND type=? AND BINARY dataField=BINARY ?', [freeTextId, patientNo, freeTextType, freeTextReport]) === '1'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE id=? AND demographicNo=? AND BINARY dataField=BINARY ?',
+      [replacementId, patientNo, changedReport]) === '1', 'Correction lost or altered a long report');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/{measurementId}/correct', correctedReport,
+    'full 4,000-character original and replacement preserved in archive and current table');
 }
 
 async function checkLabs(ctx) {
@@ -1519,9 +1578,8 @@ async function checkMedicationLifecycle(ctx) {
     'patient prescription list includes the prescription created in this run');
 }
 
-async function checkSchedule({
-  signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
-}) {
+async function checkSchedule(ctx) {
+  const { signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate } = ctx;
   // Each route's parsed body must have the shape its ScheduleService method returns before the
   // route counts as passed: an empty list is fine, null or another shape is not.
   const isObject = (body) => body !== null && typeof body === 'object' && !Array.isArray(body);
@@ -1558,15 +1616,58 @@ async function checkSchedule({
   recordEndpoint('POST', '/ws/services/schedule/{demographicNo}/appointmentHistory',
     existingAppointmentsResponse, 'patient appointment history returned');
 
-  const availabilityResponse = await signedRequest(
-    'GET',
-    `/ws/services/schedule/${isoDate}/${providerNo}/09%3A00/09%3A30/checkProvAvali`,
-    fullToken,
-  );
-  assert([404, 405].includes(availabilityResponse.status()),
-    `Provider-availability route should be unavailable, got HTTP ${availabilityResponse.status()}`);
-  recordEndpoint('GET', '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali',
-    availabilityResponse, 'availability operation is commented out and not routed', 'GAP');
+  await checkProviderAvailability(ctx);
+}
+
+function requireAvailability(body, expected) {
+  assert(body && Object.keys(body).length === 1 && body.available === expected,
+    'Expected only the provider availability boolean for the requested interval');
+}
+
+async function checkProviderAvailability({ sql, marker, providerNo, fullToken, limitedToken, signedRequest, recordEndpoint }) {
+  // Use an otherwise unused provider day. Never replace, disable or delete an existing schedule.
+  const offset = 3650 + (Number.parseInt(marker.slice(-4), 16) % 3650);
+  const day = sql.value('SELECT DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL ? DAY),?)', [offset, '%Y-%m-%d']);
+  assert(/^\d{4}-\d{2}-\d{2}$/.test(day), 'Missing fixture schedule date');
+  assert(sql.value('SELECT (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND sdate=?)'
+    + ' + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date=?)'
+    + ' + (SELECT COUNT(*) FROM scheduleholiday WHERE sdate=?)'
+    + ' + (SELECT COUNT(*) FROM scheduletemplate WHERE provider_no=? AND name=?)',
+  [providerNo, day, providerNo, day, day, providerNo, marker]) === '0', 'Fixture schedule day or template is in use');
+  const route = '/ws/services/schedule/' + day + '/' + providerNo + '/09%3A00/09%3A30/checkProvAvali';
+  const path = '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali';
+  const codes = '_'.repeat(36) + '11' + '_'.repeat(58);
+  try {
+    sql.execute('INSERT INTO scheduletemplate (provider_no,name,summary,timecode) VALUES (?,?,?,?)',
+      [providerNo, marker, marker, codes]);
+    sql.execute("INSERT INTO scheduledate (provider_no,sdate,available,priority,hour,creator,status) VALUES (?,?,'1','c',?,?,'A')",
+      [providerNo, day, marker, marker]);
+    const denied = await signedRequest('GET', route, limitedToken);
+    await expectInsufficientScope(denied, 'Provider availability without schedule.read');
+    recordEndpoint('GET', path, denied, 'missing schedule.read refused with insufficient_scope');
+    const free = await signedRequest('GET', route, fullToken);
+    await expectStatus(free, 200, 'Scheduled provider availability');
+    requireAvailability(await free.json(), true);
+    recordEndpoint('GET', path, free, 'both scheduled slots available');
+
+    sql.execute('INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,demographic_no,creator,status)'
+      + " VALUES (?,?,'09:15:00','09:29:00',0,?,'t')", [providerNo, day, marker]);
+    const busy = await signedRequest('GET', route, fullToken);
+    await expectStatus(busy, 200, 'Provider availability with a conflicting booking');
+    requireAvailability(await busy.json(), false);
+    recordEndpoint('GET', path, busy, 'overlapping booking blocks the interval without disclosing appointment data');
+  } finally {
+    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0',
+      [providerNo, day, marker]);
+    sql.execute('DELETE FROM scheduledate WHERE provider_no=? AND sdate=? AND hour=? AND creator=?',
+      [providerNo, day, marker, marker]);
+    sql.execute('DELETE FROM scheduletemplate WHERE provider_no=? AND name=? AND summary=?',
+      [providerNo, marker, marker]);
+    assert(sql.value('SELECT (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND creator=?)'
+      + ' + (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND creator=?)'
+      + ' + (SELECT COUNT(*) FROM scheduletemplate WHERE provider_no=? AND name=?)',
+    [providerNo, marker, providerNo, marker, providerNo, marker]) === '0', 'Owned provider schedule was not removed');
+  }
 }
 
 async function checkEformTemplates({
@@ -2116,6 +2217,7 @@ module.exports = {
   cleanupPatientId,
   removeNewRoutingLocks,
   checkRxReads,
+  requireAvailability,
   createAuthorizer,
   createEndpointRecorder,
   createInstanceProbes,

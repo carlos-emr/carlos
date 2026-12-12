@@ -18,9 +18,9 @@ together.
   multiline value with HTML markup, idempotent retry, case-sensitive retry
   distinction, `4,001`-character `INVALID_VALUE` refusal, and provider browser
   verification in `SetupDisplayHistory` and the eChart Measurements box). Each
-  new reading is saved separately; existing measurements remain unchanged. A
-  `PUT` correction of a measurement is recorded as a `GAP` (HTTP 404/405, see
-  #6136).
+  new reading is saved separately. The check corrects the new BP reading, verifies
+  the archive, the replacement and the patient audit, and confirms that a
+  repeated correction fails without creating another reading.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instances (`/ws/services/eform/instance`): create, read,
   revise (sending a GET response back with new values) and delete, each checked
@@ -39,8 +39,11 @@ together.
   history, and prescription listing (which must include the prescription the
   run created).
 - Scheduling day/status/month/provider-period/patient-history reads, including
-  the endpoint used to find the patient's existing appointments.
-- `insufficient_scope` refusals for demographic update, measurement create,
+  the endpoint used to find the patient's existing appointments. The availability
+  check verifies a free interval, then inserts an overlapping block and checks
+  the same interval again.
+- `insufficient_scope` refusals for demographic update, measurement creation
+  and correction, schedule availability,
   and eForm template and instance operations when the token lacks the
   corresponding scope. The limited `demographic.read measurement.read` token is
   accepted for the measurement read. A token with only `eform.read` can read an
@@ -72,11 +75,44 @@ JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`); authorization, missing-patient,
 and unexpected failures return HTTP 403, 404, 409, or 500. A numeric rule accepts only plain decimals (no exponent,
-hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. The endpoint
-creates readings only: it does not correct or replace an existing measurement
-(see #6136), and `PUT` to the measurements service is not routed.
-Provider availability is not routed (the implementation is commented out),
-and is reported as a capability gap. When the document-store environment
+hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. A measurement read requires a JSON array of type strings in `types`. An
+empty array returns no readings. Invalid filters return HTTP 400.
+
+### Measurement correction
+
+Use `POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`
+with the same validated fields as `/new`. A correction must keep the same
+measurement type. Send the replacement value, instruction and comments.
+An omitted comment becomes empty. An omitted `dateObserved` preserves the
+original observation time. The appointment link is retained.
+
+The caller needs `measurement.write`, patient-specific `_measurement` write
+and delete rights, and access to the chart. A successful response contains
+`archivedMeasurementId` (the original measurement ID) and `measurement` (the new
+reading, with its own ID). The original goes to `measurementsDeleted`. Archival,
+removal from the active table, the new reading, and a patient audit naming both
+IDs commit together. There is no in-place PUT or standalone delete.
+
+A missing ID or a reading belonging to another patient returns 404. A retired
+reading returns 409 (`ARCHIVED`). Readings with source extensions, such as lab
+observations, require their source workflow and return 409 (`SOURCE_LINKED`).
+A change of configured type returns 400 (`TYPE_CHANGED`). After a lost response,
+read the chart before taking further action.
+
+### Provider availability
+
+`GET /ws/services/schedule/{yyyy-MM-dd}/{provider}/{HH:mm}/{HH:mm}/checkProvAvali`
+requires `schedule.read` and appointment read access. Use clinic-local times on
+one day. Start is inclusive and end is exclusive. For example, `09:00/09:30`
+covers 09:00 through 09:29. The response contains only `{"available":true}`
+or `{"available":false}`. An inactive provider, a holiday, a closed or missing
+schedule, a gap in the template or an overlapping appointment makes the interval
+unavailable. Cancelled appointments and no-shows do not occupy the interval.
+This check does not reserve time. Malformed or reversed intervals return 400.
+
+### Lab uploads
+
+When the document-store environment
 variable is omitted, the check still verifies rejection of a malformed upload
 but marks successful HL7 import as unverified rather than leaving a stored lab
 file behind.
@@ -138,7 +174,7 @@ OAUTH_CLINICAL_API_ONLY=eforms.instances EXPECT_OAUTH_MODE=scoped node scripts/o
 ```
 
 `all` or an unset selector runs the full check. `measurements` runs both the
-read and new-measurement write checks. The `.read` and `.write` selectors run only
+read and write checks, including correction. The `.read` and `.write` selectors run only
 that operation group; the write group also verifies that a token without
 `measurement.write` is refused and reads the saved result back to verify
 persistence. `eforms` runs both `eforms.templates` and `eforms.instances`. Every focused run still performs OAuth and creates the synthetic
@@ -168,9 +204,9 @@ The Rx lookup details check requires a DrugRef service that supports both
 `get_drug_2` and `get_generic_name`; a successful search alone does not verify
 that details can be loaded.
 
-The check creates one uniquely marked synthetic demographic, two BP
-measurements (a SQL fixture and, when the measurement-write group runs, the
-API reading), two 4,000-character ECG readings on a temporary text type, one
+The check creates one uniquely marked synthetic demographic, a BP fixture,
+a new BP reading and its corrected replacement, a temporary schedule with a
+booking, two 4,000-character ECG readings on a temporary text type, one
 synthetic medication and prescription, two eForm templates with
 the patient's saved instances, and
 one temporary OAuth client with issued tokens/nonces. When the `demographics`
