@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c12a7f9021986e3f7be22780958ece2a0441b34c",
+  "comparisonSha256": "9e5cb9ae01560a6180617690b0f7dee057a60c7564e6ae6c848207083b8e8079",
+  "baselineCommit": "5dd796cf450b0d899dd8306c398034574e086410",
+  "baselineSourceTree": "c12a7f9021986e3f7be22780958ece2a0441b34c",
+  "baselineReportSha256": "1a9615f315a017ec63d09ba408c5c7abe15352ebd3c959c354a4e889a0713049",
+  "baselineLane": "Focused program-management action, method-filter, GET-rejection contract and routing checks (unit, Spring mocks and embedded Tomcat). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 756,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "5dd796cf450b0d899dd8306c398034574e086410",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "efe7afbb58e1c52a3743ea272bf6359c91decc983f20d351b49f2621deba9873",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33,
+      "missedLines": [],
+      "missedBranchLines": [
+        166,
+        682
+      ],
+      "executableLines": 31,
+      "sourceBlob": "4736b3495eeac32e524e667ded215bc3a1b3172f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManagerView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 15,
+      "sourceBlob": "f74ba0212dae277cd054476126268d62f2f15ac9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 55,
+      "sourceBlob": "9a0410b6bb93a597133cad7de11110a411560577"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
@@ -33,8 +34,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.stream.Stream;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -50,19 +54,21 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -188,6 +194,67 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Allow")).isNull();
         verifyNoInteractions(clientManager, programManager, programQueueManager);
+    }
+
+    @Test
+    void shouldRefuseTheWrite_whenTheErrorResponseCannotBeSent() throws IOException {
+        request.setMethod("PUT");
+        request.setParameter("method", "reject_from_queue");
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
+        MockHttpServletResponse disconnectedResponse = spy(response);
+        doThrow(new IOException("Synthetic response write failure"))
+                .when(disconnectedResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnectedResponse);
+
+        assertThat(new ProgramManagerView2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(disconnectedResponse.getHeader("Allow")).isEqualTo("POST");
+        verify(disconnectedResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(clientManager, programManager, programQueueManager);
+    }
+
+    @Test
+    void shouldNotifyTheWaitlistAssignee_whenTheRejectedClientHasARecord() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "reject_from_queue");
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
+        Facility facility = new Facility();
+        facility.setAssignRejectedVacancyApplicant("999997");
+        LoggedInInfo loggedInInfo =
+                (LoggedInInfo) request.getSession().getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        ProgramQueue queue = new ProgramQueue();
+        queue.setReferralId(70L);
+        when(programQueueManager.getActiveProgramQueue("10", "20")).thenReturn(queue);
+        ClientReferral referral = new ClientReferral();
+        referral.setVacancyId(80);
+        ClientReferralDAO clientReferralDao = createAndRegisterMock(ClientReferralDAO.class);
+        when(clientReferralDao.getClientReferral(70L)).thenReturn(referral);
+        Vacancy vacancy = new Vacancy();
+        vacancy.setName("FAKE vacancy");
+        VacancyDao vacancyDao = createAndRegisterMock(VacancyDao.class);
+        when(vacancyDao.find(Integer.valueOf(80))).thenReturn(vacancy);
+        Demographic client = new Demographic();
+        client.setLastName("FAKE-Client");
+        client.setFirstName("FAKE-Test");
+        DemographicDao demographicDao = createAndRegisterMock(DemographicDao.class);
+        when(demographicDao.getDemographic("20")).thenReturn(client);
+        TicklerManager ticklerManager = createAndRegisterMock(TicklerManager.class);
+        ProgramManagerView2Action action = spy(new ProgramManagerView2Action());
+        doReturn("").when(action).getText(anyString(), anyString());
+        doReturn("view").when(action).view();
+
+        assertThat(action.execute()).isEqualTo("view");
+
+        var tickler = org.mockito.ArgumentCaptor.forClass(Tickler.class);
+        verify(ticklerManager).addTickler(eq(loggedInInfo), tickler.capture());
+        assertThat(tickler.getValue().getMessage())
+                .isEqualTo("Client=[" + client.getFormattedName() + "] rejected from vacancy=[FAKE vacancy]");
+        assertThat(tickler.getValue().getTaskAssignedTo()).isEqualTo("999997");
+        assertThat(tickler.getValue().getDemographicNo()).isEqualTo(20);
+        verify(programQueueManager).rejectQueue("10", "20", null, null);
     }
 
     @Test

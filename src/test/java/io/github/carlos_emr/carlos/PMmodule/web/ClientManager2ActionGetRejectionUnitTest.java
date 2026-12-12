@@ -56,6 +56,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
@@ -67,6 +68,7 @@ import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -254,6 +256,29 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(restriction.getProviderNo()).isEqualTo("999998");
         assertThat(restriction.getDemographicNo()).isEqualTo(20);
         assertThat(restriction.getProgramId()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldOfferTheOverride_whenAPostedReferralMeetsAServiceRestriction() throws Exception {
+        CaseManagementManager caseManager = createAndRegisterMock(CaseManagementManager.class);
+        when(caseManager.hasAccessRight("Service restriction override on referral", "access", "999998", "20", "10"))
+                .thenReturn(true);
+        ClientManager2Action action = prepareAuthenticatedPost("refer");
+        doReturn("Client restricted").when(action).getText(eq("refer.service_restricted"), any(String[].class));
+        ClientReferral referral = new ClientReferral();
+        action.setReferral(referral);
+        Program program = action.getProgram();
+        when(programManager.getProgram(10)).thenReturn(program);
+        ProgramClientRestriction restriction = new ProgramClientRestriction();
+        restriction.setComments("FAKE restriction");
+        restriction.setProvider(new Provider());
+        doThrow(new ServiceRestrictionException(restriction)).when(clientManager).processReferral(referral);
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        assertThat(action.getServiceRestriction()).isSameAs(restriction);
+        assertThat(request.getAttribute("hasOverridePermission")).isEqualTo(Boolean.TRUE);
+        assertThat(action.getActionMessages()).containsExactly("Client restricted");
     }
 
     @Test
