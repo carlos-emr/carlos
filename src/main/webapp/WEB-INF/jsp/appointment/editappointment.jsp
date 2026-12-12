@@ -1535,9 +1535,9 @@
     <div id="bottomInfo">
         <table style="width:95%;">
             <tr>
-                <td style="padding-left:10px;"><label><fmt:message key="Appointment.msgTelephone"/>:</label> <span id="appointmentPatientPhone"><carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/></span>
+                <td style="padding-left:10px;"><strong><fmt:message key="Appointment.msgTelephone"/>:</strong> <span id="appointmentPatientPhone"><carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/></span>
                     <br>
-                    <label><fmt:message key="Appointment.msgRosterStatus"/>:</label> <span id="appointmentPatientRoster"><carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/></span>
+                    <strong><fmt:message key="Appointment.msgRosterStatus"/>:</strong> <span id="appointmentPatientRoster"><carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/></span>
                 </td>
             </tr>
         </table>
