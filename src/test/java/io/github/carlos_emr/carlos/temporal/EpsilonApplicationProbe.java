@@ -47,23 +47,23 @@ final class EpsilonApplicationProbe {
 
     /** Seed only the chart, ordering provider and local flowsheet mapping. */
     static void prepare(TemporalPilotDao dao) throws SQLException {
-        dao.write("""
+        dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO provider(provider_no,first_name,last_name,ohip_no,status,lastUpdateDate)
                 VALUES(?,'Synthetic','Ordering',?,'1',CURRENT_TIMESTAMP)
-                """, PROVIDER, PROVIDER);
-        dao.write("""
+                """), PROVIDER, PROVIDER);
+        dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO demographic(demographic_no,last_name,first_name,year_of_birth,month_of_birth,
                     date_of_birth,sex,hin,provider_no,lastUpdateDate)
                 VALUES(?,'Synthetic','Patient','1980','01','15','F','TEST000001',?,CURRENT_TIMESTAMP)
-                """, PATIENT, PROVIDER);
-        dao.write("""
+                """), PATIENT, PROVIDER);
+        dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO measurementType(type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate)
                 VALUES('EPRB','Probe','Synthetic','Synthetic','',CURRENT_TIMESTAMP)
-                """);
-        dao.write("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
-                + " VALUES('EPRB-TEST','EPRB','Probe','FLOWSHEET')");
-        dao.write("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
-                + " VALUES('EPRB-TEST','EPS-TEST','Probe','PATHL7')");
+                """));
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
+                + " VALUES('EPRB-TEST','EPRB','Probe','FLOWSHEET')"));
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)"
+                + " VALUES('EPRB-TEST','EPS-TEST','Probe','PATHL7')"));
     }
 
     static void upload(String database, UUID generation, byte[] key) throws Exception {
@@ -202,22 +202,22 @@ final class EpsilonApplicationProbe {
 
     /** Run after the application exits, on a new, read-only connection outside both persistence contexts. */
     static void verify(TemporalPilotDao read) throws SQLException {
-        assertThat(read.rows("SELECT provider_no FROM fileUploadCheck WHERE filename='synthetic.hl7'",
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT provider_no FROM fileUploadCheck WHERE filename='synthetic.hl7'"),
                 r -> r.getString(1))).containsExactly(PROVIDER);
-        var reports = read.rows("""
+        var reports = read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no FROM lab_temporal_report t
                 JOIN providerLabRouting p ON p.lab_no=t.lab_no AND p.lab_type='HL7' AND p.provider_no=?
                 WHERE t.run_id=? AND t.patient_no=? AND t.evidence_kind='FILE' ORDER BY t.message_no
-                """, r -> r.getInt(1), PROVIDER, read.run, PATIENT);
+                """), r -> r.getInt(1), PROVIDER, read.run, PATIENT);
         assertThat(reports).hasSize(2);
-        assertThat(read.rows("SELECT disposition FROM lab_temporal_attempt WHERE run_id=? AND patient_no=? ORDER BY lab_no",
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT disposition FROM lab_temporal_attempt WHERE run_id=? AND patient_no=? ORDER BY lab_no"),
                 r -> r.getString(1), read.run, PATIENT)).containsExactly("FILED", "HELD");
-        assertThat(read.rows("SELECT lab_no FROM labMeasurementFilingQueue", r -> r.getInt(1))).isEmpty();
-        assertThat(read.rows("""
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("SELECT lab_no FROM labMeasurementFilingQueue"), r -> r.getInt(1))).isEmpty();
+        assertThat(read.rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no,m.type,m.dataField,m.dateObserved FROM measurements m
                 LEFT JOIN lab_measurement_time t ON t.measurement_id=m.id AND t.run_id=?
                 WHERE m.demographicNo=?
-                """, r -> List.of(r.getInt(1), r.getString(2), r.getString(3), r.getString(4)), read.run, PATIENT))
+                """), r -> List.of(r.getInt(1), r.getString(2), r.getString(3), r.getString(4)), read.run, PATIENT))
                 .containsExactly(List.of(reports.getFirst(), "EPRB", "9.7", "2025-07-01 12:34:56"));
         var history = read.observations(PATIENT, Set.copyOf(reports));
         assertThat(history.rows()).extracting(TemporalObservationHistory.Observation::lab)

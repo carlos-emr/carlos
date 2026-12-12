@@ -72,6 +72,8 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public final class MessageUploader {
+    private static final java.util.regex.Pattern EPSILON_TYPE = java.util.regex.Pattern.compile("EPSILON",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
 
     private static final Logger logger = MiscUtils.getLogger();
     private static PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
@@ -135,7 +137,7 @@ public final class MessageUploader {
 
     private static String routeReport(LoggedInInfo loggedInInfo, String serviceName, MessageHandler h,
             String hl7Body, int fileId, RouteReportResults results, String type, Capture capture) throws Exception {
-        if (capture == null && TemporalRehearsal.enabled() && ("EPSILON".equalsIgnoreCase(type)
+        if (capture == null && TemporalRehearsal.enabled() && ((type != null && EPSILON_TYPE.matcher(type).matches())
                 || h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler)) {
             throw new IllegalStateException("EPSILON rehearsal requires the complete envelope");
         }

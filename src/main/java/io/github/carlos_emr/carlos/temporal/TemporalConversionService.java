@@ -31,13 +31,13 @@ public final class TemporalConversionService {
         try {
             if (mode == Mode.INITIALIZE) {
                 String id = settings.clinic().zone().getId();
-                if (dao.rows("SELECT revision FROM temporal_configuration FOR UPDATE", r -> r.getLong(1)).isEmpty()) {
-                    dao.write("INSERT INTO temporal_configuration(zone_id,revision,tzdb_version,lastUpdateUser)"
-                                    + " VALUES(?,?,?,?)", id, settings.revision(),
+                if (dao.rows(jdbc -> jdbc.prepareStatement("SELECT revision FROM temporal_configuration FOR UPDATE"), r -> r.getLong(1)).isEmpty()) {
+                    dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO temporal_configuration(zone_id,revision,tzdb_version,lastUpdateUser)"
+                                    + " VALUES(?,?,?,?)"), id, settings.revision(),
                             ZoneRulesProvider.getVersions(id).lastKey(), settings.actor());
                 } else {
-                    require(dao.one("SELECT COUNT(*) FROM temporal_configuration WHERE zone_id=? AND revision=?"
-                                    + " AND tzdb_version=?", r -> r.getLong(1), id, settings.revision(),
+                    require(dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM temporal_configuration WHERE zone_id=? AND revision=?"
+                                    + " AND tzdb_version=?"), r -> r.getLong(1), id, settings.revision(),
                             ZoneRulesProvider.getVersions(id).lastKey()) == 1);
                 }
                 dao.begin();
@@ -46,14 +46,14 @@ public final class TemporalConversionService {
             }
             if (mode == Mode.VERIFY || mode == Mode.RETIRE) {
                 // Serialize generation changes before taking any snapshot reads.
-                require(dao.one("SELECT revision FROM temporal_configuration WHERE singleton=1 FOR UPDATE",
+                require(dao.one(jdbc -> jdbc.prepareStatement("SELECT revision FROM temporal_configuration WHERE singleton=1 FOR UPDATE"),
                         r -> r.getLong(1)) == settings.revision());
-                require(dao.one("SELECT COUNT(*) FROM lab_temporal_attempt WHERE disposition='PENDING'",
+                require(dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_temporal_attempt WHERE disposition='PENDING'"),
                         r -> r.getLong(1)) == 0);
             }
             if (mode == Mode.RETIRE) {
                 dao.checkpoint("VERIFIED");
-                require(dao.one("SELECT COUNT(*) FROM labMeasurementFilingQueue", r -> r.getLong(1)) == 0);
+                require(dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM labMeasurementFilingQueue"), r -> r.getLong(1)) == 0);
                 state("RETIRED");
                 db.commit();
                 return new Totals(0, 0, 0, 0);
@@ -88,8 +88,8 @@ public final class TemporalConversionService {
                 }
                 if (applying && cursor > previous) {
                     require(sawPrevious);
-                    dao.write("UPDATE temporal_run SET checkpoint=?,lastUpdateDate=CURRENT_TIMESTAMP,lastUpdateUser=?"
-                                    + " WHERE run_id=? AND checkpoint=? AND state='BUILDING'",
+                    dao.write(jdbc -> jdbc.prepareStatement("UPDATE temporal_run SET checkpoint=?,lastUpdateDate=CURRENT_TIMESTAMP,lastUpdateUser=?"
+                                    + " WHERE run_id=? AND checkpoint=? AND state='BUILDING'"),
                             cursor, settings.actor(), dao.run, previous);
                     db.commit();
                     previous = cursor;
@@ -98,20 +98,20 @@ public final class TemporalConversionService {
             }
             if (checking || applying) {
                 require(sawPrevious && (mode == Mode.RECHECK || cursor == previous));
-                require(count == dao.one("SELECT COUNT(*) FROM lab_temporal_report WHERE run_id=?",
+                require(count == dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_temporal_report WHERE run_id=?"),
                         r -> r.getLong(1), dao.run));
-                require(clocks == dao.one("SELECT COUNT(*) FROM lab_temporal_event WHERE run_id=?",
+                require(clocks == dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_temporal_event WHERE run_id=?"),
                         r -> r.getLong(1), dao.run));
-                require(dao.one("""
+                require(dao.one(jdbc -> jdbc.prepareStatement("""
                         SELECT COUNT(*) FROM temporal_original o WHERE o.run_id=? AND NOT EXISTS
                             (SELECT 1 FROM lab_temporal_report t WHERE t.run_id=o.run_id
                             AND t.evidence_kind=o.evidence_kind AND t.digest=o.digest)
-                        """, r -> r.getLong(1), dao.run) == 0);
+                        """), r -> r.getLong(1), dao.run) == 0);
                 dao.verifyLinks();
             }
             if (mode == Mode.VERIFY) {
-                require(dao.one("SELECT COUNT(*) FROM labMeasurementFilingQueue", r -> r.getLong(1)) == 0);
-                require(dao.one("SELECT COUNT(*) FROM temporal_run WHERE state='VERIFIED'", r -> r.getLong(1)) == 0);
+                require(dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM labMeasurementFilingQueue"), r -> r.getLong(1)) == 0);
+                require(dao.one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM temporal_run WHERE state='VERIFIED'"), r -> r.getLong(1)) == 0);
                 state("VERIFIED");
                 db.commit();
             } else {
@@ -125,7 +125,7 @@ public final class TemporalConversionService {
     }
 
     private void state(String state) throws SQLException {
-        dao.write("UPDATE temporal_run SET state=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP WHERE run_id=?",
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE temporal_run SET state=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP WHERE run_id=?"),
                 state, settings.actor(), dao.run);
     }
 

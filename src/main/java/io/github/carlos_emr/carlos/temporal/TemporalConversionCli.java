@@ -26,8 +26,8 @@ public final class TemporalConversionCli {
                 properties.load(input);
             }
             Properties login = new Properties();
-            login.setProperty("user", System.getenv("FLYWAY_USER"));
-            login.setProperty("password", System.getenv("FLYWAY_PASSWORD"));
+            login.putAll(java.util.Map.of("user", System.getenv("FLYWAY_USER"),
+                    "password", System.getenv("FLYWAY_PASSWORD")));
             try (var db = new MariaDbCompatibilityDriver().connect(System.getenv("FLYWAY_URL"), login)) {
                 config.requireDatabase(db);
                 if (mode == TemporalConversionService.Mode.INITIALIZE || mode == TemporalConversionService.Mode.PROFILE) {

@@ -90,11 +90,11 @@ public final class TemporalRehearsalProbe {
             assertThatThrownBy(() -> settings.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
             db.rollback();
             if (sender.isPresent()) {
-                dao.write("UPDATE hl7TextMessage SET message='?' WHERE lab_id=?", lab);
+                dao.write(jdbc -> jdbc.prepareStatement("UPDATE hl7TextMessage SET message='?' WHERE lab_id=?"), lab);
                 db.commit();
                 assertThatThrownBy(() -> service.execute(APPLY)).isInstanceOf(SQLException.class);
                 assertThat(dao.checkpoint("BUILDING")).isEqualTo(lab - 1);
-                dao.write("UPDATE hl7TextMessage SET message=? WHERE lab_id=?",
+                dao.write(jdbc -> jdbc.prepareStatement("UPDATE hl7TextMessage SET message=? WHERE lab_id=?"),
                         base64(envelope(lab, 1, 1, 1, "20240823120000")), lab);
                 db.commit();
             }
@@ -124,14 +124,14 @@ public final class TemporalRehearsalProbe {
                     assertThat(target.values()).containsExactly("9");
                     assertThat(read.observations(patient, Set.of(lab)).rows()).hasSize(evidence.group().results().size());
                     assertThat(read.observations(patient + 1, Set.of(lab)).rows()).isEmpty();
-                    results.add(read.one("""
+                    results.add(read.one(jdbc -> jdbc.prepareStatement("""
                             SELECT e.patient_no,e.obr_no,e.obx_no,LOWER(HEX(e.token_hash)),e.disposition,e.source_precision,
                               e.offset_seconds,e.occurred_utc,t.sender_zone
                             FROM lab_temporal_event e JOIN lab_temporal_report t
                               ON t.run_id=e.run_id AND t.lab_no=e.lab_no AND t.patient_no=e.patient_no
                             WHERE e.run_id=? AND e.lab_no=? AND e.event_role='OBSERVATION'
                             ORDER BY e.obr_no DESC,e.obx_no DESC LIMIT 1
-                            """, r -> {
+                            """), r -> {
                         Integer offset = r.getObject(7, Integer.class);
                         var instant = Optional.ofNullable(r.getObject(8, LocalDateTime.class))
                                 .map(time -> time.toInstant(ZoneOffset.UTC));
@@ -177,27 +177,27 @@ public final class TemporalRehearsalProbe {
         assertThatThrownBy(() -> dao.claim(file, lab + 1)).isInstanceOf(SQLException.class);
         db.rollback();
         assertThat(dao.tracked(lab + 1)).isFalse();
-        dao.write("UPDATE hl7TextMessage SET message='?' WHERE lab_id=97001");
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE hl7TextMessage SET message='?' WHERE lab_id=97001"));
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("UPDATE patientLabRouting SET demographic_no=3 WHERE lab_no=?", lab);
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE patientLabRouting SET demographic_no=3 WHERE lab_no=?"), lab);
         assertThat(dao.observations(2, Set.of(lab)).rows()).isEmpty();
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("UPDATE lab_temporal_event SET occurred_utc=occurred_utc+INTERVAL 1 MICROSECOND"
-                + " WHERE run_id=? AND lab_no=? AND event_role='OBSERVATION' ORDER BY obr_no DESC,obx_no DESC LIMIT 1",
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE lab_temporal_event SET occurred_utc=occurred_utc+INTERVAL 1 MICROSECOND"
+                + " WHERE run_id=? AND lab_no=? AND event_role='OBSERVATION' ORDER BY obr_no DESC,obx_no DESC LIMIT 1"),
                 dao.run, lab);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("UPDATE temporal_original SET sealed=REPEAT('x',OCTET_LENGTH(sealed)) WHERE run_id=? LIMIT 1", dao.run);
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE temporal_original SET sealed=REPEAT('x',OCTET_LENGTH(sealed)) WHERE run_id=? LIMIT 1"), dao.run);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("DELETE FROM lab_temporal_event WHERE run_id=? AND lab_no=? LIMIT 1", dao.run, lab);
+        dao.write(jdbc -> jdbc.prepareStatement("DELETE FROM lab_temporal_event WHERE run_id=? AND lab_no=? LIMIT 1"), dao.run, lab);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("INSERT INTO labMeasurementFilingQueue(lab_no,patient_no) VALUES(?,2)", lab);
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO labMeasurementFilingQueue(lab_no,patient_no) VALUES(?,2)"), lab);
         assertThat(dao.capturedFor(lab, 2)).isTrue();
         assertThat(dao.capturedFor(lab, 1)).isFalse();
         long first = dao.enqueue(lab, 2);
         db.commit();
-        dao.write("UPDATE labMeasurementFilingQueue SET patient_no=1 WHERE lab_no=?", lab);
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE labMeasurementFilingQueue SET patient_no=1 WHERE lab_no=?"), lab);
         dao.enqueue(lab, 1);
-        dao.write("UPDATE labMeasurementFilingQueue SET patient_no=2 WHERE lab_no=?", lab);
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE labMeasurementFilingQueue SET patient_no=2 WHERE lab_no=?"), lab);
         long latest = dao.enqueue(lab, 2);
         db.commit();
         assertThat(dao.pending(lab, 2)).isEqualTo(latest).isGreaterThan(first);
@@ -205,7 +205,7 @@ public final class TemporalRehearsalProbe {
         db.rollback();
         assertThatThrownBy(() -> service.execute(RETIRE)).isInstanceOf(SQLException.class);
         assertThat(dao.pending(lab, 2)).isEqualTo(latest);
-        dao.write("DELETE FROM labMeasurementFilingQueue WHERE lab_no=?", lab);
+        dao.write(jdbc -> jdbc.prepareStatement("DELETE FROM labMeasurementFilingQueue WHERE lab_no=?"), lab);
         dao.finish(latest, "HELD");
         db.commit();
         filingAndArchive(db, dao, service, file);
@@ -223,7 +223,7 @@ public final class TemporalRehearsalProbe {
         assertThatThrownBy(() -> dao.link(attempt, id, 1, id, 1, 1, 1)).isInstanceOf(SQLException.class);
         db.rollback();
         assertThat(dao.linked(id, id, 1)).isFalse();
-        assertThat(dao.<Integer>one("SELECT COUNT(*) FROM measurements WHERE id=?", r -> r.getInt(1), id)).isZero();
+        assertThat(dao.<Integer>one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM measurements WHERE id=?"), r -> r.getInt(1), id)).isZero();
         long retry = dao.immediate(id, 1);
         measurement(dao, id);
         dao.link(retry, id, 1, id, 1, 1, 1);
@@ -241,8 +241,8 @@ public final class TemporalRehearsalProbe {
                         + " WHERE lab_no=? AND event_role='OBSERVATION' AND run_id=?",
                 "DELETE FROM lab_measurement_time WHERE measurement_id=? AND run_id=?",
                 "DELETE FROM measurements WHERE id=?")) {
-            if (change.endsWith("run_id=?")) dao.write(change, id, dao.run);
-            else dao.write(change, id);
+            if (change.endsWith("run_id=?")) dao.write(jdbc -> jdbc.prepareStatement(change), id, dao.run);
+            else dao.write(jdbc -> jdbc.prepareStatement(change), id);
             assertThatThrownBy(() -> dao.observations(1, Set.of(id))).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
         }
@@ -254,21 +254,21 @@ public final class TemporalRehearsalProbe {
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
         assertThat(dao.observations(1, Set.of(id)).unambiguousLatest(true)).isPresent();
         for (boolean commit : new boolean[]{false, true}) {
-            dao.write("""
+            dao.write(jdbc -> jdbc.prepareStatement("""
                     INSERT INTO measurementsDeleted(id,originalId,demographicNo,type,dataField,
                         measuringInstruction,dateObserved,dateEntered,dateDeleted)
                     SELECT id,id,demographicNo,type,dataField,measuringInstruction,dateObserved,dateEntered,CURRENT_TIMESTAMP
                     FROM measurements WHERE id=?
-                    """, id);
+                    """), id);
             dao.archive(id, 1, id);
-            dao.write("DELETE FROM measurements WHERE id=?", id);
+            dao.write(jdbc -> jdbc.prepareStatement("DELETE FROM measurements WHERE id=?"), id);
             if (commit) db.commit();
             else db.rollback();
             assertThat(dao.linked(id, id, 1)).isEqualTo(!commit);
             service.execute(RECHECK);
         }
         assertThat(dao.observations(1, Set.of(id)).rows()).isEmpty();
-        dao.write("UPDATE measurementsDeleted SET dateObserved='2024-04-01 10:00:00' WHERE id=?", id);
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE measurementsDeleted SET dateObserved='2024-04-01 10:00:00' WHERE id=?"), id);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
     }
 
@@ -313,16 +313,16 @@ public final class TemporalRehearsalProbe {
         assertThat(mixed.unambiguousLatest(true)).isEmpty();
 
         // A duplicate routing must not multiply an observation or confer access.
-        dao.write("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
-                + " VALUES(?,'HL7',2,CURRENT_TIMESTAMP)", late);
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
+                + " VALUES(?,'HL7',2,CURRENT_TIMESTAMP)"), late);
         assertThat(dao.observations(1, Set.of(late)).rows()).isEmpty();
         assertThat(dao.observations(2, Set.of(late)).rows()).isEmpty();
         // The structured CDS source owns this clock even for a caller authorized on both sides.
-        dao.write("""
+        dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO cds_laboratory_result(id,demographicNo,runId,sourcePath,laboratoryName,abnormalFlag,
                     collectionPrecision,requisitionPrecision,nativeLabNo,importedBy)
                 VALUES(REPEAT('a',64),1,?,'/synthetic','synthetic','N','DAY','DAY',?,'test')
-                """, UUID.randomUUID().toString(), filed);
+                """), UUID.randomUUID().toString(), filed);
         assertThat(dao.observations(1, Set.of(filed)).rows()).isEmpty();
         db.rollback();
         assertThat(dao.observations(1, authorized).rows()).extracting(TemporalObservationHistory.Observation::lab)
@@ -334,12 +334,12 @@ public final class TemporalRehearsalProbe {
     }
 
     private static void measurement(TemporalPilotDao dao, int id, int report) throws SQLException {
-        dao.write("""
+        dao.write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO measurements(id,demographicNo,type,dataField,measuringInstruction,dateObserved,dateEntered)
                 VALUES(?,1,'TEST','9','test','2025-07-01 12:00:00',CURRENT_TIMESTAMP)
-                """, id);
+                """), id);
         for (var item : java.util.Map.of("lab_no", String.valueOf(report), "identifier", "TEST", "other_id", "0-0").entrySet()) {
-            dao.write("INSERT INTO measurementsExt(measurement_id,keyval,val) VALUES(?,?,?)",
+            dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO measurementsExt(measurement_id,keyval,val) VALUES(?,?,?)"),
                     id, item.getKey(), item.getValue());
         }
     }
@@ -366,17 +366,17 @@ public final class TemporalRehearsalProbe {
 
     private static void insert(TemporalPilotDao dao, int id, int patient, EpsilonEnvelope file, boolean claim)
             throws Exception {
-        dao.write("INSERT INTO fileUploadCheck(id,md5sum,date_time) VALUES(?,?,CURRENT_TIMESTAMP)",
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO fileUploadCheck(id,md5sum,date_time) VALUES(?,?,CURRENT_TIMESTAMP)"),
                 id, ContentDigests.md5Hex(new ByteArrayInputStream(file.bytes())));
         if (claim) {
             io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler.checkedParser(file.fragments().getFirst());
             dao.claim(file, id);
         }
-        dao.write("INSERT INTO hl7TextMessage(lab_id,fileUploadCheck_id,message,type,serviceName,created)"
-                + " VALUES(?,?,?,'EPSILON','test',CURRENT_TIMESTAMP)", id, id, base64(file));
-        dao.write("INSERT INTO hl7TextInfo(lab_no,report_status) VALUES(?,'F')", id);
-        dao.write("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
-                + " VALUES(?,'HL7',?,CURRENT_TIMESTAMP)", id, patient);
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO hl7TextMessage(lab_id,fileUploadCheck_id,message,type,serviceName,created)"
+                + " VALUES(?,?,?,'EPSILON','test',CURRENT_TIMESTAMP)"), id, id, base64(file));
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO hl7TextInfo(lab_no,report_status) VALUES(?,'F')"), id);
+        dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
+                + " VALUES(?,'HL7',?,CURRENT_TIMESTAMP)"), id, patient);
         if (claim) dao.capture(dao.source(id), file, file.fragments().getFirst());
     }
 }

@@ -53,11 +53,14 @@ public final class TemporalPilotDao {
         }
     }
 
+    /** Each call site prepares fixed SQL. Only JDBC bind values come from a report or request. */
+    @FunctionalInterface interface Query { PreparedStatement prepare(Connection connection) throws SQLException; }
+
     @FunctionalInterface interface Mapper<T> { T read(ResultSet row) throws SQLException; }
 
-    <T> List<T> rows(String sql, Mapper<T> mapper, Object... values) throws SQLException {
+    <T> List<T> rows(Query query, Mapper<T> mapper, Object... values) throws SQLException {
         List<T> output = new ArrayList<>();
-        try (var statement = db.prepareStatement(sql)) {
+        try (var statement = query.prepare(db)) {
             statement.setQueryTimeout(30);
             bind(statement, values);
             try (var result = statement.executeQuery()) {
@@ -71,14 +74,14 @@ public final class TemporalPilotDao {
         return output;
     }
 
-    <T> T one(String sql, Mapper<T> mapper, Object... values) throws SQLException {
-        List<T> result = rows(sql, mapper, values);
+    <T> T one(Query query, Mapper<T> mapper, Object... values) throws SQLException {
+        List<T> result = rows(query, mapper, values);
         require(result.size() == 1);
         return result.getFirst();
     }
 
-    void write(String sql, Object... values) throws SQLException {
-        try (var statement = db.prepareStatement(sql)) {
+    void write(Query query, Object... values) throws SQLException {
+        try (var statement = query.prepare(db)) {
             statement.setQueryTimeout(30);
             bind(statement, values);
             require(statement.executeUpdate() == 1 && statement.getWarnings() == null);
@@ -86,18 +89,19 @@ public final class TemporalPilotDao {
     }
 
     public void begin() throws SQLException {
-        write("INSERT INTO temporal_run(run_id,snapshot_id,rules_id,site_revision,state,lastUpdateUser)"
-                + " VALUES(?,?,?,?,'BUILDING',?)", run, settings.snapshot(), settings.rules(),
+        write(jdbc -> jdbc.prepareStatement("INSERT INTO temporal_run(run_id,snapshot_id,rules_id,site_revision,state,lastUpdateUser)"
+                + " VALUES(?,?,?,?,'BUILDING',?)"), run, settings.snapshot(), settings.rules(),
                 settings.revision(), settings.actor());
     }
 
     /** Serialize a maintenance batch with verification and pin the independently supplied inputs. */
     public int checkpoint(String state) throws SQLException {
         // The independent RECHECK runs at REPEATABLE READ in a read-only transaction.
-        String lock = db.isReadOnly() ? "" : " FOR UPDATE";
-        return one("SELECT checkpoint FROM temporal_run WHERE run_id=? AND snapshot_id=? AND rules_id=?"
-                        + " AND site_revision=? AND state=?" + lock, r -> r.getInt(1),
-                run, settings.snapshot(), settings.rules(), settings.revision(), state);
+        final String select = "SELECT checkpoint FROM temporal_run WHERE run_id=? AND snapshot_id=? AND rules_id=?"
+                + " AND site_revision=? AND state=?";
+        Query query = db.isReadOnly() ? jdbc -> jdbc.prepareStatement(select)
+                : jdbc -> jdbc.prepareStatement(select + " FOR UPDATE");
+        return one(query, r -> r.getInt(1), run, settings.snapshot(), settings.rules(), settings.revision(), state);
     }
 
     public void claim(EpsilonEnvelope envelope, int file) throws SQLException {
@@ -105,7 +109,7 @@ public final class TemporalPilotDao {
         byte[] bytes = envelope.bytes();
         try {
             String sum = ContentDigests.md5Hex(new ByteArrayInputStream(bytes));
-            require(sum.equals(one("SELECT md5sum FROM fileUploadCheck WHERE id=? FOR UPDATE", r -> r.getString(1), file)));
+            require(sum.equals(one(jdbc -> jdbc.prepareStatement("SELECT md5sum FROM fileUploadCheck WHERE id=? FOR UPDATE"), r -> r.getString(1), file)));
         } catch (IOException failure) {
             throw new SQLException("Cannot confirm upload identity");
         }
@@ -114,8 +118,8 @@ public final class TemporalPilotDao {
     }
 
     private void saveOriginal(String kind, byte[] bytes) throws SQLException {
-        write("INSERT INTO temporal_original(run_id,digest,evidence_kind,byte_count,sealed,lastUpdateUser)"
-                + " VALUES(?,?,?,?,?,?)", run, hash(bytes), kind, bytes.length, settings.seal(bytes, kind), settings.actor());
+        write(jdbc -> jdbc.prepareStatement("INSERT INTO temporal_original(run_id,digest,evidence_kind,byte_count,sealed,lastUpdateUser)"
+                + " VALUES(?,?,?,?,?,?)"), run, hash(bytes), kind, bytes.length, settings.seal(bytes, kind), settings.actor());
     }
 
     public record Source(int lab, int info, int patient, int file, byte[] bytes) {
@@ -148,12 +152,12 @@ public final class TemporalPilotDao {
     }
 
     public Source source(int lab) throws SQLException {
-        return one(SOURCES + " AND m.lab_id=? FOR UPDATE", TemporalPilotDao::source, lab);
+        return one(jdbc -> jdbc.prepareStatement(SOURCES + " AND m.lab_id=? FOR UPDATE"), TemporalPilotDao::source, lab);
     }
 
     public List<Source> batch(int after, int limit) throws SQLException {
         require(limit > 0 && limit <= 100);
-        return rows(SOURCES + " AND m.lab_id>? ORDER BY m.lab_id LIMIT ?", TemporalPilotDao::source, after, limit);
+        return rows(jdbc -> jdbc.prepareStatement(SOURCES + " AND m.lab_id>? ORDER BY m.lab_id LIMIT ?"), TemporalPilotDao::source, after, limit);
     }
 
     public void capture(Source source, EpsilonEnvelope file, Fragment group) throws SQLException {
@@ -163,7 +167,7 @@ public final class TemporalPilotDao {
 
     void historical(Source source, Fragment group) throws SQLException {
         byte[] digest = hash(source.bytes());
-        if (rows("SELECT digest FROM temporal_original WHERE run_id=? AND evidence_kind='FRAGMENT' AND digest=?",
+        if (rows(jdbc -> jdbc.prepareStatement("SELECT digest FROM temporal_original WHERE run_id=? AND evidence_kind='FRAGMENT' AND digest=?"),
                 r -> r.getBytes(1), run, digest).isEmpty()) saveOriginal("FRAGMENT", source.bytes());
         // A zone configured for new intake cannot establish historical sender rules.
         insert(source, group, "FRAGMENT", digest, Optional.empty());
@@ -173,11 +177,11 @@ public final class TemporalPilotDao {
             throws SQLException {
         Clock selected = group.reportClock();
         String disposition = disposition(source, group, sender, kind);
-        write("""
+        write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO lab_temporal_report(run_id,lab_no,report_id,patient_no,upload_id,evidence_kind,
                     digest,fragment_hash,message_no,pid_no,sender_zone,source_role,sort_utc,disposition,lastUpdateUser)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """, run, source.lab(), source.info(), source.patient(), source.file(), kind, digest, hash(source.bytes()),
+                """), run, source.lab(), source.info(), source.patient(), source.file(), kind, digest, hash(source.bytes()),
                 group.message(), group.patient(), sender.map(ZoneId::getId).orElse(null), selected.role().name(),
                 utc(selected.interpret(sender)), disposition, settings.actor());
         try (var insert = db.prepareStatement("""
@@ -225,13 +229,13 @@ public final class TemporalPilotDao {
 
     /** Authenticate the file, exact group, patient, event keys, dispositions, offsets and persisted UTC clocks. */
     public Evidence verify(Source source) throws SQLException {
-        Evidence evidence = one("""
+        Evidence evidence = one(jdbc -> jdbc.prepareStatement("""
                 SELECT t.message_no,t.pid_no,t.evidence_kind,t.digest,t.fragment_hash,t.sender_zone,
                        t.source_role,t.sort_utc,t.disposition,o.sealed,o.byte_count
                 FROM lab_temporal_report t JOIN temporal_original o
                   ON o.run_id=t.run_id AND o.digest=t.digest AND o.evidence_kind=t.evidence_kind
                 WHERE t.run_id=? AND t.lab_no=? AND t.patient_no=? AND t.report_id=? AND t.upload_id=?
-                """, r -> {
+                """), r -> {
             String kind = r.getString(3);
             byte[] original = settings.open(r.getBytes(10), r.getBytes(4), kind);
             require(original.length == r.getInt(11) && Arrays.equals(hash(source.bytes()), r.getBytes(5)));
@@ -245,11 +249,11 @@ public final class TemporalPilotDao {
                         .findFirst().orElseThrow(() -> new SQLException("Missing patient group"));
                 if (kind.equals("FILE")) {
                     require(Arrays.equals(group.body().getBytes(UTF_8), source.bytes()));
-                    require(one("SELECT COUNT(*) FROM lab_temporal_report WHERE run_id=? AND upload_id=?"
-                                    + " AND evidence_kind='FILE' AND digest=?", row -> row.getInt(1),
+                    require(one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_temporal_report WHERE run_id=? AND upload_id=?"
+                                    + " AND evidence_kind='FILE' AND digest=?"), row -> row.getInt(1),
                             run, source.file(), hash(original)) == groups.size());
                     String sum = ContentDigests.md5Hex(new ByteArrayInputStream(original));
-                    require(sum.equals(one("SELECT md5sum FROM fileUploadCheck WHERE id=?",
+                    require(sum.equals(one(jdbc -> jdbc.prepareStatement("SELECT md5sum FROM fileUploadCheck WHERE id=?"),
                             row -> row.getString(1), source.file())));
                 } else require(groups.size() == 1 && Arrays.equals(original, source.bytes()));
                 Clock report = group.reportClock();
@@ -264,11 +268,11 @@ public final class TemporalPilotDao {
         }, run, source.lab(), source.patient(), source.info(), source.file());
         var expected = new java.util.HashMap<String, Clock>();
         for (Clock c : evidence.group().clocks()) expected.put(c.order()+"/"+c.observation()+"/"+c.role(), c);
-        rows("""
+        rows(jdbc -> jdbc.prepareStatement("""
                 SELECT obr_no,obx_no,event_role,disposition,source_precision,offset_seconds,token_hash,
                        occurred_utc,patient_no
                 FROM lab_temporal_event WHERE run_id=? AND lab_no=?
-                """, r -> {
+                """), r -> {
             Clock clock = expected.remove(r.getInt(1)+"/"+r.getInt(2)+"/"+r.getString(3));
             require(clock != null && r.getInt(9) == source.patient());
             ClinicalMoment value = clock.interpret(evidence.sender());
@@ -290,7 +294,7 @@ public final class TemporalPilotDao {
             var c = result.clock();
             expected.put(c.order() + "/" + c.observation(), result);
         }
-        rows("""
+        rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.obr_no,t.obx_no,t.value_rep,t.patient_no,t.archive_id,
                        IF(t.archive_id IS NULL,m.dateObserved,d.dateObserved),
                        IF(t.archive_id IS NULL,m.dataField,d.dataField),
@@ -301,7 +305,7 @@ public final class TemporalPilotDao {
                 LEFT JOIN measurements m ON m.id=t.measurement_id
                 LEFT JOIN measurementsDeleted d ON d.id=t.archive_id
                 WHERE t.run_id=? AND t.lab_no=?
-                """, row -> {
+                """), row -> {
             int order = row.getInt(1);
             int obx = row.getInt(2);
             var result = expected.get(order + "/" + obx);
@@ -324,22 +328,22 @@ public final class TemporalPilotDao {
 
     /** A removed or retyped report still belongs to its original work queue. */
     public boolean tracked(int lab) throws SQLException {
-        return one("""
+        return one(jdbc -> jdbc.prepareStatement("""
                 SELECT EXISTS(SELECT 1 FROM lab_temporal_report WHERE run_id=? AND lab_no=?)
                     OR EXISTS(SELECT 1 FROM hl7TextMessage WHERE lab_id=? AND BINARY type='EPSILON')
-                """, r -> r.getBoolean(1), run, lab, lab);
+                """), r -> r.getBoolean(1), run, lab, lab);
     }
 
     /** A rematch cannot silently relabel the original captured patient. */
     public boolean capturedFor(int lab, int patient) throws SQLException {
-        return one("SELECT patient_no FROM lab_temporal_report WHERE run_id=? AND lab_no=? FOR UPDATE",
+        return one(jdbc -> jdbc.prepareStatement("SELECT patient_no FROM lab_temporal_report WHERE run_id=? AND lab_no=? FOR UPDATE"),
                 r -> r.getInt(1), run, lab) == patient;
     }
 
     public long enqueue(int lab, int patient) throws SQLException {
         checkpoint("VERIFIED");
-        var prior = rows("SELECT attempt FROM lab_temporal_attempt WHERE run_id=? AND lab_no=?"
-                + " AND disposition='PENDING' FOR UPDATE", r -> r.getLong(1), run, lab);
+        var prior = rows(jdbc -> jdbc.prepareStatement("SELECT attempt FROM lab_temporal_attempt WHERE run_id=? AND lab_no=?"
+                + " AND disposition='PENDING' FOR UPDATE"), r -> r.getLong(1), run, lab);
         require(prior.size() <= 1);
         if (!prior.isEmpty()) finish(prior.getFirst(), "SUPERSEDED");
         try (var insert = db.prepareStatement("""
@@ -358,44 +362,44 @@ public final class TemporalPilotDao {
     }
 
     public long immediate(int lab, int patient) throws SQLException {
-        require(rows("SELECT patient_no FROM labMeasurementFilingQueue WHERE lab_no=? FOR UPDATE",
+        require(rows(jdbc -> jdbc.prepareStatement("SELECT patient_no FROM labMeasurementFilingQueue WHERE lab_no=? FOR UPDATE"),
                 r -> r.getInt(1), lab).isEmpty());
         return enqueue(lab, patient);
     }
 
     public long pending(int lab, int patient) throws SQLException {
-        var queue = rows("SELECT patient_no FROM labMeasurementFilingQueue WHERE lab_no=? FOR UPDATE",
+        var queue = rows(jdbc -> jdbc.prepareStatement("SELECT patient_no FROM labMeasurementFilingQueue WHERE lab_no=? FOR UPDATE"),
                 r -> r.getInt(1), lab);
         if (queue.isEmpty() || queue.getFirst() != patient) return 0;
         checkpoint("VERIFIED");
-        var ids = rows("SELECT attempt,patient_no,disposition FROM lab_temporal_attempt WHERE run_id=? AND lab_no=?"
-                        + " ORDER BY attempt DESC LIMIT 1 FOR UPDATE",
+        var ids = rows(jdbc -> jdbc.prepareStatement("SELECT attempt,patient_no,disposition FROM lab_temporal_attempt WHERE run_id=? AND lab_no=?"
+                        + " ORDER BY attempt DESC LIMIT 1 FOR UPDATE"),
                 r -> r.getInt(2) == patient && "PENDING".equals(r.getString(3)) ? r.getLong(1) : 0L, run, lab);
         return ids.isEmpty() ? 0 : ids.getFirst();
     }
 
     public void finish(long attempt, String state) throws SQLException {
-        write("UPDATE lab_temporal_attempt SET disposition=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
-                        + " WHERE run_id=? AND attempt=? AND disposition='PENDING'", state, settings.actor(), run, attempt);
+        write(jdbc -> jdbc.prepareStatement("UPDATE lab_temporal_attempt SET disposition=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
+                        + " WHERE run_id=? AND attempt=? AND disposition='PENDING'"), state, settings.actor(), run, attempt);
     }
 
     public void link(long attempt, int lab, int patient, int measurement, int order, int observation, int repetition)
             throws SQLException {
-        write("""
+        write(jdbc -> jdbc.prepareStatement("""
                 INSERT INTO lab_measurement_time(run_id,lab_no,patient_no,obr_no,obx_no,value_rep,
                     attempt,measurement_id,lastUpdateUser) VALUES(?,?,?,?,?,?,?,?,?)
-                """, run, lab, patient, order, observation, repetition, attempt, measurement, settings.actor());
+                """), run, lab, patient, order, observation, repetition, attempt, measurement, settings.actor());
     }
 
     public boolean linked(int measurement, int lab, int patient) throws SQLException {
-        return one("SELECT COUNT(*) FROM lab_measurement_time WHERE run_id=? AND measurement_id=?"
-                        + " AND lab_no=? AND patient_no=? AND archive_id IS NULL",
+        return one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_measurement_time WHERE run_id=? AND measurement_id=?"
+                        + " AND lab_no=? AND patient_no=? AND archive_id IS NULL"),
                 r -> r.getInt(1), run, measurement, lab, patient) == 1;
     }
 
     public void archive(int measurement, int patient, int archive) throws SQLException {
-        write("UPDATE lab_measurement_time SET archive_id=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
-                        + " WHERE run_id=? AND measurement_id=? AND patient_no=? AND archive_id IS NULL",
+        write(jdbc -> jdbc.prepareStatement("UPDATE lab_measurement_time SET archive_id=?,lastUpdateUser=?,lastUpdateDate=CURRENT_TIMESTAMP"
+                        + " WHERE run_id=? AND measurement_id=? AND patient_no=? AND archive_id IS NULL"),
                 archive, settings.actor(), run, measurement, patient);
     }
 
@@ -410,13 +414,10 @@ public final class TemporalPilotDao {
         if (authorized.isEmpty()) return new TemporalObservationHistory(history);
         require(db.getTransactionIsolation() == Connection.TRANSACTION_REPEATABLE_READ);
         settings.requireVerifiedRun(db);
-        var parameters = new ArrayList<Object>();
-        parameters.add(run);
-        parameters.add(patient);
-        parameters.addAll(authorized);
-        String placeholders = String.join(",", java.util.Collections.nCopies(authorized.size(), "?"));
+        var ids = authorized.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
         record Report(int lab, boolean held, boolean archived) {}
-        var reports = rows("""
+        var reports = rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no,
                        (t.disposition <> 'CANDIDATE' OR NOT (a.disposition <=> 'FILED')
                         OR EXISTS(SELECT 1 FROM labMeasurementFilingQueue q WHERE q.lab_no=t.lab_no)),
@@ -430,13 +431,12 @@ public final class TemporalPilotDao {
                     AND (SELECT COUNT(*) FROM patientLabRouting r WHERE r.lab_no=t.lab_no AND r.lab_type='HL7')=1
                     AND NOT EXISTS(SELECT 1 FROM cds_laboratory_result l WHERE l.nativeLabNo=t.lab_no)
                     AND (a.disposition IS NULL OR a.disposition NOT IN ('LAB_REMOVED','PATIENT_CHANGED','NOT_CURRENT'))
-                    AND t.lab_no IN (
-                """ + placeholders + ")", r -> new Report(r.getInt(1), r.getBoolean(2), r.getBoolean(3)),
-                parameters.toArray());
+                    AND t.lab_no IN (SELECT lab FROM JSON_TABLE(?, '$[*]' COLUMNS(lab INT PATH '$')) AS allowed)
+                """), r -> new Report(r.getInt(1), r.getBoolean(2), r.getBoolean(3)), run, patient, ids);
         for (var report : reports) {
             verifyLinks(report.lab());
             if (report.archived()) continue;
-            var source = one(SOURCES + " AND m.lab_id=?", TemporalPilotDao::source, report.lab());
+            var source = one(jdbc -> jdbc.prepareStatement(SOURCES + " AND m.lab_id=?"), TemporalPilotDao::source, report.lab());
             require(source.patient() == patient);
             var evidence = verify(source);
             for (var result : evidence.group().results()) {
@@ -455,7 +455,7 @@ public final class TemporalPilotDao {
     }
 
     private void verifyLinks(int lab) throws SQLException {
-        require(one("""
+        require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_measurement_time t
                 LEFT JOIN measurements m ON m.id=t.measurement_id
                 LEFT JOIN measurementsDeleted d ON d.id=t.archive_id
@@ -466,18 +466,18 @@ public final class TemporalPilotDao {
                     OR (t.archive_id IS NULL AND (m.id IS NULL OR NOT (m.demographicNo <=> t.patient_no)))
                     OR (t.archive_id IS NOT NULL AND (m.id IS NOT NULL OR d.id IS NULL
                         OR NOT (d.originalId <=> t.measurement_id) OR NOT (d.demographicNo <=> t.patient_no))))
-                """, r -> r.getLong(1), run, lab, lab) == 0);
-        require(one("""
+                """), r -> r.getLong(1), run, lab, lab) == 0);
+        require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_temporal_report f
                 JOIN measurementsExt x ON x.keyval='lab_no' AND x.val=CAST(f.lab_no AS CHAR)
                 JOIN measurements m ON m.id=x.measurement_id
                 LEFT JOIN lab_measurement_time t ON t.run_id=f.run_id AND t.lab_no=f.lab_no
                     AND t.measurement_id=m.id AND t.archive_id IS NULL
                 WHERE f.run_id=? AND (?=0 OR f.lab_no=?) AND f.evidence_kind='FILE' AND t.measurement_id IS NULL
-                """, r -> r.getLong(1), run, lab, lab) == 0);
+                """), r -> r.getLong(1), run, lab, lab) == 0);
         // All observations in one filing move to the archive together. Only the newest
         // successful filing can be live, even when a later attempt was held for review.
-        require(one("""
+        require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_temporal_attempt a
                 WHERE a.run_id=? AND (?=0 OR a.lab_no=?) AND a.disposition='FILED'
                 AND ((SELECT COUNT(*) FROM lab_measurement_time t WHERE t.attempt=a.attempt)
@@ -489,6 +489,6 @@ public final class TemporalPilotDao {
                             OR EXISTS(SELECT 1 FROM lab_temporal_attempt newer
                                       WHERE newer.run_id=a.run_id AND newer.lab_no=a.lab_no
                                         AND newer.disposition='FILED' AND newer.attempt>a.attempt))))
-                """, r -> r.getLong(1), run, lab, lab) == 0);
+                """), r -> r.getLong(1), run, lab, lab) == 0);
     }
 }
