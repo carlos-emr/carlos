@@ -136,6 +136,9 @@
             <result name="success">/WEB-INF/jsp/demographic/edit.jsp</result>
         </action>
 
+        <action name="demographic/MasterRecordAddress"
+                class="io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddress2Action"/>
+
         <action name="demographic/DemographicAdd"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2Action">
             <result name="phonePostback">/WEB-INF/jsp/demographic/phonePostback.jsp</result>

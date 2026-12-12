@@ -18,6 +18,7 @@ import java.util.List;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
+import com.google.common.base.Ascii;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,6 @@ public final class MasterRecordCountries {
         if (id == null || id.isEmpty() || "-1".equals(id)) {
             return null;
         }
-        return options.stream().filter(option -> id.equalsIgnoreCase(option.countryId())).findFirst().orElse(null);
+        return options.stream().filter(option -> option.countryId() != null && Ascii.equalsIgnoreCase(id, option.countryId())).findFirst().orElse(null);
     }
 }

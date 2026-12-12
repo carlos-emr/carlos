@@ -79,3 +79,40 @@ Other conventions
   * Maintainer scripts follow the rule documented at the top of
     debian/carlos-emr.postrm: no lifecycle transition ever destroys clinical
     data or the material needed to read it.
+
+Canadian address index
+----------------------
+
+The normal package build prepares the June 2026 National Address Register
+for all thirteen provinces and territories. The resulting read-only file
+is shipped with the application and refreshed by package upgrades. The
+installer never downloads or loads addresses into the clinical database.
+
+  Source    https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202606.zip
+  Guide     https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022026001-eng.htm
+  Terms     https://www.statcan.gc.ca/en/reference/licence
+            https://open.yukon.ca/open-government-licence-yukon
+
+The archive is 1,665,944,959 bytes. Allow 10 GiB of extra scratch space for
+the download, sort and index. Builders can reuse a verified archive with
+CARLOS_NAR_ZIP=/absolute/path/to/202606.zip dpkg-buildpackage -us -uc -b.
+The same byte count and SHA-256 checks apply to downloaded and local files.
+The two published acquisition records below report the same digest.
+
+  https://github.com/Mokto/opengeocoding/blob/main/docs/evaluation/registry/ca.md
+  https://github.com/adminatthebunker/CanadianPoliticalData/blob/main/data/boundaries/_geocoding/PROVENANCE.md
+
+The build reads only address CSV members. It checks the schema, row count,
+province coverage and number of usable rows, discards non-address fields,
+deduplicates civic addresses and indexes both postal and street lookups.
+Verify the source licence, third-party terms, usage, jurisdictional notices,
+counts and digest before changing vintages. Update debian/copyright and the
+version marker in the reader and writer together. Keep the index read-only
+and outside the web root. A package downgrade restores the matching index.
+
+For a standalone WAR use Python 3.11+, GNU sort and curl on the build host.
+Run python3 debian/build-address-index.py /path/to/addresses.zip, deploy the
+file read-only and pass -Dcarlos.addressIndex=/path/to/addresses.zip to the
+application JVM. Restart after replacing the file. No JVM option is needed
+with carlos-emr. A missing or incompatible file causes a visible lookup
+failure and HTTP 503. Check the package files and the application log.

@@ -115,6 +115,8 @@ override_dh_auto_configure:
 	mkdir -p $(BUILDDIR) $(MVN_REPO)
 
 override_dh_auto_build:
+	# CARLOS_NAR_ZIP may point to a local copy of the same pinned archive.
+	python3 debian/build-address-index.py $(BUILDDIR)/addresses.zip
 	# Clean source builds so stale versioned WARs cannot make the output glob ambiguous.
 	set -e; \
 	if [ -n "$$CARLOS_WAR" ]; then \
@@ -210,6 +212,7 @@ override_dh_clean:
 	dh_clean -X.bak
 
 override_dh_auto_test:
+	python3 -B debian/test-address-index.py
 	# Application tests are the app repo's own CI concern; a package build
 	# must not require a live database. (The carlos-ctl(8) render gate moved
 	# with the man page to the carlos-ctl package's own build.) What IS
@@ -232,6 +235,8 @@ override_dh_auto_install:
 	set -e; \
 	install -d $(STAGE)/$(SHAREDIR)/webapp/carlos; \
 	cd $(STAGE)/$(SHAREDIR)/webapp/carlos && $(JAVA_HOME)/bin/jar xf $(BUILDDIR)/carlos.war
+	test -f $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/classes/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddress2Action.class
+	install -m 0644 $(BUILDDIR)/addresses.zip $(STAGE)/$(SHAREDIR)/addresses.zip
 	# Configure runs this read-only check with the candidate WAR's Spring libraries.
 	test -f $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/classes/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.class
 	# Packaged JSPs change on upgrades, which restart Tomcat. Keep the shared

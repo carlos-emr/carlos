@@ -48,6 +48,8 @@ class MasterRecordCountriesUnitTest extends CarlosUnitTestBase {
         assertThat(directory.options()).isSameAs(options);
         verify(dao).getAllCountryCodes();
         assertThat(MasterRecordCountries.selected(options, "ca").countryName()).isEqualTo("Canada");
+        assertThat(MasterRecordCountries.selected(List.of(new MasterRecordCountries.Option(null, "Unassigned")), "CA")).isNull();
+        assertThat(MasterRecordCountries.selected(List.of(new MasterRecordCountries.Option("KI", "Kiribati")), "K\u0131")).isNull();
         for (String missing : new String[]{null, "", "-1", "US"}) {
             assertThat(MasterRecordCountries.selected(options, missing)).isNull();
         }
