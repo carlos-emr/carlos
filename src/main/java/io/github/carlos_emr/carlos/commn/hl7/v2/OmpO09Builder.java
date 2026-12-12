@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import java.io.UnsupportedEncodingException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -363,7 +365,7 @@ public final class OmpO09Builder {
         fillXAD(xad, clinic, null, "O");
 
         XTN xtn = orc.getOrderingFacilityPhoneNumber(0);
-        xtn.getUnformattedTelephoneNumber().setValue(StringUtils.trimToNull(clinic.getClinicPhone()));
+        XtnPhoneComposer.fillUnformatted(xtn, PhoneWire.number(clinic.getClinicPhone()));
     }
 
     // ---- HL7 segment helpers (extracted from DataTypeUtils) ----
@@ -435,10 +437,10 @@ public final class OmpO09Builder {
 
         XTN phone = pid.getPhoneNumberHome(0);
         XtnPhoneComposer.fillUnformatted(phone,
-                PhoneColumn.withPatientExtension(demographic.phoneAsNumber(), extensions.get("hPhoneExt")));
+                PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone()), extensions.get("hPhoneExt")));
         if (!demographic.getPhone2().isEmpty()) {
             XtnPhoneComposer.fillUnformatted(pid.getPhoneNumberBusiness(0),
-                    PhoneColumn.withPatientExtension(demographic.phone2AsNumber(), extensions.get("wPhoneExt")));
+                    PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone2()), extensions.get("wPhoneExt")));
         }
 
         pid.getPrimaryLanguage().getIdentifier().setValue(demographic.getSpokenLanguage());

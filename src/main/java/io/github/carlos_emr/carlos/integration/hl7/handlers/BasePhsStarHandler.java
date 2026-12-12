@@ -64,7 +64,10 @@ public class BasePhsStarHandler {
     }
 
     protected String extractXtnPhone(int field) throws HL7Exception {
-        String path = "PID-" + field + "-";
+        return extractXtnPhone("PID-" + field + "-");
+    }
+
+    protected String extractXtnPhone(String path) throws HL7Exception {
         String formatted = extractOrEmpty(path + "1");
         if (!formatted.isBlank()) return formatted;
         return XtnPhoneParser.typedValue(formatted, extractOrEmpty(path + "5"), extractOrEmpty(path + "6"),
@@ -222,8 +225,6 @@ public class BasePhsStarHandler {
         String country = extractOrEmpty("PID-11-6");
         String typeCode = extractOrEmpty("PID-11-7"); //H=home, M=mailing
 
-        String phone = extractXtnPhone(13);
-        String bPhone = extractXtnPhone(14);
         String patientDeathIndicator = extractOrEmpty("PID-30-1");
         String pseudoPerson = extractOrEmpty("PID-50-1");
 
@@ -241,8 +242,6 @@ public class BasePhsStarHandler {
         logger.debug("postalCode=" + postalCode);
         logger.debug("country=" + country);
         logger.debug("typeCode=" + typeCode);
-        logger.debug("phone=" + phone);
-        logger.debug("business phone=" + bPhone);
         logger.debug("patient death indicator=" + patientDeathIndicator);
         logger.debug("pseudoPerson=" + pseudoPerson);
     }

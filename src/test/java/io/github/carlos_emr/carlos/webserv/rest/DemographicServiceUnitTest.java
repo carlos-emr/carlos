@@ -603,6 +603,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             data = new DemographicTo1();
             data.setDemographicNo(42);
             records = createAndRegisterMock(DemographicDao.class);
+            createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         }
 
         @Test
@@ -656,10 +657,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         /** Runs the private policy step on the posted record; returns what it threw, or null. */
         private Throwable applyIdentifierWritePolicy() throws Exception {
             Method policy = DemographicService.class.getDeclaredMethod(
-                    "applyIdentifierWritePolicy", DemographicTo1.class, Demographic.class);
+                    "applyIdentifierWritePolicy", LoggedInInfo.class, DemographicTo1.class, Demographic.class);
             policy.setAccessible(true);
             try {
-                policy.invoke(service, data, posted);
+                policy.invoke(service, loggedInInfo, data, posted);
                 return null;
             } catch (InvocationTargetException e) {
                 return e.getCause();

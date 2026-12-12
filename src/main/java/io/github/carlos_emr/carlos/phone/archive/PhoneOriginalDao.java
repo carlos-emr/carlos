@@ -53,6 +53,9 @@ public class PhoneOriginalDao {
             @Override
             public void afterCommit() {
                 for (PhoneOriginalRow row : originals) {
+                    if ("text-moved".equals(row.kind()) || "text-not-kept".equals(row.kind())) {
+                        LOG.info("Phone text moved in {}.{} ({})", row.table(), row.field(), row.kind());
+                    }
                     if (row.fix() != null) {
                         LOG.info("Phone typo fixed in {}.{} (fix {})", row.table(), row.field(), row.fix());
                     }

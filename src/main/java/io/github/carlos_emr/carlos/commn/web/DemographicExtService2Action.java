@@ -42,16 +42,10 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
 import io.github.carlos_emr.carlos.phone.PhoneField;
-import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
-import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
-import io.github.carlos_emr.carlos.phone.PhoneReadContext;
-import io.github.carlos_emr.carlos.phone.PhoneReading;
-import io.github.carlos_emr.carlos.phone.PhoneRoute;
-import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
-import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -64,8 +58,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 
 public class DemographicExtService2Action extends ActionSupport {
-    private static final String CELL = "demo_cell";
-    private static final String PREFERENCE = "phone_preference";
     private HttpServletRequest request = ServletActionContext.getRequest();
     private HttpServletResponse response = ServletActionContext.getResponse();
     private DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
@@ -112,59 +104,22 @@ public class DemographicExtService2Action extends ActionSupport {
         PhoneField contact = PhoneFields.find("demographicExt", key)
                 .filter(field -> field.category() == PhoneField.Category.CONTACT).orElse(null);
 
-        if (contact == null || !unchangedContact(row, value, contact.kind())) {
-            PhoneReading reading = CELL.equals(key) ? PhoneNumberParser.read(value,
-                    PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.MACHINE)) : null;
-            String stored = reading == null || reading.outcome() == PhoneReading.Outcome.REFUSED
-                    ? value : reading.number().stored();
-            if (row == null) {
-                row = new DemographicExt(providerNo, demographicNo, key, stored);
-                row.setDateCreated(new Date());
-                demographicExtDao.persist(row);
-            } else {
-                row.setValue(stored);
-                demographicExtDao.merge(row);
-            }
-            if (reading != null) saveCellPreference(row, providerNo, value, reading);
-            LogAction.addLog(providerNo, "write", row.getId().toString(), auditDetail(contact, key, value));
+        if (contact != null && value == null) return row;
+        var input = contact == null ? null : MachinePhoneInput.read("eform-endpoint", "demographicExt", key,
+                row == null ? null : row.storedValue(), value, null);
+        if (input != null && !input.changed()) return row;
+        String stored = input == null ? value : input.normalized();
+        if (row == null) {
+            row = new DemographicExt(providerNo, demographicNo, key, stored);
+            row.setDateCreated(new Date());
+            demographicExtDao.persist(row);
+        } else {
+            row.setValue(stored);
+            demographicExtDao.merge(row);
         }
+        if (input != null) PatientPhoneCompanions.record(demographicExtDao, demographicNo, providerNo, row, List.of(input));
+        LogAction.addLog(providerNo, "write", row.getId().toString(), auditDetail(contact, key, value));
         return row;
-    }
-
-    private void saveCellPreference(DemographicExt cell, String providerNo, String value, PhoneReading reading) {
-        if (reading.markedPreferred() || reading.outcome() == PhoneReading.Outcome.EMPTY) {
-            var preference = demographicExtDao.getLatestDemographicExt(cell.getDemographicNo(), PREFERENCE);
-            if (preference != null && !PREFERENCE.equals(preference.getKey())) {
-                throw new IllegalStateException("Patient's phone preference key collides with another chart field");
-            }
-            if (reading.markedPreferred()) {
-                if (preference == null) preference = new DemographicExt(providerNo, cell.getDemographicNo(), PREFERENCE, "cell");
-                else preference.setValue("cell");
-                demographicExtDao.saveEntity(preference);
-            } else if (preference != null && "cell".equals(preference.getValue())) {
-                preference.setValue("");
-                demographicExtDao.saveEntity(preference);
-            }
-        }
-        if (reading.markedPreferred() || reading.fix() != null) {
-            var detail = objectMapper.createObjectNode().put("markedPreferred", reading.markedPreferred());
-            String fix = reading.fix() == null ? null : reading.fix().name();
-            String rowKey = cell.getId().toString();
-            var original = new PhoneOriginalRow(null, "machine", fix == null ? "formatted" : "typo-fixed",
-                    "demographicExt", CELL, rowKey, value, cell.storedValue(), fix, detail.toString());
-            SpringUtils.getBean(PhoneOriginalDao.class).save(List.of(original), rowKey);
-        }
-    }
-
-    private static boolean unchangedContact(DemographicExt row, String typed, PhoneFieldKind kind) {
-        if (typed == null) {
-            return true; // An omitted form field leaves the extra alone.
-        }
-        String current = null;
-        if (row != null) {
-            current = kind == PhoneFieldKind.EXTENSION ? row.getValue() : row.valueAsNumber().stored();
-        }
-        return PhoneColumn.unchanged(current, typed, kind);
     }
 
     private static String auditDetail(PhoneField contact, String key, String value) {

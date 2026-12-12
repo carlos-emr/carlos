@@ -171,4 +171,33 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         terser.set("/PID-14-12", "");
         assertThat(handler.getBusinessPhone()).isEmpty();
     }
+
+    @Test
+    void shouldPersistStructuredStaffPhonesAndTheFourthRepetition() throws Exception {
+        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.mockito.Mockito.when(tx.getTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var existing = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(41);
+        existing.setFaxNumber("416-555-0100");
+        org.mockito.Mockito.when(dao.getByReferralNo("DUMMY")).thenReturn(existing);
+        var message = new ca.uhn.hl7v2.model.v25.message.MFN_M02();
+        handler.t = new Terser(message);
+        handler.t.set("/MF_STAFF/MFE-1", "MUP");
+        handler.t.set("/MF_STAFF/MFE-4-1", "DUMMY");
+        for (int i = 0; i < 4; i++) handler.t.set("/MF_STAFF/STF-10(" + i + ")-2", "WPN");
+        String phone = "/MF_STAFF/STF-10(0)-";
+        handler.t.set(phone + "3", "PH");
+        handler.t.set(phone + "5", "1");
+        handler.t.set(phone + "6", "604");
+        handler.t.set(phone + "7", "5550123");
+        handler.t.set(phone + "8", "22");
+        handler.t.set("/MF_STAFF/STF-10(3)-3", "FX");
+        handler.t.set("/MF_STAFF/STF-10(3)-12", "604-555-0124");
+        handler.handleStaffMasterFile();
+        org.mockito.Mockito.verify(dao).merge(existing);
+        org.mockito.Mockito.verify(tx).commit(org.mockito.ArgumentMatchers.any());
+        assertThat(existing.phoneNumberAsNumber().stored()).isEqualTo("+16045550123;ext=22");
+        assertThat(existing.faxNumberAsNumber().stored()).isEqualTo("+16045550124");
+    }
 }

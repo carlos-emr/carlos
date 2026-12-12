@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.webserv.transfer_objects;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
@@ -651,6 +653,9 @@ public final class DemographicTransfer2 {
         DemographicTransfer2 demographicTransfer = new DemographicTransfer2();
 
         BeanUtils.copyProperties(demographic, demographicTransfer, "sin");
+        demographicTransfer.setPhone(PhoneWire.shown(demographic.getPhone()));
+        demographicTransfer.setPhone2(PhoneWire.shown(demographic.getPhone2()));
+        demographicTransfer.setCellPhone(PhoneWire.shown(demographic.getCellPhone()));
 
         return (demographicTransfer);
     }

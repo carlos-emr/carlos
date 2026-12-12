@@ -1,4 +1,6 @@
 package io.github.carlos_emr.carlos.integration.fhir.model;
+
+import io.github.carlos_emr.carlos.phone.PhoneWire;
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -227,17 +229,18 @@ public class Patient extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.model.
     /** Apply the chart's companion fields to the phone entries selected by the FHIR profile. */
     public Patient applyPhoneExtras(Map<String, String> extras) {
         var demographic = getOscarResource();
-        String preferred = extras.get("phone_preference");
+        String preferred = PhoneWire.preferred(extras.get("phone_preference"), demographic.getPhone(),
+                demographic.getPhone2(), extras.get("demo_cell"));
         for (ContactPoint contact : getFhirResource().getTelecom()) {
             if (contact.getSystem() != ContactPointSystem.PHONE) continue;
             String slot;
             if (contact.getUse() == ContactPointUse.HOME) {
                 contact.setValue(ContactPointPhoneComposer.value(
-                        PhoneColumn.withPatientExtension(demographic.phoneAsNumber(), extras.get("hPhoneExt"))));
+                        PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone()), extras.get("hPhoneExt"))));
                 slot = "home";
             } else if (contact.getUse() == ContactPointUse.WORK) {
                 contact.setValue(ContactPointPhoneComposer.value(
-                        PhoneColumn.withPatientExtension(demographic.phone2AsNumber(), extras.get("wPhoneExt"))));
+                        PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone2()), extras.get("wPhoneExt"))));
                 slot = "work";
             } else {
                 continue;
@@ -253,13 +256,13 @@ public class Patient extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.model.
 
         patient.addTelecom().setUse(ContactPointUse.HOME)
                 .setSystem(ContactPointSystem.PHONE)
-                .setValue(getOscarResource().getPhone());
+                .setValue(PhoneWire.shown(getOscarResource().getPhone()));
 
         //optional
         if (include(OptionalFHIRAttribute.workPhone)) {
             patient.addTelecom().setUse(ContactPointUse.WORK)
                     .setSystem(ContactPointSystem.PHONE)
-                    .setValue(getOscarResource().getPhone2());
+                    .setValue(PhoneWire.shown(getOscarResource().getPhone2()));
         }
 
         if (include(OptionalFHIRAttribute.email)) {
