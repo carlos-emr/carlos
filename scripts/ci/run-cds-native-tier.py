@@ -262,6 +262,8 @@ def parse_args():
                         help='Regenerate/check only fresh ON/BC schema contracts; never report native tests as run')
     parser.add_argument('--refresh-schema-contracts', action='store_true',
                         help='Regenerate ON/BC physical contracts from this newly owned full-chain reference server')
+    parser.add_argument('--test-province', choices=('on', 'bc'), default='on',
+                        help='Physical province for a disposable coordinated test run')
     parser.add_argument('--coordinated-shard', choices=('import', 'export', 'shared'),
                         help='Run an exact partition of the complete import/export inventory, with no skipped suites')
     parser.add_argument('--catalogue-case-folded', action='store_true',
@@ -273,6 +275,8 @@ def parse_args():
         parser.error('--container-user must be a nonnegative UID')
     if args.schema_only and not args.refresh_schema_contracts:
         parser.error('--schema-only requires --refresh-schema-contracts')
+    if args.test_province != 'on' and (not args.coordinated_shard or args.refresh_schema_contracts):
+        parser.error('--test-province bc requires a standalone coordinated shard')
     if args.coordinated_shard and args.schema_only:
         parser.error('--coordinated-shard cannot be combined with --schema-only')
     if args.catalogue_case_folded and (args.coordinated_shard or args.schema_only):
@@ -283,11 +287,12 @@ def parse_args():
 
 
 def database_profiles(args):
-    profiles = [('carlos_cds_test', 'jdbc.properties', 'on')]
+    province = args.test_province
+    profiles = [('carlos_cds_test', 'jdbc.properties', province)]
     if not args.schema_only:
-        profiles.append(('cds_ledger_test', 'ledger.properties', 'on'))
+        profiles.append(('cds_ledger_test', 'ledger.properties', province))
     if args.coordinated_shard or args.catalogue_case_folded:
-        profiles.append(('cds_export_test', 'export.properties', 'on'))
+        profiles.append(('cds_export_test', 'export.properties', province))
     if args.refresh_schema_contracts:
         profiles.append(('cds_full_test', 'bc.properties', 'bc'))
     if args.release_upgrade:
@@ -447,12 +452,12 @@ def main():
             profiles = database_profiles(args)
             run(client + ['-e', '; '.join('CREATE DATABASE ' + database + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci'
                                          for database, _, _ in profiles)], log)
-            for database, filename, _ in profiles:
+            for database, filename, province in profiles:
                 properties = private / filename
                 properties.write_text('jdbcUrl=jdbc:mariadb://' + name + ':3306/' + database
                                       + '?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci'
                                       + '&allowPublicKeyRetrieval=true&useSSL=false\njdbcUser=root\njdbcPassword=' + password
-                                      + '\nownedDisposableDatabase=true\n')
+                                      + '\nownedDisposableDatabase=true\nbillregion=' + province.upper() + '\n')
                 properties.chmod(0o600)
             if args.classpath_file:
                 if args.classpath_file.is_symlink() or not args.classpath_file.is_file() or args.classpath_file.stat().st_size > (1 << 20):

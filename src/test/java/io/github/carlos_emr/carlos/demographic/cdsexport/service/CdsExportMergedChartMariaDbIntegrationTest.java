@@ -829,7 +829,7 @@ class CdsExportMergedChartMariaDbIntegrationTest {
         settings.setProperty("db_name", url.substring(slash + 1));
         settings.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         settings.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
-        settings.setProperty("billregion", "ON");
+        settings.setProperty("billregion", jdbc.getProperty("billregion", "ON"));
         settings.setProperty("cds.export.worker.enabled", "false");
         settings.setProperty("cds.import.worker.enabled", "false");
         return settings;

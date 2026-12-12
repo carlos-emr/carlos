@@ -339,6 +339,16 @@ class EvidenceDestinationArgumentTest(unittest.TestCase):
         self.assertEqual(refusal.exception.code, 2)
         return stderr.getvalue()
 
+    def test_disposable_connections_use_the_selected_physical_province(self):
+        from types import SimpleNamespace
+        for region in ('on', 'bc'):
+            options = SimpleNamespace(test_province=region, coordinated_shard='export',
+                                      schema_only=False, refresh_schema_contracts=False, release_upgrade=False)
+            profiles = NATIVE.database_profiles(options)
+            self.assertEqual(len(profiles), 3)
+            self.assertEqual({profile[2] for profile in profiles}, {region})
+        self.assertIn('requires a standalone coordinated shard', self.refuse(['--test-province', 'bc']))
+
     def test_symlinked_evidence_output_is_a_usage_error(self):
         with tempfile.TemporaryDirectory() as root:
             link = Path(root, 'evidence')

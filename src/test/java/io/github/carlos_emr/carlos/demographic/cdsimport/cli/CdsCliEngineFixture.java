@@ -348,7 +348,7 @@ public final class CdsCliEngineFixture {
         config.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         config.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
         config.setProperty("hibernate.dialect", "org.hibernate.dialect.MariaDBDialect");
-        config.setProperty("billregion", "ON");
+        config.setProperty("billregion", jdbc.getProperty("billregion", "ON"));
         config.setProperty("db_default_use_information_schema", "false");
         for (String key : List.of("enabled", "maintenanceGuardEnabled", "maintenanceMode"))
             config.setProperty("cds.import." + key, "true");
