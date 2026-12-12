@@ -462,6 +462,14 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public ConsultationRequest lockForEdit(Integer id) {
+        ConsultationRequest current = entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        return current;
+    }
+
+    @Override
     public ConsultationRequest lockForAttachmentSync(Integer id) {
         return entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
     }

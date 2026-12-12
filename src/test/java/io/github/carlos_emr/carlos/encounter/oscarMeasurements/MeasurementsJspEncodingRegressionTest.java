@@ -245,8 +245,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 .contains("li.textContent = data.errors[x]")
                 .doesNotContain("append(data.errors[x])");
         assertThat(addMeasurementJsp)
-                .contains("li.textContent = data.errors[x]")
-                .contains("document.getElementById('errorList').appendChild(li)")
+                .contains("showErrors(data.errors)", "li.textContent = message", "list.appendChild(li)")
                 .doesNotContain("append(data.errors[x])");
     }
 

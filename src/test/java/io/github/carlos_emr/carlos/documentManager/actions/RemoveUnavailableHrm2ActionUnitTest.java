@@ -60,21 +60,28 @@ class RemoveUnavailableHrm2ActionUnitTest extends CarlosUnitTestBase {
     }
     @Test void shouldReturnSuccess_onlyAfterTheServiceCompletes() throws Exception {
         new RemoveUnavailableHrm2Action().execute();
-        verify(service).remove(actor, "opaque", null);
+        verify(service).remove(actor, "opaque", null, null);
+        assertThat(response.getContentAsString()).isEqualTo("{\"success\":true}");
+    }
+    @Test void returnsTheRefreshedVersionOnlyWhenTheServiceVerifiedTheForm() throws Exception {
+        request.setParameter("consultationVersion", "before");
+        when(service.remove(actor, "opaque", null, "before")).thenReturn("after");
+        new RemoveUnavailableHrm2Action().execute();
+        assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("after");
         assertThat(response.getContentAsString()).isEqualTo("{\"success\":true}");
     }
     @Test void shouldReturnConflict_whenTheSelectionIsExpired() throws Exception {
-        doThrow(new IllegalArgumentException()).when(service).remove(actor, "opaque", null);
+        doThrow(new IllegalArgumentException()).when(service).remove(actor, "opaque", null, null);
         new RemoveUnavailableHrm2Action().execute();
         assertThat(response.getStatus()).isEqualTo(409);
     }
     @Test void shouldReturnForbidden_whenThePatientIsInaccessible() throws Exception {
-        doThrow(new SecurityException()).when(service).remove(actor, "opaque", null);
+        doThrow(new SecurityException()).when(service).remove(actor, "opaque", null, null);
         new RemoveUnavailableHrm2Action().execute();
         assertThat(response.getStatus()).isEqualTo(403);
     }
     @Test void shouldReturnServerError_withoutASuccessBody_whenTheTransactionFails() throws Exception {
-        doThrow(new IllegalStateException("synthetic failure")).when(service).remove(actor, "opaque", null);
+        doThrow(new IllegalStateException("synthetic failure")).when(service).remove(actor, "opaque", null, null);
         new RemoveUnavailableHrm2Action().execute();
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsString()).doesNotContain("success");

@@ -71,6 +71,24 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     }
 
     @Test
+    void shouldOrderTimelineRowsByIdWhenUpdateDatesAreTied() {
+        var first = note(null, FIRST);
+        var second = note("", FIRST);
+        var third = note("  ", FIRST);
+        Date tied = new Date();
+        for (var row : List.of(first, second, third)) {
+            row.setUpdate_date(tied);
+            row.setObservation_date(tied);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(caseManagementNoteDAO.getRawNoteInfoMapByDemographic(PATIENT))
+                .extracting(row -> row.get("id"))
+                .containsExactly(third.getId(), second.getId(), first.getId());
+    }
+
+    @Test
     void shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries() {
         var issue = linkedIssue("TL67");
         var page = new ArrayList<CaseManagementNote>();

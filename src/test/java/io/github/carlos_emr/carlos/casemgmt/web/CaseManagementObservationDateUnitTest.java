@@ -476,7 +476,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         issue.setId(71L);
         issue.setDemographic_no(101);
         issue.setUpdate_date(STORED_DATE);
-        doReturn(true).when(issue).isWriteAccess("999998", 7);
+        when(manager.canWriteIssue(any(), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
         injectDependency(action, "caseManagementIssueDao", issues);

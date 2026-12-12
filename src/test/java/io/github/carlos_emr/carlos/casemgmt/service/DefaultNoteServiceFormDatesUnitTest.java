@@ -39,7 +39,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         var loggedIn = mock(LoggedInInfo.class);
         when(loggedIn.getLoggedInProviderNo()).thenReturn("test-provider");
         var manager = mock(CaseManagementManager.class);
-        when(manager.filterNotes1(eq("test-provider"), anyCollection(), eq("test-program")))
+        when(manager.filterNotes1(eq(loggedIn), anyCollection(), eq("test-program")))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", mock(CaseManagementNoteDAO.class));

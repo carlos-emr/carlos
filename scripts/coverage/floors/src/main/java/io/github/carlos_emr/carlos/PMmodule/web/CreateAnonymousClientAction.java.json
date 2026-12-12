@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/CreateAnonymousClientAction.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "99e978b927f779adc47bb0f4e0bff16abf07ec90"
+  },
+  "evidenceSha256": "a3ce6252961e43d80d539cdf4eb6bf9cb57b47f0fd592b3098ffda3e1cb694c4"
+}

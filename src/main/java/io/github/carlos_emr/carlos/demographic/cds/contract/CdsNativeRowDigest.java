@@ -40,6 +40,13 @@ public final class CdsNativeRowDigest {
      */
     public static final int MAXIMUM_COLUMNS = 4096;
 
+    /** Local metadata excluded from both the import receipt and its export verifier. */
+    public static boolean usesColumn(String table, String column) {
+        return !("demographic".equals(table) && "program_id".equals(column))
+                && !("cds_import_file".equals(table) && column != null
+                     && com.google.common.base.Ascii.equalsIgnoreCase("verified_epoch", column));
+    }
+
     public record Column(String name, String type, int precision, int scale) {
         public Column {
             if (name == null
