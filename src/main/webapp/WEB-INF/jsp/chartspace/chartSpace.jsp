@@ -532,7 +532,7 @@
                 <carlos:encode value="${csBtnHidden}"/> (0)
             </button>
             <div id="cs-drawer-chips" class="cs-chips"></div>
-            <section id="cs-hidden-panel" class="cs-hidden-panel" role="region"
+            <section id="cs-hidden-panel" class="cs-hidden-panel"
                      aria-labelledby="cs-hidden-title" hidden>
                 <div class="cs-hidden-head">
                     <h2 id="cs-hidden-title" class="h6 mb-0" tabindex="-1"><carlos:encode value="${csSectionHidden}"/></h2>

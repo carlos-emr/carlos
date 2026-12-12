@@ -416,9 +416,11 @@
             showHere(savedLayout);
           }
         }
-        // Discard cancels the preview, but cannot undo a provider write already sent.
+        // Discard cancels the preview, but cannot undo a provider write already sent. The queue
+        // settles inflight whether that write succeeded or failed, so it never rejects: restore runs
+        // once it has, and nothing waits on the result.
         if (keeping) {
-          inflight.then(restore);
+          void inflight.then(restore);
         } else {
           restore();
         }
