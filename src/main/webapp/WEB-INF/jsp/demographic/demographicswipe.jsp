@@ -31,6 +31,7 @@
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -121,7 +122,6 @@
         HCValidationResult validationResult = (HCValidationResult) request.getAttribute("validationResult");
 
         String responseCode = validationResult.getResponseCode();
-        String responseDescription = validationResult.getResponseDescription();
         String responseAction = validationResult.getResponseAction();
 
         String firstName = validationResult.getFirstName();
@@ -179,7 +179,20 @@
 
     <div class="card-fields">
     <div><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></div>
-    <div><carlos:encode value='<%= responseDescription %>' context="html"/></div>
+    <div id="card-validation-result">
+        <c:choose>
+            <c:when test="${requestScope.localCardCheck and requestScope.validationResult.valid}">
+                <fmt:message key="demographic.demographicswipe.validFormat"/>
+            </c:when>
+            <c:when test="${requestScope.localCardCheck}">
+                <fmt:message key="demographic.demographicswipe.invalidFormat"/>
+            </c:when>
+            <c:when test="${not empty requestScope.validationResult.responseDescription}">
+                <c:out value="${requestScope.validationResult.responseDescription}"/>
+            </c:when>
+            <c:otherwise><fmt:message key="demographic.demographicswipe.noDescription"/></c:otherwise>
+        </c:choose>
+    </div>
     <div><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></div>
     <div>(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></div>
     <div><b id="card-last_name"><fmt:message key="demographic.demographicswipe.lastName"/> </b></div>
