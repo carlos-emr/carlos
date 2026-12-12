@@ -114,11 +114,29 @@ class DocumentSummaryStatusVerbUnitTest {
         assertThat(result.points()).hasSize(1);
     }
 
+    /**
+     * The host validator still refuses a status its evidence does not state (checked directly). In a SUMMARY a POINT
+     * with such a status is no longer a reason to refuse everything: it is shown as the document's own words and flagged
+     * ("repaired"), and the status word is gone from it. A status in the OVERVIEW, which has no quote to fall back on,
+     * still refuses the whole summary.
+     */
     private static void assertRejected(String source, JsonNode output, String word) {
-        assertThatThrownBy(() -> new DocumentSummaryService(new StubAgent(output)).summarize(source))
-                .isInstanceOf(ClinicalSummaryGenerationException.class).hasMessageContaining("failed validation");
         assertThatThrownBy(() -> DocumentSummaryService.validate(output, source))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("status").hasMessageContaining(word);
+        if (output.path("overview").asText().contains(word)) {
+            assertThatThrownBy(() -> new DocumentSummaryService(new StubAgent(output)).summarize(source))
+                    .isInstanceOf(ClinicalSummaryGenerationException.class).hasMessageContaining("failed validation");
+            return;
+        }
+        DocumentSummary result;
+        try {
+            result = new DocumentSummaryService(new StubAgent(output)).summarize(source);
+        } catch (ClinicalSummaryGenerationException refused) {
+            throw new AssertionError("A point with an unstated status should be shown as the document's words", refused);
+        }
+        assertThat(result.points()).hasSize(1);
+        assertThat(result.points().get(0)).containsEntry("repaired", true);
+        assertThat(String.valueOf(result.points().get(0).get("text"))).doesNotContain(word);
     }
 
     private static final class StubAgent implements ClinicalSummaryAgent {

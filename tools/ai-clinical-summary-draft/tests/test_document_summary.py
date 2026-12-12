@@ -15,12 +15,13 @@ import document_summary as document
 import document_fidelity as fidelity
 import document_distill as distill
 import openrouter_agent as agent
+import pertinent_negatives
 
 
 class DocumentSummaryTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
-        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         self.gateway = agent.Gateway(self.config, transport=self.transport)
         self.body = next(body for fixture, _, body in self.gateway.allowed.notes
                          if fixture == 'NHSSYN001' and 'Presenting Complaint\n' in body and 'Impression\n' in body)
@@ -29,8 +30,13 @@ class DocumentSummaryTest(unittest.TestCase):
         self.context_passages = {ref: text for ref, text in self.passages.items() if ref not in protected}
         self.selected = next(ref for ref, text in self.context_passages.items() if text.startswith('Presenting Complaint'))
         excerpt = self.passages[self.selected]
-        points = [{'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence': [text]}
-                  for ref, text in self.passages.items() if ref in protected or ref == self.selected]
+        kept = [(ref, text) for ref, text in self.passages.items() if ref in protected or ref == self.selected]
+        # The gateway adds, as the document's own sentences, the history negatives the model's paraphrase dropped.
+        added, _ = pertinent_negatives.add(
+            {'points': [{'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]}
+                        for ref, text in kept]},
+            {'passages': self.passages}, protected)
+        points = [{'text': p['text'], 'evidence': [self.passages[p['evidence_ids'][0]]]} for p in added['points']]
         self.output = {'overview': points[0]['text'], 'points': points}
         self.raw_output = {'points': [{'text': excerpt.strip(), 'evidence_ids': [self.selected]}]}
         self.reference_output = {"overview": excerpt[:200], "points": [

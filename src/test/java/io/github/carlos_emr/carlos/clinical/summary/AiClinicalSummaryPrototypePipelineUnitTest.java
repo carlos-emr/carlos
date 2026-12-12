@@ -246,7 +246,7 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         var result = generate(chart(3));
         assertThat(result.getClaimsById()).hasSize(3);
         assertThat(result.getView().get("coverage").toString())
-                .contains("source-1", "source-2", "source-3", "cited by 1 statement in this draft; recorded by the host")
+                .contains("source-1", "source-2", "source-3", "cited by 1 statement in this draft.")
                 .doesNotContain("reviewed_not_cited");
     }
 
@@ -271,7 +271,7 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         var result = generate(chart(2));
         // The host says exactly what happened; it never describes the note as reviewed by the agent.
         assertThat(result.getView().get("coverage").toString())
-                .contains("source-2: no statement cites this note and the model gave no reason; recorded by the host.");
+                .contains("source-2: no statement cites this note and the model gave no reason.");
         assertThat(result.getView().get("validation").toString())
                 .contains("sources_not_cited_without_reason", "source-2");
     }
@@ -300,7 +300,8 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         dropsObservations = true;
         var result = generate(input);
         assertThat(result.getView().get("claims").toString())
-                .contains("restored verbatim by the host because the draft omitted them: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98.");
+                .contains("Observations recorded on 05/01/26: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98.")
+                .doesNotContain("by the host");
         assertThat(result.getView().get("validation").toString()).doesNotContain("date_not_in_cited_sources");
         misdates = true;
         // A changed note is a new cache key, so the agent runs again.
@@ -354,7 +355,7 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         classes = java.util.Map.of("tinzaparin", "B01AB10", "enoxaparin", "B01AB05");
         ((ObjectNode) input.get("sources").get(1)).put("text", "Ward round plan: start enoxaparin 40 mg SC once daily for thromboprophylaxis. ");
         var result = generate(input);
-        assertThat(String.valueOf(result.getClaimsById().get("host-med-1").get("text"))).startsWith("Medication records conflict, as found by the host: tinzaparin (05/01/26) and enoxaparin (06/01/26)");
+        assertThat(String.valueOf(result.getClaimsById().get("host-med-1").get("text"))).startsWith("Medication records conflict: tinzaparin (05/01/26) and enoxaparin (06/01/26)");
         assertThat(String.valueOf(result.getClaimsById().get("host-med-1").get("source_ids"))).isEqualTo("[source-1, source-2]");
     }
 

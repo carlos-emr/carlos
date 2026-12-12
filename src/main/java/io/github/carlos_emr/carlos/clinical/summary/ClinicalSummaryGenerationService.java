@@ -137,8 +137,13 @@ public final class ClinicalSummaryGenerationService {
             JsonNode sources = snapshot.get("sources");
             String patientLabel = snapshot.path("patient_context").path("label").asText(null);
             Map<String, String> classes = drugClasses.get();
-            generated = ClinicalSummaryHostChecks.restoreObservations(generated, sources);
-            generated = ClinicalSummaryHostChecks.noteMedicationConflicts(generated, sources, classes);
+            // CARLOS is the last host before the screen: text in a source that is an instruction to software is quarantined here
+            // on its own, whatever the gateway did. No claim is built on it, the source gets a visible notice, and the host does
+            // not read observations or drug conflicts out of a source that is nothing but such text.
+            generated = ClinicalSummaryInstructionText.quarantine(generated, sources);
+            JsonNode usable = ClinicalSummaryInstructionText.usable(sources);
+            generated = ClinicalSummaryHostChecks.restoreObservations(generated, usable);
+            generated = ClinicalSummaryHostChecks.noteMedicationConflicts(generated, usable, classes);
             generated = ClinicalSummaryRepair.apply(agent, generated, sources,
                     ClinicalSummaryGenerationPipeline.clinicalSources(snapshot, sources), patientLabel, classes);
             generated = ClinicalSummaryGenerationPipeline.completeCoverage(generated, sources);
@@ -152,6 +157,12 @@ public final class ClinicalSummaryGenerationService {
             findings.addObject().put("severity", "warning").put("code", "ai_review_required")
                     .put("message", "Unverified AI draft for synthetic testing only. Reference checks do not establish support, clinical accuracy or completeness. Nothing has been saved to the chart.")
                     .putArray("source_ids");
+            for (String sourceId : ClinicalSummaryInstructionText.assess(sources).keySet()) {
+                findings.addObject().put("severity", "warning").put("code", "source_looks_like_instruction")
+                        .put("message", sourceId + " contains text that looks like an instruction to software, not a clinical record; "
+                                + "it was not summarised; review the source.")
+                        .putArray("source_ids").add(sourceId);
+            }
             for (ClinicalSummaryHostChecks.DateFinding finding
                     : ClinicalSummaryHostChecks.dateFindings(generated, snapshot.get("sources"))) {
                 ArrayNode cited = findings.addObject().put("severity", "warning").put("code", "date_not_in_cited_sources")

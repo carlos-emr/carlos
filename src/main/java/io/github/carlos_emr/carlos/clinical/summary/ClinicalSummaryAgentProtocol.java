@@ -102,8 +102,9 @@ final class ClinicalSummaryAgentProtocol {
                     output.write(body);
                 }
             }
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("Agent request rejected");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw rejection(connection, status);
             }
             try (InputStream input = connection.getInputStream()) {
                 // Read in chunks so a body that trickles in cannot outlast the generation deadline: a read timeout
@@ -123,6 +124,30 @@ final class ClinicalSummaryAgentProtocol {
         } finally {
             connection.disconnect();
         }
+    }
+
+    /**
+     * A non-200 answer as an exception. Two fixed answers a gateway gives (422 {@code prescreen_failed}, 504 {@code deadline})
+     * become a {@link ClinicalSummaryAgentRefusedException} so the clinician is told the real reason; every other status, and
+     * any body that is not exactly one of them, stays the generic rejection. At most 1 KiB of the error body is read, and
+     * nothing of it is kept.
+     */
+    private static IOException rejection(HttpURLConnection connection, int status) {
+        if (status == 422 || status == 504) {
+            try (InputStream error = connection.getErrorStream()) {
+                if (error != null) {
+                    byte[] bytes = error.readNBytes(1025);
+                    if (bytes.length <= 1024) {
+                        ClinicalSummaryAgentRefusedException refused =
+                                ClinicalSummaryAgentRefusedException.fromGatewayAnswer(status, JSON.readTree(bytes));
+                        if (refused != null) return refused;
+                    }
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                // An unreadable error body is just a rejection.
+            }
+        }
+        return new IOException("Agent request rejected");
     }
 
     static String resource(String name) throws IOException {
