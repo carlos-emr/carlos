@@ -25,11 +25,15 @@ A recognized administration interval such as “every 6 hours” or “once ever
 
 The parser checks frequency alternatives before matching a single frequency. “2 or 3 times a day,” “once or twice weekly” and “BID/TID” cannot supply one fixed count. For ordinary oral directions without OD a manual quantity can be retained. In eye or OD directions the parser requests clarification. OD can designate the right eye or a daily frequency, so the site and the rest of the administration clause matter.
 
+In “7 tablets (1 PO OD) x 7 days,” the leading count may describe the supply. The editor keeps the entered quantity and leaves the dose and frequency unset. When the parentheses contain only a frequency, as in “Take 1 tablet PO (OD) x 7 days,” the parser calculates seven tablets.
+
+“Twice daily every other day” describes a schedule that a single daily frequency cannot represent. The editor asks for clarification when this schedule applies to eye drops. A separate note to check pressure every other day leaves the dosing schedule unchanged.
+
 ## Converting a dose into a quantity
 
 For a supported single step, multiply the maximum dose by the number of sites and the number of administrations. Daily rates use the stated number of days. For a weekly or monthly interval, `exactDispenseTotal` counts whole administrations starting on day one. Twice weekly uses two evenly spaced administrations per seven days. One drop in each eye every two weeks for seven days still requires two drops for the first dose. Keep fractional dose amounts exact until rounding up the final quantity.
 
-The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
+The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. For example, “Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours” retains a manually entered quantity of 14. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
 
 The route alone does not determine the multiplier. `dispensingSites` uses the written dose allocation. For a four-week course at twice weekly, the following inputs all describe 16 drops.
 

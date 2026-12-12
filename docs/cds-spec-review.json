@@ -4332,7 +4332,8 @@
     "Interactive patient forms (B12): Demographic now copies native phone columns into its readable history snapshot, preserving NULL and legacy text. CDS demographic import and export continue to use their existing accessors and mapping.",
     "Interactive contact forms (B12): Contact.storedWorkPhone reads the workPhone column separately from its extension when filing an original. The CDS contact mappings and readable accessors are unchanged.",
     "Interactive writers (B12) whole-record regression: the Demographic copy constructor now preserves both native phone columns when a non-contact service re-saves the record. CDS accessors and their mapping are unchanged.",
-    "PR #7199 updates the prescription editor to separate administration steps from monitoring and disposal instructions, recognize single-eye changes in tapers and preserve decimal course lengths during renewal. RxPrescriptionData.getRxDisplay uses the decimal duration for the displayed unit label. The CDS readers keep the recorded dose, timing, quantity, separate dispensing unit and pharmacy instructions. The import and export field mappings are unchanged."
+    "PR #7199 updates the prescription editor to separate administration steps from monitoring and disposal instructions, recognize single-eye changes in tapers and preserve decimal course lengths during renewal. RxPrescriptionData.getRxDisplay uses the decimal duration for the displayed unit label. The CDS readers keep the recorded dose, timing, quantity, separate dispensing unit and pharmacy instructions. The import and export field mappings are unchanged.",
+    "PR #7199 preserves manual quantities when a parenthesized oral dose follows a supply count or a daily limit conflicts with the calculated dose. The editor requests clarification for alternate-day eye schedules. CDS import and export still use the same mappings for recorded quantities, units and durations."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4469,7 +4470,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "806d0c986039a02ee1fd2ede794421548bd3f522e5b1dcf96482681f6639fa53",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "f40d1637d421b7591f66933c7cba688682a74df9ca108c49aac5eb9da966a904",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "33fe9823ac6c2bcddba743a410323c2fc6f71ae3c8da7a490d750645e5099589",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "8bb5e97e38f2beccd85dec8ae9aeac514c22e3b2f5f01763bec351470e2049aa",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",

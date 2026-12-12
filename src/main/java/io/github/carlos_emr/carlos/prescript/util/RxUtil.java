@@ -193,11 +193,13 @@ public class RxUtil {
             + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))");
     // A maximum can qualify an interval, but is not itself another daily schedule.
     private static final Pattern DAILY_LIMIT = Pattern.compile(
-            "(?i)\\b(?:max(?:imum)?|not\\s++to\\s++exceed|no\\s++more\\s++than)\\s++([0-9]++(?:\\.[0-9]++)?)"
-            + "(?:\\s*+([a-z]++))?\\s*+(?:daily|(?:per|a|/)\\s*+day|in\\s++24\\s*+(?:hours?|hrs?|h))\\b");
+            "(?i)\\b(?:max(?:imum)?[.:]?(?:\\s++of)?|(?:not\\s++to|do\\s++not)\\s++exceed|no\\s++more\\s++than)"
+            + "\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
+            + "(?:daily|(?:per|a|/)\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b");
     // A single uniform frequency cannot represent exclusions or different doses during the day.
     private static final Pattern VARIABLE_SCHEDULE = Pattern.compile(
-            "(?i)\\b(?:(?:while|when)\\s++awake|except|weekdays?|weekends?|on\\s++alternate\\s++days"
+            "(?i)\\b(?:(?:while|when)\\s++awake|except|weekdays?|weekends?"
+            + "|alternate[\\s-]++days|every[\\s-]++(?:other|second|2nd)[\\s-]++day"
             + "|and\\s++(?:take\\s++)?" + COUNT + "\\s*+(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b");
     private static final Pattern NON_EYE_PAIR = Pattern.compile("(?i)\\b(?:per|each)\\s++(?:ear|nostril)\\b");
     private static final Pattern ALTERNATE_DURATION = Pattern.compile(
@@ -1322,9 +1324,6 @@ public class RxUtil {
         }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
-        if (frequency != null && !eyeOrOd && hasSeparateParenthesizedDose(instructions, frequency.start())) {
-            return new DirectionSchedule(route, null, null);
-        }
         String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
         // A written schedule without a matching code can still be dispensed manually.
         // Never infer a frequency from its last word or waive an ambiguous eye direction.
@@ -1355,9 +1354,18 @@ public class RxUtil {
         return new DirectionSchedule(route, null, CLARIFY_OD);
     }
 
-    // In "7 tablets (1 daily)" the first count may be the supply. Do not multiply it by the
-    // schedule of the second amount. A count in "(2 times daily)" belongs to the frequency itself.
-    private static boolean hasSeparateParenthesizedDose(String instructions, int frequencyStart) {
+    // Check the resolved frequency so "7 tablets (1 PO OD)" and "7 tablets (1 daily)" both
+    // leave the supply out of the dose. The 2 in "(2 times daily)" belongs to the frequency.
+    private static boolean hasSeparateParenthesizedDose(String instructions, DirectionSchedule schedule) {
+        if (instructions.indexOf('(') < 0 || schedule.frequency() == null || isEyeSite(schedule.route())) return false;
+        String dosing = dosingClause(instructions);
+        if (hasDoseBeforeFrequencyInParentheses(dosing, schedule.frequency().start())) return true;
+        // An explicit "daily" outside the parentheses can repeat an oral OD inside them.
+        Matcher od = OD_ABBREVIATION.matcher(dosing);
+        return od.find() && hasDoseBeforeFrequencyInParentheses(dosing, od.start());
+    }
+
+    private static boolean hasDoseBeforeFrequencyInParentheses(String instructions, int frequencyStart) {
         int open = instructions.lastIndexOf('(', frequencyStart - 1);
         if (open <= instructions.lastIndexOf(')', frequencyStart - 1)) return false;
         Matcher number = DOSE_NUMBER.matcher(instructions);
@@ -1513,10 +1521,15 @@ public class RxUtil {
     public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
         String directions = trimSpecial(rx);
         String dosing = dosingClause(directions);
-        if (hasMultipleDosingSteps(directions) || eyeDirectionClarification(directions, rx.getDrugForm()) != null
-                || DAILY_LIMIT.matcher(dosing).find() || VARIABLE_SCHEDULE.matcher(dosing).find()
-                || ALTERNATE_DURATION.matcher(dosing).find()) {
+        if (hasMultipleDosingSteps(directions) || DAILY_LIMIT.matcher(dosing).find()
+                || VARIABLE_SCHEDULE.matcher(dosing).find() || ALTERNATE_DURATION.matcher(dosing).find()) {
             return 0;
+        }
+        if (isEyeDirection(directions, rx.getDrugForm())) {
+            if (eyeDirectionClarification(directions, rx.getDrugForm()) != null) return 0;
+        } else {
+            DirectionSchedule schedule = readSchedule(directions, false);
+            if (schedule.clarification() != null || hasSeparateParenthesizedDose(directions, schedule)) return 0;
         }
         return dispensingSites(directions);
     }
@@ -1681,7 +1694,8 @@ public class RxUtil {
         DirectionSchedule schedule = readSchedule(instructions, eyeContext);
         String route = schedule.route();
         if (schedule.clarification() != null) policyViolations.add(schedule.clarification());
-        MatchResult matcher = schedule.frequency();
+        boolean separateDose = !eyeContext && hasSeparateParenthesizedDose(instructions, schedule);
+        MatchResult matcher = separateDose ? null : schedule.frequency();
         if (matcher != null) {
             String matchedFrequency = matcher.group().trim();
             frequency = OD_ABBREVIATION.matcher(matchedFrequency).matches() ? "OD" : frequencyCodeForPhrase(matchedFrequency);
@@ -1876,7 +1890,7 @@ public class RxUtil {
 
         boolean alternateDuration = ALTERNATE_DURATION.matcher(dosing).find();
         if (alternateDuration) duration = "0";
-        if (NUMERIC_COMMA.matcher(dosing).find()) {
+        if (separateDose || NUMERIC_COMMA.matcher(dosing).find()) {
             takeMin = "0";
             takeMax = "0";
         }
@@ -2172,7 +2186,7 @@ public class RxUtil {
             String unit = limit.group(2);
             if (unit != null && !COUNTED_FORMS.contains(lowerCase(unit))) return false;
             ExactAmount daily = exactDispenseTotal(dose, "1", "D", frequency);
-            if (daily.compareValueTo(ExactAmount.parse(limit.group(1))) > 0) return false;
+            if (daily.compareValueTo(ExactAmount.parse(convertWordToNumerical(limit.group(1)))) > 0) return false;
         }
         return true;
     }

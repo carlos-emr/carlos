@@ -44,7 +44,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
 
     private static final List<String> NOTES = List.of(
             "", ". Discard bottle 28 days after opening.", ", keep refrigerated for 30 days",
-            "; check pressure daily", " (monitor blood pressure daily)", "; follow up in 7 days",
+            "; check pressure daily", "; check pressure every other day", " (monitor blood pressure daily)", "; follow up in 7 days",
             " (dispense 1 bottle weekly)", ", dispense 1 bottle for 30 days", ". Replace bottle every 28 days",
             ", do not use after 28 days");
 
@@ -139,6 +139,10 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OU in the L eye BID for 7 days",
             "Instill 1 drop OD BID,TID x 7 days",
             "Instill 1 drop OD every hour while awake x 7 days",
+            "Instill 1 drop in each eye twice daily every other day for 14 days",
+            "Instill 1 drop in each eye BID every-other-day for 14 days",
+            "Instill 1 drop in each eye BID every second day for 14 days",
+            "Instill 1 drop OD BID for 7 days then 1 drop BID every other day for 14 days",
             "Instill 1 drop in each eye once daily in morning and once daily at night for 7 days",
             "Instill 1 drop in each eye BID x 7 days then 1 drop in the treated eye daily x 7 days",
             "Instill 1 drop in each eye BID x 7 days then 1 drop in the operated eye daily x 7 days",
