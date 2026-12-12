@@ -328,7 +328,10 @@ def publish_upgrade_proof(path, proof):
 def head_migrations(repository, province):
     """Versioned migrations of the checked-out tree that a fresh install of the province applies."""
     root = Path(repository) / 'database/mysql/migration'
-    return sum(1 for folder in ('common', province) for _ in (root / folder).glob('V*.sql'))
+    java = Path(repository) / 'src/main/java/db/migration'
+    return sum(1 for folder in ('common', province)
+               for directory, pattern in ((root, 'V*.sql'), (java, 'V*__*.java'))
+               for _ in (directory / folder).glob(pattern))
 
 
 def usage_error(message):

@@ -57,6 +57,10 @@ use only, never a clinic handoff.
 
 ## Regenerating the manifests
 
+Use a JDK 25 toolchain on `PATH`. The generator compiles the isolated
+`PhoneFields` registry and `PhoneConversionFields.java` in a private directory.
+The resulting `PHONE_CONVERSION` metadata is shared by the provincial profiles.
+
 ```bash
 git clone --branch OSCAR_19_RC1 --depth 1 \
     https://bitbucket.org/oscaremr/oscar.git /tmp/oscar19
