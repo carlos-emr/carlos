@@ -1,6 +1,6 @@
 # CARLOS web MVC standard
 
-Use this pattern for new Struts pages and when modernizing a page in place. CARLOS uses **Struts for HTTP dispatch, Spring for application objects and transactions, and JSP for rendering**. The Ontario billing review and [ChartSpace](https://github.com/carlos-emr/carlos/blob/d8792191f5/docs/chartspace/design.md) show how to apply it to a form and an interactive chart. Both use the existing Struts front controller. Adding a Spring MVC dispatcher would create a second routing system.
+Use this pattern for new Struts pages and when modernizing a page in place. CARLOS uses **Struts for HTTP dispatch, Spring for application objects and transactions, and JSP for rendering**. The Ontario billing review and [ChartSpace](../chartspace/design.md) show how to apply it to a form and an interactive chart. Both use the existing Struts front controller. Adding a Spring MVC dispatcher would create a second routing system.
 
 ## Decide where a change belongs
 
@@ -18,7 +18,7 @@ Name classes by responsibility. Existing modules often use `*2Action`. ChartSpac
 
 Use the smallest useful subset. A small JSON read can return a DTO directly. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
 
-## Linked scripts and Content Security Policy
+## Browser scripts and Content Security Policy
 
 Apply this contract to every new or migrated view, including its shared head, fragments, optional modules, dialogs, result pages and HTML added by filters. The [Master Record](../master-record.md) uses this approach.
 
@@ -28,11 +28,15 @@ Apply this contract to every new or migrated view, including its shared head, fr
 4. **Enforce the view policy.** Preserve the [application baseline](../security/content-security-policy.md) and add `script-src 'self'` and `script-src-attr 'none'` or a stricter policy. CSP controls permitted sources and SRI verifies file contents. Do not enable inline scripts or eval. Document any unavoidable per-session linked service such as CSRFGuard, whose response changes with the session and cannot use a fixed build digest. Keep the service same-origin and preserve token handling. A dynamic service is not an exception for page logic.
 5. **Test the delivered page.** Check hashes against packaged files in CI. Fail on missing, stale or unknown assets and executable markup. In Playwright observe script load errors, uncaught exceptions and enforced policy violations from initial navigation through interaction. Exercise optional features, locale selection, forms, failed saves, popups and keyboard paths. Verify that browser behavior and persisted values still match the server contract.
 
+Initialize replaced fragments explicitly and bind each control once. Keep patient data and translated messages out of script URLs. Set integrity before inserting lazy-loaded scripts and preserve the page nonce where required. The shared logout filter pins its linked script in Java.
+
+Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. For Master Record assets run `node scripts/sync-master-record-integrity.js --write`, then run the same command without `--write` to verify. Include new views in these checks. The legacy same-origin endpoints `/csrfguard`, `/casemgmt/ViewNewEncounterLayoutJs` and `/js/newCaseManagementView.js.jsp` currently generate request-specific responses. A static digest cannot describe those responses. New code must separate data from static behavior.
+
 ## DTOs and caches
 
 Use an immutable record for a fixed response shape. Project only the fields the consumer needs. Preserve wire names, numeric types, null handling and the distinction between a partial read and an empty result. A collection component needs its own immutable snapshot. Avoid logging DTOs with patient data.
 
-Use Caffeine for repeated, measured work with a clear freshness limit. Define a size or weight bound, an expiry policy and the change that makes a value stale. Include every dimension that affects the value in a typed key. Check permissions on every request. Keep mutable entities and request objects out of caches. A failed load should be retryable. Test changes of patient, provider and program as well as expiry and invalidation. See [the ChartSpace examples](https://github.com/carlos-emr/carlos/blob/d8792191f5/docs/chartspace/design.md#dtos-and-caffeine).
+Use Caffeine for repeated, measured work with a clear freshness limit. Define a size or weight bound, an expiry policy and the change that makes a value stale. Include every dimension that affects the value in a typed key. Check permissions on every request. Keep mutable entities and request objects out of caches. A failed load should be retryable. Test changes of patient, provider and program as well as expiry and invalidation. See [the ChartSpace examples](../chartspace/design.md#dtos-and-caffeine).
 
 ### Choose what can be reused
 
@@ -55,7 +59,7 @@ Before adding a library, identify the task it improves and compare it with the e
 ## Two examples to copy
 
 - **Billing review**. [ViewBillingOnReview2Action](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnReview2Action.java) receives a POST, invokes `BillingOnReviewDiagPersister` for the optional update, then uses `BillingOnReviewViewModelAssembler` for the review. The next save has a separate submission token. See [Ontario billing](../billing-ontario-module.md).
-- **ChartSpace**. [ViewChartSpaceAction](https://github.com/carlos-emr/carlos/blob/d8792191f5/src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java) establishes chart context before requesting a page. [ChartSpaceViewModelAssembler](https://github.com/carlos-emr/carlos/blob/d8792191f5/src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModelAssembler.java) builds `csPage`. Independent loaders supply boxes after render. The [layout action](https://github.com/carlos-emr/carlos/blob/d8792191f5/src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutAction.java) handles a small protocol and delegates storage to `ChartSpaceLayoutService`. A preview validates the same document without saving it.
+- **ChartSpace**. [ViewChartSpaceAction](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java) establishes chart context before requesting a page. [ChartSpaceViewModelAssembler](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModelAssembler.java) builds `csPage`. Independent loaders supply boxes after render. The [layout action](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutAction.java) handles a small protocol and delegates storage to `ChartSpaceLayoutService`. A preview validates the same document without saving it.
 
 ## Preserve the contract during a refactor
 

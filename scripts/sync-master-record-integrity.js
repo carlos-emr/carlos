@@ -86,10 +86,10 @@ function synchronize(write = false) {
   }
   const filter = join(main, 'java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java');
   sync(filter, source => {
-    if (!source.includes('/js/carlos-logout.js') || !source.includes('integrity=\\"sha384-')) {
+    if (!source.includes('/share/javascript/logoutBroadcast.js') || !source.includes('integrity=\\"sha384-')) {
       throw new Error('Missing linked logout script or integrity attribute');
     }
-    return source.replace(/sha384-[A-Za-z0-9+/=]+/, digest('js/carlos-logout.js'));
+    return source.replace(/sha384-[A-Za-z0-9+/=]+/, digest('share/javascript/logoutBroadcast.js'));
   });
   return changed;
 }

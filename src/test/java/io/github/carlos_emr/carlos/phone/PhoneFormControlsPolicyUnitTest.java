@@ -158,7 +158,7 @@ class PhoneFormControlsPolicyUnitTest {
     void shouldDefineNoFaxValidator_inSendTimePagesOrManager() throws IOException {
         String consultation = Files.readString(WEB.resolve(JSP + "encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
         assertThat(consultation).doesNotContain("checkPhone(").contains("requestScope.phoneFaxError", "requestScope.errorMessage");
-        String resend = Files.readString(WEB.resolve(JSP + "admin/manageFaxes.jsp"));
+        String resend = Files.readString(WEB.resolve("js/manageFaxes.js"));
         assertThat(resend).contains("carlosPhoneInput.read(answer, 'fax')").doesNotContain("answer.trim().replace", "{7,15}");
         String cover = Files.readString(WEB.resolve(JSP + "fax/CoverPage.jsp"));
         assertThat(cover).doesNotContain("minlength:", ".val().length > 6");

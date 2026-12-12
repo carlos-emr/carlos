@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b72e349c67bbf7fd7ecfa52c0e35307981731805",
+  "comparisonSha256": "1c0b50650e212e3cf8ae3526b7d55ec587548c1f03d10c373277b7469685464a",
+  "baselineCommit": "37b6864c7bfde2de7addb55599fc6cf4f8292867",
+  "baselineSourceTree": "b72e349c67bbf7fd7ecfa52c0e35307981731805",
+  "baselineReportSha256": "f33d27a41c66fc77d1c5e8775b4bb2e2bdc66dfd22a2f7385ee88c7f9c30afd0",
+  "baselineLane": "Focused Maven package and database verification after release #7199 on 37b6864c7bf. JDK 25.0.3, Maven 3.9.11 and JaCoCo 0.8.16. The package run compiled the combined release DAO and tested appointments, scheduling, clinical services, eForms, OAuth, fax and PDF handling. Additional Surefire runs covered appointment availability, measurements and day sheets against the Ontario Flyway schema and export selection against its physical schema in disposable MariaDB. JaCoCo reports the combined runs against currentMain. Counts include each Surefire case, including cases repeated on H2 and MariaDB. The native-only day-sheet case skipped on H2 ran on MariaDB. Separate generated-schema and installed Playwright runs are excluded. The prior release thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 1634,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "ddbba6825719c0efa65cd00f2c5f79b25ba5af1bbb107fac33b4871569095f60",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "37b6864c7bfde2de7addb55599fc6cf4f8292867",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 96.15384615384616,
+      "instructions": 92.6829268292683,
+      "branches": 78.57142857142857,
+      "sourceBlob": "e719c8a0eaee3970119aac2a009d3bc9f92bc273"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

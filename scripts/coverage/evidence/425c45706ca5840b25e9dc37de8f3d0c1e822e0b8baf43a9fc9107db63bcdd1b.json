@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7260ff8f4438be7bb6c56d29e388aac1bf08de62",
+  "comparisonSha256": "eb48fa48a850f687c88cf6a3e4c3833bed32ebbeb4e6d0076262749e5121f6e6",
+  "baselineCommit": "9815bd86b68c993fa79da198614beaa07153f261",
+  "baselineSourceTree": "7260ff8f4438be7bb6c56d29e388aac1bf08de62",
+  "baselineReportSha256": "a4e38684b739a409df886fa6918a081d9e807bba772cf83d4ed84c6e4aba175e",
+  "baselineLane": "Local JaCoCo run at 9815bd86b68 (OpenJDK 25): mvn test jacoco:report -Dtest='ChartSpaceWidgetOptions2ActionUnitTest,EctDisplayPatientDoctorActionUnitTest' -Dgroups=. Measures the three ChartSpace backport sources the focused run at 0e022b5e03f left at zero, after their tests were added; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 17,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetOptions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPatientDoctorActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "41b33919267f51d3c9316773a323ce412ecbf11dc3e83e4745124f927cdec286",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetOptions2Action.java": {
+      "lines": 92.10526315789474,
+      "instructions": 92.89940828402366,
+      "branches": 95.0,
+      "sourceBlob": "a024a2cf0732a8e1d3e288e8f2623ac210280b32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayFamilyDoctor2Action.java": {
+      "lines": 71.42857142857143,
+      "instructions": 60.869565217391305,
+      "branches": 100.0,
+      "sourceBlob": "4359c8109acb93dc3d375b616ccf25c56c3b70b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayReferringDoctor2Action.java": {
+      "lines": 71.42857142857143,
+      "instructions": 60.869565217391305,
+      "branches": 100.0,
+      "sourceBlob": "dcd84449313fc04356922ae6570e41983792adbe"
+    }
+  }
+}

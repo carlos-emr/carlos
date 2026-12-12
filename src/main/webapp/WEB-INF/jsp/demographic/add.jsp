@@ -110,13 +110,13 @@
 
         <!-- main calendar program -->
         <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js" integrity="sha384-1FU2UOTAm69qMTI55Y5MTOGZNtFfZ/6vzxhJRloWgXSnXj6iBBnhVvxIdMgCXqAJ"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js" integrity="sha384-jRfsgCDR3DW0N6FyUgjv4PlJ2Z7AFV5qUsaV9DD4/94YFmfYIrfDomSuOJIPNnrl"></script>
 
         <!-- language for the calendar -->
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- calendar setup helper function -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-cmYOHoRLZNRhWf4Do1SlrEJKFuCR8H93V4nI4csJyXDLeuoQppi7Cd9L0y8TaarD"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-p79JAlrz6shqNfeOrxvD51N45bVn1xEjJK0frlpYC9ScIStMJw3vOmtD+yRekl17"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
 

@@ -192,12 +192,19 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
         return type.isEmpty() ? untypedFolder : type;
     }
 
-    static void sortByDate(List<EDoc> list) {
+    /** Newest observation date first, undated last; shared with the ChartSpace Documents block. */
+    public static void sortByDate(List<EDoc> list) {
         list.sort(Comparator.comparing((EDoc doc) -> observationDate(doc.getObservationDate()),
                 Comparator.nullsLast(Comparator.reverseOrder())));
     }
 
-    private static Date observationDate(String value) {
+    /**
+     * Strictly parses a document's observation date ({@code yyyy-MM-dd}); shared with the ChartSpace
+     * Documents block.
+     *
+     * @return the date, or {@code null} for a blank or malformed value
+     */
+    public static Date observationDate(String value) {
         if (value == null || value.isBlank()) return null;
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
         format.setLenient(false);

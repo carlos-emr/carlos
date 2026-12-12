@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp'), 'utf8');
-const script = jsp.slice(jsp.indexOf('function submitQuickLinkAction('), jsp.indexOf('/**\n * Adds a quick link'));
+const linked = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/providerPreferences.js'), 'utf8');
+const script = linked.slice(linked.indexOf('function submitQuickLinkAction('), linked.indexOf('/**\n * Adds a quick link'));
 
 test('quick-link POST form exists at page load outside the preferences form for CSRFGuard injection', () => {
   const match = jsp.match(/<form id="quickLinkActionForm"[^>]*(?:%>[^>]*)?>[\s\S]*?<\/form>/);

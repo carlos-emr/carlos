@@ -80,7 +80,9 @@ class JspJavaScriptEncodingRegressionTest {
 
         assertThat(chartNotesJsp)
                 .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
-                .contains("SafeEncode.forJavaScriptAttribute(((NoteDisplayNonNote) note).getLinkInfo())");
+                .doesNotContain("onclick=")
+                .contains("request.getContextPath() + ((NoteDisplayNonNote) note).getLinkInfo()")
+                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>");
         assertThat(multiPageJsp)
                 .doesNotContain("firstPage('<%=docId%>')")
                 .doesNotContain("prevPage('<%=docId%>')")
@@ -120,8 +122,8 @@ class JspJavaScriptEncodingRegressionTest {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
         int declarationStart = chartNotesJsp.indexOf("String noteLockIpAddress");
         int assignmentIndex = chartNotesJsp.indexOf("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
-        int confirmStart = chartNotesJsp.indexOf("var viewEditedNote = confirm(");
-        int confirmEnd = chartNotesJsp.indexOf(");", confirmStart);
+        int confirmStart = chartNotesJsp.indexOf("data-lock-address=");
+        int confirmEnd = chartNotesJsp.indexOf("data-single-line=", confirmStart);
         assertThat(declarationStart).isGreaterThanOrEqualTo(0);
         assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(confirmStart);
         assertThat(confirmStart).isGreaterThanOrEqualTo(0);
@@ -134,7 +136,7 @@ class JspJavaScriptEncodingRegressionTest {
                 .containsPattern("if\\s*\\(noteLockedBySameUser\\)\\s*\\{")
                 .contains("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
         assertThat(confirmSnippet)
-                .contains("<%= noteLockIpAddress %>")
+                .contains("<%= noteLockIpAddress %>", "context=\"htmlAttribute\"")
                 .doesNotContain("casemgmtNoteLock.getIpAddress()");
     }
 

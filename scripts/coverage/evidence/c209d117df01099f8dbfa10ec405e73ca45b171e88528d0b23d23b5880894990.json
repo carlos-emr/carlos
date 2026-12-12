@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "85b7eb047a034956b8c01162b8104430512b5359",
+  "comparisonSha256": "2d3d108bd4a887f806567ac60431876441ffba3d4d4f0764efc587c728746b60",
+  "baselineCommit": "413a1dfa159fca74cc6d3bb98e1cbd9c91784571",
+  "baselineSourceTree": "85b7eb047a034956b8c01162b8104430512b5359",
+  "baselineReportSha256": "e63fef3578eff36eb88b2e6c4bc4222c130cd9fc8729fd464a371d8c9ed52676",
+  "baselineLane": "Local JaCoCo run at 413a1dfa159 (OpenJDK 25), focused on the Java sources this commit changes: mvn test jacoco:report -Dtest=<every test class that names one of them, listed in baselineSelectedTestClasses> -Dgroups= (default fork count 4, JaCoCo appending to one jacoco.exec). Measures the widget-key fix for the #6446 review; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 688,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.AllergyBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlockResolverUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceIssuedWidgetsUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutServiceUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetKeyUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetResolverUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetTypesUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.CppNoteBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.DocumentBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.LabBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ListBlockLoadersUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.MedicationBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.PreventionBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.RecordBlockLoadersUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionFullFormUnitTest"
+  ],
+  "baselineTestReportsSha256": "f30a7fee8d470a1aa2dc9a423b961bc7d18f02a45c7724d23e60cf9723978bd3",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/BlockStatus.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a54a8f8ba71b426cba5d982e2a259bc7c25c40e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlock2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.86621315192744,
+      "branches": 95.45454545454545,
+      "sourceBlob": "1456d1d8b9876d4e4a7a1447629c9c2e80a312fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceIssuedWidgets.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "72c2f7294a643af73b7c582d4ca8299fc802112a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayout2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.0,
+      "sourceBlob": "879e938beadd90c1e693291b2c9bf366ae990c9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java": {
+      "lines": 96.15384615384616,
+      "instructions": 98.00362976406534,
+      "branches": 93.57798165137615,
+      "sourceBlob": "f2d60d35b0cf960e421c83daba853cefe7d9ccec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetKey.java": {
+      "lines": 86.66666666666667,
+      "instructions": 91.46341463414635,
+      "branches": 100.0,
+      "sourceBlob": "d662faca5f7ac725c54e43fbcd5351c2b03bd9c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea136287584edb1352e4ba5360fda74476cff8be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpace2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "fe1659b9304a30b7673db6c406210f55ce0a2ce8"
+    }
+  }
+}
