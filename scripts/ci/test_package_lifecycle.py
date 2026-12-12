@@ -592,11 +592,13 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-        for role, version, below_floor in [('clean', candidate_cli(pins)['version'], False),
+        # The second Beta 10 case models a host that already upgraded the CLI
+        # independently. The published Beta 10 CLI pin remains 1.3.7.
+        for role, version, below_floor in [('clean', CANDIDATE_CLI_FLOOR, False),
                                           ('previous', '1.3.5', True), ('main', '1.3.1', True),
-                                          ('historical', '1.3.0', True), ('beta10', '1.3.7', True)]:
-            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
+                                          ('historical', '1.3.0', True), ('beta10', '1.3.7', True),
+                                          ('beta10', '1.4.0', True)]:
+            with self.subTest(role=role, cli=version), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
                     patch.object(cell.subprocess, 'check_output', side_effect=['nginx, ' + dependency, version, version + '\n']), \
                     patch.object(cell.state, 'clinical_state', return_value={}), patch.object(cell.state, 'stored_files', return_value={}), \
