@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormPdfPages.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.28571428571429,
+    "instructions": 94.37086092715232,
+    "branches": 75.0,
+    "sourceBlob": "2aeb1cab4d9c004809fd6328be6ded96e476230a"
+  },
+  "evidenceSha256": "26975fc9177f8598e7e50ee2c8b18de8972d76857f74c2324a4c57440f83e77e"
+}
