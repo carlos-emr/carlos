@@ -3,7 +3,7 @@
 // Coverage plan §2.4: associate an external contact; round-trip SDM, emergency,
 // consent and notes; cancel unsaved edits; update and delete the association.
 const { assert, sqlString } = require('./lib/playwright-harness');
-const { clickAndAwaitReload } = require('./lib/playwright-ui');
+const { clickAndAwaitClose, clickAndAwaitReload } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
 
@@ -24,10 +24,7 @@ async function workflow(s) {
   const field = name => editor.locator(`[name="contact_1.${name}"]`);
   const row = () => `SELECT CONCAT(role,'|',sdm,'|',ec,'|',consentToContact,'|',active,'|',note)
     FROM DemographicContact WHERE demographicNo=${patient} AND contactId=${sqlString(contact)} AND deleted=0`;
-  const save = async () => {
-    await editor.locator('input[type="submit"]').click();
-    if (!editor.isClosed()) await editor.waitForEvent('close');
-  };
+  const save = () => clickAndAwaitClose(editor, editor.locator('input[type="submit"]'));
   await s.step('discard unsaved personal and professional rows without deleting persisted contacts', async () => {
     await open();
     await editor.locator('a[onclick="addContact();"]').click();
@@ -49,7 +46,7 @@ async function workflow(s) {
     const search = await s.popup(editor, editor.locator('a[onclick*="doPersonalSearch"]'), 'contact-search');
     await search.locator('input[name="keyword"][type="text"]').fill(marker);
     await clickAndAwaitReload(search, search.locator('input[type="submit"]').first());
-    await search.locator('tr[onclick]').filter({ hasText: marker }).click();
+    await clickAndAwaitClose(search, search.locator('tr[onclick]').filter({ hasText: marker }));
     assert(await field('contactId').inputValue() === contact, 'Contact search selected the wrong record');
     assert(await field('contactName').inputValue() === `${contactName},Fixture`, 'Contact search corrupted punctuation in the name');
     await field('role').selectOption('Guardian');
@@ -68,13 +65,7 @@ async function workflow(s) {
     assert(await field('role').inputValue() === 'Guardian' && await field('consentToContact').inputValue() === '1',
       'Contact role or consent did not reopen');
     await field('note').fill(`${marker}-CANCEL`);
-    await Promise.all([
-      editor.waitForEvent('close'),
-      editor.locator('[name="cancel"]').click({ noWaitAfter: true }).catch(error => {
-        // Chromium can observe window.close() before it acknowledges the click.
-        if (!editor.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
-      }),
-    ]);
+    await clickAndAwaitClose(editor, editor.locator('[name="cancel"]'));
     assert(sql.value(row()) === `Guardian|true|true|1|1|${marker}`, 'Cancelled contact edit changed stored values');
   });
   await s.step('updates persist and removing the association preserves the directory contact', async () => {
@@ -100,7 +91,7 @@ async function workflow(s) {
     await editor.locator('a[onclick="addProContact();"]').click();
     const pro = name => editor.locator(`[name="procontact_1.${name}"]`);
     const search = await s.popup(editor, editor.locator('a[onclick*="doProfessionalSearch"]'), 'provider-contact-search');
-    await search.getByRole('link', { name: s.provider, exact: true }).click();
+    await clickAndAwaitClose(search, search.getByRole('link', { name: s.provider, exact: true }));
     assert(await pro('contactId').inputValue() === s.provider, 'Professional search selected the wrong provider');
     await pro('consentToContact').selectOption('0');
     await pro('active').selectOption('0');
@@ -149,9 +140,9 @@ async function workflow(s) {
     await patientSearch.locator('input[name="keyword"][type="text"]').fill(relatedName);
     await clickAndAwaitReload(patientSearch, patientSearch.locator('input[type="submit"]').first());
     // Each result row's pick button is name="pick_demographic" since #3985; older pages named it demographic_no.
-    await patientSearch.locator('tr[onclick]').filter({
+    await clickAndAwaitClose(patientSearch, patientSearch.locator('tr[onclick]').filter({
       has: patientSearch.locator(`input[name="pick_demographic"][value="${related}"], input[name="demographic_no"][value="${related}"]`),
-    }).locator('td.lastName').click();
+    }).locator('td.lastName'));
     assert(await field('contactId').inputValue() === related, 'Internal search selected the wrong patient');
     assert(await field('contactName').inputValue() === `${relatedName},Related`, 'Internal search corrupted the patient display name');
     await field('role').selectOption('Parent');

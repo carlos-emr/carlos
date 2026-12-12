@@ -5,7 +5,7 @@
 // links to the patient when the editor is saved. The Health Care Team panel's "Add/Edit Professional Contact"
 // link still creates professional specialists.
 const { assert, sqlString, gotoApp } = require('./lib/playwright-harness');
-const { clickAndAwaitReload } = require('./lib/playwright-ui');
+const { clickAndAwaitClose, clickAndAwaitReload } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
 
@@ -35,10 +35,7 @@ async function workflow(s) {
     editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
   };
   const pro = (name, row = 1) => editor.locator(`[name="procontact_${row}.${name}"]`);
-  const save = async () => {
-    await editor.locator('input[type="submit"]').click();
-    if (!editor.isClosed()) await editor.waitForEvent('close');
-  };
+  const save = () => clickAndAwaitClose(editor, editor.locator('input[type="submit"]'));
   const openExternalSearch = async (row = 1) => {
     await pro('type', row).selectOption(EXTERNAL);
     const search = await s.popup(editor, editor.locator(`#procontact_${row} a[onclick*="doProfessionalSearch"]`), 'external-professional-search');
@@ -84,8 +81,7 @@ async function workflow(s) {
     await search.locator('[id="pcontact.lastName"]').fill(lastName);
     await search.locator('[id="pcontact.firstName"]').fill('External');
     await search.locator('[id="pcontact.workPhone"]').fill('613-555-0100');
-    await search.locator('input[name="submitbtn"]').click();
-    if (!search.isClosed()) await search.waitForEvent('close');
+    await clickAndAwaitClose(search, search.locator('input[name="submitbtn"]'));
     assert(sql.value(contactRows()) === '1', 'The External Add did not create one external professional contact');
     assert(sql.value(specialistRows()) === '0', 'The External Add created a professional specialist');
     const contact = sql.value(`SELECT id FROM Contact WHERE type='ProfessionalContact' AND lastName=${sqlString(lastName)}`);
@@ -106,9 +102,9 @@ async function workflow(s) {
     const search = await openExternalSearch(2);
     const result = search.locator('tr[onclick]').filter({ hasText: 'External' });
     assert(await result.count() === 1, 'The External search did not list the contact that was just added');
-    await result.click();
+    await clickAndAwaitClose(search, result);
     assert(await pro('contactName', 2).inputValue() === `${lastName},External`, 'The listed contact could not be chosen');
-    await editor.locator('[name="cancel"]').click();
+    await clickAndAwaitClose(editor, editor.locator('[name="cancel"]'));
   });
 
   await s.step('a row whose type was changed while the form was open is not filled with the saved contact', async () => {
@@ -142,7 +138,7 @@ async function workflow(s) {
       'Editing the open form did not update the original contact');
     assert(await pro('contactId', 2).inputValue() === '0', 'Editing the contact changed the retyped row');
     await search.close();
-    await editor.locator('[name="cancel"]').click();
+    await clickAndAwaitClose(editor, editor.locator('[name="cancel"]'));
   });
 
   await s.step('the Health Care Team panel still adds a new external contact as a professional specialist', async () => {
