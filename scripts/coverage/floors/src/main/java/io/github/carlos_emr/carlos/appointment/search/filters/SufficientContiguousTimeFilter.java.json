@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/SufficientContiguousTimeFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c07d4467fc3a7ff0574f9cbf95c3efb5e5e4522d"
+  },
+  "evidenceSha256": "6e2b4fd5fcdf28b6a985b2e303394e72be62136579d54d050925ebf1920dae60"
+}

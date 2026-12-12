@@ -148,8 +148,9 @@ type. A visit can span different codes when the type allows both.
 
 Direct entries from the UI, REST and ScheduleWs take the same provider lock
 on insert. Adding repeats takes that lock before locking the original appointment
-and its series. Staff can still intentionally enter overlapping appointments. The reservation check cannot prevent a subsequent
-override or an import that writes directly to the database.
+and its series. Staff can still intentionally enter overlapping appointments.
+The reservation check cannot prevent a subsequent override or an import that
+writes directly to the database.
 
 ### Lab upload verification
 
