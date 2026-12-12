@@ -10,6 +10,7 @@ This directory contains technical documentation for CARLOS EMR (Clinical Assisti
 
 | Category | Documents | Description |
 |----------|-----------|-------------|
+| **Web architecture** | [CARLOS MVC standard](architecture/mvc.md) and [layer names](architecture/layer-names.md) | Struts, Spring, DTOs, JSPs and compatibility checks |
 | **Installation & Deployment** | [Installing CARLOS (.deb packages)](install-deb.md)<br>[carlos-ctl administration reference](https://github.com/carlos-emr/carlos-ctl/blob/main/docs/carlos-ctl.md) (its own repository and package)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md) | Single-server production install on Ubuntu 26.04: packages, an illustrated installer walkthrough, quickstart, day-two administration, troubleshooting, backups, TLS — plus the post-install configuration and `carlos-ctl` verb reference. Development environments use the [devcontainer](../.devcontainer/README.md); a container-based deployment is under development at [carlos-podman](https://github.com/carlos-emr/carlos-podman) |
 | **Migration** | [OSCAR 19 → CARLOS Migration Plan](oscar19-to-carlos-migration-plan.md)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md)<br>[OSCAR 19 importer — review ledger](o19-review-ledger.md)<br>[OSCAR 19 capacity and package recovery](oscar19-capacity-recovery.md)<br>[Jasypt → Spring Crypto](migration/jasypt-to-spring-crypto.md) | Design and operational spec plus the operator runbook for the experimental OSCAR 19 clinic import, the per-finding audit record of the review behind it, and the credential-encryption migration |
 | **CDS Import** | [CDS documentation index](cds-import.md)<br>[Architecture and framework integration](cds-import-architecture.md)<br>[Operator guide](cds-import-operator-guide.md)<br>[Recovery runbook](cds-import-recovery-runbook.md)<br>[JDK XML providers and schema metadata](cds-xml-providers.md) | Shared web/CLI import, clinical normalization, CARLOS DAO composition, durable jobs, reporting, recovery, bounded-resource design and verification gates |
@@ -41,6 +42,7 @@ records the staged persistence migration and module follow-ups.
 
 | Document | Description |
 |----------|-------------|
+| [ChartSpace](chartspace/README.md) | [Configure a layout](chartspace/configuration.md), [build a widget](chartspace/widgets.md) or [trace a chart request](chartspace/design.md) |
 | [Spreadsheet exports](spreadsheet-exports.md) | BC billing CSV and Dx Research XLSX column contracts, compatibility changes, and failure behavior |
 | [MyDrugref](MyDrugref.md) | Drug reference system documentation |
 | [Form Resources README](README-form-resources.md) | Medical forms and resources |

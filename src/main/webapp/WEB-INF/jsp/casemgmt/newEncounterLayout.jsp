@@ -53,6 +53,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
 <%@page import="java.util.Random" %>
@@ -78,10 +79,19 @@
     CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
 
     String encTimeMandatoryValue = CarlosProperties.getInstance().getProperty("ENCOUNTER_TIME_MANDATORY", "false");
+    // ChartSpace's notes frame (#4349): the notes and note editor only. ChartSpace shows the
+    // patient header and every box itself, so the header, navbars and CPP boxes are not loaded and
+    // are hidden (their elements stay, so the scripts that refresh them still find them).
+    boolean chartSpaceNotesOnly = io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request);
 
     CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
     cppPreferences.loadValues();
     pageContext.setAttribute("cppPreferences", cppPreferences, PageContext.PAGE_SCOPE);
+
+    // The note editor's formatting bar (#4349) is OSCAR 19's opt-in, as the formatted notes are:
+    // the clinic property encounter.render_markdown, then the provider's own "Format notes" setting.
+    pageContext.setAttribute("noteFormattingShown", SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo()), PageContext.PAGE_SCOPE);
 %>
 <!DOCTYPE html>
 <%-- lang is the negotiated chart language: assistive technology reads the page in the right
@@ -90,11 +100,36 @@
 <html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title>
-            Encounter
-        </title>
+        <%-- OSCAR 19's eChart window title, "E - LAST, FIRST M 41 years": the patient's name, sex and
+             age in the popup's title bar and taskbar entry, so a provider with several charts open
+             can tell them apart. oscar:nameage encodes the text for HTML. --%>
+        <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <%-- The note editor's formatting bar (#4349): Markdown marks in the note text, offered only
+             when formatting is on for this provider (noteFormattingShown above). --%>
+        <c:if test="${noteFormattingShown}">
+        <fmt:message key="encounter.noteFormat.toolbar" var="noteFormat_toolbar"/>
+        <fmt:message key="encounter.noteFormat.bold" var="noteFormat_bold"/>
+        <fmt:message key="encounter.noteFormat.italic" var="noteFormat_italic"/>
+        <fmt:message key="encounter.noteFormat.heading" var="noteFormat_heading"/>
+        <fmt:message key="encounter.noteFormat.bullets" var="noteFormat_bullets"/>
+        <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
+        <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
+        <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-wpaoQUISsq894RocbpJdcon9DDcX0CKPdz4zV0FLGgFKf6KnIuCXrOxHSvArsOo+"
+                data-toolbar="${carlos:forHtmlAttribute(noteFormat_toolbar)}"
+                data-bold="${carlos:forHtmlAttribute(noteFormat_bold)}"
+                data-italic="${carlos:forHtmlAttribute(noteFormat_italic)}"
+                data-heading="${carlos:forHtmlAttribute(noteFormat_heading)}"
+                data-bullets="${carlos:forHtmlAttribute(noteFormat_bullets)}"
+                data-numbers="${carlos:forHtmlAttribute(noteFormat_numbers)}"
+                data-link="${carlos:forHtmlAttribute(noteFormat_link)}"
+                data-link-text="${carlos:forHtmlAttribute(noteFormat_linkText)}"></script>
+        </c:if>
+        <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
+             same icon family OSCAR 19's header used. --%>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">
 
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/oscarRx.css">
@@ -103,14 +138,14 @@
               title="win2k-cold-1">
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/print.css" media="print">
 
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js"></script>
-        <script type="text/javascript">jQuery.noConflict();</script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-kswxZmIj9BSv+MrhXvPaMdI+26QmGB8Myb+LegaRQPbL6gvMHZMFCuCEkFLfXsGC"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-NNpYV7ZAkR4YoPA1ZOe//TKqTCvLTH/XO/HErgOSLEsSK3TuWViMgzbhr3ef7qa+"></script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-UmUWpdGwoVuWAAx8BvA2b2TydiI8j7mND41MT0UTcE0aND6luc5D7DQln0OZ0yde" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-4bWWcdrLahQh0XWa86G5VejZ9H2eLq9YxeVbt3cVUvbkDECaRga5KzkVzzUjsOsU" type="text/javascript"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
@@ -118,257 +153,57 @@
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/casemgmt/ViewNewEncounterLayoutJs?v=<%= System.currentTimeMillis() %>"></script>
 
             <%-- for popup menu of forms --%>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js" type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js" integrity="sha384-4SP+6LqgYmgMih3k/ZwK/8VP8isiL7tK6njEUxw842g2AitBeTJNxMJ1ezDy8FVy" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi" type="text/javascript"></script>
 
         <!-- main calendar program -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-1FU2UOTAm69qMTI55Y5MTOGZNtFfZ/6vzxhJRloWgXSnXj6iBBnhVvxIdMgCXqAJ"></script>
 
         <!-- language for the calendar -->
-        <script type="text/javascript"
-        src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
+        <fmt:message key="global.javascript.calendar" var="calendarFile"/>
+        <c:choose>
+            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-k8eMZCPyiuKh1agD3iffEndGNRBaDZVeNVPkDHydFQXjHAvT6n/yyVar+GIo1NH4"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Lb1gYlkdjMz9f5vhpYl2W8pxZqCOM+tKQo3LLdpH/pS+zVo+hYaqy8p0UI6NNqSq"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-dQfR4TBd+/0l8fSndVrJku3k6glv7Tyd4zPXNS14TTxDUdeNKxxHrPE2p5I4PzMh"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-iNkqCI1dgA5ocCcsYZs2Ec6Hd9SVm6O4ku/dnve3hitUX9pSrNCAC2pSF1fzNWYV"></script></c:when>
+            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-1JC4POvcettMRVqLR2yzBpavtL8mFCMpfTqJ5ifXy88W5b/L7qHEMIPJ7cBInblI"></script></c:otherwise>
+        </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-cmYOHoRLZNRhWf4Do1SlrEJKFuCR8H93V4nI4csJyXDLeuoQppi7Cd9L0y8TaarD"></script>
 
         <!-- js window size utility funcs -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>
 
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=<%= System.currentTimeMillis() %>"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
 
-        <script type="text/javascript">
-            var Colour = {
-                prevention: '<%=Colour.getInstance().prevention%>',
-                tickler: '<%=Colour.getInstance().tickler%>',
-                disease: '<%=Colour.getInstance().disease%>',
-                forms: '<%=Colour.getInstance().forms%>',
-                eForms: '<%=Colour.getInstance().eForms%>',
-                documents: '<%=Colour.getInstance().documents%>',
-                labs: '<%=Colour.getInstance().labs%>',
-                messages: '<%=Colour.getInstance().messages%>',
-                measurements: '<%=Colour.getInstance().measurements%>',
-                consultation: '<%=Colour.getInstance().consultation%>',
-                hrmDocuments: '<%=Colour.getInstance().hrmDocuments%>',
-                allergy: '<%=Colour.getInstance().allergy%>',
-                rx: '<%=Colour.getInstance().rx%>',
-                omed: '<%=Colour.getInstance().omed%>',
-                riskFactors: '<%=Colour.getInstance().riskFactors%>',
-                familyHistory: '<%=Colour.getInstance().familyHistory%>',
-                unresolvedIssues: '<%=Colour.getInstance().unresolvedIssues%>',
-                resolvedIssues: '<%=Colour.getInstance().resolvedIssues%>',
-                episode: '<%=Colour.getInstance().episode%>',
-                pregancies: '<%=Colour.getInstance().episode%>',
-                contacts: '<%=Colour.getInstance().contacts%>'
-            };
-        </script>
-
-
-<script type="text/javascript" src="${pageContext.request.contextPath}/js/validateTextInputs.js"></script>
-<script>
-window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
-</script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-uuu6j03ZBCP5XmM8s5JgsVyC3Yc0cv+Kusq7iWkfBQ3t8LDzwGl6HtnWXtpJ/10a"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-RYY6j2ITlgjSbso0uInmttl5Gk1wshAICTWhsm5iRA9EyP3Zv4emiY2Mu4gRhezM"
+                data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"
+                data-prevention="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().prevention) %>"
+                data-tickler="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().tickler) %>"
+                data-disease="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().disease) %>"
+                data-forms="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().forms) %>"
+                data-e-forms="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().eForms) %>"
+                data-documents="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().documents) %>"
+                data-labs="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().labs) %>"
+                data-messages="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().messages) %>"
+                data-measurements="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().measurements) %>"
+                data-consultation="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().consultation) %>"
+                data-hrm-documents="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().hrmDocuments) %>"
+                data-allergy="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().allergy) %>"
+                data-rx="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().rx) %>"
+                data-omed="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().omed) %>"
+                data-risk-factors="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().riskFactors) %>"
+                data-family-history="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().familyHistory) %>"
+                data-unresolved-issues="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().unresolvedIssues) %>"
+                data-resolved-issues="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().resolvedIssues) %>"
+                data-episode="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
+                data-pregancies="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
+                data-contacts="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().contacts) %>"></script>
 <!--js code for newCaseManagementView.jsp -->
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp"></script>
-
-        <script type="text/javascript">
-
-            jQuery(document).on("ready", function () {
-                <%
-       if( loggedInInfo.getLoggedInProvider().getProviderType().equals("resident"))  {
-     %>
-
-
-                jQuery("input[name='reviewed']").change(function () {
-
-                        if (jQuery("input[name='reviewed']:checked").val() == "true") {
-                            if (jQuery(".supervisor").is(":visible")) {
-                                jQuery(".supervisor").slideUp(300);
-                            }
-                            jQuery(".reviewer").slideDown(600);
-                            jQuery("#reviewer").focus();
-
-                        } else {
-                            if (jQuery(".reviewer").is(":visible")) {
-                                jQuery(".reviewer").slideUp(300);
-                            }
-                            jQuery(".supervisor").slideDown(600);
-                            jQuery("#supervisor").focus();
-                        }
-                    }
-                );
-                <%}%>
-            });
-
-
-            // Keep the draft in this chart, independent of sidebar requests rebuilding the session bean.
-            // Define even an empty value: a new chart must not inherit another tab's shared message.
-            var pendingEncounterMessage = "<carlos:encode value='<%= request.getAttribute("encounterMessage") == null ? "" : (String) request.getAttribute("encounterMessage") %>' context="javaScriptBlock"/>";
-
-            function assembleMainChartParams(displayFullChart) {
-
-                var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
-                <%
-                  Enumeration<String>enumerator = request.getParameterNames();
-                  String paramName, paramValue;
-                  while( enumerator.hasMoreElements() ) {
-                     paramName = enumerator.nextElement();
-                     if( paramName.equals("method") || paramName.equals("fullChart") ) {
-                         continue;
-                     }
-
-                     paramValue = request.getParameter(paramName);
-
-                 %>
-                params += "&" + encodeURIComponent("<carlos:encode value='<%= paramName %>' context="javaScriptBlock"/>")
-                        + "=" + encodeURIComponent("<carlos:encode value='<%= paramValue %>' context="javaScriptBlock"/>");
-                <%
-
-                 }
-               %>
-
-                return params;
-            }
-
-            function reorderNavBarElements(idToMove, afterThisId) {
-                var clone = jQuery("#" + idToMove).clone();
-                jQuery("#" + idToMove).remove();
-                clone.insertAfter(jQuery("#" + afterThisId));
-            }
-
-            function reorderNavBarElementsBefore(idToMove, beforeThisId) {
-                var clone = jQuery("#" + idToMove).clone();
-                jQuery("#" + idToMove).remove();
-                clone.insertBefore(jQuery("#" + beforeThisId));
-            }
-
-            function makeElement(type, attributes) {
-                var element = document.createElement(type);
-                if (attributes != null) {
-                    for (var i in attributes) {
-                        element.setAttribute(i, attributes[i]);
-                    }
-                }
-                return element;
-            }
-
-            function insertAfter(referenceNode, newNode) {
-                referenceNode.parentNode.insertBefore(newNode, referenceNode.nextSibling);
-            }
-
-
-            function addCppRow(rowNumber) {
-                if (!document.getElementById("divR" + rowNumber)) {
-                    var newDiv = makeElement('div', {'id': 'divR' + rowNumber});
-
-                    var i1 = makeElement('div', {'id': 'divR' + rowNumber + 'I1', 'class': 'topBox'});
-                    var i2 = makeElement('div', {'id': 'divR' + rowNumber + 'I2', 'class': 'topBox'});
-                    newDiv.appendChild(i1);
-                    newDiv.appendChild(i2);
-                    var prevRow = document.getElementById("divR" + (rowNumber - 1));
-                    insertAfter(prevRow, newDiv);
-                }
-            }
-
-            function removeCppRow(rowNumber) {
-                jQuery("#divR" + rowNumber).remove();
-            }
-
-            function hideCpp(title) {
-                jQuery("#" + title).remove();
-            }
-
-            function popColumn(url, div, params, navBar, navBarObj) {
-                params = "reloadURL=" + url + "&numToDisplay=6&cmd=" + params;
-
-                return requestNavbarColumn(url, div, params, navBar);
-            };
-
-            function addLeftNavDiv(name) {
-                var div = document.createElement("div");
-                div.className = "leftBox";
-                div.style.display = "block";
-                div.style.visiblity = "hidden";
-                div.id = name;
-                $("leftNavBar").appendChild(div);
-
-            }
-
-            function addRightNavDiv(name) {
-                var div = document.createElement("div");
-                div.className = "leftBox";
-                div.style.display = "block";
-                div.style.visiblity = "hidden";
-                div.id = name;
-                $("rightNavBar").appendChild(div);
-
-            }
-
-            function removeNavDiv(name) {
-                var tmpEl = document.getElementById(name);
-                tmpEl.parentNode.removeChild(tmpEl);
-            }
-
-            function reloadNav(name) {
-                var url = jQuery("#" + name + " input[name='reloadUrl']").val();
-                popColumn(url, name, name, null, null);
-            }
-
-            // Listen for tickler refresh broadcasts from ticklerAdd/ticklerEdit popup windows
-            var ticklerChannel = null;
-            try {
-                ticklerChannel = new BroadcastChannel('carlos_tickler_refresh_<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "0" %>' context="javaScript"/>');<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                ticklerChannel.onmessage = function(event) {
-                    var data = event.data;
-                    if (data === 'refresh' || (data && data.action === 'refresh')) {
-                        try {
-                            reloadNav('tickler');
-                        } catch (reloadErr) {
-                            console.error('[newEncounterLayout] reloadNav failed:', reloadErr);
-                        }
-                    }
-                };
-                ticklerChannel.onmessageerror = function(event) {
-                    console.error('[newEncounterLayout] BroadcastChannel message deserialization error:', event);
-                };
-            } catch (e) {
-                console.warn('[newEncounterLayout] BroadcastChannel not available:', e);
-            }
-            window.addEventListener('pagehide', function(event) {
-                if (!event.persisted && ticklerChannel) { ticklerChannel.close(); }
-            });
-
-            function addPrintOption(name, bean) {
-                jQuery.ajax({
-                    type: 'POST',
-                    url: ctx + "/casemgmt/ExtPrintRegistry",
-                    data: {method: 'register', name: name, bean: bean},
-                    async: false,
-                    success: function () {
-                        var fieldId = "extPrint" + name;
-                        if (document.getElementById(fieldId)) return;
-                        var label = "Print " + name;
-                        var icon = jQuery("<img>").attr({
-                            alt: label,
-                            src: ctx + "/encounter/graphics/printer.png"
-                        });
-                        var control = jQuery("<button>").attr({
-                            type: "button", title: label, id: "img" + name, "aria-pressed": "false"
-                        }).addClass("print-section-toggle").append(icon).on("click", function () {
-                            return printInfo(this, fieldId);
-                        });
-                        jQuery("<tr>").append(jQuery("<td>"),
-                            jQuery("<td>").append(control, document.createTextNode(" " + name)))
-                            .insertBefore("#printDateRow");
-                        jQuery("<input>").attr({name: fieldId, id: fieldId, value: "false", type: "hidden"})
-                            .appendTo("form[name='caseManagementEntryForm']");
-                    },
-                    error: function () {
-                        alert("Unable to register the print option. Please contact your administrator.");
-                    }
-                });
-            }
-
 
             <%
                 int appointmentNoVal = 0;
@@ -377,12 +212,6 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     try { appointmentNoVal = Integer.parseInt(appointmentNoParam); } catch (NumberFormatException ignored) {}
                 }
             %>
-            var appointmentNo = <%=appointmentNoVal%>;
-
-            var savedNoteId = 0;
-        </script>
-
-        <!-- set size of window if customized in preferences -->
         <%
             UserPropertyDAO uPropDao = SpringUtils.getBean(UserPropertyDAO.class);
             String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -390,245 +219,160 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             UserProperty heightP = uPropDao.getProp(providerNo, "encounterWindowHeight");
             UserProperty maximizeP = uPropDao.getProp(providerNo, "encounterWindowMaximize");
 
-            if (maximizeP != null && maximizeP.getValue().equals("yes")) {%>
-        <script> jQuery(document).ready(function () {
-            window.resizeTo(screen.width, screen.height);
-        });</script>
-        <% } else if (widthP != null && !widthP.getValue().isEmpty() && heightP != null && !heightP.getValue().isEmpty()) {
-            String width = widthP.getValue();
-            String height = heightP.getValue();%>
-        <script> jQuery(document).ready(function () {
-            window.resizeTo(<%=width%>, <%=height%>);
-        });</script>
-        <% } %>
-
+        %>
+        <c:forEach var="entry" items="${param}">
+            <c:if test="${entry.key != 'method' and entry.key != 'fullChart'}">
+                <meta name="chart-param" data-key="${carlos:forHtmlAttribute(entry.key)}" content="${carlos:forHtmlAttribute(entry.value)}">
+            </c:if>
+        </c:forEach>
         <!-- Instead of importing cme.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import cme.js without utilizing the CME tag. -->
         <%-- Matches OSCAR19's CustomInterfaceTag: cme_js alone gates the script tag. The
              echart_show_ocean admin toggle instead gates the #ocean_placeholder div the
              script looks for (see newCaseManagementView.jsp), same as OSCAR19. --%>
-        <% if ("ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
+        <%-- ChartSpace hosts Ocean in its own widget, so its notes frame does not load it again. --%>
+        <% if (!chartSpaceNotesOnly && "ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true"
+                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-Ht63mH9bhUwpM07L7rEwBn7FpCNV+JzkwLD9qNpGhlfsyqliDKH5xpMWTLVTxUkc"
                 ocean-host=<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("ocean_host") %>' context="uriComponent"/>></script>
         <% } %>
 
         <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
-        <title><fmt:message key="encounter.Index.title"/></title>
-        <script type="text/javascript">
-            ctx = "${carlos:forJavaScript(ctx)}";
-            demographicNo = "${carlos:forJavaScript(demographicNo)}";
-            providerNo = "${carlos:forJavaScript(providerNo)}";
-
-            socHistoryLabel = "encounter.socHistory.title";
-            medHistoryLabel = "encounter.medHistory.title";
-            onGoingLabel = "encounter.onGoing.title";
-            ;
-            remindersLabel = "encounter.reminders.title";
-            oMedsLabel = "encounter.oMeds.title";
-            famHistoryLabel = "encounter.famHistory.title";
-            riskFactorsLabel = "encounter.riskFactors.title";
-
-            quickChartMsg = "<fmt:message key="encounter.quickChart.msg"/>";
-            fullChartMsg = "<fmt:message key="encounter.fullChart.msg"/>";
-            insertTemplateError = "<fmt:message key="encounter.templateError.msg"/>";
-            unsavedNoteWarning = "<fmt:message key="encounter.unsavedNoteWarning.msg"/>";
-            sessionExpiredError = "<fmt:message key="encounter.sessionExpiredError.msg"/>";
-            filterError = "<fmt:message key="encounter.filterError.msg"/>";
-            pastObservationDateError = "<fmt:message key="encounter.pastObservationDateError.msg"/>";
-            encTimeError = "<fmt:message key="encounter.encounterTimeError.msg"/>";
-            encMinError = "<fmt:message key="encounter.encounterMinuteError.msg"/>";
-            assignIssueError = "<fmt:message key="encounter.assignIssueError.msg"/>";
-            assignObservationDateError = "<fmt:message key="encounter.assignObservationDateError.msg"/>";
-
-            encTimeMandatoryMsg = "<fmt:message key="encounter.encounterTimeMandatory.msg"/>";
-            encTimeMandatory = <%=encTimeMandatoryValue%>;
-
-            assignEncTypeError = "<fmt:message key="encounter.assignEncTypeError.msg"/>";
-            savingNoteError = "<fmt:message key="encounter.savingNoteError.msg"/>";
-            noteLockLostError = "<fmt:message key="encounter.noteLockLostError.msg"/>";
-            changeIssueMsg = "<fmt:message key="encounter.change.title"/>";
-            closeWithoutSaveMsg = "<fmt:message key="encounter.closeWithoutSave.msg"/>";
-            pickIssueMsg = "<fmt:message key="encounter.pickIssue.msg"/>";
-            assignIssueMsg = "<fmt:message key="encounter.assign.title"/>";
-            <fmt:message key="encounter.updateIssueError.msg" var="updateIssueErrorText"/>
-            updateIssueError = "${carlos:forJavaScriptBlock(updateIssueErrorText)}";
-            <fmt:message key="encounter.issueSaveError.msg" var="issueSaveErrorText"/>
-            issueSaveError = "${carlos:forJavaScriptBlock(issueSaveErrorText)}";
-            <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
-            cppSaveError = "${carlos:forJavaScriptBlock(cppSaveErrorText)}";
-            <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
-            chartLoadError = "${carlos:forJavaScriptBlock(chartLoadErrorText)}";
-            <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-            issueSidebarRefreshError = "${carlos:forJavaScriptBlock(issueSidebarRefreshErrorText)}";
-            unsavedNoteMsg = "<fmt:message key="encounter.unsavedNote.msg"/>";
-            printDateMsg = "<fmt:message key="encounter.printDate.msg"/>";
-            printDateOrderMsg = "<fmt:message key="encounter.printDateOrder.msg"/>";
-            nothing2PrintMsg = "<fmt:message key="encounter.nothingToPrint.msg"/>";
-            editUnsignedMsg = "<fmt:message key="encounter.editUnsignedNote.msg"/>";
-            msgDraftSaved = "<fmt:message key="encounter.draftSaved.msg"/>";
-            editLabel = "<fmt:message key="encounter.edit.msgEdit"/>";
-            annotationLabel = "<fmt:message key="encounter.Index.btnAnnotation"/>";
-            month[0] = "<fmt:message key="share.CalendarPopUp.msgJan"/>";
-            month[1] = "<fmt:message key="share.CalendarPopUp.msgFeb"/>";
-            month[2] = "<fmt:message key="share.CalendarPopUp.msgMar"/>";
-            month[3] = "<fmt:message key="share.CalendarPopUp.msgApr"/>";
-            month[4] = "<fmt:message key="share.CalendarPopUp.msgMay"/>";
-            month[5] = "<fmt:message key="share.CalendarPopUp.msgJun"/>";
-            month[6] = "<fmt:message key="share.CalendarPopUp.msgJul"/>";
-            month[7] = "<fmt:message key="share.CalendarPopUp.msgAug"/>";
-            month[8] = "<fmt:message key="share.CalendarPopUp.msgSep"/>";
-            month[9] = "<fmt:message key="share.CalendarPopUp.msgOct"/>";
-            month[10] = "<fmt:message key="share.CalendarPopUp.msgNov"/>";
-            month[11] = "<fmt:message key="share.CalendarPopUp.msgDec"/>";
-
-
-            // The blocking chart and CSRFGuard scripts are installed before DOM ready.
-            // The clinical panes can start while the remaining images are loading.
-            jQuery(document).ready(function () {
-                viewFullChart(false);
-                var navBars = new navBarLoader();
-                navBars.load();
-                getPreferenceBasedEChart();
-            });
-
-            jQuery(window).on("load", function () {
-                Calendar.setup({
-                    inputField: "printStartDate",
-                    ifFormat: "%d-%b-%Y",
-                    showsTime: false,
-                    button: "printStartDate_cal",
-                    singleClick: true,
-                    step: 1
-                });
-                Calendar.setup({
-                    inputField: "printEndDate",
-                    ifFormat: "%d-%b-%Y",
-                    showsTime: false,
-                    button: "printEndDate_cal",
-                    singleClick: true,
-                    step: 1
-                });
-
-                <c:url value="/CaseManagementEntry" var="issueURLCPP">
-                <c:param name="method" value="issueList"/>
-                <c:param name="demographicNo" value="${demographicNo}" />
-                <c:param name="providerNo" value="${providerNo}" />
-                <c:param name="all" value="true" />
-                </c:url>
-
-                <%--var issueAutoCompleterCPP = new Ajax.Autocompleter("issueAutocompleteCPP", "issueAutocompleteListCPP",--%>
-                <%--    "${e:forJavaScript(issueURLCPP)}", {minChars: 3, indicator: 'busy2', afterUpdateElement: addIssue2CPP,--%>
-                <%--	    onShow: autoCompleteShowMenuCPP, onHide: autoCompleteHideMenuCPP});--%>
-
-                <c:if test="${not empty DateError}">
-                    <script>
-                        alert("${DateError}");
-                    </script>
-                </c:if>
-
-            })
-
-            /*
-             * Show and hide CPP categories according to user preferences, and display Social History, Medical History, Ongoing Concerns, and Reminders at user-specified positions
-             */
-            function getPreferenceBasedEChart() {
-                const isCppPreferencesEnabled = '${carlos:forJavaScript(cppPreferences.enable)}';
-                if (isCppPreferencesEnabled !== 'on') {
-                    showIssueNotes();
-                    return;
-                }
-
-                const socialHxPosition = '${carlos:forJavaScript(cppPreferences.socialHxPosition)}';
-                const medicalHxPosition = '${carlos:forJavaScript(cppPreferences.medicalHxPosition)}';
-                const ongoingConcernsPosition = '${carlos:forJavaScript(cppPreferences.ongoingConcernsPosition)}';
-                const remindersPosition = '${carlos:forJavaScript(cppPreferences.remindersPosition)}';
-                showCustomIssueNotes(socialHxPosition, medicalHxPosition, ongoingConcernsPosition, remindersPosition);
-
-                const preventionsDisplay = '${carlos:forJavaScript(cppPreferences.preventionsDisplay)}';
-                const dxRegistryDisplay = '${carlos:forJavaScript(cppPreferences.dxRegistryDisplay)}';
-                const formsDisplay = '${carlos:forJavaScript(cppPreferences.formsDisplay)}';
-                const eformsDisplay = '${carlos:forJavaScript(cppPreferences.eformsDisplay)}';
-                const documentsDisplay = '${carlos:forJavaScript(cppPreferences.documentsDisplay)}';
-                const labsDisplay = '${carlos:forJavaScript(cppPreferences.labsDisplay)}';
-                const measurementsDisplay = '${carlos:forJavaScript(cppPreferences.measurementsDisplay)}';
-                const consultationsDisplay = '${carlos:forJavaScript(cppPreferences.consultationsDisplay)}';
-                const hrmDisplay = '${carlos:forJavaScript(cppPreferences.hrmDisplay)}';
-
-                const allergiesDisplay = '${carlos:forJavaScript(cppPreferences.allergiesDisplay)}';
-                const medicationsDisplay = '${carlos:forJavaScript(cppPreferences.medicationsDisplay)}';
-                const otherMedsDisplay = '${carlos:forJavaScript(cppPreferences.otherMedsDisplay)}';
-                const riskFactorsDisplay = '${carlos:forJavaScript(cppPreferences.riskFactorsDisplay)}';
-                const familyHxDisplay = '${carlos:forJavaScript(cppPreferences.familyHxDisplay)}';
-                const unresolvedIssuesDisplay = '${carlos:forJavaScript(cppPreferences.unresolvedIssuesDisplay)}';
-                const resolvedIssuesDisplay = '${carlos:forJavaScript(cppPreferences.resolvedIssuesDisplay)}';
-                const episodesDisplay = '${carlos:forJavaScript(cppPreferences.episodesDisplay)}';
-
-                // If any display variable is empty, it means that the corresponding cpp is hidden
-                if (!preventionsDisplay) {
-                    hideCpp('preventions');
-                }
-                if (!dxRegistryDisplay) {
-                    hideCpp('Dx');
-                }
-                if (!formsDisplay) {
-                    hideCpp('forms');
-                }
-                if (!eformsDisplay) {
-                    hideCpp('eforms');
-                }
-                if (!documentsDisplay) {
-                    hideCpp('docs');
-                }
-                if (!labsDisplay) {
-                    hideCpp('labs');
-                }
-                if (!measurementsDisplay) {
-                    hideCpp('measurements');
-                }
-                if (!consultationsDisplay) {
-                    hideCpp('consultation');
-                }
-                if (!hrmDisplay) {
-                    hideCpp('HRM');
-                }
-
-                if (!allergiesDisplay) {
-                    hideCpp('allergies');
-                }
-                if (!medicationsDisplay) {
-                    hideCpp('Rx');
-                }
-                if (!otherMedsDisplay) {
-                    hideCpp('OMeds');
-                }
-                if (!riskFactorsDisplay) {
-                    hideCpp('RiskFactors');
-                }
-                if (!familyHxDisplay) {
-                    hideCpp('FamHistory');
-                }
-                if (!unresolvedIssuesDisplay) {
-                    hideCpp('unresolvedIssues');
-                }
-                if (!resolvedIssuesDisplay) {
-                    hideCpp('resolvedIssues');
-                }
-                if (!episodesDisplay) {
-                    hideCpp('episode');
-                }
-            }
-
-            function doscroll() {
-                let bodyScroll = document.body.scrollHeight + 99999;
-                window.scrollTo(0, bodyScroll);
-            }
-
-
-
-        </script>
+        <fmt:message key="encounter.quickChart.msg" var="enc_quickChartMsg"/>
+        <fmt:message key="encounter.fullChart.msg" var="enc_fullChartMsg"/>
+        <fmt:message key="encounter.templateError.msg" var="enc_insertTemplateError"/>
+        <fmt:message key="encounter.unsavedNoteWarning.msg" var="enc_unsavedNoteWarning"/>
+        <fmt:message key="encounter.sessionExpiredError.msg" var="enc_sessionExpiredError"/>
+        <fmt:message key="encounter.filterError.msg" var="enc_filterError"/>
+        <fmt:message key="encounter.pastObservationDateError.msg" var="enc_pastObservationDateError"/>
+        <fmt:message key="encounter.encounterTimeError.msg" var="enc_encTimeError"/>
+        <fmt:message key="encounter.encounterMinuteError.msg" var="enc_encMinError"/>
+        <fmt:message key="encounter.assignIssueError.msg" var="enc_assignIssueError"/>
+        <fmt:message key="encounter.assignObservationDateError.msg" var="enc_assignObservationDateError"/>
+        <fmt:message key="encounter.encounterTimeMandatory.msg" var="enc_encTimeMandatoryMsg"/>
+        <fmt:message key="encounter.assignEncTypeError.msg" var="enc_assignEncTypeError"/>
+        <fmt:message key="encounter.savingNoteError.msg" var="enc_savingNoteError"/>
+        <fmt:message key="encounter.noteLockLostError.msg" var="enc_noteLockLostError"/>
+        <fmt:message key="encounter.change.title" var="enc_changeIssueMsg"/>
+        <fmt:message key="encounter.closeWithoutSave.msg" var="enc_closeWithoutSaveMsg"/>
+        <fmt:message key="encounter.pickIssue.msg" var="enc_pickIssueMsg"/>
+        <fmt:message key="encounter.assign.title" var="enc_assignIssueMsg"/>
+        <fmt:message key="encounter.unsavedNote.msg" var="enc_unsavedNoteMsg"/>
+        <fmt:message key="encounter.printDate.msg" var="enc_printDateMsg"/>
+        <fmt:message key="encounter.printDateOrder.msg" var="enc_printDateOrderMsg"/>
+        <fmt:message key="encounter.nothingToPrint.msg" var="enc_nothing2PrintMsg"/>
+        <fmt:message key="encounter.editUnsignedNote.msg" var="enc_editUnsignedMsg"/>
+        <fmt:message key="encounter.draftSaved.msg" var="enc_msgDraftSaved"/>
+        <fmt:message key="encounter.edit.msgEdit" var="enc_editLabel"/>
+        <fmt:message key="encounter.Index.btnAnnotation" var="enc_annotationLabel"/>
+        <fmt:message key="share.CalendarPopUp.msgJan" var="enc_month0"/>
+        <fmt:message key="share.CalendarPopUp.msgFeb" var="enc_month1"/>
+        <fmt:message key="share.CalendarPopUp.msgMar" var="enc_month2"/>
+        <fmt:message key="share.CalendarPopUp.msgApr" var="enc_month3"/>
+        <fmt:message key="share.CalendarPopUp.msgMay" var="enc_month4"/>
+        <fmt:message key="share.CalendarPopUp.msgJun" var="enc_month5"/>
+        <fmt:message key="share.CalendarPopUp.msgJul" var="enc_month6"/>
+        <fmt:message key="share.CalendarPopUp.msgAug" var="enc_month7"/>
+        <fmt:message key="share.CalendarPopUp.msgSep" var="enc_month8"/>
+        <fmt:message key="share.CalendarPopUp.msgOct" var="enc_month9"/>
+        <fmt:message key="share.CalendarPopUp.msgNov" var="enc_month10"/>
+        <fmt:message key="share.CalendarPopUp.msgDec" var="enc_month11"/>
+        <fmt:message key="encounter.updateIssueError.msg" var="updateIssueErrorText"/>
+        <fmt:message key="encounter.issueSaveError.msg" var="issueSaveErrorText"/>
+        <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
+        <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
+        <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-+4feoX+ROhSy+kqM0yIXnalASF0hLrDpmDygurFqVLjXek75OMAhfsKu5BgxHjHh"
+                data-context-path="${carlos:forHtmlAttribute(ctx)}"
+                data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
+                data-provider="${carlos:forHtmlAttribute(providerNo)}"
+                data-resident="<%= "resident".equals(loggedInInfo.getLoggedInProvider().getProviderType()) %>"
+                data-notes-only="<%= chartSpaceNotesOnly %>"
+                data-message="${carlos:forHtmlAttribute(requestScope.encounterMessage)}"
+                data-date-error="${carlos:forHtmlAttribute(DateError)}"
+                data-appointment="<%= appointmentNoVal %>"
+                data-maximize="<%= SafeEncode.forHtmlAttribute(maximizeP == null ? "" : maximizeP.getValue()) %>"
+                data-width="<%= SafeEncode.forHtmlAttribute(widthP == null ? "" : widthP.getValue()) %>"
+                data-height="<%= SafeEncode.forHtmlAttribute(heightP == null ? "" : heightP.getValue()) %>"
+                data-time-mandatory="<%= Boolean.parseBoolean(encTimeMandatoryValue) %>"
+                data-quick-chart-msg="${carlos:forHtmlAttribute(enc_quickChartMsg)}"
+                data-full-chart-msg="${carlos:forHtmlAttribute(enc_fullChartMsg)}"
+                data-insert-template-error="${carlos:forHtmlAttribute(enc_insertTemplateError)}"
+                data-unsaved-note-warning="${carlos:forHtmlAttribute(enc_unsavedNoteWarning)}"
+                data-session-expired-error="${carlos:forHtmlAttribute(enc_sessionExpiredError)}"
+                data-filter-error="${carlos:forHtmlAttribute(enc_filterError)}"
+                data-past-observation-date-error="${carlos:forHtmlAttribute(enc_pastObservationDateError)}"
+                data-enc-time-error="${carlos:forHtmlAttribute(enc_encTimeError)}"
+                data-enc-min-error="${carlos:forHtmlAttribute(enc_encMinError)}"
+                data-assign-issue-error="${carlos:forHtmlAttribute(enc_assignIssueError)}"
+                data-assign-observation-date-error="${carlos:forHtmlAttribute(enc_assignObservationDateError)}"
+                data-enc-time-mandatory-msg="${carlos:forHtmlAttribute(enc_encTimeMandatoryMsg)}"
+                data-assign-enc-type-error="${carlos:forHtmlAttribute(enc_assignEncTypeError)}"
+                data-saving-note-error="${carlos:forHtmlAttribute(enc_savingNoteError)}"
+                data-note-lock-lost-error="${carlos:forHtmlAttribute(enc_noteLockLostError)}"
+                data-change-issue-msg="${carlos:forHtmlAttribute(enc_changeIssueMsg)}"
+                data-close-without-save-msg="${carlos:forHtmlAttribute(enc_closeWithoutSaveMsg)}"
+                data-pick-issue-msg="${carlos:forHtmlAttribute(enc_pickIssueMsg)}"
+                data-assign-issue-msg="${carlos:forHtmlAttribute(enc_assignIssueMsg)}"
+                data-unsaved-note-msg="${carlos:forHtmlAttribute(enc_unsavedNoteMsg)}"
+                data-print-date-msg="${carlos:forHtmlAttribute(enc_printDateMsg)}"
+                data-print-date-order-msg="${carlos:forHtmlAttribute(enc_printDateOrderMsg)}"
+                data-nothing2-print-msg="${carlos:forHtmlAttribute(enc_nothing2PrintMsg)}"
+                data-edit-unsigned-msg="${carlos:forHtmlAttribute(enc_editUnsignedMsg)}"
+                data-msg-draft-saved="${carlos:forHtmlAttribute(enc_msgDraftSaved)}"
+                data-edit-label="${carlos:forHtmlAttribute(enc_editLabel)}"
+                data-annotation-label="${carlos:forHtmlAttribute(enc_annotationLabel)}"
+                data-month0="${carlos:forHtmlAttribute(enc_month0)}"
+                data-month1="${carlos:forHtmlAttribute(enc_month1)}"
+                data-month2="${carlos:forHtmlAttribute(enc_month2)}"
+                data-month3="${carlos:forHtmlAttribute(enc_month3)}"
+                data-month4="${carlos:forHtmlAttribute(enc_month4)}"
+                data-month5="${carlos:forHtmlAttribute(enc_month5)}"
+                data-month6="${carlos:forHtmlAttribute(enc_month6)}"
+                data-month7="${carlos:forHtmlAttribute(enc_month7)}"
+                data-month8="${carlos:forHtmlAttribute(enc_month8)}"
+                data-month9="${carlos:forHtmlAttribute(enc_month9)}"
+                data-month10="${carlos:forHtmlAttribute(enc_month10)}"
+                data-month11="${carlos:forHtmlAttribute(enc_month11)}"
+                data-update-issue-error-text="${carlos:forHtmlAttribute(updateIssueErrorText)}"
+                data-issue-save-error-text="${carlos:forHtmlAttribute(issueSaveErrorText)}"
+                data-cpp-save-error-text="${carlos:forHtmlAttribute(cppSaveErrorText)}"
+                data-chart-load-error-text="${carlos:forHtmlAttribute(chartLoadErrorText)}"
+                data-issue-sidebar-refresh-error-text="${carlos:forHtmlAttribute(issueSidebarRefreshErrorText)}"
+                data-enable="${carlos:forHtmlAttribute(cppPreferences.enable)}"
+                data-social-hx-position="${carlos:forHtmlAttribute(cppPreferences.socialHxPosition)}"
+                data-medical-hx-position="${carlos:forHtmlAttribute(cppPreferences.medicalHxPosition)}"
+                data-ongoing-concerns-position="${carlos:forHtmlAttribute(cppPreferences.ongoingConcernsPosition)}"
+                data-reminders-position="${carlos:forHtmlAttribute(cppPreferences.remindersPosition)}"
+                data-preventions-display="${carlos:forHtmlAttribute(cppPreferences.preventionsDisplay)}"
+                data-dx-registry-display="${carlos:forHtmlAttribute(cppPreferences.dxRegistryDisplay)}"
+                data-forms-display="${carlos:forHtmlAttribute(cppPreferences.formsDisplay)}"
+                data-eforms-display="${carlos:forHtmlAttribute(cppPreferences.eformsDisplay)}"
+                data-documents-display="${carlos:forHtmlAttribute(cppPreferences.documentsDisplay)}"
+                data-labs-display="${carlos:forHtmlAttribute(cppPreferences.labsDisplay)}"
+                data-measurements-display="${carlos:forHtmlAttribute(cppPreferences.measurementsDisplay)}"
+                data-consultations-display="${carlos:forHtmlAttribute(cppPreferences.consultationsDisplay)}"
+                data-hrm-display="${carlos:forHtmlAttribute(cppPreferences.hrmDisplay)}"
+                data-allergies-display="${carlos:forHtmlAttribute(cppPreferences.allergiesDisplay)}"
+                data-medications-display="${carlos:forHtmlAttribute(cppPreferences.medicationsDisplay)}"
+                data-other-meds-display="${carlos:forHtmlAttribute(cppPreferences.otherMedsDisplay)}"
+                data-risk-factors-display="${carlos:forHtmlAttribute(cppPreferences.riskFactorsDisplay)}"
+                data-family-hx-display="${carlos:forHtmlAttribute(cppPreferences.familyHxDisplay)}"
+                data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
+                data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
+                data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-qjfBFWyf73cFlWDIiRjySvjNjLXROzEkpbwFO+criFteyo5k4UC0Q1lrzsiHNvQe"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-/j2c/QJT3b2+5++S9W3BCMwWOF4uWsJeIF20fdbhtAxL5BhTJalEGvSRkZQJx9th"></script>
+        <% if (chartSpaceNotesOnly) { %>
+        <style>
+            .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
+            .chartspace-notes #cppBoxes { display: none !important; }
+            .chartspace-notes #navigation-layout { display: block !important; }
+            .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+        </style>
+        <% } %>
     </head>
-    <body id="body" class="encounter-layout">
+    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>
@@ -661,8 +405,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
     </div>
     <!-- hovering divs -->
     <div id="showEditNote" class="showEdContent">
-        <form id="frmIssueNotes" action="" method="post"
-              onsubmit="return updateCPPNote();">
+        <form id="frmIssueNotes" action="" method="post">
             <input type="hidden" id="reloadUrl" name="reloadUrl" value="">
             <input type="hidden" id="containerDiv" name="containerDiv" value="">
             <input type="hidden" id="issueChange" name="issueChange" value="">
@@ -775,19 +518,19 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                         type="image"
                         src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
                         title='<fmt:message key="encounter.Index.btnCopy"/>'
-                        onclick="copyCppToCurrentNote(); return false;"> <input type="image"
+                        data-encounter-action="copy"> <input type="image"
                                                                    src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
                                                                    title='<fmt:message key="encounter.Index.btnArchive"/>'
-                                                                   onclick="$('archived').value='true';"
+                                                                   data-encounter-action="archive"
                                                                    style="padding-right: 10px;">
 				<input type="image"
                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
                        title='<fmt:message key="encounter.Index.btnSignSave"/>'
-                       onclick="$('archived').value='false';" style="padding-right: 10px;">
+                       data-encounter-action="save" style="padding-right: 10px;">
 				<input type="image"
                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
                        title='<fmt:message key="global.btnExit"/>'
-                       onclick="this.focus();if($('channel'))$('channel').style.visibility='visible';$('showEditNote').style.display='none';return false;">
+                       data-encounter-action="cancel">
 			</span>
                 <label for="position">
                     <fmt:message key="encounter.Index.btnPosition"/>
@@ -820,7 +563,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
         <h3 style="margin-bottom: 5px; text-align: center;">
             <fmt:message key="encounter.Index.PrintDialog"/>
         </h3>
-        <form id="frmPrintOps" action="" onsubmit="return false;">
+        <form id="frmPrintOps" action="">
             <table id="printElementsTable">
                 <tr>
                     <td><input type="radio" id="printopSelected" name="printop"
@@ -831,7 +574,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                            objectName="_newCasemgmt.cpp" rights="r" reverse="false">
                             <button type="button" class="print-section-toggle" id="imgPrintCPP" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
-                                    onclick="return printInfo(this, 'printCPP');">
+                                    data-print-info="printCPP">
                                 <img alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
                                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.cpp.title"/>
@@ -848,7 +591,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                            objectName="_rx" rights="r" reverse="false">
                             <button type="button" class="print-section-toggle" id="imgPrintRx" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
-                                    onclick="return printInfo(this, 'printRx');">
+                                    data-print-info="printRx">
                                 <img alt="<fmt:message key="encounter.togglePrintRx.title"/>"
                                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Rx.title"/>
@@ -863,7 +606,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                            objectName="_lab" rights="r" reverse="false">
                             <button type="button" class="print-section-toggle" id="imgPrintLabs" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
-                                    onclick="return printInfo(this, 'printLabs');">
+                                    data-print-info="printLabs">
                                 <img alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
                                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Labs.title"/>
@@ -878,7 +621,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                            objectName="_prevention" rights="r" reverse="false">
                             <button type="button" class="print-section-toggle" id="imgPrintPreventions" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
-                                    onclick="return printInfo(this, 'printPreventions');">
+                                    data-print-info="printPreventions">
                                 <img alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
                                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Preventions.title"/>
@@ -893,7 +636,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                            objectName="_allergy" rights="r" reverse="false">
                             <button type="button" class="print-section-toggle" id="imgPrintAllergies" aria-pressed="false"
                                     title="<fmt:message key="encounter.print.title"/>"
-                                    onclick="return printInfo(this, 'printAllergies');">
+                                    data-print-info="printAllergies">
                                 <img alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
                                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
                             </button>&nbsp;<fmt:message key="encounter.Allergies.title"/>
@@ -906,7 +649,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                value="dates">
                         <fmt:message key="encounter.Index.PrintDates"/>&nbsp;<a
                                 style="font-variant: small-caps;" href="#"
-                                onclick="return printToday(event);"><fmt:message key="encounter.Index.PrintToday"/></a></td>
+                                data-encounter-action="today"><fmt:message key="encounter.Index.PrintToday"/></a></td>
                     <td></td>
                 </tr>
             </table>
@@ -918,7 +661,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             <img src="${carlos:forHtmlAttribute(ctx)}/images/cal.gif"
                  id="printStartDate_cal" alt="calendar">&nbsp;<input
                 type="text" id="printStartDate" name="printStartDate"
-                ondblclick="this.value='';"
+                data-clear-date
                 style="font-style: italic; border: 1px solid #7682b1; width: 125px; background-color: #FFFFFF;"
                 readonly value=""><br>
             <div style="float: left; margin-left: 5px; width: 30px;">
@@ -928,19 +671,19 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             <img src="${carlos:forHtmlAttribute(ctx)}/images/cal.gif"
                  id="printEndDate_cal" alt="calendar">&nbsp;<input type="text"
                                                                    id="printEndDate" name="printEndDate"
-                                                                   ondblclick="this.value='';"
+                                                                   data-clear-date
                                                                    style="font-style: italic; border: 1px solid #7682b1; width: 125px; background-color: #FFFFFF;"
                                                                    readonly value=""><br>
             <div style="margin-top: 5px; text-align: center">
                 <input type="submit" id="printOp" style="border: 1px solid #7682b1;"
-                       value="Print" onclick="return printNotes();">
+                       value="Print" data-encounter-action="print">
 
                 <input type="submit" id="cancelprintOp"
                        style="border: 1px solid #7682b1;" value="Cancel"
-                       onclick="$('printOps').style.display='none';"> <input
+                       data-encounter-action="hide"> <input
                     type="submit" id="clearprintOp" style="border: 1px solid #7682b1;"
                     value="Clear"
-                    onclick="$('printOps').style.display='none'; return clearAll(event);">
+                    data-encounter-action="clear">
             </div>
 
         </form>

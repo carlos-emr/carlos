@@ -28,26 +28,12 @@
       * Include this fragment exactly once per page — duplicate includes
         load csrfTokenFetch.js twice and register two DOMContentLoaded
         handlers (idempotent, but wasteful).
-      * Content-Security-Policy: the bootstrap below is an INLINE script, so
-        a page that sets a script-src without 'unsafe-inline' silently gets
-        no CSRF token and every save fails with an error the user never
-        sees. Such a page must generate a nonce, put 'nonce-<value>' in its
-        own script-src, and expose the same value as the "cspNonce" request
-        attribute BEFORE this include. The nonce attribute is then emitted
-        here; pages that set no attribute are unaffected.
+      * Pages with a nonce-based policy may supply cspNonce for both linked scripts.
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script type="text/javascript"
-        src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js" integrity="sha384-pZaj0rqzf38rkMcnDhrFw1K6rYVxzcPEBElDjzYVTEFIOAE011v3JRtweD8SQYBv"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"></script>
 <input type="hidden" name="CSRF-TOKEN" value="">
-<%-- Emitted only when the including page published a nonce; otherwise absent, as before. --%>
-<script<%= request.getAttribute("cspNonce") == null ? ""
-        : " nonce=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
-                String.valueOf(request.getAttribute("cspNonce"))) + "\"" %>>
-    window.csrfTokenReady = null;
-    document.addEventListener("DOMContentLoaded", function () {
-        window.csrfTokenReady =
-            fetchCsrfToken('${carlos:forJavaScript(pageContext.request.contextPath)}');
-        window.csrfTokenReady.catch(function () { /* awaiting callers handle it */ });
-    });
-</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenReady.js" integrity="sha384-zIUI3t1r90uFciIDR4MBRAGtGlw/MmovO0/TWbWcTOAAbeIJ0GgQ3OpO8qnr1H+7"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
+        data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"></script>

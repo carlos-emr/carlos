@@ -44,6 +44,8 @@
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 
 
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
@@ -145,6 +147,10 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     // was entered last, so taking it only when it was this chart's still changed the same chart's
     // edit warnings with the order its windows were opened in (issue #4673).
     String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
+    // Note formatting (NoteMarkdown, #4349) is OSCAR 19's opt-in: the clinic property
+    // encounter.render_markdown, then the viewing provider's own "Format notes" setting.
+    boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo());
 
     String dateFormat = "dd-MMM-yyyy H:mm";
     String anotherDateFormat = "dd-MM-yyyy";
@@ -346,15 +352,26 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
             }
 
+            // An encounter note's text may carry Markdown marks (NoteMarkdown, #4349), shown formatted
+            // when formatting is on for this provider; documents, eForms, forms, invoices, history and
+            // email notes are generated text and are always shown as before.
+            boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();
+            String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
             fulltxt = fullTxtFormat.get(pos);
             --pos;
             bgColour = CaseManagementViewAction.getNoteColour(note);
-            if (fulltxt) {
+            if (fulltxt && formattedNote) {
+                // The formatted note, then its stored text in a template: the editor takes the text
+                // from there (renderedNoteText), so the marks survive an edit. Both are escaped.
+                noteStr = "<div class=\"note-md\">" + NoteMarkdown.toHtml(rawNote) + "</div><template class=\"note-src\">"
+                        + SafeEncode.forHtml(rawNote) + "</template>";
+            } else if (fulltxt) {
                 noteStr = noteStr.replaceAll("\n", "<br>");
             } else {
-                length = noteStr.length() > 50 ? 50 : noteStr.length();
-                noteStr = noteStr.substring(0, length);
+                // Cut before escaping, so an entity is never cut in half; without its marks.
+                String shortText = formattedNote ? NoteMarkdown.toPlainText(rawNote) : rawNote;
+                noteStr = SafeEncode.forHtml(shortText.length() > 50 ? shortText.substring(0, 50) : shortText);
             }
 
             boolean editWarn = !note.isSigned() && !note.getProviderNo().equals(provNo);
@@ -428,9 +445,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (note.getNoteId() != null && !"".equals(note.getNoteId()) && note.getNoteId().intValue() == savedId) {
                     found = true;
             %>
-            <script>
-                savedNoteId =<%=note.getNoteId()%>;
-            </script>
             <div class='tool-button print-button'>
                 <%@ include file="/WEB-INF/jsp/casemgmt/notePrintControl.jspf" %>
             </div>
@@ -452,14 +466,14 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                     } else if (fulltxt) {
             %>
             <img title="<fmt:message key="encounter.MinDisplay.title"/>" id='quitImg<%=globalNoteId%>'
-                 alt="<fmt:message key="encounter.MinDisplay.title"/>" onclick="minView(event)"
+                 alt="<fmt:message key="encounter.MinDisplay.title"/>" data-note-action="min"
                  style='float: right; margin-right: 5px; margin-bottom: 3px; margin-top: 2px;'
                  src='<%=ctx %>/encounter/graphics/triangle_up.gif'/>
             <%
             } else {
             %>
             <img title="<fmt:message key="encounter.MaxDisplay.title"/>" id='quitImg<%=globalNoteId%>'
-                 name='fullViewTrigger' alt="Maximize Display" onclick="fullView(event)"
+                 name='fullViewTrigger' alt="Maximize Display" data-note-action="full"
                  style='float: right; margin-right: 5px; margin-top: 2px;'
                  src='<%=ctx %>/encounter/graphics/triangle_down.gif'/>
             <%
@@ -469,8 +483,8 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 {
             %>
             <div style="background-color:#33FFCC; text-align:right">
-                Group Note - Editable note in this <a href="javascript:void(0)"
-                                                      onClick="popupPage(700,1000,'Master1','<%=request.getContextPath()%>/demographic/DemographicEdit?demographic_no=<%=note.getLocation() %>');return false;">client</a>
+                Group Note - Editable note in this <a href="#"
+                                                      data-note-action="client" data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=<%= SafeEncode.forUriComponent(note.getLocation()) %>">client</a>
             </div>
             <%
                 }
@@ -487,7 +501,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                         if (!note.isReadOnly()) {
             %>
             <a title="<fmt:message key="encounter.edit.msgEdit"/>" id="edit<%=globalNoteId%>"
-               href="javascript:void(0)" onclick="<%=editWarn?"noPrivs(event)":"editNote(event)"%> ;return false;"
+               href="#" data-note-action="<%=editWarn ? "noPrivs" : "edit"%>"
                style="float: right; margin-right: 5px;">
                 <fmt:message key="encounter.edit.msgEdit"/>
             </a>
@@ -505,7 +519,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (!note.isReadOnly()) {
             %>
             <a title="<fmt:message key="encounter.edit.msgEdit"/>" id="edit<%=globalNoteId%>"
-               href="javascript:void(0);" onclick="<%=editWarn?"noPrivs(event);":"editNote(event);"%> return false;"
+               href="#" data-note-action="<%=editWarn ? "noPrivs" : "edit"%>"
                style="float: right; margin-right: 5px; ">
                 <fmt:message key="encounter.edit.msgEdit"/>
             </a>
@@ -513,12 +527,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
 
                 if (rx != null) {
-                    String url = "popupPage(700,800,'" + hash + "', '" + request.getContextPath() + "/rx/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo())) + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier())) + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName())) + "');";
+                    String url = request.getContextPath() + "/rx/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo())) + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier())) + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()));
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
-                <a class="links" title="<carlos:encode value='<%= rx.getSpecial() %>' context="htmlAttribute"/>" id="view<%=globalNoteId%>" href="javascript:void(0);"
-                   onclick="<%=url%>" style="float: right; margin-right: 5px; "> <fmt:message key="encounter.view.rxView"/> </a>
+                <a class="links" title="<carlos:encode value='<%= rx.getSpecial() %>' context="htmlAttribute"/>" id="view<%=globalNoteId%>" href="#"
+                   data-note-action="popup" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>" style="float: right; margin-right: 5px; "> <fmt:message key="encounter.view.rxView"/> </a>
             </div>
             <%
                 }
@@ -532,13 +546,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 int hash = Math.abs(winName.hashCode());
 
                 String encodedDispDocNo = SafeEncode.forUriComponent(dispDocNo);
-                url = "popupPage(1000,1200,'" + hash + "', '" + request.getContextPath() + "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + encodedDispDocNo +"');";
-                url = url + "return false;";
+                url = request.getContextPath() + "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + encodedDispDocNo;
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
                 <a class="links" title="<fmt:message key="encounter.view.docView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0)" onclick="<%=url%>" style="float: right; "> <fmt:message key="encounter.view"/> </a>
+                   href="#" data-note-action="document" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>" style="float: right; "> <fmt:message key="encounter.view"/> </a>
             </div>
             <%
             } else { //document note
@@ -549,13 +562,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 int hash = Math.abs(winName.hashCode());
 
                 String encodedDispDocNo = SafeEncode.forUriComponent(dispDocNo);
-                url = "popupPage(1000,1200,'" + hash + "', '" + request.getContextPath() + "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + encodedDispDocNo +"');";
-                url = url + "return false;";
+                url = request.getContextPath() + "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + encodedDispDocNo;
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
                 <a class="links" title="<fmt:message key="encounter.view.docView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0);" onclick="<%=url%>">
+                   href="#" data-note-action="document" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>">
                     <fmt:message key="encounter.view"/>
                 </a>
             </div>
@@ -565,29 +577,28 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (note.isEformData()) {
                     String winName = "eforms" + demographicNo;
                     int hash = Math.abs(winName.hashCode());
-                    String url = "popupPage(700,800,'" + hash + "','" + request.getContextPath() + "/eform/efmshowform_data?appointment=' + appointmentNo + '&fdid=";
+                    String url = request.getContextPath() + "/eform/efmshowform_data?fdid=";
 
                     CaseManagementNoteLink noteLink = note.getNoteLink();
                     if (noteLink != null) url += noteLink.getTableId();
                     else url += note.getNoteId();
 
-                    url += "'); return false;";
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
                 <a class="links" title="<fmt:message key="encounter.view.eformView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0)" onclick="<%=url%>"> <fmt:message key="encounter.view"/> </a>
+                   href="#" data-note-action="eform" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>"> <fmt:message key="encounter.view"/> </a>
             </div>
             <%
             } else if (note.isInvoice()) {
                 String winName = "invoice" + demographicNo;
                 int hash = Math.abs(winName.hashCode());
-                String url = "popupPage(700,800,'" + hash + "','" + request.getContextPath() + SafeEncode.forJavaScriptAttribute(((NoteDisplayNonNote) note).getLinkInfo()) + "'); return false;";
+                String url = request.getContextPath() + ((NoteDisplayNonNote) note).getLinkInfo();
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
                 <a class="links" title="<fmt:message key="encounter.view.eformView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0)" onclick="<%=url%>"> <fmt:message key="encounter.view"/> </a>
+                   href="#" data-note-action="popup" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>"> <fmt:message key="encounter.view"/> </a>
             </div>
             <%
             } else if (note.isEncounterForm()) {
@@ -599,39 +610,34 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
                 String winName = formEntry.getNote().trim() + demographicNo + createdDate;
                 int hash = Math.abs(winName.hashCode());
-                String url = "popupPage(700,800,'"
-                        + hash + "started" + "','"
-                        + request.getContextPath()
+                String url = request.getContextPath()
                         + "/form/forwardshortcutname?formname=" + SafeEncode.forUriComponent(formEntry.getNote())
                         + "&demographic_no=" + SafeEncode.forUriComponent(demographicNo)
-                        + "&formId=" + SafeEncode.forUriComponent(String.valueOf(formEntry.getNoteId()))
-                        + "'); return false;";
+                        + "&formId=" + SafeEncode.forUriComponent(String.valueOf(formEntry.getNoteId()));
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
-                <%-- url is a whole statement built from URI-encoded values: HTML-attribute encoding, not JavaScript-string encoding,
-                     which would escape its own quotes so the link never opened the form (#3941). --%>
                 <a class="links" title="<fmt:message key="encounter.view.eformView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0)" onclick="<carlos:encode value='<%= url %>' context="htmlAttribute"/>"><fmt:message key="encounter.view"/></a>
+                   href="#" data-note-action="form" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>started"><fmt:message key="encounter.view"/></a>
             </div>
             <%
             } else if (note.isEmailNote()) {
-                String url = "viewEmailByLogId(1100,1000,'" + request.getContextPath() + "/admin/ManageEmails?method=resendEmail&logId=" + dispDocNo + "');" + "return false;";
+                String url = request.getContextPath() + "/admin/ManageEmails?method=resendEmail&logId=" + SafeEncode.forUriComponent(dispDocNo);
 							if (fulltxt) {
 								%>
-									<img title='Minimize Display' id='quitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' onclick='minNonEditableNoteView(<%=globalNoteId%>)' src='<%=ctx %>/encounter/graphics/triangle_up.gif'>
+									<img title='Minimize Display' id='quitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' data-note-action="minReadOnly" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>" src='<%=ctx %>/encounter/graphics/triangle_up.gif'>
 								<%
 							} else {
                                 // STRUTS2 TODO - below image MaxDisplay.title might need further setup to be available to the fmt bundle below
                                 // moved over from commit by Italiya 2025-02-10 as part of merging changes during STRUTS2 migration
                                %>
-                                    <img title="<fmt:message key="encounter.MaxDisplay.title"/>" id='fullImg<%=globalNoteId%>' alt="Maximize Display" onclick="fullView(event)" style='float: right;' src='<%=ctx %>/encounter/graphics/triangle_down.gif' />
+                                    <img title="<fmt:message key="encounter.MaxDisplay.title"/>" id='fullImg<%=globalNoteId%>' alt="Maximize Display" data-note-action="full" style='float: right;' src='<%=ctx %>/encounter/graphics/triangle_down.gif' />
                                <%
                             }
                             %>
             <div class="view-links" style="<%=(isMagicNote)?(bgColour):""%>">
                 <a class="links" title="<fmt:message key="encounter.view.docView"/>" id="view<%=globalNoteId%>"
-                   href="javascript:void(0);" onclick="<%=url%>"><fmt:message key="encounter.view"/> </a>
+                   href="#" data-note-action="email" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>"><fmt:message key="encounter.view"/> </a>
             </div>
             <%
                 }
@@ -660,14 +666,14 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                         if (rev != null) {
                             if (globalNoteId.contains("EFORM")) {
                     %>
-                    <a style="color:#ddddff;" href="javascript:void(0)"
-                       onclick="return showHistory('<%=globalNoteId.replace("EFORM","")%>', event);"><carlos:encode value='<%= rev %>' context="html"/>
+                    <a style="color:#ddddff;" href="#"
+                       data-note-action="history" data-note-id="<carlos:encode value='<%= globalNoteId.replace("EFORM","") %>' context="htmlAttribute"/>"><carlos:encode value='<%= rev %>' context="html"/>
                     </a>
                     <%
                     } else {
                     %>
-                    <a style="color:#ddddff;" href="javascript:void(0)"
-                       onclick="return showHistory('<%=globalNoteId%>', event);"><carlos:encode value='<%= rev %>' context="html"/>
+                    <a style="color:#ddddff;" href="#"
+                       data-note-action="history" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>"><carlos:encode value='<%= rev %>' context="html"/>
                     </a>
                     <%
                         }
@@ -688,7 +694,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (!note.isEmailNote() && largeNote(noteStr)) {
             %>
             <img title="<fmt:message key="encounter.MinDisplay.title"/>" id='bottomQuitImg<%=globalNoteId%>'
-                 alt="<fmt:message key="encounter.MinDisplay.title"/>" onclick="minView(event)"
+                 alt="<fmt:message key="encounter.MinDisplay.title"/>" data-note-action="min"
                  style='float: right; margin-right: 5px; margin-bottom: 3px;'
                  src='<%=ctx %>/encounter/graphics/triangle_up.gif'/>
             <%
@@ -707,7 +713,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                         <%
                             if (rev != null) {
                         %>
-                        <a href="javascript:void(0)" onclick="return showHistory('<%=globalNoteId%>', event);"><carlos:encode value='<%= rev %>' context="html"/>
+                        <a href="#" data-note-action="history" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>"><carlos:encode value='<%= rev %>' context="html"/>
                         </a>
                         <%
                         } else {
@@ -856,17 +862,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     }
 %>
 
-<script type="text/javascript">
-    // Appended batches must not discard the bounds of notes already rendered.
-    maxNcId = <%=offset%> > 0 ? Math.max(typeof maxNcId === "number" && isFinite(maxNcId) ? maxNcId : 0, <%=maxId%>) : <%=maxId%>;
-    // Batch size for notesLoader() in newCaseManagementView.js.jsp. It is the only way the
-    // client can tell an exhausted chart from a full batch: this fragment always emits these
-    // bootstrap scripts, so even a zero-note response has a non-empty body. Without it the
-    // scroll poll keeps requesting higher and higher offsets and the throbber never clears.
-    notesLastBatchSize = <%=noteSize%>;
-</script>
-
-
 <%
     boolean renderMoreNotesScript = request.getAttribute("moreNotes") == null;
     boolean hasNoteLock = casemgmtNoteLock != null;
@@ -905,139 +900,25 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
         noteBody = request.getParameter("noteBody").replaceAll("<br>|<BR>", "\n");
     }
 %>
-<script type="text/javascript">
-    // Attach fullView click listeners to collapsed notes. Runs on every render
-    // (initial load and paginated "load more"), so this sits outside the
-    // moreNotes-gated block below.
-    var unLockedNoteIds = [<%
-        for (Iterator<Integer> iterator = unLockedNotes.iterator(); iterator.hasNext();) {
-            Integer num = iterator.next();
-            out.print(num);
-            if (iterator.hasNext()) {
-                out.print(", ");
-            }
-        }
-    %>];
-    unLockedNoteIds.forEach(function(id) {
-        var el = document.getElementById('n' + id);
-        if (el) {
-            el.addEventListener('click', fullView);
-        } else {
-            // Element should exist — eligibility predicate above must match DOM emission.
-            console.warn('ChartNotesAjax: missing DOM node n' + id + ' for fullView click handler');
-        }
-    });
-</script>
-
-<% if (renderMoreNotesScript) { %>
-<script type="text/javascript">
-    caseNote = "caseNote_note" + "<%=savedId%>";
-    //save initial note to determine whether save is necessary
-    if (document.getElementById(caseNote)) {
-        origCaseNote = document.getElementById(caseNote).value;
-    }
-
-    if (<%= noteLocked %>) {
-        alert("Another user is currently editing this note.  Please try again later.");
-    }
-
-    if (<%= noteLockedBySameUser %>) {
-        var viewEditedNote = confirm("You have started to edit this note in another window at <carlos:encode value='<%= noteLockIpAddress %>' context="javaScript"/>.\nDo you wish to continue?");
-        if (viewEditedNote) {
-            doscroll();
-            var params = "method=updateNoteLock&demographicNo=" + demographicNo;
-            jQuery.ajax({
-                type: "POST",
-                url: chartActionUrl("/CaseManagementEntry"),
-                data: params,
-                success: function () {
-                    //force save when exiting chart in case we loaded edited note in other chart
-                    origCaseNote += ".";
-                    tmpSaveNeeded = true;
-                }
-            });
-        } else {
-            window.close();
-        }
-    }
-
-    jQuery(document).ready(function () {
-        if ('<%=singleLineFormat%>' == 'true') {
-            // The provider's single-line format: fold each shortened (stale) note onto one line with its
-            // date. These notes carry the Maximize image (name fullViewTrigger). Clicking it twice, to expand
-            // the note and fold it again, stopped working when fullViewById began adding a Minimize image of
-            // its own beside it: the second click hit the Maximize image and expanded the note again.
-            jQuery("img[name='fullViewTrigger'][id^='quitImg']").each(function () {
-                minStaleNoteView(this.id.substring('quitImg'.length));
-            });
-        }
-    });
-
-    document.forms["caseManagementEntryForm"].noteId.value = "<%=savedId%>";
-
-    // The chart render owns its message; asynchronous fragments never borrow another window's bean.
-    var encounterMessage = typeof pendingEncounterMessage === 'string'
-        ? pendingEncounterMessage : "";
-    if (encounterMessage && document.getElementById(caseNote)) {
-        document.getElementById(caseNote).value += "\n\n" + encounterMessage;
-        if (typeof pendingEncounterMessage === 'string') pendingEncounterMessage = '';
-    }
-<% if (noteBody != null) { %>
-    document.getElementById(caseNote).value += "\n\n<carlos:encode value='<%= noteBody %>' context="javaScript"/>";
-<% } %>
-
-    // Existing note: flag note_edit as "existing". New note: init newNoteIdx.
-    if (<%= found %>) {
-        document.forms["caseManagementEntryForm"].note_edit.value = "existing";
-    } else {
-        document.forms["caseManagementEntryForm"].newNoteIdx.value = <%=savedId%>;
-    }
-
-    setupNotes();
-    jQuery('#' + caseNote).on('keyup', monitorCaseNote);
-    jQuery('#' + caseNote).on('paste', function(e) {
-        // Let the paste happen first, then resize
-        setTimeout(adjustCaseNote, 0);
-    });
-
-    document.getElementById(caseNote).addEventListener('click', getActiveText);
-
-    //flag for determining if we want to submit case management entry form with enter key pressed in auto completer text box
-    var submitIssues = false;
-    noteIssuesChanged = false;
-
-<%
-    // Template names are not patient data; a bean that never set up an encounter carries none.
-    List<String> templateNames = bean.templateNames != null ? bean.templateNames : List.of();
-    for (int j = 0; j < templateNames.size(); j++) {
-        String encounterTmp = templateNames.get(j);
-        encounterTmp = SafeEncode.forJavaScript(encounterTmp);
-%>
-    autoCompleted["<%=encounterTmp%>"] = function () { ajaxInsertTemplate("<%=encounterTmp%>"); };
-    autoCompList.push("<%=encounterTmp%>");
-    itemColours["<%=encounterTmp%>"] = "99CCCC";
-<%
-    }
-%>
-    try {
-         new Autocompleter.Local('enTemplate', 'enTemplate_list', autoCompList, {
-             colours: itemColours,
-             afterUpdateElement: menuAction
-         });
-    } catch (error) {
-        console.error("Failed to initialize Autocompleter.Local:", error);
-    }
-
-    //start timer for autosave
-    setTimer();
-
-    reason = "<%=insertReason(request)%>";    //function defined bottom of file
-
-    if (typeof messagesLoaded == 'function') {
-        messagesLoaded('<%=savedId%>');
-    }
-</script>
-<% } %>
+<%-- Each successful batch has a marker, including the zero-note end of a chart.
+     Only the current request may consume its state and start an editor. --%>
+<div hidden data-note-batch data-size="<%=noteSize%>" data-offset="<%=offset%>" data-max-id="<%=maxId%>"
+     data-found="<%=found%>" data-saved-id="<%=savedId%>" data-initial="<%=renderMoreNotesScript%>"
+     data-locked="<%=noteLocked%>" data-same-user="<%=noteLockedBySameUser%>"
+     data-lock-address="<carlos:encode value='<%= noteLockIpAddress %>' context="htmlAttribute"/>" data-single-line="<%=singleLineFormat%>"
+     data-reason="<carlos:encode value='<%= insertReason(request) %>' context="htmlAttribute"/>">
+    <% for (Integer id : unLockedNotes) { %>
+        <span data-unlocked="<%=id%>"></span>
+    <% } %>
+    <% if (noteBody != null) { %>
+        <span data-body="<carlos:encode value='<%= noteBody %>' context="htmlAttribute"/>"></span>
+    <% } %>
+    <% if (renderMoreNotesScript && bean.templateNames != null) {
+        for (String templateName : bean.templateNames) { %>
+        <span data-template="<carlos:encode value='<%= templateName %>' context="htmlAttribute"/>"></span>
+    <%  }
+       } %>
+</div>
 
 <%!
     /*
@@ -1063,7 +944,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
             encounterText = "\n[" + apptDate + " .: " + reason + "]\n";
         }
 
-        encounterText = SafeEncode.forJavaScript(encounterText);
         return encounterText;
     }
 

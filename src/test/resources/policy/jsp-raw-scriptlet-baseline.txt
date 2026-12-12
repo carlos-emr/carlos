@@ -19,7 +19,7 @@
 19	0	src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp
 13	0	src/main/webapp/WEB-INF/jsp/admin/demographicmergerecord.jsp
 8	0	src/main/webapp/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
-3	0	src/main/webapp/WEB-INF/jsp/admin/echartDisplaySettings.jsp
+4	0	src/main/webapp/WEB-INF/jsp/admin/echartDisplaySettings.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/facility/EditFacility.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/facility/ListFacilities.jsp
@@ -168,8 +168,8 @@
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
-17	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
-113	5	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp
+15	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
+100	3	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp
 3	0	src/main/webapp/WEB-INF/jsp/casemgmt/IssueSearch.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/allergies.jsp
 6	0	src/main/webapp/WEB-INF/jsp/casemgmt/attachClient.jsp
@@ -177,14 +177,14 @@
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/client_history.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/client_history_printPreview.jsp
 5	0	src/main/webapp/WEB-INF/jsp/casemgmt/current_issues.jsp
-2	0	src/main/webapp/WEB-INF/jsp/casemgmt/displayNote.jsp
+1	0	src/main/webapp/WEB-INF/jsp/casemgmt/displayNote.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/encounterLayout.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/historyview.jsp
 105	0	src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp
-3	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp
+2	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp
 1	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.js.jsp
-32	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp
+13	0	src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/notePrintControl.jspf
@@ -624,7 +624,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
 5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
-61	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
+71	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
@@ -729,7 +729,6 @@
 3	0	src/main/webapp/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp
 2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
-1	0	src/main/webapp/WEB-INF/jspf/csrf-token.jspf
 23	0	src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf
 5	0	src/main/webapp/WEB-INF/jspf/lab-embedded-pdf-preview.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

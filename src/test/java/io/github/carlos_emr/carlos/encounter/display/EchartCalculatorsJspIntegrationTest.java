@@ -118,7 +118,10 @@ class EchartCalculatorsJspIntegrationTest {
         assertThat(menu.select("a, [href]")).isEmpty();
 
         String sexAndAge = "?sex=F&age=" + SafeEncode.forUriComponent(patient.getAge());
-        assertThat(entries.eachAttr("onclick")).containsExactly(
+        assertThat(menu.select("[onclick]")).isEmpty();
+        assertThat(entries).extracting(entry -> new CalculatorButton(
+                Integer.parseInt(entry.attr("data-height")), Integer.parseInt(entry.attr("data-width")),
+                entry.attr("data-url"), entry.attr("data-window"), entry.attr("data-external"))).containsExactly(
                 opens(650, 775, "https://www.mcw.edu/calculators/body-mass-index", "BodyMassIndex"),
                 opens(525, 775, JspRenderServer.CONTEXT_PATH
                         + "/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction" + sexAndAge,
@@ -252,11 +255,11 @@ class EchartCalculatorsJspIntegrationTest {
                 .document();
     }
 
-    /** The handler ChartNotes.jsp prints for one drop-down entry, as the browser reads the attribute. */
-    private static String opens(int height, int width, String address, String windowName) {
-        // The last argument marks an outside site, which the chart opens without an opener.
-        return "return openChartCalculator(%d, %d, '%s', '%s', %b);".formatted(height, width, script(address),
-                windowName, address.startsWith("https://"));
+    private record CalculatorButton(int height, int width, String address, String windowName, String external) {
+    }
+
+    private static CalculatorButton opens(int height, int width, String address, String windowName) {
+        return new CalculatorButton(height, width, address, windowName, String.valueOf(address.startsWith("https://")));
     }
 
     /** The handler calculators.jsp prints for one list entry, as the browser reads the attribute. */

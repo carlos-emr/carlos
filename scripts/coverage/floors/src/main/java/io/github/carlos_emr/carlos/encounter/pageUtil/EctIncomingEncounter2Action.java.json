@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounter2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8942d44064f28b4018f1c485c064ef992f586165"
+  },
+  "evidenceSha256": "96bae6e6541348389c30d5f95ac0743be4dfdbe006b694d6fac6a094af09106b"
+}

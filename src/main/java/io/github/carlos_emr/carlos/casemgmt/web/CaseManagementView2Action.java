@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
@@ -75,6 +76,7 @@ import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -1204,7 +1206,21 @@ public class CaseManagementView2Action extends ActionSupport {
         }
         request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
+        request.setAttribute("formattedNote", !raw && isNoteFormattingShown(loggedInInfo, note));
         return "displayNote";
+    }
+
+    /**
+     * Whether the expanded note shows formatted (NoteMarkdown, #4349): OSCAR 19's opt-in, the clinic
+     * property and then the viewing provider's own setting, and only for a note typed in the
+     * encounter. Otherwise it shows as typed, line breaks kept, as on release/2026.08 before.
+     */
+    private boolean isNoteFormattingShown(LoggedInInfo loggedInInfo, CaseManagementNote note) {
+        // The clinic property first: it is off by default, and then no bean or issue is read.
+        return NoteMarkdown.isClinicEnabled()
+                && SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+                        .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())
+                && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
     }
 
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */
@@ -1372,17 +1388,49 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
+        return canReadIssueCode(securityInfoManager(), loggedInInfo, demoNo, code);
+    }
+
+    /**
+     * Whether a login may read the notes of one CPP issue code for a patient: {@code _casemgmt.notes}
+     * read with the optional {@code "_" + code} override, and for the four sections that have one,
+     * the section's {@code _newCasemgmt.*} read. ChartSpace's history boxes (#4349) make the same
+     * check, so a box is closed there exactly when its notes are refused here.
+     *
+     * @param securityInfoManager SecurityInfoManager resolving live active roles and privileges
+     * @param loggedInInfo        LoggedInInfo the signed-in user
+     * @param demoNo              String the patient
+     * @param code                String the CPP issue code, such as {@code RiskFactors}
+     * @return boolean {@code true} when the issue's notes may be read
+     */
+    public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                           String demoNo, String code) {
         String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
         boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                securityInfoManager(), loggedInInfo, "_casemgmt.notes", "_" + code,
+                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
                 SecurityInfoManager.READ, demoNo);
         return issueAllowed && (sectionPrivilege == null
-                || securityInfoManager().hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
+        return resolveLiveRoleCsv(securityInfoManager(), loggedInInfo);
+    }
+
+    /**
+     * The login's live active role names, trimmed and joined by commas, set on the note list's
+     * criteria as the legacy list sets them ({@code NoteSelectionCriteria.setUserRole}). No note
+     * selection reads them: notes are chosen by program and by the role each note was written under.
+     * ChartSpace's note search (#4349) passes the same names, which there only separate its cache
+     * entries.
+     *
+     * @param securityInfoManager SecurityInfoManager resolving live active roles
+     * @param loggedInInfo        LoggedInInfo the signed-in user
+     * @return String the role names, comma-separated; empty when the login has none
+     */
+    public static String resolveLiveRoleCsv(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
         StringJoiner joiner = new StringJoiner(",");
-        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager().getRoles(loggedInInfo)) {
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager.getRoles(loggedInInfo)) {
             if (StringUtils.isNotBlank(role.getRoleName())) {
                 joiner.add(role.getRoleName().trim());
             }

@@ -37,7 +37,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp',
-  'WEB-INF/jsp/casemgmt/newEncounterLayout.jsp',
   'WEB-INF/jsp/documentManager/addedithtmldocument.jsp',
   'WEB-INF/jsp/documentManager/annotateDocument.jsp',
   'WEB-INF/jsp/documentManager/documentReport.jsp',
@@ -47,7 +46,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp',
   'WEB-INF/jsp/oscarMDS/Index.jsp',
   'WEB-INF/jsp/schedule/scheduletemplateapplying.jsp',
-  'WEB-INF/jspf/csrf-token.jspf',
 ]);
 
 function listJsps(dir, out = []) {

@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+'use strict';
+
+const {createHash} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const web = 'src/main/webapp/';
+const views = [
+  'docs/chartspace/chartspace-mockup.html',
+  ...[
+    'admin/echartDisplaySettings.jsp',
+    'casemgmt/ChartNotes.jsp',
+    'casemgmt/ChartNotesAjax.jsp',
+    'casemgmt/close.jsp',
+    'casemgmt/displayNote.jsp',
+    'casemgmt/forward.jsp',
+    'casemgmt/newCaseManagementView.jsp',
+    'casemgmt/newEncounterHeader.jsp',
+    'casemgmt/newEncounterLayout.jsp',
+    'casemgmt/newNavigation.jsp',
+    'casemgmt/noteIssueList.jsp',
+    'casemgmt/notePrintControl.jspf',
+    'casemgmt/rightColumn.jsp',
+    'chartspace/chartSpace.jsp',
+    'encounter/Index2.jsp',
+    'includes/global-head.jspf',
+    'includes/spinner.jspf',
+    'provider/providerpreference.jsp'
+  ].map(name => web + 'WEB-INF/jsp/' + name),
+  web + 'WEB-INF/jspf/carlos-phone-input.jspf',
+  web + 'WEB-INF/jspf/csrf-token.jspf',
+  web + 'js/newCaseManagementView.js.jsp'
+];
+
+// These three same-origin endpoints still generate a different program for each request.
+const dynamic = new Set(['/csrfguard', '/casemgmt/ViewNewEncounterLayoutJs', '/js/newCaseManagementView.js.jsp']);
+
+function integrity(file) {
+  return 'sha384-' + createHash('sha384').update(fs.readFileSync(path.join(root, file))).digest('base64');
+}
+
+function asset(view, src) {
+  const url = src.split('?')[0].replace(/^(?:\$\{[^}]+\}|<%=.*?%>)/, '');
+  if (dynamic.has(url)) return null;
+  if (view.endsWith('.html')) return path.join(path.dirname(view), url);
+  if (!/^\/(?:library|js|share)\/[\w./-]+\.js$/.test(url)) throw Error(view + ' has an unknown script ' + src);
+  return web + url.slice(1);
+}
+
+function refresh(view, markup) {
+  // Match through the closing tag since a JSP expression in src may contain '>'.
+  return markup.replace(/<script\b[\s\S]*?<\/script>/gi, tag => {
+    const match = tag.match(/\ssrc="([^"]+)"/);
+    if (!match) throw Error(view + ' contains an inline script');
+    const file = asset(view, match[1]);
+    if (!file) return tag;
+    return tag.replace(/\s+integrity="[^"]*"/, '')
+      .replace(match[0], match[0] + ' integrity="' + integrity(file) + '"');
+  }).replace(/(data-(\w+)-src="([^"]+)"\s+data-\2-integrity=")[^"]*"/g,
+    (_, prefix, name, src) => prefix + integrity(asset(view, src)) + '"');
+}
+
+function check(write = false) {
+  const changed = [];
+  for (const view of views) {
+    const filename = path.join(root, view);
+    const source = fs.readFileSync(filename, 'utf8');
+    const updated = refresh(view, source);
+    if (updated !== source) {
+      changed.push(view);
+      if (write) fs.writeFileSync(filename, updated);
+    }
+  }
+  return changed;
+}
+
+if (require.main === module) {
+  const write = process.argv.includes('--write');
+  const changed = check(write);
+  if (changed.length) {
+    console.log(changed.join('\n'));
+    if (!write) process.exitCode = 1;
+  }
+}
+
+module.exports = {check, views, root, integrity};

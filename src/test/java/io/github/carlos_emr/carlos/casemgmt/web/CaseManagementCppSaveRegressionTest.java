@@ -94,25 +94,15 @@ class CaseManagementCppSaveRegressionTest {
     void shouldScopeFragmentVariables_whenIssueUpdatesRepeat() throws IOException {
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
-        String noteTextAssignment = "var noteTxt = \"${carlos:forJavaScriptBlock(noteTxt)}\";";
-        int noteTextStart = jsp.indexOf(noteTextAssignment);
-        assertThat(noteTextStart).as("the AJAX note-text assignment must exist").isGreaterThanOrEqualTo(0);
-        int fragmentScriptStart = jsp.lastIndexOf("<script type=\"text/javascript\">", noteTextStart);
-        assertThat(fragmentScriptStart).as("the AJAX note text must be inside a script block").isGreaterThanOrEqualTo(0);
-        int fragmentScriptEnd = jsp.indexOf("</script>", fragmentScriptStart);
-        assertThat(fragmentScriptEnd)
-                .as("the AJAX note text must be inside the same script block being tested")
-                .isGreaterThan(noteTextStart);
-        String fragmentScript = jsp.substring(fragmentScriptStart, fragmentScriptEnd + "</script>".length());
-
-        assertThat(fragmentScript)
-                .as("the script containing the AJAX note text may run repeatedly and must isolate all declarations")
-                .containsPattern("<script type=\"text/javascript\">\\s*\\(function \\(\\) \\{")
-                .containsPattern("\\}\\(\\)\\);\\s*</script>")
-                .as("stored clinical text in the fragment must use JavaScript-block encoding")
-                .doesNotContain("fn:escapeXml(noteTxt)")
-                .contains(noteTextAssignment)
-                .contains("${carlos:forJavaScriptBlock(caseManagementEntryForm.caseNote.encounter_type)}");
+        assertThat(jsp)
+                .doesNotContain("<script", "fn:escapeXml(noteTxt)")
+                .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
+                .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
+        String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
+        int initializer = linked.indexOf("function initializeNoteIssues() {");
+        assertThat(initializer).isPositive();
+        assertThat(linked.substring(initializer)).contains("marker.remove();", "var noteTxt = data.noteText;",
+                "completeChangeToView(noteTxt, newId);");
     }
 
     @Test
@@ -221,8 +211,7 @@ class CaseManagementCppSaveRegressionTest {
     @Test
     @DisplayName("the save-on-switch view should HTML-escape the note before splicing it into markup")
     void shouldEscapeNoteText_beforeInsertingSavedNote() throws IOException {
-        // noteIssueList.jsp hands completeChangeToView() the typed note as a JavaScript
-        // string, and the function used to splice it straight into a <span> via
+        // noteIssueList.jsp hands completeChangeToView() the typed note as encoded data, and the function used to splice it straight into a <span> via
         // insertAdjacentHTML/update. With attack-xss off ARGS:noteTxt, that was a DOM XSS.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
 
@@ -297,7 +286,8 @@ class CaseManagementCppSaveRegressionTest {
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
         assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
-        assertThat(jsp)
+        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
+        assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")
                 .contains("noteContainer.id = \"nc\" + maxNcId;")
                 .doesNotContain("$(\"nc\" + origId)");

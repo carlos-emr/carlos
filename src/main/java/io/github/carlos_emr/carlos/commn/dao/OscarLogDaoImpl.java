@@ -53,6 +53,9 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    /** Ids per query in {@link #findReadContentIds}. */
+    static final int READ_BATCH = 500;
+
     /**
      * Leaves the audit rows of refused attempts ({@code LogConst.NORIGHT}) out of the recent-patient
      * lists. Such a row names the patient so the refusal can be found from the chart, but being
@@ -115,6 +118,36 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         List<OscarLog> results = query.getResultList();
 
         return (results);
+    }
+
+    @Override
+    public java.util.Set<String> findReadContentIds(String providerNo, String content, java.util.Collection<String> contentIds) {
+        java.util.Set<String> read = new java.util.HashSet<>();
+        List<String> ids = contentIds == null ? List.of()
+                : contentIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        // The same match as hasRead, for a batch of ids at a time (a bound list stays well within
+        // the database's placeholder limit).
+        for (int from = 0; from < ids.size(); from += READ_BATCH) {
+            Query query = entityManager.createQuery("select distinct x.contentId from " + modelClass.getSimpleName()
+                    + " x where x.action = 'read' and x.providerNo = ?1 and x.content = ?2 and x.contentId in ?3");
+            query.setParameter(1, providerNo);
+            query.setParameter(2, content);
+            query.setParameter(3, ids.subList(from, Math.min(ids.size(), from + READ_BATCH)));
+            @SuppressWarnings("unchecked")
+            List<String> found = query.getResultList();
+            read.addAll(found);
+        }
+        // The database may match an id stored in another case (as hasRead's comparison does), so
+        // answer with the ids as they were given: a caller looks its own ids up in the result.
+        java.util.Set<String> matched = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        matched.addAll(read);
+        java.util.Set<String> answer = new java.util.HashSet<>();
+        for (String id : ids) {
+            if (matched.contains(id)) {
+                answer.add(id);
+            }
+        }
+        return answer;
     }
 
     @Override

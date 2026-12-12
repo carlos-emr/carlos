@@ -16,11 +16,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.util.Collections;
 import java.util.List;
+
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -62,6 +66,54 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
 
         assertThat(document.getElementsByTagName("name").item(0).getTextContent()).isEqualTo("Alice");
         verify(rs, never()).close();
+    }
+
+    @Test
+    void shouldRoundTripVascularTrackerColumns_whenTheirNamesStartWithDigits() throws Exception {
+        var forms = mock(EncounterFormDao.class);
+        when(forms.findByFormTable("formVTForm")).thenReturn(List.of(new EncounterForm()));
+        registerMock(EncounterFormDao.class, forms);
+        var rs = mock(ResultSet.class);
+        var metadata = mock(ResultSetMetaData.class);
+        when(rs.getMetaData()).thenReturn(metadata);
+        when(rs.next()).thenReturn(true, false);
+        var columns = List.of("ID", "demographic_no", "formEdited", "24UAValue", "24UADate", "24UAComments", "notes");
+        var values = List.of("1", "999", "2026-01-02", "0", "2026-01-01", " FAKE <5 & >2 ", "retained");
+        when(metadata.getColumnCount()).thenReturn(columns.size());
+        for (int i = 0; i < columns.size(); i++) {
+            when(metadata.getColumnName(i + 1)).thenReturn(columns.get(i));
+            when(rs.getString(i + 1)).thenReturn(values.get(i));
+        }
+
+        Document document = JDBCUtil.toDocument(rs);
+        assertThat(document.getElementsByTagName("notes").getLength()).isOne();
+        var output = new ByteArrayOutputStream();
+        XmlUtils.createSecureTransformerFactory().newTransformer()
+                .transform(new DOMSource(document), new StreamResult(output));
+        var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(output.toByteArray()),
+                "formVTForm_123_20260102112233.xml");
+        assertThat(request.target().demographicNo()).isEqualTo("123");
+        assertThat(request.values()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
+                "24UAValue", "0", "24UADate", "2026-01-01", "24UAComments", " FAKE <5 & >2 ", "notes", "retained"));
+    }
+
+    @Test
+    void shouldKeepAnOrdinaryColumnElement_andReportAnImportFailure() throws Exception {
+        var forms = mock(EncounterFormDao.class);
+        registerMock(FormXmlImportService.class, new FormXmlImportService(forms));
+        String file = "form_123_20260102112233.xml";
+        byte[] input = """
+                <Results><Row><Column name="ID">ordinary</Column></Row></Results>
+                """.getBytes(StandardCharsets.UTF_8);
+        var fields = java.util.Map.of("Column", "ordinary");
+        when(forms.insertImportedRow("form", "123", "20260102112233", fields))
+                .thenReturn(1L).thenThrow(new IllegalStateException("Database unavailable"));
+
+        JDBCUtil.toDataBase(new ByteArrayInputStream(input), file);
+        verify(forms).insertImportedRow("form", "123", "20260102112233", fields);
+        assertThatThrownBy(() -> JDBCUtil.toDataBase(new ByteArrayInputStream(input), file))
+                .isInstanceOf(JDBCUtil.XmlImportException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
     }
 
     @Test

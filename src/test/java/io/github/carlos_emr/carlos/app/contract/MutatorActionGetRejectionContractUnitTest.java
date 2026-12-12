@@ -154,6 +154,8 @@ import static org.mockito.Mockito.when;
 @Tag("contract")
 @DisplayName("Mutator 2Action GET/HEAD rejection contract")
 class MutatorActionGetRejectionContractUnitTest {
+    private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction";
+    private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction";
 
     /**
      * Unconditional POST-only mutator 2Actions. Each entry is
@@ -370,6 +372,17 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action",
                         "_admin",
+                        "w"),
+                // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
+                // the clinic's.
+                Arguments.of(
+                        CHARTSPACE_LAYOUT,
+                        "_pref",
+                        "w"),
+                // Files a photo from the ChartSpace photo widget as a document (#4349).
+                Arguments.of(
+                        CHARTSPACE_PHOTO,
+                        "_edoc",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action",
@@ -1354,6 +1367,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2Action",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettings2Action",
+                    CHARTSPACE_LAYOUT,
+                    CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action",
                     // appt slice: AppointmentType2Action is the only migrated mutator; the appt
                     // package is
@@ -2002,7 +2017,7 @@ class MutatorActionGetRejectionContractUnitTest {
         try (Stream<Path> paths = Files.walk(sourceRoot)) {
             for (Path source :
                     paths.filter(Files::isRegularFile)
-                            .filter(p -> p.getFileName().toString().endsWith("2Action.java"))
+                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
                             .toList()) {
                 if (Files.readString(source).contains("methodMap.put(")) {
                     found.add(fileToClassName(sourceRoot, source));
@@ -2245,15 +2260,17 @@ class MutatorActionGetRejectionContractUnitTest {
             return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
         }
         if (Set.of(
+                        CHARTSPACE_LAYOUT,
+                        CHARTSPACE_PHOTO,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
                 .contains(actionClass.getName())) {
-            // Constructor-injected Ontario billing actions (INR generate, fee schedule apply):
+            // Constructor-injected ChartSpace and Ontario billing actions:
             // every collaborator but the privilege gate is a tracked mock, so the transaction
             // manager, the import service and every DAO must stay untouched.
             var constructors = actionClass.getConstructors();
-            assertThat(constructors).as("one constructor for the Ontario billing action").hasSize(1);
+            assertThat(constructors).as("one public constructor for %s", actionClass.getName()).hasSize(1);
             Class<?>[] types = constructors[0].getParameterTypes();
             Object[] arguments = new Object[types.length];
             for (int index = 0; index < types.length; index++) {
@@ -2367,13 +2384,20 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEmpty();
     }
 
+    // ChartSpace names its mapped Struts actions by purpose, without a generation number.
+    private static boolean isActionSource(Path source) {
+        String name = source.getFileName().toString();
+        return name.endsWith("2Action.java")
+                || (source.getParent().endsWith("chartspace") && name.endsWith("Action.java"));
+    }
+
     private static List<String> scanCandidates(Path sourceRoot) throws IOException {
         List<String> out = new ArrayList<>();
         List<Path> actionSources;
         try (Stream<Path> paths = Files.walk(sourceRoot)) {
             actionSources =
                     paths.filter(Files::isRegularFile)
-                            .filter(p -> p.getFileName().toString().endsWith("2Action.java"))
+                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
                             .toList();
         }
         for (Path actionSource : actionSources) {

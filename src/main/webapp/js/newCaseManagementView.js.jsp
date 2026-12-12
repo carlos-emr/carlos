@@ -42,6 +42,10 @@
 
     <%@page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
     <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour"%>
+    <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver"%>
+    <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences"%>
+    <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
+    <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
     <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -347,6 +351,17 @@
     var reloadWindows = new Object();
     var updateDivTimer = null;
     var reloadDivUrl;
+    <%-- Family Doctor / Referring Doctor left-column panels this provider's eChart preferences turn
+         on (Family Doctor on and Referring Doctor off by default; EchartDisplayPreference), in display
+         order. Static paths and ids only; navBarLoader() puts them at the top of the left column. --%>
+    <%
+        EchartDisplayPreferences navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+                .resolve(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+    %>
+    var echartDoctorPanels = [<% if (navEchartPrefs.showFamilyDoctor()) { %>
+        {path: "/encounter/displayFamilyDoctor", id: "fDoc"},<% } %><% if (navEchartPrefs.showReferringDoctor()) { %>
+        {path: "/encounter/displayReferringDoctor", id: "rDoc"},<% } %>
+    ];
     var reloadDiv;
     var activeCCWindows = [];
 
@@ -723,18 +738,17 @@
                         fullChart = displayFullChart ? "true" : "false";
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
+                        if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         chartLoaded = true;
                         var qc = $("quickChart");
                         if (displayFullChart) {
                             if (qc) {
                                 qc.textContent = quickChartMsg;
-                                qc.onclick = function () { return viewFullChart(false); }
                             }
                             scrollDownInnerBar();
                         } else {
                             if (qc) {
                                 qc.textContent = fullChartMsg;
-                                qc.onclick = function () { return viewFullChart(true); }
                             }
                             scrollDownInnerBar();
                         }
@@ -1109,7 +1123,7 @@
             {
                 method: 'post',
                 postBody: params,
-                evalScripts: true,
+                evalScripts: false,
                 insertion: 'top',
                 onSuccess: function () {
                     // Runs just before the batch is inserted — see notesCaptureScrollAnchor.
@@ -1134,9 +1148,9 @@
                         notesLastBatchSize = -1;
                         return;
                     }
-                    // CarlosAjax.updater inserts the fragment and runs its scripts before
-                    // it calls onComplete, so notesLastBatchSize already holds the count
-                    // this response rendered.
+                    if (inserted && typeof initializeNoteBatch === 'function') {
+                        initializeNoteBatch(notesContainer);
+                    }
                     if (notesLastBatchSize < 0) {
                         // Nothing rendered: the response never ran ChartNotesAjax.jsp's
                         // scripts (error page, CSRF rejection, login redirect, dropped
@@ -1238,7 +1252,7 @@
         var displayPrefix = ctx + "/encounter/";
         var path = typeof url === "string" ? url.split(/[?#]/)[0] : "";
         var canRetry = path.indexOf(displayPrefix) === 0
-            && /^display(?:Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Pregnancies|Contacts)$/
+            && /^display(?:FamilyDoctor|ReferringDoctor|Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Pregnancies|Contacts)$/
                 .test(path.slice(displayPrefix.length));
         var retryTimeoutMs = 15000;
 
@@ -1331,6 +1345,12 @@
                 ctx + "/encounter/displayEForms?hC=" + Colour.eForms,
             ];
             var leftNavBarTitles = ["preventions", "tickler", "msgs", "docs", "labs", "HRM", "measurements", "consultation", "forms", "eforms"];
+            // Family Doctor / Referring Doctor panels go first in the column, as OSCAR 19 placed its
+            // fDoc/rDoc widgets; which of them this provider sees is decided server-side above.
+            for (var panelIdx = echartDoctorPanels.length - 1; panelIdx >= 0; --panelIdx) {
+                leftNavBar.unshift(ctx + echartDoctorPanels[panelIdx].path + "?hC=" + Colour.contacts);
+                leftNavBarTitles.unshift(echartDoctorPanels[panelIdx].id);
+            }
             var rightNavBar = [
                 ctx + "/encounter/displayDisease?hC=" + Colour.disease,
                 chartActionUrl("/CaseManagementView?hc=") + Colour.familyHistory + "&method=listNotes&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=FamHistory&title=" + famHistoryLabel + "&cmd=FamHistory" + "&appointment_no=" + appointmentNo,
@@ -1503,7 +1523,7 @@
         }
         noteIssueUl += "</ul>";
 
-        var noteInfo = "<div style='width: 50%;text-align: right;float: right;clear: both;'><i>Encounter Date:&nbsp;" + date + "&nbsp;rev<a href='#' onclick='return showHistory(\"" + noteId + "\",event);'>" + revision + "</a></i></div>" +
+        var noteInfo = "<div style='width: 50%;text-align: right;float: right;clear: both;'><i>Encounter Date:&nbsp;" + date + "&nbsp;rev<a href='#' data-note-action='history' data-note-id='" + noteId + "'>" + revision + "</a></i></div>" +
             "<div style='width: 50%;text-align:left;'><label>Editors: </label>" + editorUl + "</div><div style='width:100%'>" + noteIssueUl + "</div>";
 
         $("issueNoteInfo").update(noteInfo);
@@ -2213,7 +2233,7 @@ function updateCPPNote() {
     function resetView(frm, error, e) {
         var parent = Event.element(e).parentNode.id;
         var nId = parent.substr(1);
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
 
         Element.remove(Event.element(e).id);
@@ -2386,7 +2406,7 @@ function updateCPPNote() {
         var pressed = selected ? "aria-pressed='true'" : "aria-pressed='false'";
         return "<button type='button' title='Print' id='print" + id
             + "' " + pressed
-            + " onclick='togglePrint(this.id.substr(5), event)' style='float:right; margin-right:5px; border:0; padding:0; background:transparent; cursor:pointer; line-height:0;'>"
+            + " data-note-action='print' style='float:right; margin-right:5px; border:0; padding:0; background:transparent; cursor:pointer; line-height:0;'>"
             + "<img alt='Toggle Print Note' src='" + ctx + "/encounter/graphics/" + (selected ? "printerGreen.png" : "printer.png") + "'></button>";
     }
 
@@ -2474,24 +2494,24 @@ function updateCPPNote() {
 
         if (!saving) {
             if (largeNote(tmp)) {
-                var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' onclick='minView(event)' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+                var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
                 $(sig).insertAdjacentHTML('beforebegin', btmImg);
             }
 
             var printImg = "print" + nId;
-            var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
             var printimg = notePrintButton(nId);
             var input = "<div id='txt" + nId + "'>" + tmp + "<\/div>";
 
             var func;
             var editWarn = "editWarn" + nId;
             if ($F(editWarn) == "true") {
-                func = "noPrivs(event);";
+                func = "noPrivs";
             } else {
-                func = "editNote(event);";
+                func = "edit";
             }
 
-            var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+            var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
             var editId = "edit" + nId;
 
             $(parent).insertAdjacentHTML('afterbegin', editAnchor);
@@ -2547,7 +2567,7 @@ function updateCPPNote() {
 
         note = escapeNoteText(note).replace(/\n/g, "<br>");
         if (largeNote(note)) {
-            var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + newId + "' alt='Minimize Display' onclick='minView(event)' style='float:right; margin-right:5px; margin-bottom:3px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + newId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
             $(parent).insertAdjacentHTML('afterbegin', btmImg);
         }
 
@@ -2555,7 +2575,7 @@ function updateCPPNote() {
 
         var imgId = "quitImg" + newId;
         var printId = "print" + newId;
-        var img = "<img title='Minimize Display' id='" + imgId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'/>";
+        var img = "<img title='Minimize Display' id='" + imgId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'/>";
         var printimg = notePrintButton(newId);
         if ($(printId) != null) {
             Element.remove(printId);
@@ -2564,12 +2584,12 @@ function updateCPPNote() {
         var func;
         var editWarn = "editWarn" + newId;
         if ($F(editWarn) == "true") {
-            func = "noPrivs(event);";
+            func = "noPrivs";
         } else {
-            func = "editNote(event);";
+            func = "edit";
         }
 
-        var anchor = "<a title='Edit' id='edit" + newId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+        var anchor = "<a title='Edit' id='edit" + newId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
 
         $(parent).insertAdjacentHTML('afterbegin', input);
         $(parent).insertAdjacentHTML('afterbegin', anchor);
@@ -2584,7 +2604,7 @@ function updateCPPNote() {
     // xpandView, which removes the image again. minView and minStaleNoteView both fold a note this way; the
     // markup is here once so the two cannot drift apart or give a note the same image id twice.
     function addExpandImage(txt, nId) {
-        $(txt).insertAdjacentHTML('afterbegin', "<img title='Maximize Display' alt='Maximize Display' id='xpImg" + nId + "' name='expandViewTrigger' onclick='xpandView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_down.gif'>");
+        $(txt).insertAdjacentHTML('afterbegin', "<img title='Maximize Display' alt='Maximize Display' id='xpImg" + nId + "' name='expandViewTrigger' data-note-action='expandNote' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_down.gif'>");
         Element.observe(txt, 'click', xpandView);
     }
 
@@ -2616,8 +2636,7 @@ function updateCPPNote() {
         //$(txt).style.height = divHeight;
 
         var txtId = "txt" + nId;
-        var line = $(txtId).innerHTML.substr(0, 90);
-        line = line.replace(/<br>/g, " ");
+        var line = noteSummaryHtml($(txtId), 90);
         var dateValue = $(dateId) != null ? $(dateId).innerHTML : "";
         dateValue = dateValue.substring(0, dateValue.indexOf(" "));
         line = "<div id='" + date + "' style='width:10%;'><b>" + dateValue + "<\/b><\/div><div id='" + content + "' style='float:left; width:70%;'>" + line + "<\/div>";
@@ -2630,11 +2649,11 @@ function updateCPPNote() {
         var func;
         var editWarn = "editWarn" + nId;
         if ($F(editWarn) === "true") {
-            func = "noPrivs(event);";
+            func = "noPrivs";
         } else {
-            func = "editNote(event);";
+            func = "edit";
         }
-        var anchor = "<a title='Edit' id='edit" + nId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>Edit</a>";
+        var anchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>Edit</a>";
         $(print).insertAdjacentHTML('afterend', anchor);
 
 
@@ -2664,7 +2683,7 @@ function updateCPPNote() {
 
         var dateValue = $("obs" + nId) != null ? $("obs" + nId).innerHTML : "";
         dateValue = dateValue.substring(0, dateValue.indexOf(" "));
-        var line = $("txt" + nId).innerHTML.substr(0, 90).replace(/<br>/g, " ");
+        var line = noteSummaryHtml($("txt" + nId), 90);
         $(txt).style.overflow = "hidden";
         $(txt).setStyle('height', '14px');
         $("txt" + nId).hide();
@@ -2704,7 +2723,7 @@ function updateCPPNote() {
         var content = "c" + nId;
         var date = "d" + nId;
 
-        var imgTag = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var imgTag = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
 
         Element.remove(img);
@@ -2811,8 +2830,8 @@ function updateCPPNote() {
             }
         );
 
-        var imgTag1 = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minNonEditableNoteView(" + nId + ")' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-        const imgTag2 = "<img title='Minimize Display' id='quitImg" + nId + "' alt='Minimize Display' onclick='minNonEditableNoteView(" + nId + ")' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var imgTag1 = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='minReadOnly' data-note-id='" + nId + "' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        const imgTag2 = "<img title='Minimize Display' id='quitImg" + nId + "' alt='Minimize Display' data-note-action='minReadOnly' data-note-id='" + nId + "' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         document.getElementById(img)?.remove();
 
@@ -2834,14 +2853,14 @@ function updateCPPNote() {
         const noteTxtId = "txt" + id;
         const quitImgId = "quitImg" + id;
         $("full" + id).value = "false";
-        const line = $(noteTxtId).innerHTML.substr(0, 50).replace(/<br>/g, " ");
+        const line = noteSummaryHtml($(noteTxtId), 50);
         $(noteTxtId).update(line);
         document.getElementById(quitImgId)?.remove();
 
     const isEmailNote = document.getElementById("emailNote" + id) !== null;
     const observationDivId = "#observation" + id;
     if (isEmailNote) {
-        const maxDisplayImg = "<img title='Maximize Display' id='fullImg" + id + "' alt='Maximize Display' onclick='fullView(event)' style='float: right;' src='" + ctx + "/encounter/graphics/triangle_down.gif' />";
+        const maxDisplayImg = "<img title='Maximize Display' id='fullImg" + id + "' alt='Maximize Display' data-note-action='full' style='float: right;' src='" + ctx + "/encounter/graphics/triangle_down.gif' />";
         $("n" + id).insertAdjacentHTML('afterbegin', maxDisplayImg);
     } else {
         Element.observe(noteTxtId, 'click', fullView);
@@ -2852,7 +2871,7 @@ function updateCPPNote() {
         var txt = Event.element(e).id;
         var nId = txt.substr(1);
 
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
         var divHeight = 14;
         var divSize = "size";
 
@@ -2904,14 +2923,36 @@ function updateCPPNote() {
     var sigCache = "";
 
     /**
-     * Opens an existing clinical note for editing. Replaces the read-only note
-     * display with a textarea, checks/acquires the concurrent edit lock, and
-     * binds keyup, paste, input.autosize, and wheel passthrough handlers.
-     *
-     * @param {Event} e - The click event on the note element
+     * The start of a shown note as escaped HTML for its one-line folded view: its visible text (not
+     * the stored text in a formatted note's template), on one line, cut to max characters. Cutting
+     * text rather than HTML never leaves half a tag or entity (#4349).
      */
+    function noteSummaryHtml(el, max) {
+        var text = "";
+        if (el) {
+            var clone = el.cloneNode(true);
+            var hidden = clone.querySelectorAll ? clone.querySelectorAll("template") : [];
+            for (var i = 0; i < hidden.length; i++) {
+                hidden[i].parentNode.removeChild(hidden[i]);
+            }
+            var breaks = clone.getElementsByTagName("br");
+            while (breaks.length > 0) {
+                breaks[0].parentNode.replaceChild(document.createTextNode(" "), breaks[0]);
+            }
+            text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+        }
+        var div = document.createElement("div");
+        div.textContent = text.substr(0, max);
+        return div.innerHTML;
+    }
+
     // The plain text of a rendered note view: <br> elements as newlines, entities decoded.
     function renderedNoteText(el) {
+        // A formatted note (#4349) keeps its stored text, marks and all, in a template.
+        var source = el.querySelector ? el.querySelector("template.note-src") : null;
+        if (source) {
+            return source.content.textContent;
+        }
         var clone = el.cloneNode(true);
         var breaks = clone.getElementsByTagName("br");
         while (breaks.length > 0) {
@@ -2938,6 +2979,10 @@ function updateCPPNote() {
     }
 
     /**
+     * Opens an existing clinical note for editing. Replaces the read-only note
+     * display with a textarea, checks/acquires the concurrent edit lock, and
+     * binds keyup, paste, input.autosize, and wheel passthrough handlers.
+     *
      * @param {Event} e the click on the note's Edit control
      * @param {string} [storedText] the note's stored text, once read from the server
      * @param {string} [lockHeld] the note whose lock this same click already took or moved to this window. Set on
@@ -3257,7 +3302,7 @@ function updateCPPNote() {
     function viewNote(e) {
         var txt = Event.element(e).id;
         var html;
-        var img = "<img id='quitImg" + txt.substr(1) + "' onclick='collapseView(event)' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img id='quitImg" + txt.substr(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         $(txt).style.height = "auto";
         //html = $(txt).innerHTML;
@@ -3418,6 +3463,7 @@ function updateCPPNote() {
                 evalScripts: true,
                 onSuccess: function (request) {
                     $("notCPP").update(request.responseText);
+                    if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                     var replacementEditor = document.forms["caseManagementEntryForm"];
                     if (replacementEditor && replacementEditor !== caseMgtEntryfrm) {
                         lostNoteLock = false;
@@ -3647,6 +3693,7 @@ function updateCPPNote() {
                         var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
                         if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
                         $(div).update(request.responseText);
+                        if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                         saveConfirmed = String(updatedNoteId) === savedId;
                     },
                     onComplete: function (request) {
@@ -3800,11 +3847,12 @@ function updateCPPNote() {
                         }
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
+                        if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         var qc = $("quickChart");
                         if (fullChart == "true") {
-                            if (qc) { qc.textContent = quickChartMsg; qc.onclick = function () { return viewFullChart(false); } }
+                            if (qc) { qc.textContent = quickChartMsg; }
                         } else {
-                            if (qc) { qc.textContent = fullChartMsg; qc.onclick = function () { return viewFullChart(true); } }
+                            if (qc) { qc.textContent = fullChartMsg; }
                         }
                     },
                     onFailure: function (request) {
@@ -4018,6 +4066,15 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
+    /**
+     * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), and
+     * this window otherwise, including where no distinct top window is reachable.
+     */
+    function encounterWindow() {
+        var top = window.top;
+        return top && top !== window ? top : window;
+    }
+
     function closeEnc(e) {
         Event.stop(e);
         // An unconfirmed save or incoming clinical text must settle before Close discards the editor.
@@ -4032,11 +4089,11 @@ function updateCPPNote() {
                 || (observationDate && origObservationDate != observationDate.value) || noteIssuesChanged) {
             if (confirm(closeWithoutSaveMsg)) {
                 clearAutoSaveTimer();
-                window.close();
+                encounterWindow().close();
             }
         } else {
             clearAutoSaveTimer();
-            window.close();
+            encounterWindow().close();
         }
 
         return false;
@@ -4451,7 +4508,7 @@ function updateCPPNote() {
                 var issuesChanged;
                 var captured = true;
                 ajaxRequest = CarlosAjax.updater({success: div}, url, {
-                    evalScripts: true, postBody: p,
+                    evalScripts: false, postBody: p,
                     // The updater calls onSuccess before replacing the fragment. Capture
                     // the latest unsaved choices by patient-issue id, since edit rebuilds
                     // the checklist from the persisted note and may reorder its indexes.
@@ -4476,6 +4533,7 @@ function updateCPPNote() {
                     onComplete: function (response) {
                         try {
                             if (captured && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
+                                if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                                 if (selectedIssues) {
                                     frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
                                         var id = checkbox.getAttribute('data-issue-id');
@@ -5008,7 +5066,7 @@ function autoSave() {
 
     var autoSaveTimer;
     function setTimer() {
-        autoSaveTimer = setTimeout("backup()", 5000);
+        autoSaveTimer = setTimeout(backup, 5000);
     }
 
     function clearAutoSaveTimer() {

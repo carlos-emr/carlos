@@ -64,7 +64,7 @@ class ChartNotesPatientIsolationUnitTest {
     @DisplayName("should build the Browse Notes popup from the request's own, encoded patient")
     void shouldBuildBrowseNotesLink_fromTheRequestPatient() throws IOException {
         String source = source();
-        int target = source.indexOf("ViewNoteBrowser");
+        int target = source.indexOf("data-note-action=\"browser\"");
         assertThat(target).isNotNegative();
         int start = source.lastIndexOf("<button", target);
         int end = source.indexOf('>', target);
@@ -75,7 +75,7 @@ class ChartNotesPatientIsolationUnitTest {
         String browseButton = source.substring(start, end + 1);
 
         assertThat(browseButton)
-                .contains("demographic_no=${carlos:forJavaScriptAttribute(carlos:forUriComponent(chartPatientNo))}")
+                .contains("data-patient=\"${carlos:forHtmlAttribute(chartPatientNo)}\"")
                 .doesNotContain("bean.");
         assertThat(source)
                 .contains("chartPatientNo = EncounterPatientContext.requireDemographicNo(request);")

@@ -171,6 +171,22 @@ registrations remain another runtime caller.
   import allowlist for Growth. Do not remove it or shared JDBC lifecycle cleanup
   while these and other modules still depend on them.
 
+### Numeric field names in form archives
+
+When `save_as_xml=true`, the Vascular Tracker includes `24UAValue`, `24UADate`
+and `24UAComments` in its XML copy. XML element names cannot start with a digit.
+The writer puts the physical name in an attribute, for example
+`<Column name="24UAValue">0</Column>`. Ordinary fields keep their existing tags.
+The importer recognizes the attribute only for digit-leading names and checks the
+field against the registered table's physical columns. The archive filename still
+supplies the patient number and edit time. Restore these files with a reader
+that supports the numeric fields. Earlier readers cannot restore them correctly.
+
+A successful form update confirms the database write. It does not confirm the
+optional XML copy. After enabling archives, verify that the form's file exists
+and includes the measurement, date and comment. The change applies to future
+copies and does not reconstruct previously missing files.
+
 ## Growth slice
 
 `FormGrowth0To36` maps all 131 existing columns: ID, patient/provider, dates,

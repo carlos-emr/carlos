@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a346e0baa6ab1e7ec204be1282a1849e8c3951f5",
+  "comparisonSha256": "88ff7e14ef2ddd643b73f77759c26089267a2d8d0fbce7136450449a2d617cec",
+  "baselineCommit": "4c46696df5cdbe7a7b1ca682b6f1ddabc8db1912",
+  "baselineSourceTree": "a346e0baa6ab1e7ec204be1282a1849e8c3951f5",
+  "baselineReportSha256": "eecc9621b545a230734b3778226e3ca8504292e8721bd4267f35c9891d44d4e9",
+  "baselineLane": "Local JaCoCo run at 4c46696df5c (OpenJDK 25): mvn test jacoco:report -Dtest='ChartSpaceBlock2ActionIntegrationTest,ChartSpaceBlock2ActionUnitTest,ChartSpaceHeaderViewModelAssemblerUnitTest,ChartSpaceNoteSearch2ActionUnitTest,ChartSpacePhoto2ActionUnitTest,ChartSpaceRequestValidatorUnitTest,EchartCalculatorsJspIntegrationTest,EchartDisplayJspContractUnitTest,EchartDisplayPreferenceIntegrationTest,EchartDisplayPreferencePersisterUnitTest,EchartDisplayPreferenceResolverUnitTest,EchartDisplayPreferenceUnitTest,EchartDisplaySettings2ActionUnitTest,MutatorActionGetRejectionContractUnitTest,ViewChartSpace2ActionIntegrationTest,ViewChartSpace2ActionUnitTest' -Dgroups=, every test class that names one of the four sources. Re-measures them after the note search's program-domain check and the admin Ocean echo fix; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 526,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceHeaderViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceRequestValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorsJspIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayJspContractUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceUnitTest"
+  ],
+  "baselineTestReportsSha256": "a9570f4b728ed45ab8f6577111d7e40ec37fd6cbfdb45ee0825fdf32be7d13a7",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/EchartDisplaySettings2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "afc43812da3195033f6e4e6b46383be9366e2879"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearch2Action.java": {
+      "lines": 87.8048780487805,
+      "instructions": 89.78494623655914,
+      "branches": 78.57142857142857,
+      "sourceBlob": "51e0526390580ac59f6494bcf6052580384934a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRequestValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c43524aedf86fd6ebbb4076649758b7b156698df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreference.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5574ad3af5c93e306d357ed43f8230a9c293a57c"
+    }
+  }
+}

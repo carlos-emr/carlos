@@ -66,7 +66,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *       {@code /ws/oauth/authorize}.</li>
  *   <li>{@code X-Frame-Options: SAMEORIGIN} — clickjack protection (replaces the removed ESAPI ClickjackFilter)</li>
  *   <li>{@code X-Permitted-Cross-Domain-Policies: none} — blocks Flash/Acrobat cross-domain data loading</li>
- *   <li>{@code Permissions-Policy: camera=(), microphone=(), geolocation=()} — restricts unused browser APIs</li>
+ *   <li>{@code Permissions-Policy: camera=(), microphone=(), geolocation=()} — restricts unused browser APIs
+ *       ({@code camera=(self)} on a GET of the ChartSpace page only, for its photo widget)</li>
  *   <li>{@code Referrer-Policy: same-origin} — prevents leaking EMR paths to cross-origin destinations</li>
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
  * </ul>
@@ -174,7 +175,9 @@ public final class ResponseDefaultsFilter implements Filter {
         String requestPath = ContainerRequestPath.of(request);
         String baselineCsp = baselineContentSecurityPolicyFor(requestPath);
         String invariantCsp = invariantContentSecurityPolicyFor(requestPath, requestMethod, baselineCsp);
-        setFixedSecurityHeaders(rawResponse);
+        // Only the ChartSpace page may use the camera (#4349); judged on the path that runs.
+        String permissionsPolicy = permissionsPolicyFor(requestPath, requestMethod);
+        setFixedSecurityHeaders(rawResponse, permissionsPolicy);
         rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
 
         HttpServletResponse wrappedResponse = new ResponseDefaultsFilterResponseWrapper(
@@ -184,7 +187,7 @@ public final class ResponseDefaultsFilter implements Filter {
                 baselineCsp,
                 invariantCsp,
                 () -> {
-                    setFixedSecurityHeaders(rawResponse);
+                    setFixedSecurityHeaders(rawResponse, permissionsPolicy);
                     rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
                 });
 
@@ -193,7 +196,7 @@ public final class ResponseDefaultsFilter implements Filter {
         // Re-apply fixed security headers after the chain to override any downstream changes,
         // and restore baseline CSP only if no CSP header remains (preserving stricter view CSPs).
         if (!rawResponse.isCommitted()) {
-            setFixedSecurityHeaders(rawResponse);
+            setFixedSecurityHeaders(rawResponse, permissionsPolicy);
             ensureContentSecurityPolicyPresent(rawResponse, baselineCsp);
         }
     }
@@ -292,9 +295,10 @@ public final class ResponseDefaultsFilter implements Filter {
      * Sets fixed security headers on every response. Replaces the ESAPI ClickjackFilter
      * that previously only set X-Frame-Options.
      *
-     * @param response HttpServletResponse the response to add headers to
+     * @param response          HttpServletResponse the response to add headers to
+     * @param permissionsPolicy the request's {@code Permissions-Policy} ({@link #permissionsPolicyFor})
      */
-    private void setFixedSecurityHeaders(HttpServletResponse response) {
+    private void setFixedSecurityHeaders(HttpServletResponse response, String permissionsPolicy) {
         // Clickjack protection (replaces ESAPI ClickjackFilter)
         response.setHeader("X-Frame-Options", "SAMEORIGIN");
 
@@ -302,13 +306,40 @@ public final class ResponseDefaultsFilter implements Filter {
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
 
         // Restrict browser features not used by this application
-        response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        response.setHeader("Permissions-Policy", permissionsPolicy);
 
         // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
         response.setHeader("Referrer-Policy", "same-origin");
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");
+    }
+
+    /** The default Permissions-Policy: no camera, microphone or location anywhere. */
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+
+    /** The ChartSpace page, whose photo widget may take a webcam photo (#4349). */
+    static final String CAMERA_PAGE = "/encounter/chartspace";
+
+    /**
+     * The Permissions-Policy for a request. Only the ChartSpace page itself (the exact route, GET,
+     * no sub-path) may use the camera, and only from this origin: its photo widget takes a webcam
+     * photo for the chart. Every other response, ChartSpace's JSON and upload endpoints included,
+     * keeps the camera off. The browser still asks the user before any camera is opened.
+     *
+     * <p>The path is the one the container runs ({@link ContainerRequestPath}), as for the other
+     * route decisions of this filter, so a path parameter cannot make another route look like the
+     * ChartSpace page or the reverse.</p>
+     *
+     * @param requestPath the container path of the request, without the context path
+     * @param method      the request method
+     * @return the header value
+     */
+    static String permissionsPolicyFor(String requestPath, String method) {
+        if (CAMERA_PAGE.equals(requestPath) && "GET".equals(method)) {
+            return "camera=(self), microphone=(), geolocation=()";
+        }
+        return PERMISSIONS_POLICY;
     }
 
     /**

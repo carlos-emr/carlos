@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d41f034a3d6eb0e9085fbf845b539fa8644016bb",
+  "comparisonSha256": "72d86a3ff10dab00b1b9e7e6e2d743c9ed46203e3a86fad44227c42615a423c6",
+  "baselineCommit": "0851f59d06618e3d59a347712dcecfca85e1efb7",
+  "baselineSourceTree": "d41f034a3d6eb0e9085fbf845b539fa8644016bb",
+  "baselineReportSha256": "d33ba905747672f688bee806949f8d4a5ae30b413144bee1a47404a2b3231a7e",
+  "baselineLane": "Local JaCoCo run at 0851f59d066 (OpenJDK 25): mvn test jacoco:report -Dtest='ChartSpaceLayoutServiceUnitTest,ChartSpaceStoredLayoutDaoIntegrationTest,EchartClinicSettingsPersisterUnitTest,ProviderPropertyActionDocumentGroupingTest,ProviderPropertyActionFullFormUnitTest' -Dgroups=. Re-measures the two sources whose chartspace_layout audit columns were widened (VARCHAR(100), TIMESTAMP); no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 71,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutServiceUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersisterUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionFullFormUnitTest"
+  ],
+  "baselineTestReportsSha256": "574092ddba39cbb58a555ab7c9f1c2abac47e7e63679c654e462d4a8678fd668",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "98fd1d58f2b0189105488ef144d4f85fb96197a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ChartSpaceStoredLayout.java": {
+      "lines": 80.0,
+      "instructions": 70.0,
+      "branches": 100.0,
+      "sourceBlob": "c6419a8ab917d3e71e9362a4069c8ff812c989bf"
+    }
+  }
+}

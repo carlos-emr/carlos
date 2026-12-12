@@ -88,6 +88,16 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldTreatNullResultsAsAbsent_whenLookingUpAContactProperty() {
+        UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+        dao.entityManager = mock(EntityManager.class);
+        Query query = mock(Query.class);
+        when(dao.entityManager.createQuery(anyString())).thenReturn(query);
+        when(query.getResultList()).thenReturn(null);
+        assertThat(dao.getProp("999998", "rxPhone")).isNull();
+    }
+
+    @Test
     void shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated() throws Exception {
         String provider = uniqueProviderNo();
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
@@ -147,6 +157,36 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
 
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(prop1.getId());
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should return the oldest row when the provider has duplicate rows for the name")
+        void shouldReturnOldestRow_whenNameIsDuplicated() throws Exception {
+            String providerNo = uniqueProviderNo();
+            String name = uniqueName("dup");
+            UserProperty oldest = createProperty(providerNo, name, "first");
+            createProperty(providerNo, name, "second");
+            userPropertyDAO.flush();
+
+            assertThat(userPropertyDAO.getProp(providerNo, name).getId()).isEqualTo(oldest.getId());
+        }
+
+        @Test
+        @Tag("update")
+        @DisplayName("should save into the duplicate row that getProviderPropertiesByNames reads")
+        void shouldUpdateOldestDuplicate_whenSavingByProviderAndName() throws Exception {
+            String providerNo = uniqueProviderNo();
+            String name = uniqueName("dupSave");
+            createProperty(providerNo, name, null);
+            createProperty(providerNo, name, "true");
+            userPropertyDAO.flush();
+
+            userPropertyDAO.saveProp(providerNo, name, "false");
+            userPropertyDAO.flush();
+
+            assertThat(userPropertyDAO.getProviderPropertiesByNames(providerNo, List.of(name)))
+                    .containsExactly(entry(name, "false"));
         }
 
         @Test
@@ -251,6 +291,70 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Nested
+    @DisplayName("getProviderPropertiesByNames")
+    class GetProviderPropertiesByNames {
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return only the named properties of the given provider")
+        void shouldReturnOnlyNamedProperties_forGivenProvider() throws Exception {
+            String providerNo = uniqueProviderNo();
+            String wanted = uniqueName("wanted");
+            String alsoWanted = uniqueName("alsoWanted");
+            String unwanted = uniqueName("unwanted");
+            createProperty(providerNo, wanted, "true");
+            createProperty(providerNo, alsoWanted, "false");
+            createProperty(providerNo, unwanted, "x");
+            createProperty(uniqueProviderNo(), wanted, "otherProvider");
+            userPropertyDAO.flush();
+
+            Map<String, String> result = userPropertyDAO.getProviderPropertiesByNames(providerNo,
+                    List.of(wanted, alsoWanted, uniqueName("absent")));
+
+            assertThat(result).containsOnly(entry(wanted, "true"), entry(alsoWanted, "false"));
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should resolve a duplicated name to its oldest row")
+        void shouldResolveDuplicatedName_toOldestRow() throws Exception {
+            String providerNo = uniqueProviderNo();
+            String name = uniqueName("dup");
+            createProperty(providerNo, name, "first");
+            createProperty(providerNo, name, "second");
+            userPropertyDAO.flush();
+
+            assertThat(userPropertyDAO.getProviderPropertiesByNames(providerNo, List.of(name)))
+                    .containsExactly(entry(name, "first"));
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should keep an oldest duplicate whose value is NULL")
+        void shouldKeepOldestDuplicate_whenItsValueIsNull() throws Exception {
+            String providerNo = uniqueProviderNo();
+            String name = uniqueName("dupNull");
+            createProperty(providerNo, name, null);
+            createProperty(providerNo, name, "true");
+            userPropertyDAO.flush();
+
+            Map<String, String> result = userPropertyDAO.getProviderPropertiesByNames(providerNo, List.of(name));
+
+            assertThat(result).containsOnlyKeys(name);
+            assertThat(result.get(name)).isNull();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return an empty map for no names or no provider without querying")
+        void shouldReturnEmptyMap_forNoNamesOrNoProvider() {
+            assertThat(userPropertyDAO.getProviderPropertiesByNames(uniqueProviderNo(), List.of())).isEmpty();
+            assertThat(userPropertyDAO.getProviderPropertiesByNames(uniqueProviderNo(), null)).isEmpty();
+            assertThat(userPropertyDAO.getProviderPropertiesByNames(null, List.of("x"))).isEmpty();
+        }
+    }
+
     @Test
     void shouldShowAndSelectTheLowestId_whenContactPropertiesAreDuplicated() throws Exception {
         String provider = uniqueProviderNo();
@@ -265,5 +369,4 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
         assertThat(UserProperty.displayedValues(List.of(second, first, unrelated)))
                 .containsEntry("rxPhone", "legacy desk").containsEntry("RXPHONE", "other setting");
     }
-
 }

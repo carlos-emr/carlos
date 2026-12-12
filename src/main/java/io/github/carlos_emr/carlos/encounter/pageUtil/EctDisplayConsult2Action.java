@@ -171,7 +171,7 @@ public class EctDisplayConsult2Action extends EctDisplayAction {
      * @param specialist the specialist/referrer display name; may be {@code null}
      * @return the combined label, or an empty string when neither part is present
      */
-    static String buildReferralLabel(String service, String specialist) {
+    public static String buildReferralLabel(String service, String specialist) {
         String trimmedService = service == null ? "" : service.trim();
         String trimmedSpecialist = specialist == null ? "" : specialist.trim();
         boolean hasService = !trimmedService.isEmpty();

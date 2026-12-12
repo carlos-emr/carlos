@@ -742,6 +742,46 @@
             <result name="HRM">/encounter/displayHRM</result>
             <result name="eams">/eaaps/displayEctEaaps</result>
         </action>
+        <!-- Family Doctor / Referring Doctor panels at the top of the eChart left navigation
+             (OSCAR 19's fDoc/rDoc widgets); requested only when the provider's eChart
+             preferences turn them on (newCaseManagementView.js.jsp). -->
+        <action name="encounter/displayFamilyDoctor" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayFamilyDoctor2Action">
+            <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
+            <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
+        </action>
+        <action name="encounter/displayReferringDoctor" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayReferringDoctor2Action">
+            <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
+            <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
+        </action>
+
+        <action name="encounter/chartspace" class="viewChartSpaceAction">
+            <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
+        </action>
+
+        <!-- ChartSpace template editor (#4349): the page on a made-up patient, to edit a layout without a chart. -->
+        <action name="encounter/chartspace/template" class="viewChartSpaceTemplateAction">
+            <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
+        </action>
+
+        <!-- Every ChartSpace block's read-only JSON (?id=<blockId>&demographicNo=<n>); see ChartSpaceBlockLoader. -->
+        <action name="encounter/chartspace/block" class="chartSpaceBlockAction"/>
+
+        <!-- Saves or resets a ChartSpace layout (POST only; method=save|reset, scope=provider|clinic); see ChartSpaceLayoutAction. -->
+        <action name="encounter/chartspace/layout" class="chartSpaceLayoutAction"/>
+
+        <!-- The choices offered by "Add a widget" (GET; list=measurements|eforms); see ChartSpaceWidgetOptionsAction. -->
+        <action name="encounter/chartspace/widgetOptions" class="chartSpaceWidgetOptionsAction"/>
+
+        <!-- The encounter notes that contain the chart search's words (POST only, a read: q stays out of the URL); see ChartSpaceNoteSearchAction. -->
+        <action name="encounter/chartspace/noteSearch" class="chartSpaceNoteSearchAction"/>
+
+        <!-- Files a photo from the photo widget as a "photo" document (POST only, multipart); see ChartSpacePhotoAction.
+             "input": where the multipart layer lands when it rejects the upload before the action runs. -->
+        <action name="encounter/chartspace/photo" class="chartSpacePhotoAction">
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
+        </action>
 
     </package>
 </struts>

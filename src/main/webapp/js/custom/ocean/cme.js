@@ -15,6 +15,10 @@ jQuery(document).ready(function () {
     let pollingAttempt = 0; // Counter to track the number of polling attempts
     let pollingInterval = setInterval(checkForPlaceholderVisibility, 1000);
 
+    function unavailable() {
+        jQuery("#ocean_div").show().css("padding", "5px").css("text-align", "center");
+    }
+
     // Check for the visibility of the placeholder element
     function checkForPlaceholderVisibility() {
         pollingAttempt++; // Increment the counter on each polling attempt
@@ -41,6 +45,7 @@ jQuery(document).ready(function () {
                     url: window.oceanHost + "/oscar_resources/OscarToolbar.js",
                     cache: true,
                     dataType: "script",
+                    error: unavailable,
                     success: function () {
                         // Wait for 500 miliseconds
                         setTimeout(function () {
@@ -54,10 +59,7 @@ jQuery(document).ready(function () {
                     }
                 });
             },
-            error: function (jqXHR, textStatus, error) {
-                console.log("Ocean toolbar error: " + textStatus + ", " + error);
-                jQuery("#ocean_div").show().css("padding", "5px").css("text-align", "center");
-            }
+            error: unavailable
         });
 
         clearInterval(pollingInterval);

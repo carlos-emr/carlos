@@ -311,6 +311,12 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
              var servlet = mockStatic(ServletActionContext.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            // The provider has never saved a display setting, so the chart opens in the legacy eChart.
+            var displayPreferences = mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class);
+            when(displayPreferences.resolve(nullable(String.class))).thenReturn(
+                    io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
+                    .thenReturn(displayPreferences);
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             return new EctIncomingEncounter2Action().execute();

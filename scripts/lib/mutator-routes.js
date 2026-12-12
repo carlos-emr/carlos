@@ -44,6 +44,48 @@ const CONTRACT_SOURCE = path.join(
 );
 const STRUTS_DIR = path.join(REPO_ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes');
 
+/*
+ * A class is registered either as a quoted name or through one of the contract's
+ * `private static final String NAME = "...";` constants: the ChartSpace actions
+ * are named once that way because three lists repeat them. Reading only quoted
+ * names, as this did, dropped both ChartSpace mutators from the live check while
+ * every assertion here still passed -- so constants are resolved, and a constant
+ * the file does not declare is an error rather than a skipped entry.
+ *
+ * Mutators are named `*2Action` by convention; the ChartSpace actions, which own
+ * their package, are `*Action`. Both are accepted.
+ */
+const REGISTERED_CLASS = /(?:"([a-zA-Z0-9_.]+Action)"|\b([A-Z][A-Z0-9_]*)\b(?=\s*[,)]|\s*$))/g;
+
+function stringConstants(source) {
+  const constants = new Map();
+  for (const found of source.matchAll(/\bstatic\s+final\s+String\s+([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*;/g)) {
+    constants.set(found[1], found[2]);
+  }
+  return constants;
+}
+
+/** Class names in one registration block: quoted `...Action` names and constants that hold one. */
+function registeredClasses(block, source, pattern) {
+  const constants = stringConstants(source);
+  const classes = [];
+  for (const found of block.matchAll(pattern)) {
+    if (found[1]) {
+      classes.push(found[1]);
+      continue;
+    }
+    if (!constants.has(found[2])) {
+      throw new Error(
+        `MutatorActionGetRejectionContractUnitTest registers ${found[2]}, which is not a String constant this `
+        + 'parser can resolve. Declare it as `private static final String NAME = "fully.qualified.Class";`, or '
+        + 'the live check would silently stop covering that action.',
+      );
+    }
+    classes.push(constants.get(found[2]));
+  }
+  return classes;
+}
+
 /** The fully-qualified class names registered as unconditional mutators. */
 function unconditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, 'utf8')) {
   const start = source.indexOf('static Stream<Arguments> unconditionalMutators()');
@@ -55,8 +97,13 @@ function unconditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, '
       + 'to silently cover nothing.',
     );
   }
-  return [...source.slice(start, end).matchAll(/Arguments\.of\(\s*"([a-zA-Z0-9_.]+2Action)"/g)]
-    .map((found) => found[1]);
+  // Only the FIRST argument of each Arguments.of(...) names a class; the rest are
+  // a security object and a privilege.
+  return registeredClasses(
+    source.slice(start, end),
+    source,
+    /Arguments\.of\(\s*(?:"([a-zA-Z0-9_.]+Action)"|([A-Z][A-Z0-9_]*)\s*,)/g,
+  );
 }
 
 /**
@@ -76,8 +123,17 @@ function conditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, 'ut
       + 'coverage of the contract.',
     );
   }
-  const end = source.indexOf(');', start);
-  return [...source.slice(start, end).matchAll(/"([a-zA-Z0-9_.]+2Action)"/g)].map((found) => found[1]);
+  // COMMENTS OUT FIRST, THEN THE END. The entries carry comments, and one of them
+  // reads "(view);": finding the closing `);` in the raw text ended the list
+  // there, after 53 of its 98 classes, so the report named only those as not
+  // probed and the overlap check below compared against half the list.
+  const rest = source.slice(start).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const open = rest.indexOf('Set.of(');
+  const end = rest.indexOf(');', open);
+  if (open < 0 || end < 0) {
+    throw new Error('CONDITIONAL_MUTATORS is no longer a Set.of(...) this parser can read.');
+  }
+  return registeredClasses(rest.slice(open + 'Set.of('.length, end), source, REGISTERED_CLASS);
 }
 
 /** Every `<action name=... class=...>` pair across the modular Struts config. */

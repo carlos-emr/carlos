@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayReferringDoctor2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 71.42857142857143,
+    "instructions": 60.869565217391305,
+    "branches": 100.0,
+    "sourceBlob": "dcd84449313fc04356922ae6570e41983792adbe"
+  },
+  "evidenceSha256": "425c45706ca5840b25e9dc37de8f3d0c1e822e0b8baf43a9fc9107db63bcdd1b"
+}
