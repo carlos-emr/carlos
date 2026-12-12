@@ -107,19 +107,11 @@ async function workflow(s) {
     return popup(master,masterRecordLink(master,'Contact?method=manage').first(),'shared-contact-manager');
   }
   const field=(editor,name)=>editor.locator(`[name="contact_1.${name}"]`);
-  async function clickAndClose(editor,control) {
-    const closed=editor.waitForEvent('close');
-    await Promise.all([closed,control.click({noWaitAfter:true}).catch(error=>{
-      // Chromium can observe this native window.close() before acknowledging
-      // the initiating click. Accept only that exact error and observed close.
-      if(!editor.isClosed()||!/Target page, context or browser has been closed/.test(error.message))throw error;
-    })]);
-  }
-  const cancel=editor=>clickAndClose(editor,editor.locator('[name="cancel"]'));
+  const cancel=editor=>ui.clickAndAwaitClose(editor,editor.locator('[name="cancel"]'));
   async function save(editor) {
     const master=await editor.opener();h.assert(master,'Contact manager lost its patient opener');
     const refreshed=master.waitForEvent('framenavigated',{predicate:frame=>frame===master.mainFrame()});
-    await Promise.all([refreshed,clickAndClose(editor,editor.locator('input[type="submit"]'))]);
+    await Promise.all([refreshed,ui.clickAndAwaitClose(editor,editor.locator('input[type="submit"]'))]);
     await master.waitForLoadState('load');
   }
   async function associate(master,id,role,sdm,ec,consent) {
@@ -127,7 +119,7 @@ async function workflow(s) {
     const search=await popup(editor,editor.locator('a[onclick*="doPersonalSearch"]').first(),'shared-directory-search');
     await search.locator('input[name="keyword"][type="text"]').fill(name);
     await ui.clickAndAwaitReload(search,search.locator('input[type="submit"]').first());
-    await clickAndClose(search,search.locator('tr[onclick]').filter({hasText:name}));
+    await ui.clickAndAwaitClose(search,search.locator('tr[onclick]').filter({hasText:name}));
     h.assert(await field(editor,'contactId').inputValue()===contact,'Search selected a different directory contact');
     await field(editor,'role').selectOption(role);await field(editor,'sdm').setChecked(sdm);await field(editor,'ec').setChecked(ec);
     await field(editor,'consentToContact').selectOption(consent);await field(editor,'note').fill(`${marker}-${id}`);await save(editor);
@@ -152,7 +144,7 @@ async function workflow(s) {
     };
     const untouched=directory();let view=await openEditor();
     await view.locator('input[name="contact.firstName"]').fill(marker+' CANCEL');
-    await clickAndClose(view,view.locator('input[name="Cancel"]'));
+    await ui.clickAndAwaitClose(view,view.locator('input[name="Cancel"]'));
     h.assert(directory()===untouched&&JSON.stringify(links(patient))===beforeA&&JSON.stringify(links(b.id))===beforeB,
       'Abandoning directory edits changed stored details or patient associations');
     view=await openEditor();

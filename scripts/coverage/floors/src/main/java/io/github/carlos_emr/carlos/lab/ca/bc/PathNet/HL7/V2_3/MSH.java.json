@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/MSH.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 4,
+    "sourceBlob": "cad1d0e2013ca9c52d06995965db7fbc50e46ae9"
+  },
+  "evidenceSha256": "c83a9f954b4b9b54a2ee08816b2fe17d701e492e7b0e335ec9ceacbb0bfe8142"
+}

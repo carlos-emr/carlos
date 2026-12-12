@@ -172,7 +172,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_con"), org.mockito.ArgumentMatchers.anyString(), anyInt())).thenReturn(true);
         lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         // REST saves verify the owning patient exists before any conversion or write.
-        lenient().when(demographicDao.getDemographicById(DEMOGRAPHIC_NO))
+        lenient().when(demographicDao.findForUpdate(DEMOGRAPHIC_NO))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
     }
 
@@ -232,7 +232,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         existing.setDemographicId(555);
         ReflectionTestUtils.setField(existing, "id", 456);
         when(consultationManager.getRequest(loggedInInfo, 456)).thenReturn(existing);
-        when(demographicDao.getDemographicById(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
+        when(demographicDao.findForUpdate(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
         ConsultationRequestTo1 data = new ConsultationRequestTo1();
         data.setId(456);
         data.setDemographicId(DEMOGRAPHIC_NO);
@@ -260,7 +260,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         existing.setDemographicNo(555);
         when(consultationManager.getResponse(loggedInInfo, 789)).thenReturn(existing);
         // The stored patient exists and is accessible, so only the patient change is refused.
-        when(demographicDao.getDemographicById(555)).thenReturn(new Demographic());
+        when(demographicDao.findForUpdate(555)).thenReturn(new Demographic());
         ConsultationResponseTo1 data = new ConsultationResponseTo1();
         data.setId(789);
         DemographicTo1 demographic = new DemographicTo1();
@@ -295,7 +295,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
     @Test
     @DisplayName("should reject without saving when updating an unknown consultation")
     void shouldRejectSave_whenUpdatingUnknownConsultation() {
-        when(demographicDao.getDemographicById(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
+        when(demographicDao.findForUpdate(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
         ConsultationRequestTo1 data = new ConsultationRequestTo1();
         data.setId(457);
         data.setDemographicId(DEMOGRAPHIC_NO);
@@ -619,7 +619,11 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
 
         assertThat(stored.getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
         assertThat(stored.getPlan()).isEqualTo("updated plan");
-        org.mockito.Mockito.verify(consultationManager).saveConsultationResponse(loggedInInfo, stored);
+        var order = org.mockito.Mockito.inOrder(transaction, demographicDao, consultationManager, responseDao);
+        order.verify(transaction).getTransaction(any());
+        order.verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
+        order.verify(consultationManager).saveConsultationResponse(loggedInInfo, stored);
+        order.verify(responseDao).lockForAttachmentSync(456);
         var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc.class);
         org.mockito.Mockito.verify(consultationManager).saveConsultResponseDoc(eq(loggedInInfo), saved.capture());
         assertThat(saved.getValue().getLabType()).isEqualTo("MDS");
@@ -724,7 +728,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         var submitted = requestSubmission();
         var stored = storedRequest();
         if (!missing) submitted.setDemographicId(999);
-        lenient().when(demographicDao.getDemographicById(submitted.getDemographicId()))
+        lenient().when(demographicDao.findForUpdate(submitted.getDemographicId()))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         when(consultationManager.getRequest(loggedInInfo, 456)).thenReturn(missing ? null : stored);
         var transaction = responseTransaction();
@@ -761,6 +765,11 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
 
         assertThat(service.updateConsultation(submitted).getStatus()).isEqualTo(200);
 
+        var order = org.mockito.Mockito.inOrder(transaction, demographicDao, consultationManager, requestDao);
+        order.verify(transaction).getTransaction(any());
+        order.verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
+        order.verify(consultationManager).saveConsultationRequest(loggedInInfo, stored);
+        if (!omitted) order.verify(requestDao).lockForAttachmentSync(456);
         assertThat(stored.getReasonForReferral()).isEqualTo("updated reason");
         assertThat(existing.getDeleted()).isEqualTo(omitted ? null : "Y");
         org.mockito.Mockito.verify(consultationManager, org.mockito.Mockito.times(omitted ? 0 : 1)).saveConsultRequestDoc(any(), any());
@@ -965,7 +974,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         assertThatThrownBy(() -> service.saveResponse(submitted))
                 .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
 
-        verify(demographicDao).getDemographicById(4046);
+        verify(demographicDao).findForUpdate(4046);
         verify(consultationManager, never()).saveConsultationResponse(any(), any());
         verify(consultationManager, never()).saveConsultResponseDoc(any(), any());
         org.mockito.Mockito.verifyNoInteractions(routing);
@@ -994,7 +1003,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
 
         assertThat(stored.getPlan()).isEqualTo("original plan");
-        verify(demographicDao, never()).getDemographicById(any());
+        verify(demographicDao, never()).findForUpdate(any());
         verify(consultationManager, never()).saveConsultationResponse(any(), any());
         verify(consultationManager, never()).saveConsultResponseDoc(any(), any());
         verify(transaction).rollback(any());
@@ -1012,7 +1021,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         Response response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
 
         assertThat(response.getStatus()).isEqualTo(403);
-        verify(demographicDao, never()).getDemographicById(any());
+        verify(demographicDao, never()).findForUpdate(any());
         verify(consultationManager, never()).getRequest(any(), any());
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
         verify(consultationManager, never()).saveConsultRequestDoc(any(), any());
@@ -1031,7 +1040,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         Response response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(demographicDao).getDemographicById(4046);
+        verify(demographicDao).findForUpdate(4046);
         // DemographicManager.getDemographic would add a _demographic read check that fails as HTTP 500.
         org.mockito.Mockito.verifyNoInteractions(demographicManager);
         verify(consultationManager, never()).saveConsultationRequest(any(), any());

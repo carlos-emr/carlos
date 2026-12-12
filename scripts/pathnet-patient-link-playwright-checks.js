@@ -48,6 +48,16 @@ function batch(phn, dob, name, accession) {
 
 async function workflow(s) {
   const { sql, patient, marker, cleanup } = s;
+  // An Ontario install has no PathNet tables. Check the menu before
+  // changing the patient or registering cleanup that queries those tables.
+  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule,
+    s.schedule.locator('#admin-panel, #admin2').first(),
+    { context: s.context, recorder: s.recorder, label: 'pathnet-administration' });
+  const uploadLink = admin.locator('a.xlink[rel$="/lab/labUpload"]');
+  const linkingLink = admin.locator('a.xlink[rel$="/lab/CA/BC/ViewIndex"]');
+  if (await uploadLink.count() === 0 || await linkingLink.count() === 0) {
+    throw new h.SkipCheck('Enable OLD_LAB_UPLOAD and PATHNET_LABS on a disposable BC install');
+  }
   const phn = `99${String(Number.parseInt(marker.slice(-8), 16)).padStart(8, '0').slice(-8)}`;
   sql.execute(`UPDATE demographic SET hin=${h.sqlString(phn)},hc_type='BC',province='BC' WHERE demographic_no=${patient}`);
   let duplicate;
@@ -79,14 +89,6 @@ async function workflow(s) {
       }
     }
   });
-  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule,
-    s.schedule.locator('#admin-panel, #admin2').first(),
-    { context: s.context, recorder: s.recorder, label: 'pathnet-administration' });
-  const uploadLink = admin.locator('a.xlink[rel$="/lab/labUpload"]');
-  const linkingLink = admin.locator('a.xlink[rel$="/lab/CA/BC/ViewIndex"]');
-  if (await uploadLink.count() === 0 || await linkingLink.count() === 0) {
-    throw new h.SkipCheck('Enable OLD_LAB_UPLOAD and PATHNET_LABS on a disposable BC install');
-  }
   const openFrame = async (link, route) => {
     await revealAuditLink(admin, link);
     return reopenAdminPage(admin, route);
@@ -110,14 +112,17 @@ async function workflow(s) {
     ({ frame } = await submitInFrame(admin, frame.locator('input[type=submit]'), 'lab/labUpload'));
     const resultText = await frame.locator('body').innerText();
     h.assert(resultText.includes('Lab File Successfully Uploaded'), `${kind}: upload failed: ${resultText.slice(-700)}`);
-    const row = sql.rows(`SELECT p.pid_id,p.message_id,l.demographic_no,r.demographic_no,x.observation_results,l.status
-      FROM hl7_pid p JOIN hl7_link l ON l.pid_id=p.pid_id JOIN hl7_orc c ON c.pid_id=p.pid_id
+    const row = sql.rows(`SELECT p.pid_id,p.message_id,l.demographic_no,r.demographic_no,x.observation_results,l.status,
+        m.seperator,m.encoding_characters
+      FROM hl7_pid p JOIN hl7_msh m ON m.message_id=p.message_id JOIN hl7_link l ON l.pid_id=p.pid_id
+      JOIN hl7_orc c ON c.pid_id=p.pid_id
       JOIN hl7_obr o ON o.pid_id=p.pid_id JOIN hl7_obx x ON x.obr_id=o.obr_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
       WHERE p.patient_name=${h.sqlString(name)}`);
     h.assert(row.length === 1 && row[0][2] === expected && row[0][3] === expected && row[0][4] === '5.2',
       `${kind}: segment chain or patient linkage is wrong`);
     h.assert(row[0][5] === (expected === '0' ? 'P' : 'N'), `${kind}: legacy link status is wrong`);
+    h.assert(row[0][6] === '|' && row[0][7] === '^~\\&', kind + ': HL7 header delimiters changed during upload');
     return row[0][0];
   };
   await s.step('upload links a unique PHN and date-only birth date', () => upload('match', '19800102', patient));
@@ -142,6 +147,9 @@ async function workflow(s) {
     h.assert((await noDobReport.locator('body').innerText()).includes('5.2'), 'A missing DOB prevented displaying the observation');
     await noDobReport.close();
     const row = frame.locator('tr').filter({ hasText: `${marker}^mismatch` });
+    const confirmLink = row.getByRole('checkbox', { name: `Confirm patient link for report ${unlinked}. ${marker}^mismatch`, exact: true });
+    h.assert(await confirmLink.count() === 1 && await confirmLink.isDisabled(),
+      'The unmatched report must have a named, disabled patient-link confirmation checkbox');
     await row.getByRole('button', { name: 'Select patient', exact: true }).waitFor();
     const report = await s.popup(admin, row.getByRole('link', { name: `${marker}^mismatch`, exact: true }), 'pathnet-result');
     h.assert((await report.locator('body').innerText()).includes('5.2'), 'The stored observation is missing from the report');
@@ -184,7 +192,7 @@ async function workflow(s) {
       WHERE p.patient_name IN (${h.sqlString(`${marker}^malformed`)},${h.sqlString(`${marker}^ambiguous`)})
       AND l.demographic_no=0`) === '2', 'Manual linking changed other unmatched reports');
   });
-  await s.step('manual selection updates exact accession versions and leaves substring collisions untouched', async () => {
+  await s.step('manual selection only updates the chosen report and preserves other assignments and acknowledgements', async () => {
     const accession = `ACC${marker.slice(-8)}`;
     const selected = await upload('versionone', '19800102', '0', `${accession}-01-01`);
     const version = await upload('versiontwo', '19800102', '0', `${accession}-01-02`);
@@ -193,8 +201,12 @@ async function workflow(s) {
     await choosePatient(`${marker}^versionone`);
     h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
-      WHERE l.pid_id IN (${selected},${version}) AND l.demographic_no=${patient} AND r.demographic_no=${patient}`) === '2',
-    'The exact accession versions were not linked together');
+      WHERE l.pid_id=${selected} AND l.demographic_no=${patient} AND r.demographic_no=${patient}`) === '1',
+    'The selected report was not assigned to the chosen patient');
+    h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
+      JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
+      WHERE l.pid_id=${version} AND l.demographic_no=0 AND r.demographic_no=0`) === '1',
+    'Assigning the selected report also changed a separate report sharing its accession');
     h.assert(sql.value(`SELECT status FROM hl7_link WHERE pid_id=${version}`) === 'S', 'Version matching changed a clinical acknowledgement');
     h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'

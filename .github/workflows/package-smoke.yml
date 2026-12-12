@@ -29,6 +29,12 @@ on:
       - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
+    inputs:
+      beta10_upgrade:
+        description: Exercise an in-place upgrade from the published Beta 10 packages
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,7 +119,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 81998cd6234a80f2d8e46dca479c5eb5e4dddce9
+          ref: be3ec79ce5399c962effb96b837fd51f978ed21e
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source
@@ -131,10 +137,10 @@ jobs:
           retention-days: 7
 
   installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
+    name: Ubuntu 26.04 ${{ inputs.beta10_upgrade && 'Beta 10 upgrade' || 'installed smoke' }} (${{ matrix.province }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.beta10_upgrade && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -144,6 +150,7 @@ jobs:
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
+      CONTAINER_NETWORK: bridge
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
       LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
@@ -171,7 +178,19 @@ jobs:
             debian/fetch-carlos-ctl.sh "$DEBS_DIR"
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
+      - name: Read the published Beta 10 package metadata
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/carlos-emr/carlos/releases/tags/2026.08.0-beta10 > "$RUNNER_TEMP/beta10-release.json"
+      - name: Upgrade a published Beta 10 installation with both chart filters enabled
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          RELEASE_METADATA: ${{ runner.temp }}/beta10-release.json
+          VERIFY_CHART_FILTER_UPGRADE: '1'
+        run: bash scripts/deb-docker-validation.sh upgrade 2026.08.0-beta10
       - name: Install complete packages and reset the initial account
+        if: ${{ !inputs.beta10_upgrade }}
         run: bash scripts/deb-docker-validation.sh up
       - name: Verify the live CARLOS renderer and firewall versions
         run: |
@@ -194,8 +213,10 @@ jobs:
             /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
           '
       - name: Verify the installed report lease upgrade
+        if: ${{ !inputs.beta10_upgrade }}
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
       - name: Verify migration diagnostics on fresh install
+        if: ${{ !inputs.beta10_upgrade }}
         run: |
           set -euo pipefail
           log="$LOG_DIR/install.log"
@@ -205,6 +226,7 @@ jobs:
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
       - name: Exercise installed HTTPS and database contracts
+        if: ${{ !inputs.beta10_upgrade }}
         id: installed_browser
         run: |
           docker exec "$CONTAINER" bash -eu -c '
@@ -212,15 +234,16 @@ jobs:
             printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" \
               "export EFORM_FAX_PREVIEW_CHECK=true" >> /root/suite-env.sh
           '
-          cpp_checks=(--only cpp-note-extension-archive)
+          chart_checks=(--only cpp-note-extension-archive --only cds-export-patient-sections)
           if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
+            chart_checks+=(--only provider-preferences-cpp-dx --only legacy-form-patient-name --only boundary-date-prevention-report)
           fi
           bash scripts/deb-docker-validation.sh suite --expect-all \
-            "${cpp_checks[@]}" \
+            "${chart_checks[@]}" \
             --only gap-clinical-chart-notes-pagination \
             --only echart-two-patient-isolation --only echart-note-lifecycle \
             --only consultation-fax-account --only consultation-fax-account-transport \
+            --only document-chart-move --only consultation-followup-date \
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \

@@ -271,6 +271,8 @@ class OAuthScopesUnitTest {
         @Test
         @DisplayName("should require measurement write scope for new measurement requests")
         void shouldRequireWrite_whenNewMeasurementRequested() {
+            assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/456/correct"))
+                    .isEqualTo("measurement.write");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/new"))
                     .isEqualTo("measurement.write");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123"))
