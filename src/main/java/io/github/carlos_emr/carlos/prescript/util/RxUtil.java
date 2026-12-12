@@ -41,7 +41,6 @@ import java.util.regex.Pattern;
 
 import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -130,7 +129,7 @@ public class RxUtil {
      */
     @SuppressWarnings("java:S8786") // linear: the lookbehind and possessive quantifiers never backtrack (60,000 digits parse in under 1 s)
     private static final Pattern PRODUCT_STRENGTH = Pattern.compile(
-            "(?<!\\d)(\\d++(?:\\.\\d++)?+)\\s*+([a-zµμ]++)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            "(?<![\\d.,])(\\d++(?:\\.\\d++)?+|\\.\\d++)\\s*+([a-zµμ]++)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /** Runs of ASCII letters, digits and underscores: the words of an instruction, as {@code \\b} sees them. */
     private static final Pattern WORD = Pattern.compile("\\w+");
     /** A tablet form, the only dosage form a strength may be divided into halves or quarters of. */
@@ -140,7 +139,7 @@ public class RxUtil {
      * modified-release, enteric-coated, orally disintegrating, sublingual, buccal and effervescent.
      */
     private static final Pattern UNSPLITTABLE_TABLET = Pattern.compile(
-            "release|enteric|disintegrat|sublingual|buccal|effervescent", Pattern.CASE_INSENSITIVE);
+            "release|enteric|disintegrat|sublingual|buccal|effervescent|\\b(?:XR|XL|ER|SR|CR|MR|DR|EC)\\b", Pattern.CASE_INSENSITIVE);
     /** A tablet, caplet or capsule form: a product counted out one by one. */
     private static final Pattern TABLET_OR_CAPSULE_FORM = Pattern.compile("tab|cap", Pattern.CASE_INSENSITIVE);
     /** A semi-solid form applied by the gram. */
@@ -159,12 +158,26 @@ public class RxUtil {
             "puffs", "spray", "sprays", "inh", "inhalation", "inhalations", "blister", "blisters", "metered dose");
     /** More units than this per administration means the strength and the product do not match. */
     private static final BigDecimal MAX_UNITS_PER_DOSE = BigDecimal.valueOf(20);
+    // A volume or time denominator is a concentration or rate even with spaces around the slash.
+    private static final Pattern VOLUME_OR_RATE = Pattern.compile(
+            "(?i)(?:/|per\\b)\\s*+(?:(?:[0-9]++(?:\\.[0-9]++)?+|\\.[0-9]++)\\s*+)?(?:ml|millilit(?:re|er)s?|lit(?:re|er)s?|l|h|hrs?|hours?|days?)\\b");
     private static final Pattern CONCENTRATION_SEPARATOR = Pattern.compile("(?:/|per\\b)\\s*", Pattern.CASE_INSENSITIVE);
     private static final String COUNT = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)";
-    private static final String PERIOD = "\\s*+(?:(?:/|per|a|every|-)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])";
+    // A comma between digits may be a decimal or a thousands separator. Never use only one side.
+    private static final Pattern NUMERIC_COMMA = Pattern.compile("[0-9],[0-9]");
+    private static final Pattern MIXED_HALF = Pattern.compile(
+            "(?i)\\b(" + COUNT + ")\\s++and\\s++(?:a\\s++|one\\s++)?half\\b");
+    // Leading dose ranges can use words, numbers, or a mixture of the two.
+    private static final String DOSE_BOUND = "(?:[0-9]++/[0-9]++|" + COUNT + "|\\.[0-9]++)";
+    private static final Pattern DOSE_RANGE = Pattern.compile(
+            "(?i)(" + DOSE_BOUND + ")\\s*+(?:[-–—]|\\b(?:to|or)\\b)\\s*+(" + DOSE_BOUND + ")(?![0-9./])");
+    private static final String PERIOD = "\\s*+(?:(?:/|per|a|each|every|-)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])";
     // Consume the entire phrase before matching its last word ("twice weekly" is two doses per week).
     private static final Pattern WRITTEN_FREQUENCY = Pattern.compile(
-            "(?:(once|twice|thrice)|(" + COUNT + ")\\s*+(?:x|times?))" + PERIOD, Pattern.CASE_INSENSITIVE);
+            "(?:(once|twice|thrice)|(" + COUNT + ")\\s*+(?:x|times?|doses?))" + PERIOD, Pattern.CASE_INSENSITIVE);
+    // Keep the interval and its unit together, so "once every 2 weeks" cannot mean twice weekly.
+    private static final Pattern INTERVAL = Pattern.compile(
+            "(?i)(?:(once|twice|thrice|" + COUNT + "\\s*+(?:x|times?|doses?))\\s++)?every\\s++(?:(" + COUNT + "|twelve|twenty-four)\\s*+)?(hours?|hrs?|h|days?|weeks?|wks?|months?)\\b");
     private static final String SHORT_FREQUENCY =
             "(?:[BTQ](?:ID|\\.I\\.D\\.?)|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
             + "|weekly|monthly|daily)";
@@ -175,13 +188,17 @@ public class RxUtil {
             "(?i)\\b(?:(?:once|twice|thrice|" + COUNT + "(?:\\s*+(?:x|times?))?)"
             + RANGE_JOIN + WRITTEN_FREQUENCY.pattern() + "|"
             + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))");
+    // A ceiling in "q4h PRN max 6 daily" constrains the dose, but is not a second schedule.
+    private static final Pattern DAILY_LIMIT = Pattern.compile(
+            "(?i)\\b(?:max(?:imum)?|not\\s++to\\s++exceed|no\\s++more\\s++than)\\s++[0-9]++(?:\\s++[a-z]++)?\\s++daily\\b");
     private static final String TWICE_WEEKLY = "twice weekly";
     /** OD is resolved separately because it can also name the eye. */
-    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s)(?:" + WRITTEN_FREQUENCY.pattern()
-            + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))");
+    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s|(?<=[,;:]))(?:" + WRITTEN_FREQUENCY.pattern()
+            + "|" + INTERVAL.pattern() + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))");
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
-    private static final String FOLLOW_UP = "(?:recheck|checks?|review|reassess|monitor(?:ing)?|measure|record|test|follow[ -]?up|f/u|rtc"
-            + "|return\\h++(?:in|to\\h++clinic|for))\\b";
+    private static final String FOLLOW_UP = "(?:recheck|checks?|review|reassess|monitor(?:ing)?|measure|record|test(?!\\h++strips?\\b)|follow[ -]?up|f/u|rtc"
+            + "|return\\h++(?:in|to\\h++clinic|for)|discard|dispose|refrigerate|store|keep\\h++refrigerated"
+            + "|replace\\h++(?:the\\h++)?bottle|use\\h++within|do\\h++not\\h++(?:keep|use\\h++after))\\b";
     private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
     private static final String SUPPLY = "(?:dispense|disp|qty|quantity|supply|mitte)\\b";
     // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
@@ -189,9 +206,13 @@ public class RxUtil {
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
             + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))|\\(\\h*+" + FOLLOW_UP);
-    // "In 7 days" specifies a delay or an appointment, never a seven-day supply.
-    private static final Pattern DELAY_INTERVAL = Pattern.compile(
-            "(?i)\\bin\\h++[0-9]++\\h*+(?:days?|weeks?|months?|mo|[dwm]|/\\h*+(?:7|52|12))\\b");
+    // Ignore parenthesized dispensing notes without losing the dose or route after them.
+    private static final Pattern PARENTHETICAL_SUPPLY = Pattern.compile("(?i)\\(\\h*+" + SUPPLY + "[^()]*+\\)");
+    // Do not start inside a decimal, fraction, range, or frequency code such as Q2Week.
+    private static final Pattern COURSE = Pattern.compile(
+            "(?i)(?<![\\w.,/–—-])x?([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\s*+(days?|weeks?|months?|mo|[dwm])(?![a-z/])");
+    private static final Set<String> INTERVAL_WORDS = Set.of("in", "every", "after", "within");
+
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -214,7 +235,12 @@ public class RxUtil {
     private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
     private static final Pattern OTHER_EYE_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
     private static final Pattern EYE_DIRECTION = Pattern.compile("(?i)\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b");
-    private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each|per)\\s+eyes?\\b");
+    private static final Pattern WRITTEN_EYE = Pattern.compile(
+            "(?i)\\b(right|left|both|each|per|r(?:t)?\\.?|l(?:t)?\\.?)\\s++eyes?\\b");
+    private static final Pattern UNSPECIFIED_EYE = Pattern.compile(
+            "(?i)\\b(?:one|other|affected|either|single)\\s++eye\\b");
+    private static final Pattern OMITTED_EYE_NOUN = Pattern.compile(
+            "(?i)\\b(?:in|into|to)\\s++(?:the\\s++)?(right|left|[rl]t?\\.?)\\b(?=\\s|[,;.]|$)");
     private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
     private static final String DROP_COUNT = "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b";
     private static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
@@ -238,6 +264,8 @@ public class RxUtil {
             + "(?:each|per)\\s++eye" + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
             + "|(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:in\\s++)?total\\b)");
     // A warning at the end of the directions can name the untreated eye.
+    private static final Pattern EXCLUDED_EYE_CODE = Pattern.compile(
+            "(?i)\\bdo\\s++not\\s++(?:use|instill|apply)\\s++(?:in|into|to)\\s++(?:the\\s++)?o\\.?[dsu]\\b");
     private static final Pattern EXCLUDED_EYE = Pattern.compile(
             "(?i)\\bdo\\s++not\\s++(?:use|instill|apply)\\s++(?:in|into|to)\\s++(?:the\\s++)?(right|left)\\s++eye[.\\s]*+$");
     // A count after the course duration can summarize the whole course, never a second dose.
@@ -701,7 +729,7 @@ public class RxUtil {
         if (!rx.isMitte()) {
             return false;
         }
-        if (rx.isDurationSpecifiedByUser() && (courseDays(rx) > 0 || rx.isFavoriteCourse() && rx.hasRecordedDuration())) {
+        if (rx.isDurationSpecifiedByUser() && (courseDays(rx).signum() > 0 || rx.isFavoriteCourse() && rx.hasRecordedDuration())) {
             return true;
         }
         rx.setDurationSpecifiedByUser(false);
@@ -740,9 +768,11 @@ public class RxUtil {
         return new ExactAmount(days.numerator().multiply(BigDecimal.valueOf(fills)), days.denominator()).ceilingUnits();
     }
 
-    private static long courseDays(RxPrescriptionData.Prescription rx) {
-        int duration = NumberUtils.toInt(rx.getDuration());
-        return duration * (long) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+    private static BigDecimal courseDays(RxPrescriptionData.Prescription rx) {
+        String duration = StringUtils.trimToEmpty(rx.getDuration());
+        if (!isStringToNumber(duration)) return BigDecimal.ZERO;
+        int daysPerUnit = (int) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+        return new BigDecimal(duration).multiply(BigDecimal.valueOf(daysPerUnit));
     }
 
     private static String mitteDurationUnit(RxPrescriptionData.Prescription rx) {
@@ -944,10 +974,10 @@ public class RxUtil {
                 rx.getSpecial(), sourceQuantity, sourceUnitName, rx.getRecordedRepeat()));
         // Historical rows have no explicit-course flag. A recorded course that differs from
         // the original time-based supply must survive renewal and subsequent quantity edits.
-        long recordedDays = courseDays(rx);
-        if (recordedDays > 0 && rx.isMitte()) {
+        BigDecimal recordedDays = courseDays(rx);
+        if (recordedDays.signum() > 0 && rx.isMitte()) {
             ExactAmount suppliedDays = mitteDurationInDays(rx, mitteDurationUnit(rx));
-            if (suppliedDays.denominator().multiply(BigDecimal.valueOf(recordedDays))
+            if (suppliedDays.denominator().multiply(recordedDays)
                     .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
                 rx.setDurationSpecifiedByUser(true);
             }
@@ -1135,14 +1165,42 @@ public class RxUtil {
         return retVal;
     }
 
-    /** Exclude "a week" or "a day" in a frequency when reading the duration. */
-    private static String checkInstructionStr(String str, String frequencyPhrase) {
-        return WRITTEN_FREQUENCY.matcher(frequencyPhrase).matches() ? str.replace(frequencyPhrase, " ") : str;
+    private static String intervalCode(Matcher interval) {
+        if (interval.group(1) != null && !"once".equalsIgnoreCase(interval.group(1))) return "";
+        String amount = Ascii.toLowerCase(Objects.toString(interval.group(2), "1"));
+        String count = switch (amount) {
+            case "twelve" -> "12";
+            case "twenty-four" -> "24";
+            default -> convertWordToNumerical(amount);
+        };
+        return switch (Character.toLowerCase(interval.group(3).charAt(0))) {
+            case 'h' -> switch (count) {
+                case "1", "2", "4", "6", "8", "12" -> "Q" + count + "H";
+                case "24" -> "OD";
+                default -> "";
+            };
+            case 'd' -> switch (count) {
+                case "1" -> "OD";
+                case "7" -> "Q1Week";
+                case "14" -> "Q2Week";
+                default -> "";
+            };
+            case 'w' -> switch (count) {
+                case "1", "2" -> "Q" + count + "Week";
+                default -> "";
+            };
+            default -> switch (count) {
+                case "1", "3" -> "Q" + count + "Month";
+                default -> "";
+            };
+        };
     }
 
     private static String frequencyCodeForPhrase(String phrase) {
         Matcher count = WRITTEN_FREQUENCY.matcher(phrase.trim());
         if (!count.matches()) {
+            Matcher interval = INTERVAL.matcher(phrase);
+            if (interval.matches()) return intervalCode(interval);
             return switch (Ascii.toLowerCase(phrase)) {
                 case "daily" -> "OD";
                 case "weekly" -> "Q1Week";
@@ -1186,19 +1244,34 @@ public class RxUtil {
                 return candidate.group().trim();
             }
         }
-        Matcher writtenEye = WRITTEN_EYE.matcher(routeText);
-        if (writtenEye.find()) {
-            return switch (lowerCase(writtenEye.group(1))) {
-                case "right" -> "OD";
-                case "left" -> "OS";
-                default -> "OU";
-            };
-        }
+        String written = writtenEyeSite(routeText);
+        if (!written.isEmpty()) return written;
         // A site followed by punctuation ("OS, BID") is still part of the administered dose.
         Matcher site = OTHER_EYE_ABBREVIATION.matcher(routeText);
         if (!site.find()) return "";
         String route = site.group();
         return site.find() ? "" : route;
+    }
+
+    private static String writtenEyeSite(String text) {
+        Matcher site = WRITTEN_EYE.matcher(text);
+        if (!site.find()) return "";
+        return switch (Character.toLowerCase(site.group(1).charAt(0))) {
+            case 'r' -> "OD";
+            case 'l' -> "OS";
+            default -> "OU";
+        };
+    }
+
+    private static boolean conflictingEyeSites(String text, EyePair pair) {
+        String site = pair == EyePair.EQUAL ? "OU" : writtenEyeSite(text);
+        Matcher abbreviations = OTHER_EYE_ABBREVIATION.matcher(text);
+        while (abbreviations.find()) {
+            String code = Ascii.toUpperCase(abbreviations.group().replace(".", ""));
+            if (!site.isEmpty() && !site.equals(code)) return true;
+            site = code;
+        }
+        return false;
     }
 
     /** Only the administered direction can supply a frequency, even for a route without an eye abbreviation. */
@@ -1213,11 +1286,18 @@ public class RxUtil {
         // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
         String route = readRoute(routeText);
+        if (eyeContext && conflictingEyeSites(routeText, pair)) {
+            return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
+        }
         if (pair == EyePair.EQUAL) route = "OU";
         else if (eyeContext && dispensingSites(instructions) == 0) return new DirectionSchedule(route, null, CLARIFY_ALLOCATION);
         boolean eyeOrOd = hasOd || eyeContext || isEyeSite(route);
         if (FREQUENCY_RANGE.matcher(dosing).find()) {
             return new DirectionSchedule(route, null, eyeOrOd ? CLARIFY_FREQUENCY : null);
+        }
+        Matcher ceiling = DAILY_LIMIT.matcher(dosing);
+        if (ceiling.find() && EXPLICIT_FREQUENCY.matcher(dosing.substring(0, ceiling.start())).find()) {
+            dosing = dosing.substring(0, ceiling.start()) + " ".repeat(ceiling.end() - ceiling.start()) + dosing.substring(ceiling.end());
         }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
@@ -1228,10 +1308,11 @@ public class RxUtil {
         // A written schedule without a matching code can still be dispensed manually.
         // Never infer a frequency from its last word or waive an ambiguous eye direction.
         if ("".equals(code)) return new DirectionSchedule(route, null, eyeOrOd ? CLARIFY_FREQUENCY : null);
-        if (code != null && eyeOrOd) {
+        if (code != null) {
             while (schedule.find()) {
                 if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
-                    return new DirectionSchedule(route, null, hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY);
+                    String conflict = hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY;
+                    return new DirectionSchedule(route, null, eyeOrOd ? conflict : null);
                 }
             }
         }
@@ -1270,8 +1351,16 @@ public class RxUtil {
     }
 
     private static String dosingClause(String instructions, int start) {
+        if (instructions.indexOf('(') >= 0) {
+            // Both the dose scanner and the duration scanner use offsets into the original text.
+            instructions = PARENTHETICAL_SUPPLY.matcher(instructions).replaceAll(match -> " ".repeat(match.end() - match.start()));
+        }
         Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
         return otherInstruction.find(start) ? instructions.substring(0, otherInstruction.start()) : instructions;
+    }
+
+    private static boolean isTimingInterval(String directions, int start) {
+        return INTERVAL_WORDS.contains(lowerCase(wordBefore(directions, start)));
     }
 
     private record EyeDoseClause(String text, String courseCount) {}
@@ -1316,7 +1405,7 @@ public class RxUtil {
 
     /** The card has one dose and one schedule. Only combine two named sites when both can share them. */
     private static EyePair separateEyeDoses(String dosing) {
-        if (EXCLUDED_EYE.matcher(dosing).find()) return EyePair.UNSUPPORTED;
+        if (EXCLUDED_EYE.matcher(dosing).find() || EXCLUDED_EYE_CODE.matcher(dosing).find()) return EyePair.UNSUPPORTED;
         Matcher amounts = EYE_AMOUNT.matcher(dosing);
         if (!amounts.find() || !amounts.find()) {
             return multipleEyeSites(dosing) ? EyePair.UNSUPPORTED : EyePair.NONE;
@@ -1537,7 +1626,6 @@ public class RxUtil {
         String takeMaxMethod = "";
         String takeMin = "0";
         String takeMax = "0";
-        String durationSpec = "";
         int quantity = 0;
         int frequencyStart = -1;
         int frequencyEnd = -1;
@@ -1545,6 +1633,12 @@ public class RxUtil {
 
         //do we have some policies/restrictions we want to run?
         List<String> policyViolations = RxInstructionPolicy.checkInstructions(instructions.trim());
+
+        // Normalize before locating the frequency so offsets still refer to the same string.
+        // Keep the prescriber's original wording for display, policy checks and persistence.
+        String written = instructions;
+        instructions = MIXED_HALF.matcher(instructions).replaceAll(m -> convertWordToNumerical(m.group(1)) + " 1/2")
+                .replace("½", " 1/2").replace("¼", " 1/4").replace("¾", " 3/4");
 
         // Only whether "prn" stands as a word matters. The last pattern starts where a run of
         // whitespace starts, so a long run of spaces is scanned once, not once per position.
@@ -1562,23 +1656,12 @@ public class RxUtil {
         // food" after the dose and frequency is advice, while "Amoxicillin 250 mg/5 mL: take 7.5 mL"
         // and "Please take 1 tab" open the dose although the method is not the first word.
         String[] methods = METHOD_PATTERNS;
-        // A duration unit ends at whitespace, punctuation or the end of the text ("x 7 days, take
-        // with food"), never inside a longer word ("daily", "months" against "m") and never before a
-        // slash: "w/" (with) and "d/c" (discontinue) are abbreviations, not a week or a day.
-        // A unit pattern starts only where a run of whitespace starts and takes the whole run at
-        // once, so a long run of spaces in the directions is scanned in linear time; a pattern that
-        // could start anywhere in the run backtracked over the rest of it at every position.
-        String[] durationUnits = {"(?<!\\s)\\s++(?i)days(?![a-z/])", "(?<!\\s)\\s++(?i)weeks(?![a-z/])", "(?<!\\s)\\s++(?i)months(?![a-z/])", "(?<!\\s)\\s++(?i)day(?![a-z/])", "(?<!\\s)\\s++(?i)week(?![a-z/])", "(?<!\\s)\\s++(?i)month(?![a-z/])", "(?<!\\s)\\s++(?i)d(?![a-z/])", "(?<!\\s)\\s++(?i)w(?![a-z/])", "(?<!\\s)\\s++(?i)m(?![a-z/])", "(?<!\\s)\\s++(?i)mo(?![a-z/])"};
-        String[] durUnits2 = {"\\s[0-9]+(?i)days(?![a-z/])", "\\s[0-9]+(?i)weeks(?![a-z/])", "\\s[0-9]+(?i)months(?![a-z/])", "\\s[0-9]+(?i)day(?![a-z/])", "\\s[0-9]+(?i)week(?![a-z/])", "\\s[0-9]+(?i)month(?![a-z/])", "\\s[0-9]+(?i)d(?![a-z/])", "\\s[0-9]+(?i)w(?![a-z/])", "\\s[0-9]+(?i)m(?![a-z/])", "\\s[0-9]+(?i)mo(?![a-z/])"};
-
         DirectionSchedule schedule = readSchedule(instructions, eyeContext);
         String route = schedule.route();
         if (schedule.clarification() != null) policyViolations.add(schedule.clarification());
-        String matchedFrequencyPhrase = "";
         MatchResult matcher = schedule.frequency();
         if (matcher != null) {
             String matchedFrequency = matcher.group().trim();
-            matchedFrequencyPhrase = matchedFrequency;
             frequency = OD_ABBREVIATION.matcher(matchedFrequency).matches() ? "OD" : frequencyCodeForPhrase(matchedFrequency);
             frequencyStart = matcher.start();
             frequencyEnd = matcher.end();
@@ -1637,11 +1720,9 @@ public class RxUtil {
         //check if method is specified, if yes, check the number after method, which maybe the number to take for a frequency.
 		//if no, check if a number is specified at beginning.
 		if (!instructions.isEmpty()) {
-            // The count of a written frequency ("3 times daily", "2x a day") belongs to the
-            // frequency and is never read as the dose (review of #5077).
-            int frequencyCountEnd = WRITTEN_FREQUENCY.matcher(matchedFrequencyPhrase).matches() ? frequencyEnd : -1;
-			InstructionSegment instructionSegment = scanInstruction(instructions, methods, route, rx, frequencyStart,
-                    frequencyCountEnd);
+            // Digits in "3 times daily" or "Q6H" are never the amount to take.
+            InstructionSegment instructionSegment = scanInstruction(instructions, methods, route, rx, frequencyStart,
+                    frequencyEnd);
             // A strength describes the product, not a count of its units: it becomes units per
             // administration (issue #3876). A product-only lead (a concentration, a dose per body
             // size) supplies no amount, so nothing is assumed for it. Explicit amounts written
@@ -1726,53 +1807,17 @@ public class RxUtil {
             takeMax = amountFrequency;
         }
 
-        // Follow-up and monitoring intervals do not set the prescription duration.
-        // A supply label can precede the actual schedule, e.g. "dispense 30 tabs po tid x 7 days".
-        String dosing = DELAY_INTERVAL.matcher(dosingClause(instructions, Math.max(0, frequencyEnd))).replaceAll(" ");
-        String instructionToCheck = checkInstructionStr(dosing, matchedFrequencyPhrase);
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(instructionToCheck);
-
-            if (m.find()) {
-                // The number and its unit must come from one match: in "on alternate days x 10
-                // days" the first unit word carries no number, and cutting the text between the
-                // two matches threw when the number came after that first word.
-                // The number likewise starts where its digits start and takes them all at once.
-                // A unit word with no number before it ("M-F", "for several days") states no
-                // duration unit; the unit then follows the frequency, as when nothing is written.
-                Pattern p1 = Pattern.compile("(?<![0-9])([0-9]++)" + s);
-                Matcher m1 = p1.matcher(instructionToCheck);
-                if (m1.find()) {
-                    durationSpec = m1.group(1);
-                    duration = durationSpec;
-                    durationUnitSpec = instructionToCheck.substring(m1.end(1), m1.end()).trim();
-                    break;
-                }
-            }
-        }
-
-        //match the pattern when there is no space between number and durationUnit.
-        if (durationUnitSpec.equals("")) {
-            for (String s : durUnits2) {
-                Pattern p = Pattern.compile(s);
-                Matcher m = p.matcher(instructionToCheck);
-
-                if (m.find()) {
-                    p("FOUND");
-                    p("instructionToCheck=" + instructionToCheck);
-                    p(s);
-                    String str1 = instructionToCheck.substring(m.start(), m.end());
-                    //get numUnit out
-                    Pattern p1 = Pattern.compile("[0-9]+");
-                    Matcher m1 = p1.matcher(str1);
-                    if (m1.find()) {
-                        duration = str1.substring(m1.start(), m1.end());
-                        durationUnitSpec = (str1.substring(m1.end())).trim();
-                        break;
-                    }
-                }
-            }
+        // Scan in reading order, keeping the number and its unit together. A later "28 days"
+        // on the bottle cannot outrank an earlier "1 week" on the prescription.
+        String dosing = dosingClause(instructions, Math.max(0, frequencyEnd));
+        Matcher course = COURSE.matcher(dosing);
+        while (course.find()) {
+            if (course.start() >= frequencyStart && course.start() < frequencyEnd) continue;
+            if (isTimingInterval(dosing, course.start())) continue;
+            String amount = course.group(1);
+            duration = amount.startsWith(".") ? "0" + amount : amount;
+            durationUnitSpec = course.group(2);
+            break;
         }
 
         // n/7, n/52 and n/12 state a duration in days, weeks or months. The shorthand is read only
@@ -1785,7 +1830,7 @@ public class RxUtil {
                 boolean introduced = shorthand.group(1) != null;
                 boolean afterFrequency = frequencyStart >= 0 && shorthand.start(2) > frequencyStart;
                 boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(dosing, shorthand.start(2))));
-                if ((introduced || afterFrequency) && !dated) {
+                if ((introduced || afterFrequency) && !dated && !isTimingInterval(dosing, shorthand.start(2))) {
                     duration = shorthand.group(2);
                     durationUnitSpec = switch (shorthand.group(3)) {
                         case "7" -> "days";
@@ -1804,20 +1849,13 @@ public class RxUtil {
                 durationUnit = period == null ? "D" : period.durationUnit();
             }
         } else {
-
-            //D, W, M
-            if (durationUnitSpec.equalsIgnoreCase("week") || durationUnitSpec.equalsIgnoreCase("weeks") || durationUnitSpec.equalsIgnoreCase("w")) {
-
-                durationUnit = "W";
-            } else if (durationUnitSpec.equalsIgnoreCase("day") || durationUnitSpec.equalsIgnoreCase("days") || durationUnitSpec.equalsIgnoreCase("d")) {
-
-                durationUnit = "D";
-            } else if (durationUnitSpec.equalsIgnoreCase("month") || durationUnitSpec.equalsIgnoreCase("months") || durationUnitSpec.equalsIgnoreCase("m") || durationUnitSpec.equalsIgnoreCase("mo")) {
-
-                durationUnit = "M";
-            }
+            durationUnit = String.valueOf(Character.toUpperCase(durationUnitSpec.charAt(0)));
         }
 
+        if (NUMERIC_COMMA.matcher(dosing).find()) {
+            takeMin = "0";
+            takeMax = "0";
+        }
         // Amounts stay as text (decimals, or fractions such as 5/6) until here, so a fraction
         // is not approximated before the quantity is rounded.
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
@@ -1825,7 +1863,7 @@ public class RxUtil {
         if (maximumDose.compareValueTo(minimumDose) < 0) {
             rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
             rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
-            rx.setSpecial(instructions);
+            rx.setSpecial(written);
             var problems = new ArrayList<>(policyViolations);
             problems.add("The entered maximum dose is below the minimum. Review the written range.");
             rx.setPolicyViolations(problems);
@@ -1848,7 +1886,7 @@ public class RxUtil {
         rx.setQuantity(rx.getQuantity().trim());
         ExactAmount courseTotal = null;
         ExactAmount dispensePerAdministration = maximumDose.times(dispensingSites(instructions));
-        if (duration.equals("0") || duration.length() == 0 || duration == null) {//if duration is not specified, find duration based on quantity
+        if (new BigDecimal(duration).signum() == 0) {//if duration is not specified, find duration based on quantity
             rx.setDurationSpecifiedByUser(false);
             String derived = isUnitNameUsed || prn ? null
                     : wholeDurationUnits(rx.getQuantity(), dispensePerAdministration, frequency, durationUnit);
@@ -1866,7 +1904,7 @@ public class RxUtil {
         if (eyeContext) {
             String count = eyeDoseClause(instructions).courseCount();
             if (count != null && (courseTotal == null || ExactAmount.parse(count).compareValueTo(courseTotal) != 0)) {
-                return refuseCalculation(rx, instructions, CLARIFY_COURSE);
+                return refuseCalculation(rx, written, CLARIFY_COURSE);
             }
         }
 
@@ -1885,7 +1923,7 @@ public class RxUtil {
             rx.setQuantity(Integer.toString(quantity));
         }
 
-        rx.setSpecial(instructions);
+        rx.setSpecial(written);
 
         if (rx.isCustomNote()) {
             rx.setQuantity(null);
@@ -1937,7 +1975,7 @@ public class RxUtil {
             return false;
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
-        long totalDays = 0;
+        BigDecimal totalDays = BigDecimal.ZERO;
         DirectionAmounts firstDose = DirectionAmounts.UNAVAILABLE;
         String firstFrequency = "";
         String firstMethod = "";
@@ -1953,7 +1991,9 @@ public class RxUtil {
                 // A later segment that names no method or route retains the method and route,
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
-                rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, inheritedRoute));
+                String step = i == 0 ? segment : inheritContext(segment, firstMethod, inheritedRoute);
+                if (step == null) return false;
+                rx.setSpecial(step);
                 DirectionAmounts amounts = parseDirections(rx, eyeContext);
                 ExactAmount segmentTotal = amounts.courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
@@ -1961,11 +2001,8 @@ public class RxUtil {
                     return false;
                 }
                 courseTotal = courseTotal.plus(segmentTotal);
-                // Clamped like the quantity: absurd segment durations must not wrap the course's
-                // day total into a negative duration.
-                long segmentDays = Math.min(Math.round(Double.parseDouble(rx.getDuration())
-                        * findNDays(rx.getDurationUnit())), Integer.MAX_VALUE);
-                totalDays = Math.min(totalDays + segmentDays, Integer.MAX_VALUE);
+                // Sum decimal courses before rounding. Each step uses its own duration unit.
+                totalDays = totalDays.add(courseDays(rx)).min(BigDecimal.valueOf(Integer.MAX_VALUE));
                 // "prn" on any segment marks the course, as the whole-text scan did.
                 coursePrn |= rx.getPrn();
                 if (i == 0) {
@@ -1988,7 +2025,7 @@ public class RxUtil {
         rx.setMethod(firstMethod);
         rx.setRoute(firstRoute);
         rx.setPrn(coursePrn);
-        rx.setDuration(Long.toString(totalDays));
+        rx.setDuration(totalDays.stripTrailingZeros().toPlainString());
         rx.setDurationUnit("D");
         rx.setDurationSpecifiedByUser(true);
         rx.setQuantity(Integer.toString(courseTotal.ceilingUnits()));
@@ -2010,8 +2047,19 @@ public class RxUtil {
     private static String inheritContext(String segment, String method, String route) {
         boolean eyeSite = isEyeSite(route);
         String dosing = eyeSite ? dosingClause(segment) : segment;
-        if (namesRoute(dosing)) {
-            return segment;
+        if (namesRoute(dosing)) return segment;
+        if (eyeSite) {
+            // A site change overrides the previous multiplier. Never silently read "one eye"
+            // or a shortened "in the left" as another administration to both eyes.
+            if (UNSPECIFIED_EYE.matcher(dosing).find()) return null;
+            Matcher side = OMITTED_EYE_NOUN.matcher(dosing);
+            if (side.find()) {
+                String rest = dosing.substring(side.end()).stripLeading();
+                if (!rest.isEmpty() && ",.;".indexOf(rest.charAt(0)) < 0
+                        && !EXPLICIT_FREQUENCY.matcher(rest).lookingAt() && !COURSE.matcher(rest).lookingAt()
+                        && !rest.startsWith("for ")) return null;
+                return segment.substring(0, side.end()) + " eye" + segment.substring(side.end());
+            }
         }
         boolean hasMethod = matchesAny(METHOD_PATTERNS, dosing);
         // Repeating "instill" changes neither the site nor the number of eyes in a taper.
@@ -2141,23 +2189,14 @@ public class RxUtil {
     }
 
     private static NumberRange findRangeAt(String text, int start) {
-        NumberToken min = findDecimalAt(text, start);
-        if (min == null) {
-            return null;
+        Matcher range = DOSE_RANGE.matcher(text).region(start, text.length());
+        if (range.lookingAt()) {
+            String lower = range.group(1);
+            String upper = range.group(2);
+            return new NumberRange(start, lower.contains("/") ? lower : convertWordToNumerical(lower),
+                    upper.contains("/") ? upper : convertWordToNumerical(upper), range.end());
         }
-        // "1-2 tabs" and "1 - 2 tabs" are the same range.
-        int hyphen = skipWhitespaceForward(text, min.end);
-        if (hyphen >= text.length() || text.charAt(hyphen) != '-') {
-            return null;
-        }
-
-        int maxStart = skipWhitespaceForward(text, hyphen + 1);
-        NumberToken max = findDecimalAt(text, maxStart);
-        if (max == null) {
-            return null;
-        }
-
-        return new NumberRange(min.start, min.value, max.value, max.end);
+        return null;
     }
 
     private static NumberToken findDecimalBefore(String text, int endExclusive) {
@@ -2509,7 +2548,7 @@ public class RxUtil {
         if (statedMin.isZero() || statedMax.isZero() || statedUnit == null) {
             return new String[] {"0", "0"};
         }
-        if (isLiquidOrRate(rx)) {
+        if (isLiquidOrRate(rx) || NUMERIC_COMMA.matcher(StringUtils.defaultString(rx.getDosage())).find()) {
             return new String[] {"0", "0"};
         }
         ProductStrength product = ProductStrength.single(rx.getDosage());
@@ -2536,7 +2575,8 @@ public class RxUtil {
     private static boolean isLiquidOrRate(RxPrescriptionData.Prescription rx) {
         String dosage = rx.getDosage();
         String form = rx.getDrugForm();
-        return (dosage != null && hasConcentrationSlash(dosage)) || (form != null && LIQUID_FORM.matcher(form).find());
+        return (dosage != null && (VOLUME_OR_RATE.matcher(dosage).find() || hasConcentrationSlash(dosage)))
+                || (form != null && LIQUID_FORM.matcher(form).find());
     }
 
     /**
@@ -3031,15 +3071,14 @@ public class RxUtil {
      *
      * @param frequencyStart where the parsed frequency starts, or -1 when none was found; a method
      *        word after it opens the dose only when nothing before it could be a dose
-     * @param frequencyCountEnd where the frequency ends when it is a written frequency count ("3 times
-     *        daily"), or -1; its count is never read as the dose
+     * @param frequencyEnd end of the matched schedule, or -1 when absent
      */
     private static InstructionSegment scanInstruction(String instructions, String[] methods, String route,
-            RxPrescriptionData.Prescription rx, int frequencyStart, int frequencyCountEnd) {
+            RxPrescriptionData.Prescription rx, int frequencyStart, int frequencyEnd) {
         InstructionSegment segment = new InstructionSegment();
         segment.route = route;
         segment.frequencyStart = frequencyStart;
-        segment.frequencyCountEnd = frequencyCountEnd;
+        segment.frequencyEnd = frequencyEnd;
         // What the selected product is decides how an IU or gram amount with no route is read.
         segment.solidProductInInternationalUnits = isSolidProductInInternationalUnits(rx);
         segment.topicalProduct = isTopicalProduct(rx);
@@ -3081,7 +3120,7 @@ public class RxUtil {
         if (frequencyStart < 0 || methodStart < frequencyStart) {
             return true;
         }
-        int afterFrequencyCount = Math.clamp(segment.frequencyCountEnd, frequencyStart, methodStart);
+        int afterFrequencyCount = Math.clamp(segment.frequencyEnd, frequencyStart, methodStart);
         Matcher number = DOSE_NUMBER.matcher(instructions);
         return !number.region(0, frequencyStart).find() && !number.region(afterFrequencyCount, methodStart).find();
     }
@@ -3096,7 +3135,7 @@ public class RxUtil {
         }
         // "Take 3 times daily", "3 times daily x 7 days": the number is the count of the frequency,
         // and no dose is written here.
-        if (segment.inFrequencyCount(amountStart - segment.textOffset)) {
+        if (segment.inFrequency(amountStart - segment.textOffset)) {
             return;
         }
         // "Take 30 min before meals 1 tab", "Take 2 1/2 hours before meals 1 tab": an amount
@@ -3123,7 +3162,7 @@ public class RxUtil {
     /** Records a leading dose range, or the strength or concentration its suffix makes it. */
     private static boolean setRangeAfterMethod(InstructionSegment segment, String instructions, int amountStart) {
         NumberRange methodRange = findRangeAt(instructions, amountStart);
-        if (methodRange == null) {
+        if (methodRange == null || segment.inFrequency(methodRange.end - segment.textOffset - 1)) {
             return false;
         }
         if (describesProduct(segment, instructions, methodRange.end, methodRange.min, methodRange.max)) {
@@ -3179,6 +3218,11 @@ public class RxUtil {
         int fractionStart = skipWhitespaceForward(instructions, whole.end);
         if (fractionStart == whole.end || whole.value.indexOf('.') >= 0) {
             return null;
+        }
+        // "2 and 1/2 tablets" states the same amount as "2 1/2 tablets".
+        if (instructions.regionMatches(true, fractionStart, "and", 0, 3)
+                && fractionStart + 3 < instructions.length() && Character.isWhitespace(instructions.charAt(fractionStart + 3))) {
+            fractionStart = skipWhitespaceForward(instructions, fractionStart + 3);
         }
         String fraction = findFractionAt(instructions, fractionStart);
         if (fraction == null) {
@@ -3428,8 +3472,8 @@ public class RxUtil {
         int textOffset;
         /** Where the parsed frequency starts in the original instructions, or -1 when none was found. */
         int frequencyStart = -1;
-        /** Where the frequency ends when it is a written frequency count ("3 times daily"), or -1. */
-        int frequencyCountEnd = -1;
+        /** End of the matched schedule, or -1. */
+        int frequencyEnd = -1;
         /** True when the selected product is a tablet or capsule with one strength in IU, so it is taken by mouth. */
         boolean solidProductInInternationalUnits;
         /** True when the selected product is a cream, ointment, gel or similar, applied by the gram. */
@@ -3446,9 +3490,9 @@ public class RxUtil {
             return takeMin != null || amountMethod != null || amountFrequency != null;
         }
 
-        /** True when a position in the original instructions falls inside a written frequency count. */
-        boolean inFrequencyCount(int position) {
-            return position >= frequencyStart && position < frequencyCountEnd;
+        /** True when a position falls inside the schedule. */
+        boolean inFrequency(int position) {
+            return position >= frequencyStart && position < frequencyEnd;
         }
     }
 

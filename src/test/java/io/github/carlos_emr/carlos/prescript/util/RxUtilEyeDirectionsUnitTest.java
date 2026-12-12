@@ -1,0 +1,153 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.prescript.util;
+
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("Ophthalmic prescription quantities from written directions")
+class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
+    private static final String FORM = "OPHTHALMIC SOLUTION";
+
+    // Count administrations over a fixed fortnight independently of the frequency table.
+    private record Schedule(String text, String code, int administrations) {}
+
+    private static final List<Schedule> SCHEDULES = List.of(
+            new Schedule("daily", "OD", 14),
+            new Schedule("once a day", "OD", 14),
+            new Schedule("twice daily", "BID", 28),
+            new Schedule("B.I.D.", "BID", 28),
+            new Schedule("2 times each day", "BID", 28),
+            new Schedule("3x/day", "TID", 42),
+            new Schedule("three times a day", "TID", 42),
+            new Schedule("four times per day", "QID", 56),
+            new Schedule("every six hours", "Q6H", 56),
+            new Schedule("every 8 hours", "Q8H", 42),
+            new Schedule("Q12H", "Q12H", 28),
+            new Schedule("once weekly", "Q1Week", 2),
+            new Schedule("twice weekly", "twice weekly", 4),
+            new Schedule("once every 2 weeks", "Q2Week", 1));
+
+    private static final List<String> NOTES = List.of(
+            "", ". Discard bottle 28 days after opening.", ", keep refrigerated for 30 days",
+            "; check pressure daily", " (monitor blood pressure daily)", "; follow up in 7 days",
+            " (dispense 1 bottle weekly)", ", dispense 1 bottle for 30 days", ". Replace bottle every 28 days",
+            ", do not use after 28 days");
+
+    private static Prescription parse(String directions) {
+        var rx = new Prescription(0, "999998", 0);
+        rx.setDrugForm(FORM);
+        rx.setSpecial(directions);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getSpecial()).isEqualTo(directions);
+        return rx;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "1 drop OD                              | OD | 1 | 1 | 1",
+            "2 gtts OS                             | OS | 2 | 2 | 1",
+            "one drop in the right eye             | OD | 1 | 1 | 1",
+            "1 drop in Lt. eye                     | OS | 1 | 1 | 1",
+            "ONE drop in each eye                  | OU | 1 | 1 | 2",
+            "2 drops per eye                       | OU | 2 | 2 | 2",
+            "one to two drops in each eye          | OU | 1 | 2 | 2",
+            "1–2 drops in the left eye             | OS | 1 | 2 | 1",
+            "1 drop right eye and 1 drop left eye  | OU | 1 | 1 | 2",
+            "2 drops total (1 per eye)             | OU | 2 | 2 | 1",
+            "4 drops (2 drops in each eye)         | OU | 4 | 4 | 1",
+            "1 drop (dispense 1 bottle) in each eye| OU | 1 | 1 | 2"
+    })
+    void shouldCountOnlyAdministeredDrops_whenScheduleAndNonDosingNotesVary(
+            String dose, String route, int minimum, int maximum, int multiplier) {
+        for (Schedule schedule : SCHEDULES) {
+            for (String note : NOTES) {
+                String text = "Instill " + dose + " " + schedule.text() + " for 2 weeks" + note;
+                var rx = parse(text);
+                assertThat(rx.getRoute()).as(text).isEqualTo(route);
+                assertThat(rx.getTakeMin()).as(text).isEqualTo(minimum);
+                assertThat(rx.getTakeMax()).as(text).isEqualTo(maximum);
+                assertThat(rx.getFrequencyCode()).as(text).isEqualTo(schedule.code());
+                assertThat(rx.getDuration()).as(text).isEqualTo("2");
+                assertThat(rx.getDurationUnit()).as(text).isEqualTo("W");
+                assertThat(RxUtil.quantitySuggestionSites(rx)).as(text).isEqualTo(multiplier);
+                int expected = maximum * multiplier * schedule.administrations();
+                assertThat(rx.getQuantity()).as(text).isEqualTo(Integer.toString(expected));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening. | 28",
+            "Instill 1 drop in each eye BID x 4/52; use within 28 days of opening | 112",
+            "Instill 1 drop in each eye twice daily x 1 week then discard after 28 days | 28",
+            "Instill 1 drop (dispense 28 drops total) in each eye BID for 1 week | 28",
+            "Q6H instill 1 drop right eye for 2 weeks | 56",
+            "Instill 1 drop OS BID for .5 weeks | 7",
+            "Instill 1 drop OS BID for 1.5 weeks | 21",
+            "Instill 1 drop OD QID x1.5d | 6",
+            "Instill 1 drop in each eye BID x 1.5 weeks then 1 drop Rt. eye daily x 1.5 weeks | 53",
+            "Instill 1 drop OS daily x .5 days then 1 drop daily x .5 days | 1"
+    })
+    void shouldRoundOnlyTheFullCourse_whenParsingDuration(String text, String drops) {
+        var rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo(drops);
+        assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"R eye", "L eye", "Rt. eye", "Lt. eye", "the left", "the right", "the right eye", "the left eye"})
+    void shouldRetainTheChangedSite_whenOnlyTheMiddleStepNamesIt(String side) {
+        String text = "Instill 1 drop in each eye twice daily for 7 days then 1 drop in " + side + " daily for 7 days";
+        assertThat(parse(text + ".").getQuantity()).isEqualTo("35");
+
+        String course = text + " then 2 drops daily for 3 days";
+        var rx = parse(course);
+        assertThat(rx.getQuantity()).isEqualTo("41");
+        assertThat(rx.getDuration()).isEqualTo("17");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(RxUtil.eyeDirectionClarification(course, FORM)).isNull();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Instill 1 drop OS in the right eye BID for 7 days",
+            "Instill 1 drop OU in the L eye BID for 7 days",
+            "Instill 1 drop in each eye BID,QID for 7 days",
+            "Instill 1 drop in each eye twice every 2 weeks for 6 weeks",
+            "Instill 1 drop in each eye 2 to 3 times daily for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in the affected eye daily for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in right only if worse daily for 7 days"
+    })
+    void shouldAskForClarification_whenSitesOrSchedulesAreAmbiguous(String text) {
+        var rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNotBlank();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {". Discard bottle 28 days after opening", "; return in 7 days", ". Store for 14 days",
+            " (dispense 30 days supply)", ". Use within 28 days", " for 1.2.5 weeks", " for 1/2 week"})
+    void shouldWithholdQuantity_whenThereIsNoUsableCourseDuration(String suffix) {
+        var rx = parse("Instill 1 drop in each eye BID" + suffix);
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+}

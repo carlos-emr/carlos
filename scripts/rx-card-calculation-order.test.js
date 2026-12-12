@@ -671,3 +671,32 @@ test('the calculation status line reserves its height so a blur does not move th
   const openTag = prescribe.slice(container, prescribe.indexOf('>', container) + 1);
   assert.match(openTag, /min-height:\s*1lh/, 'the status container must reserve one line');
 });
+
+test('an ambiguous eye instruction clears only the unchanged suggestion and blocks issue until corrected', () => {
+  for (const newerQuantity of ['', '1 bottle']) {
+    const f = fixture();
+    const quantity = f.field('quantity');
+    f.field('set').querySelector = () => quantity;
+    quantity.value = f.field('quantityStr').textContent = '28';
+    f.field('quantity', '22').value = '9';
+    f.field('instructions').value = 'Instill 1 drop OD 2 or 3 times a day for 7 days';
+    f.context.parseIntr(f.field('instructions'));
+    if (newerQuantity) quantity.value = newerQuantity;
+    f.reply(f.requests[0], {
+      frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+      policyViolations: ['Clarify the dose frequency.'],
+    });
+    assert.equal(quantity.value, newerQuantity);
+    assert.equal(f.field('quantity', '22').value, '9');
+    assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+    if (!newerQuantity) assert.equal(f.field('quantityStr').textContent, '');
+    assert.equal(f.elements.get('rxCalculationStatus_11').textContent, 'Clarify the dose frequency.');
+    f.field('instructions').value = 'Instill 1 drop in each eye twice daily for 7 days';
+    f.context.parseIntr(f.field('instructions'));
+    f.reply(f.requests[1], newerQuantity
+      ? {route: 'OU', calQuantity: '0', priceQuantity: null, unitName: 'bottle'}
+      : {route: 'OU', calQuantity: '28'});
+    assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+    assert.equal(quantity.value, newerQuantity || '28');
+  }
+});

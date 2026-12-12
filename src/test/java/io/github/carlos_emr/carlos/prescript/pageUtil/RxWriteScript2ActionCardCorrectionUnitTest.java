@@ -309,6 +309,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"1 drop OD x 7 days",
+            "Instill 1 drop OS in the right eye BID for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
@@ -376,6 +378,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days; recheck pressure daily",
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
+            "Instill 1 drop OS in the right eye BID for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days",
             "1 drop OS once or twice daily x 7 days", "1 drop per eye two or three times daily x 7 days",
             "1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days",
@@ -463,6 +467,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill one drop left eye and one drop right BID x 7 days | 28",
             "Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days | 28",
             "Instill 2 drops (1 drop into each eye) BID x 7 days | 28",
+            "Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening. | 28",
+            "Instill 1 drop in each eye twice daily for 7 days then 1 drop in R eye daily for 7 days. | 35",
             "Instill 1 drop OD twice weekly x 4 weeks | 8",
             "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | 8",
             "Instill 1 drop OD twice weekly x 4 weeks; return in 7 days | 8",

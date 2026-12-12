@@ -2195,7 +2195,7 @@ public class RxPrescriptionData {
                     if (this.getDuration() != null && this.getDuration().trim().length() == 0) {
                         this.setDuration("0");
                     }
-                    if (this.getDuration() != null && !this.getDuration().equalsIgnoreCase("null") && Integer.parseInt(this.getDuration()) > 1) {
+                    if (this.getDuration() != null && !this.getDuration().equalsIgnoreCase("null") && new BigDecimal(this.getDuration()).compareTo(BigDecimal.ONE) > 0) {
                         ret += "s";
                     }
                 } catch (Exception durationCalcException) {

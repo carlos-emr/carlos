@@ -1,0 +1,167 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.prescript.util;
+
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("Oral prescription quantities from written directions")
+class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
+
+    // Each schedule has a hand-counted number of administrations, independent of the parser
+    // and its frequency tables. Fractional courses below all give whole administration counts.
+    private record Course(String text, String frequency, String duration, String unit, int administrations) {}
+
+    private static final List<Course> COURSES = List.of(
+            new Course("once a day for 5 days", "OD", "5", "D", 5),
+            new Course("b.i.d. x 10 days", "BID", "10", "D", 20),
+            new Course("twice daily x 1 week", "BID", "1", "W", 14),
+            new Course("2x/day for 1.5 weeks", "BID", "1.5", "W", 21),
+            new Course("3 times per day x 10d", "TID", "10", "D", 30),
+            new Course("three times a day for 14 days", "TID", "14", "D", 42),
+            new Course("QID x 5/7", "QID", "5", "D", 20),
+            new Course("every 6 hours for 2.5 days", "Q6H", "2.5", "D", 10),
+            new Course("q8h x 2/52", "Q8H", "2", "W", 42),
+            new Course("every twelve hours x1.5w", "Q12H", "1.5", "W", 21),
+            new Course("QHS for 7 days", "QHS", "7", "D", 7),
+            new Course("daily x 1/12", "OD", "1", "M", 30),
+            new Course("once weekly for 8 weeks", "Q1Week", "8", "W", 8),
+            new Course("twice weekly x 6 weeks", "twice weekly", "6", "W", 12),
+            new Course("once every two weeks for 6 weeks", "Q2Week", "6", "W", 3),
+            new Course("every 14 days for 8 weeks", "Q2Week", "8", "W", 4),
+            new Course("monthly x 3 months", "Q1Month", "3", "M", 3));
+
+    private static Prescription prescription(String text, String strength, String form) {
+        var rx = new Prescription(0, "999998", 0);
+        rx.setSpecial(text);
+        rx.setDosage(strength);
+        rx.setDrugForm(form);
+        return rx;
+    }
+
+    // The last three columns express the minimum and maximum administered amount over a
+    // common denominator. Keep the expected arithmetic integral through the final ceiling.
+    @ParameterizedTest(name = "{0} with {1} {2}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 g PO                        | 500 mg        | TABLET     | 2  | 2  | 1",
+            "Take 500 micrograms orally         | 0.25mg        | TABLET     | 2  | 2  | 1",
+            "Take .25 mg by mouth               | 500 mcg       | TABLET     | 1  | 1  | 2",
+            "Take 125 mg PO                     | 500.0mg       | TABLET     | 1  | 1  | 4",
+            "Take 1.25 mg PO                    | .5mg          | TABLET     | 5  | 5  | 2",
+            "Take 0.75 g po                     | 250 mg        | CAPSULE    | 3  | 3  | 1",
+            "Take 250-500 mg PO                 | 250.0 mg      | CAPSULE    | 1  | 2  | 1",
+            "Take 1000 mg PO                    | 500 mg        | TABLET XR  | 2  | 2  | 1",
+            "Take TWO capsules orally           | 100 mg        | CAPSULE    | 2  | 2  | 1",
+            "1/3 tablet by mouth                | 100 mg        | TABLET     | 1  | 1  | 3",
+            "Take 2/3 tab PO                    | 100 mg        | TABLET     | 2  | 2  | 3",
+            "Take 1 1/2 tablets PO              | 100 mg        | TABLET     | 3  | 3  | 2",
+            "Take 2 and 1/2 tabs PO             | 100 mg        | TABLET     | 5  | 5  | 2",
+            "Take one and a half tablets PO     | 100 mg        | TABLET     | 3  | 3  | 2",
+            "Take ¼ tablet PO                      | 100 mg        | TABLET     | 1  | 1  | 4",
+            "Take 1¾ tablets PO                    | 100 mg        | TABLET     | 7  | 7  | 4",
+            "Take 2 ½ tablets PO                | 100 mg        | TABLET     | 5  | 5  | 2",
+            "Take 1/2 to 2 tablets PO           | 100 mg        | TABLET     | 1  | 4  | 2",
+            "Take 1/2 or 1 tablet PO            | 100 mg        | TABLET     | 1  | 2  | 2",
+            "Take 1-2 tablets PO                | 100 mg        | TABLET     | 1  | 2  | 1",
+            "Take one to two tablets by mouth   | 100 mg        | TABLET     | 1  | 2  | 1",
+            "Take 1 or 2 tablets by mouth       | 100 mg        | TABLET     | 1  | 2  | 1",
+            "Take 2 to 4 mL by mouth            | 10mg/mL       | SOLUTION   | 2  | 4  | 1",
+            "Take 0.2mL PO                      | 10mg/mL       | SOLUTION   | 1  | 1  | 5",
+            "Take 1/2mL PO                      | 250mg/5mL     | SUSPENSION | 1  | 1  | 2",
+            "250 mg/5 mL: take 7.5 mL PO        | 250mg/5mL     | SUSPENSION | 15 | 15 | 2",
+            "Take 2.5 mL by mouth               | 250 mg / 5 mL |            | 5  | 5  | 2",
+            "Take 2.5 mL of 250 mg/5 mL PO      | 250mg/5mL     | SUSPENSION | 5  | 5  | 2",
+            "Take 1 sachet in 125 mL            | 10g           | POWDER     | 1  | 1  | 1",
+            "Take 1000 mg (2 x 500 mg) PO       | 500 mg        | TABLET     | 2  | 2  | 1",
+            "Take 2000 IU by mouth              | 1000unit      | CAPSULE    | 2  | 2  | 1",
+            "Take 20 mEq orally                 | 10.0meq       | TABLET     | 2  | 2  | 1"
+    })
+    void shouldCountTheMaximumDoseOncePerAdministration_whenUnitsAndSchedulesVary(
+            String dose, String strength, String form, int minimum, int maximum, int denominator) {
+        for (Course course : COURSES) {
+            String directions = dose + " " + course.text();
+            var rx = prescription(directions, strength, form);
+            RxUtil.instrucParser(rx);
+
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getTakeMin()).as(directions).isEqualTo((float) minimum / denominator);
+            assertThat(rx.getTakeMax()).as(directions).isEqualTo((float) maximum / denominator);
+            assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(course.frequency());
+            assertThat(rx.getDuration()).as(directions).isEqualTo(course.duration());
+            assertThat(rx.getDurationUnit()).as(directions).isEqualTo(course.unit());
+            int units = Math.ceilDiv(maximum * course.administrations(), denominator);
+            assertThat(rx.getQuantity()).as(directions).isEqualTo(Integer.toString(units));
+        }
+    }
+
+    @ParameterizedTest(name = "{0} with quantity {1}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1/3 tablet PO three times a day     | 30 | 30 | D",
+            "Take 2/3 tablet by mouth TID             | 19 | 9  | D",
+            "Take 1 and 1/2 tabs PO twice daily       | 21 | 7  | D",
+            "Take 1 to 2 tablets PO every 6 hours     | 40 | 5  | D",
+            "Take 2.5 mL by mouth every twelve hours  | 25 | 5  | D",
+            "Take 1 tablet twice weekly               | 9  | 4  | W",
+            "Take 2 tablets PO every 2 weeks          | 6  | 6  | W",
+            "Take 1 capsule monthly                   | 3  | 3  | M"
+    })
+    void shouldDeriveOnlyWholeDurationUnits_whenAnOralQuantityIsEntered(
+            String directions, String quantity, String duration, String unit) {
+        var rx = prescription(directions, null, null);
+        rx.setQuantity(quantity);
+
+        assertThat(RxUtil.findDuration(rx)).isEqualTo(duration);
+        assertThat(rx.getDurationUnit()).isEqualTo(unit);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+        assertThat(rx.getSpecial()).isEqualTo(directions);
+    }
+
+    @ParameterizedTest(name = "{0} with {1} {2}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 250 mg/5 mL PO                   | 250 mg/5 mL      | SUSPENSION",
+            "Take 250 mg per 5 mL PO               | 250 mg/5 mL      | SUSPENSION",
+            "Take 250 mg/5 mL PO with 100 mL water | 250 mg/5 mL      | SUSPENSION",
+            "Take 250 mg PO                        | 250 mg / 5 mL    |",
+            "Take 250 mg PO                        | 250mg per 5mL    |",
+            "Take 250 mg PO                        | 250 mg per .5 mL |",
+            "Take 250 mg PO                        | 250mg/mL         |",
+            "Take 10 mg/kg PO                      | 5 mg             | TABLET",
+            "Take 1,250 mg PO                      | 250 mg           | TABLET",
+            "Take 2,5 mL by mouth                  | 250mg/5mL        | SUSPENSION",
+            "Take 1000 mg PO                       | 1,250 mg         | TABLET",
+            "Take 250 mg PO                        | 500 mg           | CAPSULE",
+            "Take 300 mg PO                        | 500 mg           | TABLET",
+            "Take 250 mg PO                        | 500 mg           | TABLET (EXTENDED-RELEASE)",
+            "Take 250 mg PO                        | 500 mg           | TABLET XR",
+            "Take 250 mg PO                        | 500 mg           | TABLET XL",
+            "Take 250 mg PO                        | 500 mg           | TAB.SR",
+            "Take 250 mg PO                        | 500 mg           | TABLET ER",
+            "Take 250 mg PO                        | 500 mg           | TABLET-CR",
+            "Take 250 mg PO                        | 500 mg           | TABLET (MR)",
+            "Take 250 mg PO                        | 500 mg           | TABLET DR",
+            "Take 250 mg PO                        | 500 mg           | TABLET EC"
+    })
+    void shouldWithholdQuantity_whenTheVolumeIsUnknownOrTheProductCannotSupplyTheDose(
+            String dose, String strength, String form) {
+        var rx = prescription(dose + " twice daily for 7 days", strength, form);
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.wholeDurationUnits("14", rx, "D")).isNull();
+    }
+}

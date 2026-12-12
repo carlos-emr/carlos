@@ -177,7 +177,10 @@
                 const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && scaledDose(part) > 0n)
                     && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : '${carlos:forJavaScript(rxMsgInvalidDose)}');
-                if (!valid) return;
+                if (!valid) {
+                    clearUnconfirmedQuantitySuggestion();
+                    return;
+                }
                 frm.takeMin.value = parts[0].trim();
                 frm.takeMax.value = parts.at(-1).trim();
                 calcQty();
@@ -316,6 +319,10 @@
                 // A missing historical amount is distinct from zero. Authored quantities can also be unchanged.
                 if (!amount) return value === '' && frm.quantity.defaultValue === '';
                 if (value === frm.quantity.defaultValue) return true;
+                return isBareQuantity(amount);
+            }
+
+            function isBareQuantity(amount) {
                 return /^(?:\d+(?:\.\d*)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(amount);
             }
 
@@ -370,11 +377,12 @@
                 return dur;
             }
 
-            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit, exactDose, sites = 1) {
+            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit = 'D', exactDose, sites = 1) {
                 if (sites !== 1 && sites !== 2) return undefined;
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
                 var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
-                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || 'D').toUpperCase()] || 1n;
+                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit).toUpperCase()];
+                if (!durationScale) return undefined;
                 var code = String(frequency).toUpperCase();
                 var interval = intervals[code];
                 // A restored twice-weekly direction may be absent from the clinic's frequency list.
@@ -401,7 +409,7 @@
                 const numerator = BigInt(sites) * durationScale * top[0] * bottom[1] * visits[0] * course[0];
                 const denominator = (interval || 1n) * top[1] * bottom[0] * visits[1] * course[1];
                 var result = Number((numerator + denominator - 1n) / denominator);
-                return Number.isSafeInteger(result) ? result : undefined;
+                return Number.isSafeInteger(result) && result > 0 ? result : undefined;
             }
 
             function suggestedQuantityFor(control, daily) {
@@ -410,13 +418,18 @@
                     frm.durationUnit.value, exactDose, Number(frm.quantity.dataset?.dispensingSites ?? 1));
             }
 
-            function calcQuantity() {
-                return suggestedQuantityFor(frm.takeMax, freqMax[frm.frequencyCode.selectedIndex]);
-            }
-
             function quantitySuggestionUnavailable() {
-                return frm.quantity.dataset?.dispensingSites === '0'
-                    || (frm.takeOther?.value === '' && Boolean(frm.takeOther.placeholder));
+                if (frm.quantity.dataset?.dispensingSites === '0' || frm.takeOther?.validity?.valid === false
+                        || !(Number(frm.takeMin.value) > 0 && Number(frm.takeMax.value) >= Number(frm.takeMin.value))) {
+                    return true;
+                }
+                // A course counts administered units. It cannot tell us how many bottles,
+                // packs or days to dispense. A historical quantity can carry its own unit.
+                const quantity = frm.quantity.value.trim();
+                if (quantity && !isBareQuantity(quantity)) return true;
+                const supply = frm.unitName.value.trim();
+                const dose = frm.unit.options[frm.unit.selectedIndex]?.text || '';
+                return supply !== '' && comparableDispensingUnit(supply) !== comparableDispensingUnit(dose);
             }
 
             function clearUnconfirmedQuantitySuggestion() {
@@ -431,10 +444,6 @@
                         && frm.route.value !== frm._rxWrittenPrescription.route) {
                     invalidateQuantitySuggestion();
                 }
-                var freqId = frm.frequencyCode.selectedIndex;
-                var dailyMin = freqMin[freqId];
-                var dailyMax = freqMax[freqId];
-
                 if (frm.cmbDuration.value == 'Other') {
                     frm.txtDuration.style.display = '';
                 } else {
@@ -444,22 +453,9 @@
 
                 frm.duration.value = frm.txtDuration.value;
 
-                // calculate quantity
-                var minQty = suggestedQuantityFor(frm.takeMin, dailyMin);
-                var maxQty = suggestedQuantityFor(frm.takeMax, dailyMax);
-
-                if (quantitySuggestionUnavailable()) {
-                    clearUnconfirmedQuantitySuggestion();
-                } else if (!Number.isFinite(minQty) || !Number.isFinite(maxQty)) {
-                    alert('The value entered is invalid.');
-                } else {
-
-                    frm.sugQtyMin.value = minQty;
-                    frm.sugQtyMax.value = maxQty;
-                    if (frm.autoQty.checked == true) {
-                        frm.quantity.value = String(maxQty);
-                    }
-                    setQuantity();
+                const maximum = refreshSuggestedQuantity();
+                if (frm.autoQty.checked && Number.isFinite(maximum)) {
+                    frm.quantity.value = String(maximum);
                 }
 
                 // calculate repeats
@@ -475,12 +471,8 @@
             }
 
             function useQtyMax() {
-                if (quantitySuggestionUnavailable()) return;
-                var maximum = calcQuantity();
-                if (!Number.isFinite(maximum)) {
-                    alert('The value entered is invalid.');
-                    return;
-                }
+                const maximum = refreshSuggestedQuantity();
+                if (!Number.isFinite(maximum)) return;
                 frm.quantity.value = String(maximum);
 
                 writeScriptDisplay();
@@ -604,6 +596,14 @@
                 return best;
             }
 
+            function comparableDispensingUnit(value) {
+                return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
+                    .replace(/\b(?:tabs?|tablets?)\b/g, 'tablet')
+                    .replace(/\b(?:caps?|capsules?)\b/g, 'capsule')
+                    .replace(/\b(puff|drop|inhaler|bottle|tube|vial|syringe|pen|pack|sachet|spray|unit|day|week|month)s\b/g, '$1')
+                    .replace(/\b(patch|box)es\b/g, '$1').replace(/\bsuppositories\b/g, 'suppository');
+            }
+
             function withUnit(amount, unit) {
                 if (!amount) return '';
                 return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
@@ -647,11 +647,7 @@
                 const quantityText = withUnit(frm.quantity.value.trim(), frm.unitName.value.trim());
                 const repeatText = frm.txtRepeat.value.trim();
                 function comparable(value) {
-                    return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
-                        .replace(/\b(?:tabs?|tablets?)\b/g, 'tablet')
-                        .replace(/\b(?:caps?|capsules?)\b/g, 'capsule')
-                        .replace(/\b(puff|drop|inhaler|bottle|tube|vial|syringe|pen|pack|sachet|spray|unit|day|week|month)s\b/g, '$1')
-                        .replace(/\b(patch|box)es\b/g, '$1').replace(/\bsuppositories\b/g, 'suppository')
+                    return comparableDispensingUnit(value)
                         .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
                             const fraction = decimals.replace(/0+$/, '');
                             return integer + (fraction ? '.' + fraction : '');
@@ -1030,11 +1026,14 @@
                 var index = frm.frequencyCode.selectedIndex;
                 var minimum = suggestedQuantityFor(frm.takeMin, freqMin[index]);
                 var maximum = suggestedQuantityFor(frm.takeMax, freqMax[index]);
-                if (Number.isFinite(minimum) && Number.isFinite(maximum)) {
-                    frm.sugQtyMin.value = minimum;
-                    frm.sugQtyMax.value = maximum;
-                    setQuantity();
+                if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
+                    clearUnconfirmedQuantitySuggestion();
+                    return;
                 }
+                frm.sugQtyMin.value = minimum;
+                frm.sugQtyMax.value = maximum;
+                setQuantity();
+                return maximum;
             }
 
             function pageLoad() {
@@ -1625,7 +1624,7 @@
                                             name="applySuggestedQuantity" value="<<" onclick="javascript:useQtyMax();"/>
                                         (<fmt:message key="WriteScript.msgCalculated"/>:&nbsp;<span id="lblSugQty"
                                                                                                      style="font-weight: bold"></span>&nbsp;
-                                        )&nbsp;<input type="text" name="unitName" size="5"
+                                        )&nbsp;<input type="text" name="unitName" size="5" oninput="refreshSuggestedQuantity();"
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
                                                 type=hidden name="sugQtyMin"/> <input type=hidden
                                                                                       name="sugQtyMax"/>
@@ -1640,6 +1639,7 @@
                                                     sugQtyLbl.removeChild(sugQtyLbl.firstChild);
                                                 }
                                                 frm.applySuggestedQuantity.disabled = frm.sugQtyMax.value === '';
+                                                frm.autoQty.disabled = frm.applySuggestedQuantity.disabled;
                                                 var newSugQty = frm.sugQtyMin.value;
                                                 if (frm.sugQtyMin.value != frm.sugQtyMax.value) {
                                                     newSugQty = frm.sugQtyMin.value + ' - ' + frm.sugQtyMax.value;
@@ -1972,8 +1972,8 @@
                 <% } %>
 
                 function customQty(quan) {
-                    const suggested = calcQuantity();
-                    document.forms.frm.autoQty.checked = !quantitySuggestionUnavailable() && Number.isFinite(suggested)
+                    const suggested = refreshSuggestedQuantity();
+                    document.forms.frm.autoQty.checked = Number.isFinite(suggested)
                         && quan != null && quan !== '' && String(suggested) === quan;
                 }
 
