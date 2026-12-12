@@ -30,7 +30,9 @@ const CLIENT_CHOSEN_NO = 2147480000;
 async function workflow(s) {
   const endpoint = `${s.config.baseUrl}/ws/rs/demographics`;
 
-  const extension = Number.parseInt(s.marker.slice(-8), 16);
+  // A seven- or ten-digit suffix can be a second telephone number. Always use nine
+  // digits so the phone parser retains this run's marker as an extension.
+  const extension = 100_000_000 + (Number.parseInt(s.marker.slice(-8), 16) % 900_000_000);
   const phones = Array.from({ length: 7 }, (_, i) => `+1416555010${i};ext=${extension}`);
   const [cellA, cellB, victimValue, claimed, dupA, dupB, retired] = phones;
   const likeMarker = `${s.marker}%`;
