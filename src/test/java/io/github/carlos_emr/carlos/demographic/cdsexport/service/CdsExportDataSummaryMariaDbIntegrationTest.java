@@ -101,6 +101,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     private BasicDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
+    private boolean hasCmlUploadHeader;
     private TransactionTemplate read;
     private CdsExportSourceCatalogueDao catalogue;
     private CdsExportDataSummaryReadDao summaries;
@@ -118,6 +119,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable care database required");
+        hasCmlUploadHeader = "ON".equals(settings.getProperty("billregion", "ON"));
         source = new BasicDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
@@ -624,11 +626,10 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     }
 
     /**
-     * An Ontario chart of an installation upgraded from an older OSCAR release: two saved eChart
-     * revisions, the encounter immunization schedule with an archived revision, a patient
-     * relationship and its inverse, an MDS lab report with keyless segments (two identical
-     * results), a CML report with its upload header, test lines and requisition link, and a
-     * program admission with a discharge narrative beside one without.
+     * A chart from an older OSCAR installation includes two saved eChart revisions, the encounter
+     * immunization schedule with an archived revision, a patient relationship and its inverse,
+     * an MDS lab report with keyless segments (two identical results), a CML report with test lines
+     * and a requisition link, and a program admission with a discharge narrative beside one without.
      */
     private void legacyChart() {
         int other = patient + 1;
@@ -679,16 +680,17 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 patient);
         sql.update("insert into mdsNTE(segmentID,sourceOfComment,comment,associatedOBX) values(?,'L','Fasting',1)", patient);
         sql.update("insert into mdsZRG(segmentID,reportGroupDesc) values(?,'HEMATOLOGY')", patient);
-        // CML: one upload header, one report routed to the chart, two test lines.
-        sql.update(
-                "insert into labReportInformation(id,location_id,print_date,print_time) values(?,'CML','20020405','0607')",
-                patient);
+        // Both provinces route CML patient sections and test lines. Only Ontario stores the upload header.
+        if (hasCmlUploadHeader)
+            sql.update(
+                    "insert into labReportInformation(id,location_id,print_date,print_time) values(?,'CML','20020405','0607')",
+                    patient);
         sql.update(
                 "insert into labPatientPhysicianInfo(id,labReportInfo_id,accession_num,service_date,"
                         + "patient_last_name,patient_first_name,lastUpdateDate)"
                         + " values(?,?,'A1','20020405','LEGACY','SYNTHETIC',now())",
                 patient,
-                patient);
+                hasCmlUploadHeader ? patient : null);
         sql.update(
                 "insert into labTestResults(id,labPatientPhysicianInfo_id,line_type,test_name,result,units)"
                         + " values(?,?,'C','Glucose','5.1','mmol/L'),(?,?,'D',NULL,NULL,NULL)",
@@ -735,7 +737,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             sql.update("delete from " + table + " where segmentID=?", patient);
         sql.update("delete from labTestResults where labPatientPhysicianInfo_id=?", patient);
         sql.update("delete from labPatientPhysicianInfo where id=?", patient);
-        sql.update("delete from labReportInformation where id=?", patient);
+        if (hasCmlUploadHeader) sql.update("delete from labReportInformation where id=?", patient);
         sql.update("delete from labRequestReportLink where id in (?,?)", patient, patient + 1);
         sql.update("delete from patientLabRouting where lab_no=? and demographic_no=?", patient, patient);
         sql.update("delete from admission where am_id in (?,?)", patient, patient + 1);
@@ -854,8 +856,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                             "2002-04-05T06:07:08-05:00"));
             var cml = byKind.get(Kind.CML_LAB_REPORT);
             assertThat(cml).singleElement();
-            assertThat(cml.getFirst().rows()).extracting(Row::table)
-                    .containsExactly("labPatientPhysicianInfo", "labTestResults", "labTestResults", "labReportInformation");
+            var expectedCmlRows = new ArrayList<>(List.of("labPatientPhysicianInfo", "labTestResults", "labTestResults"));
+            if (hasCmlUploadHeader) expectedCmlRows.add("labReportInformation");
+            assertThat(cml.getFirst().rows()).extracting(Row::table).containsExactlyElementsOf(expectedCmlRows);
             assertThat(cml.getFirst().event())
                     .isEqualTo(new io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto(
                             io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto.Precision.DATE,

@@ -59,6 +59,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     private BasicDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
+    private boolean hasCmlUploadHeader;
     private TransactionTemplate read;
     private DocumentDao documents;
     private CtlDocumentDao links;
@@ -81,6 +82,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable care database required");
+        hasCmlUploadHeader = "ON".equals(settings.getProperty("billregion", "ON"));
         source = new BasicDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
@@ -956,17 +958,20 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldNeitherStopTheJobNorHoldTheChart_forLegacyLabRowsRoutedToNoPatient() {
-        // A CML upload header and an MDS segment used to stop the whole job: their tables were
-        // must-be-empty with no patient link. They are now data summaries scoped through the
-        // report's route, so rows routed to no patient (an unmatched upload) belong to no chart
-        // and stop nothing. No must-be-empty table without a patient link remains.
-        sql.update("insert into labReportInformation(location_id) values('synthetic')");
-        sql.update(
-                "insert into mdsOBX(segmentID,observationValue) values(?,'synthetic')",
-                patient);
+        // Both provinces store CML patient sections. Only Ontario stores the upload header.
+        // Without a patient route, neither the CML upload nor the MDS segment belongs to a chart.
         try (var log =
                 io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         "carlos.cds.safeTechnical")) {
+            if (hasCmlUploadHeader)
+                sql.update("insert into labReportInformation(id,location_id) values(?,?)", patient, marker);
+            sql.update(
+                    "insert into labPatientPhysicianInfo(id,labReportInfo_id,accession_num,lastUpdateDate)"
+                            + " values(?,?,?,now())",
+                    patient, hasCmlUploadHeader ? patient : null, marker);
+            sql.update(
+                    "insert into mdsOBX(segmentID,observationValue) values(?,'synthetic')",
+                    patient);
             stableLegacy(
                     () ->
                             read.executeWithoutResult(
@@ -975,7 +980,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                     patient, () -> {})));
             assertThat(log.messages()).noneMatch(message -> message.contains("CDS_EXPORT_SOURCE:"));
         } finally {
-            sql.update("delete from labReportInformation where location_id='synthetic'");
+            sql.update("delete from labPatientPhysicianInfo where id=? and accession_num=?", patient, marker);
+            if (hasCmlUploadHeader)
+                sql.update("delete from labReportInformation where id=? and location_id=?", patient, marker);
             sql.update("delete from mdsOBX where segmentID=? and observationValue='synthetic'", patient);
         }
         var rulings = io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue.current();
