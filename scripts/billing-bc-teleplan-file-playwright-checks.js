@@ -217,9 +217,12 @@ async function workflow(s) {
     const link = menuLink(route);
     if (await link.count() === 0) return null;
     await revealAuditLink(admin, link, 20000);
-    const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(route), { timeout: TIMEOUT });
-    await link.click();
-    const response = await loaded;
+    // The accordion animates its height. Wait until the link is fully exposed before clicking.
+    await admin.locator('#adminNav .collapsing').first().waitFor({ state: 'detached', timeout: TIMEOUT });
+    const [response] = await Promise.all([
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(route), { timeout: TIMEOUT }),
+      link.click(),
+    ]);
     h.assert(response.status() === 200, `${label} answered HTTP ${response.status()}`);
     const frame = await contentFrame();
     await frame.locator('select[name="providers"]').waitFor({ timeout: TIMEOUT });
