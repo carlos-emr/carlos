@@ -11,8 +11,10 @@
  * HTML report into HOME_DIR, a billactivity row, the claims' billed status, their Teleplan log lines,
  * the submission links and the Teleplan sequence) ▸ the Activity List.
  * Asserted: the simulation lists exactly the owned claims and writes nothing; Generate writes one
- * batch of 2 claims whose MSP file on disk is the batch's stored file, a VS1 header and one C02
- * record per owned claim carrying its PHN and fee code; the claims are marked billed (B), each has
+ * batch of 4 claims whose MSP file on disk is the batch's stored file, a VS1 header and one C02
+ * record per owned claim carrying its PHN and fee code. A conflicting PP registration must link
+ * to correction, leave the other claims visible and refuse generation without changing state. After
+ * correction, the PP newborn and WC registrations on screen must match their P102 fields. Then the claims are marked billed (B), each has
  * one Teleplan log line and one submission link to the batch, and the sequence moved; the Activity
  * List lists the batch and its files; a second simulation lists none of the billed claims.
  * The last three steps are #4439 defects, fixed with it: opening the generation page from the menu
@@ -45,8 +47,15 @@ const { runWorkflow } = require('./lib/workflow-session');
 const TIMEOUT = 60000;
 const SIM_ROUTE = '/billing/CA/BC/SimulateTeleplanFile';
 const GEN_ROUTE = '/billing/CA/BC/GenerateTeleplanFile';
-const CLAIMS = [{ code: '00100', amount: '23.00', stored: '23', wire: '0002300', dx: '780' }, { code: '00110', amount: '31.50', stored: '31.5', wire: '0003150', dx: '250' }];
-const TOTAL = '54.50';
+// Published test PHN, also used by the Java 4.8 examples. Never use a real chart here.
+const BC_PHN = '9012372173';
+const CLAIMS = [
+  { code: '00100', amount: '23.00', stored: '23', wire: '0002300', dx: '780' },
+  { code: '00110', amount: '31.50', stored: '31.5', wire: '0003150', dx: '250' },
+  { code: '00120', amount: '10.00', stored: '10', wire: '0001000', dx: '780', insurer: 'PP', suffix: '66' },
+  { code: '00130', amount: '15.00', stored: '15', wire: '0001500', dx: '250', insurer: 'WC', suffix: '00' },
+];
+const TOTAL = '79.50';
 const SEQUENCE = 'teleplan_sequence';
 // H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFile2Action), plus .html for the report.
 const BATCH_FILE = /^H[0-9A-Z]\d{6}_\d{6}_\d{3}(\.html)?$/;
@@ -71,7 +80,7 @@ const STEP = {
  */
 function c02(line) {
   return { payee: line.slice(15, 20), practitioner: line.slice(20, 25), phn: line.slice(25, 35), code: line.slice(51, 56),
-    amount: line.slice(56, 63), office: line.slice(139, 146) };
+    amount: line.slice(56, 63), office: line.slice(139, 146), insurer: line.slice(264, 266), registration: line.slice(266, 278) };
 }
 
 function homeDir() {
@@ -141,7 +150,7 @@ function recordTeleplanState(s, dir, ownedMasters) {
       + (SELECT COUNT(*) FROM teleplan_submission_link WHERE id > ${before.link})`) === '0', 'The Teleplan batch rows were not removed');
     h.assert(sequenceRows() === before.sequenceJson, 'The Teleplan sequence was not restored');
   });
-  return before;
+  return { ...before, sequenceRows };
 }
 
 async function preflight({ sql }) {
@@ -163,6 +172,15 @@ async function workflow(s) {
   for (const claim of claims) {
     sql.execute(`UPDATE billingmaster SET bill_amount=${h.sqlString(claim.stored)} WHERE billingmaster_no=${claim.billingmasterNo}`);
   }
+  // Start PP with a registration suffix that disagrees with the newborn code. WC is valid.
+  const newborn = claims.find(claim => claim.insurer === 'PP');
+  for (const claim of claims.filter(row => row.insurer)) {
+    sql.execute(`UPDATE billingmaster SET phn=?, dependent_num=?, oin_insurer_code=?, oin_registration_no=?,
+      oin_birthdate=birth_date, oin_first_name='ALPHA', oin_surname='TEST', oin_sex_code='F',
+      oin_address='1 TEST ST', oin_address3='TEST CITY', oin_address4='BC', oin_postalcode='V8V8V8'
+      WHERE billingmaster_no=? AND demographic_no=?`,
+    [BC_PHN, claim.suffix, claim.insurer, claim === newborn ? BC_PHN + '00' : BC_PHN, claim.billingmasterNo, patient]);
+  }
   const masters = claims.map(claim => claim.billingmasterNo).join(',');
   const before = recordTeleplanState(s, dir, masters);
   const counts = () => sql.value(`SELECT CONCAT_WS('|',
@@ -171,7 +189,14 @@ async function workflow(s) {
       (SELECT COUNT(*) FROM teleplan_submission_link WHERE id > ${before.link}),
       (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billingmaster_no IN (${masters})),
       (SELECT GROUP_CONCAT(status ORDER BY billing_no) FROM billing WHERE demographic_no=${patient}))`);
-  const untouched = '0|0|0|O,O|O,O';
+  const untouched = '0|0|0|O,O,O,O|O,O,O,O';
+  const files = () => JSON.stringify(fs.readdirSync(dir).sort());
+  const originalFiles = files();
+  function assertUnchanged() {
+    h.assert(counts() === untouched, 'A simulation or refused generation changed billing, batch, link or log rows');
+    h.assert(before.sequenceRows() === before.sequenceJson, 'A simulation or refused generation advanced the sequence');
+    h.assert(files() === originalFiles, 'A simulation or refused generation changed the Teleplan output directory');
+  }
   h.assert(counts() === untouched, `The Teleplan fixtures did not start untouched: ${counts()}`);
 
   const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
@@ -234,13 +259,45 @@ async function workflow(s) {
 
   await s.step(STEP.simulate, async () => {
     const frame = await contentFrame();
-    await createReport(frame, SIM_ROUTE, 'GET', 'The simulation');
+    await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
+    const conflict = 'Teleplan P102 conflicts with the dependent code';
+    const correction = frame.getByRole('link', { name: conflict, exact: true });
+    h.assert(await correction.isVisible() &&
+      (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${newborn.billingmasterNo}'`),
+      'The P102 error does not link to the affected claim');
     for (const claim of claims) {
-      h.assert(await claimLink(frame, claim.billingmasterNo).count() === 1, `The simulation does not list claim ${claim.billingmasterNo} once`);
+      h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === newborn ? 0 : 1),
+        'Only the conflicting claim should be omitted from the simulation');
+    }
+    assertUnchanged();
+    // Exercise the expected HTTP 400 without suppressing document errors in the browser recorder.
+    const refused = await authenticatedProbe(s, new URL(GEN_ROUTE.slice(1), base).toString(), {
+      method: 'POST', allowPost: true, mutatingPost: true, form: { providers: physician.ohipNo, Submit: 'Create Report' },
+    });
+    h.assert(refused.status() === 400 && (await refused.text()).includes(conflict),
+      `Generate must report the P102 conflict with HTTP 400, got ${refused.status()}`);
+    assertUnchanged();
+
+    // Reprocessing clears P102. The formatter must reconstruct it from the PHN and dependent code.
+    sql.execute("UPDATE billingmaster SET oin_registration_no='' WHERE billingmaster_no=? AND demographic_no=?",
+      [newborn.billingmasterNo, patient]);
+    await createReport(frame, SIM_ROUTE, 'GET', 'The corrected simulation');
+    const total = frame.locator('tr').filter({ hasText: `Report total: ${claims.length} RECORDS PROCESSED` });
+    h.assert(await total.isVisible() && (await total.innerText()).includes(`TOTAL: ${TOTAL}`),
+      'The corrected simulation must total all four claims');
+    h.assert(await frame.getByText('LOCAL ID', { exact: true }).isVisible(), 'The correction ID must not be labelled as the wire sequence');
+    h.assert(await frame.getByText(conflict, { exact: true }).count() === 0, 'A stale P102 error survived correction');
+    for (const claim of claims) {
+      const link = claimLink(frame, claim.billingmasterNo);
+      h.assert(await link.count() === 1, `The simulation does not list claim ${claim.billingmasterNo} once`);
+      const cells = link.locator('xpath=ancestor::tr[1]').locator('td');
+      const healthNumber = claim.insurer ? BC_PHN + claim.suffix : phn;
+      h.assert((await cells.nth(2).innerText()).trim() === healthNumber, 'The simulation shows the wrong health number');
+      h.assert((await cells.nth(9).innerText()).trim() === claim.billingmasterNo.padStart(7, '0'), 'Incorrect local ID');
     }
     h.assert(await claimLinks(frame).count() === claims.length,
       `The simulation for the owned physician lists ${await claimLinks(frame).count()} claims, not ${claims.length}`);
-    h.assert(counts() === untouched, `The simulation wrote something: ${counts()}`);
+    assertUnchanged();
   });
 
   let afterMenu;
@@ -280,8 +337,12 @@ async function workflow(s) {
       const record = records2.filter(line => c02(line).office === claim.billingmasterNo.padStart(7, '0'));
       h.assert(record.length === 1, `The MSP file has ${record.length} C02 records for claim ${claim.billingmasterNo}, not 1`);
       const fields = c02(record[0]);
-      const expected = { payee: physician.ohipNo, practitioner: physician.ohipNo, phn, code: claim.code,
+      const expected = { payee: physician.ohipNo, practitioner: physician.ohipNo, phn: claim.insurer ? '0000000000' : phn, code: claim.code,
         amount: claim.wire };
+      if (claim.insurer) {
+        h.assert(record[0].slice(25, 41) === '0'.repeat(16), 'Other insurers require zero-filled P14–P18');
+        h.assert(fields.insurer === claim.insurer && fields.registration === BC_PHN + claim.suffix, 'Incorrect P100 or P102');
+      }
       for (const [field, value] of Object.entries(expected)) {
         h.assert(fields[field] === value, `Claim ${claim.billingmasterNo}'s C02 ${field} is ${JSON.stringify(fields[field])}, not ${value}`);
       }
@@ -290,10 +351,11 @@ async function workflow(s) {
         (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billingmaster_no IN (${masters})),
         (SELECT GROUP_CONCAT(status ORDER BY billing_no) FROM billing WHERE demographic_no=${patient}),
         (SELECT COUNT(*) FROM log_teleplantx WHERE billingmaster_no IN (${masters}) AND log_no > ${before.log}),
-        (SELECT COUNT(*) FROM teleplan_submission_link WHERE bill_activity_id=${id} AND billingmaster_no IN (${masters})))`)
-      === 'B,B|B,B|2|2', 'The claims are not each marked billed with one log line and one link to the batch');
-    h.assert(JSON.stringify(sql.rows(`SELECT id, value FROM property WHERE name=${h.sqlString(SEQUENCE)} ORDER BY id`))
-      !== before.sequenceJson, 'Generate did not move the Teleplan sequence');
+        (SELECT COUNT(DISTINCT billingmaster_no) FROM log_teleplantx WHERE billingmaster_no IN (${masters}) AND log_no > ${before.log}),
+        (SELECT COUNT(*) FROM teleplan_submission_link WHERE bill_activity_id=${id} AND billingmaster_no IN (${masters})),
+        (SELECT COUNT(DISTINCT billingmaster_no) FROM teleplan_submission_link WHERE bill_activity_id=${id} AND billingmaster_no IN (${masters})))`)
+      === 'B,B,B,B|B,B,B,B|4|4|4|4', 'The claims are not each marked billed with one log line and one link to the batch');
+    h.assert(before.sequenceRows() !== before.sequenceJson, 'Generate did not move the Teleplan sequence');
   });
 
   await s.step(STEP.activity, async () => {
