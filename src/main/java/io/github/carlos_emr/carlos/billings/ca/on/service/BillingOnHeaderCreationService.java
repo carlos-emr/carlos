@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.billing.CA.dao.GstControlDao;
 import io.github.carlos_emr.carlos.billing.CA.model.GstControl;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDemographicSummary;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -115,26 +116,33 @@ public class BillingOnHeaderCreationService {
                 .map(Integer::parseInt)
                 .toList();
         for (Integer demographicNo : parsedDemographicNos) {
-            validateBillableDemographic(demographicNo);
+            requireBillableDemographic(demographicNo);
         }
-        String total = calcTotal(codes, serviceDate);
+        BatchBillAmounts amounts = calcAmounts(codes, serviceDate);
+        String total = amounts.total().toString();
 
         for (Integer demographic : parsedDemographicNos) {
             BillingONCHeader1 header1 = assembleHeader1(
                     prov, demographic, clinicRefCode, serviceDate,
                     total, curUser, properties);
-            addItems(header1, codes, dxcodes, serviceDate);
+            addItems(header1, codes, dxcodes, serviceDate, amounts.lineFees());
             headerDao.persist(header1);
         }
         return total;
     }
 
     /**
-     * Validate that a demographic can be billed before a batch starts writing
-     * any claim headers.
+     * Tells whether a demographic can be billed, before a batch starts writing any claim headers.
+     *
+     * <p>This asks and does not throw: a {@code BillingValidationException} thrown through this service's
+     * transactional proxy marks the caller's shared transaction rollback-only even when the caller catches
+     * it, and the caller's commit then fails with an unexpected rollback.
+     *
+     * @param demographicNo the patient number; may be null
+     * @return false when the number is null or no such patient record exists
      */
-    public void validateBillableDemographic(Integer demographicNo) {
-        requireBillableDemographic(demographicNo);
+    public boolean isBillableDemographic(Integer demographicNo) {
+        return demographicNo != null && demographicDao.getDemographicById(demographicNo) != null;
     }
 
     private String createBillInternal(String provider, Integer demographic,
@@ -142,11 +150,12 @@ public class BillingOnHeaderCreationService {
                                       String clinicRefCode, Date serviceDate, String curUser) {
         Provider prov = providerDao.getProvider(provider);
         CarlosProperties properties = CarlosProperties.getInstance();
-        String total = calcTotal(codes, serviceDate);
+        BatchBillAmounts amounts = calcAmounts(codes, serviceDate);
+        String total = amounts.total().toString();
 
         BillingONCHeader1 header1 = assembleHeader1(
                 prov, demographic, clinicRefCode, serviceDate, total, curUser, properties);
-        addItems(header1, codes, dxCodes, serviceDate);
+        addItems(header1, codes, dxCodes, serviceDate, amounts.lineFees());
         headerDao.persist(header1);
         return total;
     }
@@ -155,6 +164,8 @@ public class BillingOnHeaderCreationService {
                                               Date serviceDate, String total, String curUser,
                                               CarlosProperties properties) {
         Demographic demo = requireBillableDemographic(demographic);
+        // The bill-entry page stores yyyyMMdd, "1"/"2", and a two-letter province; so must a batch bill.
+        BillingDemographicSummary summary = BillingDemographicSummary.fromDemographic(demo);
 
         BillingONCHeader1 header1 = new BillingONCHeader1();
         header1.setTranscId(BillingOnConstants.CLAIMHEADER1_TRANSACTIONIDENTIFIER);
@@ -162,8 +173,8 @@ public class BillingOnHeaderCreationService {
         header1.setHeaderId(0);
         header1.setHin(demo.getHin());
         header1.setVer(demo.getVer());
-        header1.setDob(demo.getDateOfBirth());
-        header1.setPayProgram(demo.getHcType().equals("ON") ? "HCP" : "RMB");
+        header1.setDob(summary.dob());
+        header1.setPayProgram("ON".equals(summary.hcType()) ? "HCP" : "RMB");
         header1.setPayee(BillingOnConstants.CLAIMHEADER1_PAYEE);
         header1.setRefNum("");
         header1.setFaciltyNum(clinicRefCode);
@@ -174,8 +185,8 @@ public class BillingOnHeaderCreationService {
         header1.setProviderNo(prov.getProviderNo());
         header1.setAppointmentNo(0);
         header1.setDemographicName(demo.getLastName() + "," + demo.getFirstName());
-        header1.setSex(demo.getSex());
-        header1.setProvince(demo.getHcType());
+        header1.setSex(demo.getSex() != null && demo.getSex().startsWith("F") ? "2" : "1");
+        header1.setProvince(summary.hcType());
         header1.setBillingDate(serviceDate);
         header1.setBillingTime(serviceDate);
         header1.setPaid(new BigDecimal("0.00"));
@@ -204,15 +215,17 @@ public class BillingOnHeaderCreationService {
         return demo;
     }
 
-    private void addItems(BillingONCHeader1 h1, List<String> codes, List<String> dxcodes, Date serviceDate) {
-        for (String code : codes) {
+    private void addItems(BillingONCHeader1 h1, List<String> codes, List<String> dxcodes, Date serviceDate,
+                          List<BigDecimal> lineFees) {
+        for (int i = 0; i < codes.size(); i++) {
+            String code = codes.get(i);
             BillingONItem item = new BillingONItem();
             item.setTranscId(BillingOnConstants.ITEM_TRANSACTIONIDENTIFIER);
             item.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
             item.setServiceCode(code);
 
-            BillingService billingService = requireBillingService(code, serviceDate);
-            item.setFee(cleanMoney(billingService.getValue()));
+            requireBillingService(code, serviceDate);
+            item.setFee(lineFees.get(i).setScale(2, RoundingMode.HALF_UP).toPlainString());
             item.setServiceCount("1");
             item.setServiceDate(serviceDate);
             item.setStatusStrict("O");
@@ -227,7 +240,7 @@ public class BillingOnHeaderCreationService {
     }
 
     /**
-     * Calculates the dollar total for a list of service codes on a given date,
+     * Calculates the per-code fees and dollar total for a list of service codes on a given date,
      * applying the GST percent (when the code is GST-flagged) and any
      * percentage-based codes, each clamped to the code's {@link BillingPercLimit}
      * in effect on the service date.
@@ -237,32 +250,44 @@ public class BillingOnHeaderCreationService {
      * configured limit was never applied here. The limit is now loaded by code and
      * service date, the rule {@code BillingOnClaimLoader} uses for the interactive bill.</p>
      */
-    private String calcTotal(List<String> codes, Date serviceDate) {
+    private BatchBillAmounts calcAmounts(List<String> codes, Date serviceDate) {
         GstControl gstControl = gstControlDao.find(Integer.valueOf(1));
         BigDecimal total = BigDecimal.ZERO;
+        // One fee per code, in code order, so each stored item fee is what the total counted for it.
+        List<BigDecimal> lineFees = new ArrayList<>(codes.size());
         List<BillingService> percentCodes = new ArrayList<>();
+        List<Integer> percentLineIndexes = new ArrayList<>();
 
         for (String code : codes) {
             BillingService bs = billingServiceDao.searchBillingCode(code, "ON", serviceDate);
-            if (bs == null) continue;
-
-            if (bs.getPercentage() != null && !bs.getPercentage().isEmpty()) {
-                percentCodes.add(bs);
+            // A code that is not found counts for nothing here; addItems still refuses it.
+            if (bs == null) {
+                lineFees.add(BillingMoney.zeroAmount());
                 continue;
             }
 
+            if (bs.getPercentage() != null && !bs.getPercentage().isEmpty()) {
+                percentCodes.add(bs);
+                percentLineIndexes.add(lineFees.size());
+                lineFees.add(BillingMoney.zeroAmount());
+                continue;
+            }
+
+            BigDecimal value = BillingMoney.amount(cleanMoney(bs.getValue()));
+            BigDecimal lineFee = value;
             if (bs.getGstFlag()) {
-                BigDecimal value = BillingMoney.amount(cleanMoney(bs.getValue()));
                 BigDecimal gst = gstControl.getGstPercent()
                         .divide(new BigDecimal("100"), 8, RoundingMode.HALF_UP)
                         .multiply(value);
-                total = total.add(gst).setScale(2, RoundingMode.HALF_UP);
+                lineFee = value.add(gst.setScale(2, RoundingMode.HALF_UP));
             }
-            total = total.add(BillingMoney.amount(cleanMoney(bs.getValue())));
+            lineFees.add(lineFee);
+            total = total.add(lineFee);
         }
 
         BigDecimal percBase = total;
-        for (BillingService percentcode : percentCodes) {
+        for (int p = 0; p < percentCodes.size(); p++) {
+            BillingService percentcode = percentCodes.get(p);
             BigDecimal percent = BillingMoney.amount(percentcode.getPercentage());
             BigDecimal percentCalc = percBase.multiply(percent).setScale(2, RoundingMode.HALF_UP);
             String code = percentcode.getServiceCode();
@@ -277,9 +302,17 @@ public class BillingOnHeaderCreationService {
                 }
                 percentCalc = percentCalc.min(max).max(min);
             }
+            lineFees.set(percentLineIndexes.get(p), percentCalc);
             total = total.add(percentCalc);
         }
-        return total.toString();
+        return new BatchBillAmounts(lineFees, total);
+    }
+
+    /**
+     * The fee of each requested code, in request order, and their total. The item fees stored on a
+     * claim therefore sum to the claim's total, GST and percentage lines included.
+     */
+    private record BatchBillAmounts(List<BigDecimal> lineFees, BigDecimal total) {
     }
 
     /**

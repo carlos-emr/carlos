@@ -8,12 +8,18 @@ package io.github.carlos_emr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Part;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -31,12 +38,16 @@ import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -186,6 +197,101 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         try (var stored = Files.list(documentDir)) {
             assertThat(stored.map(path -> path.getFileName().toString())).containsExactly("PA1234.001");
         }
+    }
+
+    @Test
+    void shouldKeepOwnerOnlyPermissions_whenSpoolingUploadedBytes() throws Exception {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        String content = "fake remittance for spool testing";
+        MockPart part = new MockPart("file1", "PA1234.001", content.getBytes(StandardCharsets.UTF_8));
+
+        Path spool = DocumentUploadServlet.spool(part);
+
+        try {
+            assertThat(Files.readString(spool, StandardCharsets.UTF_8)).isEqualTo(content);
+            assertThat(Files.getPosixFilePermissions(spool))
+                    .isEqualTo(PosixFilePermissions.fromString("rw-------"));
+        } finally {
+            Files.deleteIfExists(spool);
+        }
+    }
+
+    @Test
+    void shouldDeleteSpool_whenTheUploadStreamFails() throws Exception {
+        Path spoolFile = Files.createFile(tempDir.resolve("part.tmp"));
+        Part part = mock(Part.class);
+        IOException readFailure = new IOException("fixture cannot read upload");
+        when(part.getInputStream()).thenThrow(readFailure);
+
+        try (var paths = mockStatic(PathValidationUtils.class)) {
+            paths.when(() -> PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp"))
+                    .thenReturn(spoolFile.toFile());
+
+            IOException failure = assertThrows(IOException.class, () -> DocumentUploadServlet.spool(part));
+
+            assertThat(failure).isSameAs(readFailure);
+            assertThat(spoolFile).doesNotExist();
+        }
+    }
+
+    @Test
+    void shouldKeepUploadFailure_whenSpoolCleanupAlsoFails() throws Exception {
+        Path nonEmptyDirectory = Files.createDirectory(tempDir.resolve("spool-directory"));
+        Files.createFile(nonEmptyDirectory.resolve("fixture-entry"));
+        Part part = mock(Part.class);
+        IOException readFailure = new IOException("fixture cannot read upload");
+        when(part.getInputStream()).thenThrow(readFailure);
+
+        try (var paths = mockStatic(PathValidationUtils.class)) {
+            paths.when(() -> PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp"))
+                    .thenReturn(nonEmptyDirectory.toFile());
+
+            IOException failure = assertThrows(IOException.class, () -> DocumentUploadServlet.spool(part));
+
+            assertThat(failure).isSameAs(readFailure);
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(DirectoryNotEmptyException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldSkipUpload_whenForwardingIsDisabled(String forward) throws Exception {
+        MockHttpServletRequest request = spy(authorizedUploadRequest());
+        String previous = CarlosProperties.getInstance().getProperty("RA_FORWORD");
+        try {
+            restoreProperty("RA_FORWORD", forward);
+            new DocumentUploadServlet().service(request, new MockHttpServletResponse());
+        } finally {
+            restoreProperty("RA_FORWORD", previous);
+        }
+
+        verify(request, never()).getParts();
+        assertThat(request.getAttribute("documentBean")).isNull();
+    }
+
+    @Test
+    void shouldIgnoreParts_whenTheyHaveNoFileName() throws Exception {
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("notes", new byte[] {'1'}));
+        request.addPart(new MockPart("blankFilename", "", new byte[] {'2'}));
+        serviceWithDirectories(request, documentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldFlagFailedImport_whenMultipartParsingFails() throws Exception {
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        MockHttpServletRequest request = spy(authorizedUploadRequest());
+        doThrow(new IllegalStateException("fixture multipart parsing failed")).when(request).getParts();
+        serviceWithDirectories(request, documentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(documentDir).isEmptyDirectory();
     }
 
     @Test
@@ -375,14 +481,15 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
     }
 
-    @Test
+    @ParameterizedTest
+    @NullAndEmptySource
     @DisplayName("should store and import the upload but warn when no inbox folder is configured")
-    void shouldImportTheStoredUploadAndWarn_whenNoInboxIsConfigured() throws Exception {
+    void shouldImportTheStoredUploadAndWarn_whenNoInboxIsConfigured(String inbox) throws Exception {
         Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
         MockHttpServletRequest request = authorizedUploadRequest();
         request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
 
-        serviceWithDirectories(request, documentDir, true, null);
+        serviceWithDirectories(request, documentDir, true, inbox);
 
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
         assertThat(request.getAttribute("raImportFailed")).isNull();

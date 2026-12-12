@@ -553,7 +553,7 @@
                         <h2><fmt:message key="SelectPharmacy.title"/>
                             <span style="font-size: small;">
 						<fmt:message key="SearchDrug.nameText"/>
-                        <%=surname%>, <%=firstName%>
+                        <carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/>
                     </span>
                             <input type=button class="btn btn-secondary float-end" onclick="returnToRx();"
                                    value="Return to RX"/>

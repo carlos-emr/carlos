@@ -45,6 +45,7 @@ records the staged persistence migration and module follow-ups.
 | [MyDrugref](MyDrugref.md) | Drug reference system documentation |
 | [Form Resources README](README-form-resources.md) | Medical forms and resources |
 | [eForm chrome styling](eform-chrome-bootstrap-scope.md) | Why the eForm toolbar, alert and picker use a scoped Bootstrap copy, and the rule against global stylesheets on eForm pages |
+| [OSCAR 19 eForms in CARLOS](eform-oscar19-compatibility.md) | How an eForm written for OSCAR 19 runs unchanged: installing the Rourke Baby Record, the OSCAR 19 addresses CARLOS still answers, the notice pages, and what is not covered |
 
 ### 🔧 Technical References
 

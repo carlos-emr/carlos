@@ -248,7 +248,14 @@
         </td>
     </tr>
     <tr align="right">
-        <td>(<carlos:encode value="${invoiceModel.paymentMethodLabel}" context="html"/>)</td>
+        <c:choose>
+            <c:when test="${invoiceModel.paymentMethodRemoved}">
+                <td>(<fmt:message key="oscar.billing.CA.ON.3rdpartyinvoice.paymentMethodRemoved"/>)</td>
+            </c:when>
+            <c:otherwise>
+                <td>(<carlos:encode value="${invoiceModel.paymentMethodLabel}" context="html"/>)</td>
+            </c:otherwise>
+        </c:choose>
         <td></td>
     </tr>
 </table>

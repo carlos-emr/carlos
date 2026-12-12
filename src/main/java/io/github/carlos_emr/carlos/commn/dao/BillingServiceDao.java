@@ -64,6 +64,9 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
      */
     boolean persistPrivateCodeIfAbsent(BillingService code);
 
+    /** Serialize a manual dated fee write in the caller's read-committed transaction. */
+    void lockForDatedFeeWrite();
+
     List<BillingService> findByServiceCodeAndDate(String code, Date date);
 
     List<BillingService> findByServiceCodes(List<String> codes);

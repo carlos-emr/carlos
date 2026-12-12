@@ -58,6 +58,11 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     }
 
     @Override
+    public Billing findForUpdate(int billingNo) {
+        return entityManager.find(Billing.class, billingNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     public List<Billing> findActive(int billingNo) {
         Query q = entityManager.createQuery("select x from Billing x where x.id=?1 and x.status <> ?2");
         q.setParameter(1, billingNo);

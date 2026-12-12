@@ -30,6 +30,7 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -100,7 +101,8 @@
 			</span>
                 <br/>
 
-                <input type="text" name="faxNumber" value="<%=faxNum%>" size="40"/>
+                <label for="faxNumber"><fmt:message key="provider.editRxFax.msgProviderFaxNumber"/></label>
+                <input type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
                 <br>
 
                 <input type="submit" onclick="return validate();"
@@ -108,7 +110,7 @@
             </form> <%
             } else if (((String) request.getAttribute("status")).equals("complete")) {
             %> <fmt:message key="provider.editRxFax.msgSuccess"/> <br>
-                <%=faxNum%> <%
+                <carlos:encode value='<%= faxNum %>'/> <%
                 }
             %>
             </td>

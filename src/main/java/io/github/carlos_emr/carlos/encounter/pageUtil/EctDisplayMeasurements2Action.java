@@ -138,7 +138,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                         + Encode.forUriComponent(bean.demographicNo) + "&template=tracker');return false;";
                 item.setLinkTitle(dispname);
                 dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                item.setTitle(dispname);
+                item.setTitle(SafeEncode.forHtmlContent(dispname));
                 item.setURL(url);
                 Dao.addItem(item);
             }
@@ -160,7 +160,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -190,7 +190,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -215,7 +215,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 					url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&name=" + Encode.forUriComponent(flowsheetName) + "');return false;";
 					item.setLinkTitle(dispname);
 					dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-					item.setTitle(dispname);
+					item.setTitle(SafeEncode.forHtmlContent(dispname));
 					item.setURL(url);
 					Dao.addItem(item);
 				}
@@ -246,7 +246,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }

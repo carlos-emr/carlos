@@ -509,7 +509,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/js/bootstrap",
                 "/css/bootstrap",
-                "/library/future-library/future-asset.min.js"
+                "/library/future-library/future-asset.min.js",
+                // Reached without a session only by the PDF renderer, through its per-render grant.
+                "/share/javascript/prototype-compat.js"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
         void shouldRedirectNonExemptAssetRoutes_whenUnauthenticated(String assetPath)

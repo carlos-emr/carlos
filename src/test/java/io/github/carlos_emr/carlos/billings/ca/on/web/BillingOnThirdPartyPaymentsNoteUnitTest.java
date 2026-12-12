@@ -19,30 +19,29 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.BillingBean;
-import jakarta.servlet.http.HttpSession;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * BC compatibility helper for legacy billing correction session keys.
- *
- * @since 2026-04-28
+ * The Ontario third-party payments list note must not call unconfirmed payments
+ * "imported" or name a system.
  */
-final class BillingSession {
+@Tag("unit")
+@Tag("billing")
+class BillingOnThirdPartyPaymentsNoteUnitTest {
 
-    private BillingSession() {
-    }
-
-    static BillingBean getBillingBean(HttpSession session) {
-        Object billing = session.getAttribute("billing");
-        if (billing instanceof BillingBean billingBean) {
-            return billingBean;
-        }
-        Object fallback = session.getAttribute("billingBean");
-        if (fallback instanceof BillingBean billingBean) {
-            return billingBean;
-        }
-        return null;
+    @Test
+    void shouldNameNoSystem_whenPaymentsNoteIsShown() throws Exception {
+        String jsp = Files.readString(Path.of(
+                "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp"));
+        assertThat(jsp).contains("Some payments show no amount, because their amounts cannot be confirmed")
+                .doesNotContain("before this invoice was imported");
     }
 }
