@@ -129,4 +129,18 @@ public class ConsultDocsDaoImpl extends AbstractDaoImpl<ConsultDocs> implements 
                 .setParameter(PARAM_DOC_TYPE, docType).setParameter("documentNo", documentNo)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
+
+    @Override
+    public List<ConsultDocs> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        // Legacy packets can contain dangling document numbers. Only the owning
+        // patient's active attachments may follow a revision of this form.
+        return entityManager.createQuery("select x from ConsultDocs x where x.docType = :docType"
+                        + " and x.documentNo = :fdid and x.deleted is null"
+                        + " and exists (select owner.id from ConsultationRequest owner"
+                        + " where owner.id = x.requestId and owner.demographicId = :patient)"
+                        + " order by x.id", ConsultDocs.class)
+                .setParameter("docType", ConsultDocs.DOCTYPE_EFORM)
+                .setParameter("fdid", fdid).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
 }

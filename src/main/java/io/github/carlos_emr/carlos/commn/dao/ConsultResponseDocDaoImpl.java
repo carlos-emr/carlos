@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
@@ -98,5 +99,19 @@ public class ConsultResponseDocDaoImpl extends AbstractDaoImpl<ConsultResponseDo
         q.setParameter(1, consultResponseId);
         q.setParameter(2, ConsultResponseDoc.DOCTYPE_LAB);
         return q.getResultList();
+    }
+
+    @Override
+    public List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        // Legacy packets can contain dangling document numbers. Only the owning
+        // patient's active attachments may follow a revision of this form.
+        return entityManager.createQuery("select x from ConsultResponseDoc x where x.docType = :docType"
+                        + " and x.documentNo = :fdid and x.deleted is null"
+                        + " and exists (select owner.id from ConsultationResponse owner"
+                        + " where owner.id = x.responseId and owner.demographicNo = :patient)"
+                        + " order by x.id", ConsultResponseDoc.class)
+                .setParameter("docType", ConsultResponseDoc.DOCTYPE_EFORM)
+                .setParameter("fdid", fdid).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 }
