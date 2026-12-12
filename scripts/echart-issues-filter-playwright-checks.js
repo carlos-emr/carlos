@@ -53,6 +53,9 @@ async function workflow(s) {
   const issueRow = sql.rows(`SELECT issue_id, description, role FROM issue WHERE code=${q(ISSUE_CODE)}`);
   if (issueRow.length !== 1) throw new h.SkipCheck(`The issue catalog has no single row with code ${ISSUE_CODE} to assign`);
   const [issueId, issueName, issueRole] = issueRow[0];
+  // The widget aborts the previous XHR when a new term passes its 100 ms debounce.
+  // Enter one complete term so slow workers exercise assignment with one live search.
+  const issueSearch = {inputMode: 'fill', option: issueName, timeout: TIMEOUT};
   const cppIssueId = sql.value("SELECT issue_id FROM issue WHERE code='SocHistory'");
   h.assert(/^\d+$/.test(issueId) && /^\d+$/.test(cppIssueId), 'The catalog issue ids are not numbers');
 
@@ -400,11 +403,11 @@ async function workflow(s) {
       h.assert(await chart.locator('#issueAutocompleteCPP').isVisible(), 'The CPP editor has no visible Assign Issues box');
       const noteSelection = await chart.locator('#newIssueId').inputValue();
       const noteName = await chart.locator('#newIssueName').inputValue();
-      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', issueName, { option: issueName, timeout: TIMEOUT });
+      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', issueName, issueSearch);
       const choice = chart.locator(`#frmIssueNotes input[name="issue_id"][value="${issueId}"]`);
       h.assert(await choice.count() === 1 && await choice.isChecked(), 'The CPP pick did not create a checked issue_id control');
       h.assert((await choice.locator('..').innerText()).includes(issueName), 'The CPP pick is not shown in the issue list');
-      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', issueName, { option: issueName, timeout: TIMEOUT });
+      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', issueName, issueSearch);
       h.assert(await choice.count() === 1, 'Picking the same issue twice duplicated the CPP assignment');
       h.assert(await chart.locator('#newIssueId').inputValue() === noteSelection
         && await chart.locator('#newIssueName').inputValue() === noteName, 'CPP selection contaminated the note form');
@@ -443,6 +446,13 @@ async function workflow(s) {
 
   // ---- editor: finding 186 --------------------------------------------------------------------------
   if (PIN === 'editor') {
+    // The preceding editor can remain visible while the requested note acquires its lock.
+    async function waitForRevisionEditor(chart, id) {
+      const editor = chart.locator(`#caseNote_note${id}`);
+      await editor.waitFor({state: 'visible', timeout: TIMEOUT});
+      await chart.waitForFunction(() => issueUpdatesPending === 0, null, {timeout: TIMEOUT});
+      return editor;
+    }
     await s.step('(control) the chart opens with the note editor and its issue area', async () => {
       const chart = await s.chart();
       await noteField(chart).waitFor({ state: 'visible', timeout: TIMEOUT });
@@ -459,7 +469,7 @@ async function workflow(s) {
       const cppBefore = await chart.locator('#frmIssueNotes input[name="issue_id"]').evaluateAll(inputs =>
         inputs.map(input => [input.value, input.checked]));
       const picked = await ui.typeAutocomplete(chart, '#issueAutocomplete', issueName, {
-        option: issueName, hidden: '#newIssueId', timeout: TIMEOUT });
+        ...issueSearch, hidden: '#newIssueId' });
       h.assert(picked === issueId, 'The note search selected the wrong catalog issue');
       const [response] = await Promise.all([
         chart.waitForResponse(candidate => chartSaveRequest('makeIssue')(candidate.request()), { timeout: TIMEOUT }),
@@ -492,9 +502,7 @@ async function workflow(s) {
       const chart = await s.chart();
       const oldId = notes.b;
       await chart.locator(`#edit${oldId}`).click({ timeout: TIMEOUT });
-      const editor = chart.locator(`#caseNote_note${oldId}`);
-      await editor.waitFor({ state: 'visible', timeout: TIMEOUT });
-      await chart.waitForFunction(() => issueUpdatesPending === 0, null, { timeout: TIMEOUT });
+      const editor = await waitForRevisionEditor(chart, oldId);
       await editor.fill(`${await editor.inputValue()}\n${marker} assigned edited revision`);
       await assignFromNote(chart);
       await pressAndExit(chart, SIGN_SAVE);
@@ -518,9 +526,8 @@ async function workflow(s) {
           chart = await s.chart();
         }
         await chart.locator(`#edit${oldId}`).click({timeout: TIMEOUT});
-        await noteField(chart).waitFor({state: 'visible', timeout: TIMEOUT});
-        await chart.waitForFunction(() => issueUpdatesPending === 0, null, {timeout: TIMEOUT});
-        const originalText = await noteField(chart).inputValue();
+        const current = await waitForRevisionEditor(chart, oldId);
+        const originalText = await current.inputValue();
         const list = resolved ? '#noteIssues-resolved' : '#noteIssues-unresolved';
         if (!(await chart.locator(list).isVisible())) {
           await chart.locator('[aria-controls~="noteIssues-unresolved"]').click({timeout: TIMEOUT});
@@ -545,10 +552,14 @@ async function workflow(s) {
         notes.b = sql.value(`SELECT MAX(note_id) FROM casemgmt_note WHERE demographic_no=${patient} AND uuid=${q(uuid)}`);
         h.assert((caseIssue(issueId, notes.b) !== null) === resolved, 'The latest revision lost the checkbox-only change');
         h.assert((caseIssue(issueId, oldId) !== null) === !resolved, 'The checkbox edit rewrote an immutable prior association');
+        // A textarea normalizes line endings. Compare the stored bytes as well.
+        h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note prior_note JOIN casemgmt_note revision
+          ON revision.demographic_no=prior_note.demographic_no AND revision.uuid=prior_note.uuid
+          WHERE prior_note.demographic_no=${patient} AND prior_note.note_id=${oldId} AND revision.note_id=${notes.b}
+            AND BINARY revision.note = BINARY prior_note.note`) === '1', 'The issue-only revision changed stored note bytes');
         await chart.locator(`#edit${notes.b}`).click({timeout: TIMEOUT});
-        await noteField(chart).waitFor({state: 'visible', timeout: TIMEOUT});
-        await chart.waitForFunction(() => issueUpdatesPending === 0, null, {timeout: TIMEOUT});
-        h.assert(await noteField(chart).inputValue() === originalText, 'The checkbox-only edit changed the clinical text');
+        const reopened = await waitForRevisionEditor(chart, notes.b);
+        h.assert(await reopened.inputValue() === originalText, 'The checkbox-only edit changed the clinical text');
         if (!(await chart.locator(list).isVisible())) {
           await chart.locator('[aria-controls~="noteIssues-unresolved"]').click({timeout: TIMEOUT});
         }
@@ -565,8 +576,7 @@ async function workflow(s) {
         if (await chart.locator(`#n${oldId} textarea[name="caseNote_note"]`).count() === 0) {
           await chart.locator(`#edit${oldId}`).click({timeout: TIMEOUT});
         }
-        await noteField(chart).waitFor({state: 'visible', timeout: TIMEOUT});
-        await chart.waitForFunction(() => issueUpdatesPending === 0, null, {timeout: TIMEOUT});
+        await waitForRevisionEditor(chart, oldId);
         if (!(await chart.locator('#noteIssues-resolved').isVisible())) {
           await chart.locator('[aria-controls~="noteIssues-unresolved"]').click({timeout: TIMEOUT});
         }
@@ -637,8 +647,7 @@ async function workflow(s) {
       if (await chart.locator(`#n${notes.b} textarea[name="caseNote_note"]`).count() === 0) {
         await chart.locator(`#edit${notes.b}`).click({timeout: TIMEOUT});
       }
-      await noteField(chart).waitFor({state: 'visible', timeout: TIMEOUT});
-      await chart.waitForFunction(() => issueUpdatesPending === 0, null, {timeout: TIMEOUT});
+      await waitForRevisionEditor(chart, notes.b);
     });
     await s.step('an encounter-type-only edit survives a failed full-chart refresh and retries without another revision', async () => {
       const chart = await s.chart();
@@ -774,7 +783,7 @@ async function workflow(s) {
       await chart.locator(CPP_DIALOG).waitFor({state: 'visible', timeout: TIMEOUT});
       const cppText = `${marker} producer CPP item`;
       await chart.locator('#noteEditTxt').fill(cppText);
-      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', marker, {option: description, timeout: TIMEOUT});
+      await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', marker, {...issueSearch, option: description});
       const arrived = chart.waitForResponse(response => /method=issueNoteSave/.test(response.url()) && response.request().method() === 'POST', {timeout: TIMEOUT});
       await chart.locator(`${CPP_DIALOG} input[type="image"][title="Sign & Save"]`).click({timeout: TIMEOUT});
       const cppResponse = await arrived;
