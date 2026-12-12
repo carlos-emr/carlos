@@ -26,11 +26,14 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.Phone;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.PhoneKind;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneWire;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,8 +53,7 @@ import java.util.regex.Pattern;
  *       the date of birth as its tooltip.</li>
  *   <li>One phone number is shown: the cell when "Display Cell Phone Number if Available" is on and a
  *       cell is on file, otherwise the home number, with the other in the tooltip. When the patient has
- *       marked a preferred number (a trailing {@code *}, OSCAR's convention), every marked number is
- *       shown instead and the setting does not apply: the patient's choice wins.</li>
+ *       chosen a preferred number, that choice wins. Legacy charts can mark several numbers with a star.</li>
  *   <li>The HIN and email appear only when their settings are on and a value is on file; an email of
  *       a patient who consented to email for care is a mailto link.</li>
  * </ul>
@@ -124,8 +126,7 @@ public class EchartHeaderViewModelAssembler {
                 age(demographic, locale),
                 hin,
                 hin.isEmpty() ? "" : StringUtils.trimToEmpty(demographic.getVer()),
-                selectPhones(demographic.getCellPhone(), demographic.getPhone(), demographic.getPhone2(),
-                        preferences.showCell()),
+                patientPhones(demographic).selected(preferences.showCell()),
                 preferences.phoneTelLinks(),
                 email,
                 !email.isEmpty() && Boolean.TRUE.equals(demographic.getConsentToUseEmailForCare()),
@@ -175,36 +176,57 @@ public class EchartHeaderViewModelAssembler {
     }
 
     /**
-     * OSCAR 19's phone choice. With no number marked preferred, show one: the cell when the
-     * provider prefers it and one is on file, else the home number. With any number marked preferred
-     * (trailing {@code *}), show every marked number in cell, home, work order.
+     * Both charts receive the extensions in ascending creation date and id order from
+     * DemographicExtDao. The last exact key wins, including an explicit preference clear.
      */
-    static List<Phone> selectPhones(String cell, String home, String work, boolean preferCell) {
-        String cellNumber = StringUtils.trimToEmpty(cell);
-        String homeNumber = StringUtils.trimToEmpty(home);
-        String workNumber = StringUtils.trimToEmpty(work);
-        List<Phone> phones = new ArrayList<>();
+    public static PatientPhones patientPhones(Demographic patient) {
+        Map<String, String> extras = new HashMap<>();
+        if (patient.getExtras() != null) {
+            for (var row : patient.getExtras()) {
+                extras.put(row.getKey(), row.getValue());
+            }
+        }
+        String cell = extras.getOrDefault("demo_cell", patient.getCellPhone());
+        return new PatientPhones(StringUtils.trimToEmpty(cell),
+                withExtension(patient.getPhone(), extras.get("hPhoneExt")),
+                withExtension(patient.getPhone2(), extras.get("wPhoneExt")), extras.get("phone_preference"));
+    }
 
-        boolean patientMarkedPreference = cellNumber.endsWith(PREFERRED_MARK)
-                || homeNumber.endsWith(PREFERRED_MARK) || workNumber.endsWith(PREFERRED_MARK);
-        if (!patientMarkedPreference) {
-            if (preferCell && !cellNumber.isEmpty()) {
-                phones.add(phone(PhoneKind.CELL, cellNumber, PhoneKind.HOME, homeNumber));
-            } else if (!homeNumber.isEmpty()) {
-                phones.add(phone(PhoneKind.HOME, homeNumber, PhoneKind.CELL, cellNumber));
+    private static String withExtension(String value, String extension) {
+        String text = StringUtils.trimToEmpty(value);
+        if (StringUtils.isBlank(extension)) {
+            return text;
+        }
+        String shown = PhoneColumn.withPatientExtension(PhoneWire.number(text), extension).toString();
+        return text.endsWith(PREFERRED_MARK) && !shown.endsWith(PREFERRED_MARK) ? shown + PREFERRED_MARK : shown;
+    }
+
+    /** Display values for individual ChartSpace items and the shared phone item. */
+    public record PatientPhones(String cell, String home, String work, String preference) {
+        private boolean preferred(String slot, String number) {
+            return preference == null ? number.endsWith(PREFERRED_MARK) : slot.equals(preference) && !number.isEmpty();
+        }
+
+        List<Phone> selected(boolean preferCell) {
+            List<Phone> phones = new ArrayList<>();
+            if (preferred("cell", cell)) {
+                phones.add(phone(PhoneKind.CELL, cell, PhoneKind.HOME, home));
+            }
+            if (preferred("home", home)) {
+                phones.add(phone(PhoneKind.HOME, home, PhoneKind.CELL, cell));
+            }
+            if (preferred("work", work)) {
+                phones.add(phone(PhoneKind.WORK, work, PhoneKind.CELL, cell));
+            }
+            if (phones.isEmpty()) {
+                if (preferCell && !cell.isEmpty()) {
+                    phones.add(phone(PhoneKind.CELL, cell, PhoneKind.HOME, home));
+                } else if (!home.isEmpty()) {
+                    phones.add(phone(PhoneKind.HOME, home, PhoneKind.CELL, cell));
+                }
             }
             return phones;
         }
-        if (cellNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.CELL, cellNumber, PhoneKind.HOME, homeNumber));
-        }
-        if (homeNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.HOME, homeNumber, PhoneKind.CELL, cellNumber));
-        }
-        if (workNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.WORK, workNumber, PhoneKind.CELL, cellNumber));
-        }
-        return phones;
     }
 
     private static Phone phone(PhoneKind kind, String number, PhoneKind alternateKind, String alternateNumber) {

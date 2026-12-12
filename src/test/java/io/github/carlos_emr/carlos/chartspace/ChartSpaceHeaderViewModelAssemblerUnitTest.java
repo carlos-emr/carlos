@@ -28,6 +28,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel;
@@ -75,6 +76,20 @@ class ChartSpaceHeaderViewModelAssemblerUnitTest {
     private static EchartDisplayPreferences telLinks(boolean on) {
         return EchartDisplayPreferences.fromStoredValues(Map.of(EchartDisplayPreference.PHONE_TEL_LINKS.propertyName(),
                 String.valueOf(on)));
+    }
+
+    @Test
+    void shouldIncludeSeparateExtensions_whenDisplayingIndividualPhoneItems() {
+        patient.setPhone("905-555-0199");
+        patient.setPhone2("416-555-0123");
+        patient.setExtras(new DemographicExt[]{
+                new DemographicExt("999998", 2, "hPhoneExt", "10"),
+                new DemographicExt("999998", 2, "wPhoneExt", "047")});
+        var values = assembler.assemble("999998", patient, telLinks(true), Locale.CANADA,
+                List.of(List.of("homePhone", "workPhone")));
+        assertThat(values.get("homePhone").href()).isEqualTo("tel:9055550199;ext=10");
+        assertThat(values.get("workPhone").text()).isEqualTo("416-555-0123 ext. 047");
+        assertThat(values.get("workPhone").href()).isEqualTo("tel:4165550123;ext=047");
     }
 
     @Test

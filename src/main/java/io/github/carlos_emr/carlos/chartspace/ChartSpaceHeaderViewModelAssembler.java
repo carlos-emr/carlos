@@ -98,6 +98,7 @@ public class ChartSpaceHeaderViewModelAssembler {
         }
         EchartHeaderViewModel legacy = legacyHeader.assemble(viewerProviderNo, patient, preferences, locale);
         boolean telLinks = preferences.phoneTelLinks();
+        var numbers = EchartHeaderViewModelAssembler.patientPhones(patient);
         for (ChartSpaceHeaderItem item : placed) {
             Value value = switch (item) {
                 case NAME -> text(patient.getFullName());
@@ -109,9 +110,9 @@ public class ChartSpaceHeaderViewModelAssembler {
                 case HIN -> text(StringUtils.normalizeSpace(StringUtils.trimToEmpty(patient.getHin()) + " "
                         + (StringUtils.isBlank(patient.getHin()) ? "" : StringUtils.trimToEmpty(patient.getVer()))));
                 case PHONE -> phones(legacy.phones(), telLinks);
-                case CELL_PHONE -> phone(PhoneKind.CELL, patient.getCellPhone(), telLinks);
-                case HOME_PHONE -> phone(PhoneKind.HOME, patient.getPhone(), telLinks);
-                case WORK_PHONE -> phone(PhoneKind.WORK, patient.getPhone2(), telLinks);
+                case CELL_PHONE -> phone(PhoneKind.CELL, numbers.cell(), telLinks);
+                case HOME_PHONE -> phone(PhoneKind.HOME, numbers.home(), telLinks);
+                case WORK_PHONE -> phone(PhoneKind.WORK, numbers.work(), telLinks);
                 case EMAIL -> email(patient);
                 case ADDRESS -> text(patient.getAddress());
                 case CITY -> text(patient.getCity());
