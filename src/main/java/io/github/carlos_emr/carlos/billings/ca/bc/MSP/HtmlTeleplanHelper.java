@@ -99,7 +99,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td> \n");
         htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td> \n");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>LOCAL ID</td> \n");
+        htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td> \n");
         htmlContentHeader.append("</tr> \n");
         return htmlContentHeader.toString();
@@ -123,7 +123,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td>");
         htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td>");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>LOCAL ID</td>");
+        htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td>");
         htmlContentHeader.append("</tr>");
         appendTrustedTeleplanValidationRows(htmlContentHeader, errorMsg);
@@ -254,9 +254,12 @@ public class HtmlTeleplanHelper {
      */
     public static String htmlFooter(String providerNo, String count, BigDecimal total) {
         StringBuilder htmlFooter = new StringBuilder();
-        htmlFooter.append("<tr><td colspan='11' class='bodytext'>&nbsp;</td>  </tr>  <tr>    <td colspan='5' class='bodytext'>Billing No: ");
-        htmlFooter.append(SafeEncode.forHtmlContent(providerNo));
-        htmlFooter.append(": ");
+        htmlFooter.append("<tr><td colspan='11' class='bodytext'>&nbsp;</td>  </tr>  <tr>    <td colspan='5' class='bodytext'>");
+        if (providerNo == null || providerNo.isBlank()) {
+            htmlFooter.append("Report total: ");
+        } else {
+            htmlFooter.append("Billing No: ").append(SafeEncode.forHtmlContent(providerNo)).append(": ");
+        }
         htmlFooter.append(SafeEncode.forHtmlContent(count));
         htmlFooter.append(" RECORDS PROCESSED</td>    <td colspan='6' class='bodytext'>TOTAL: ");
         htmlFooter.append(total);
