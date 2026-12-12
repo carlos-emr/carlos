@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 @Service
@@ -105,47 +104,24 @@ public class EformDataManagerImpl implements EformDataManager {
     //     this.documentAttachmentManager = documentAttachmentManager;
     // }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
     public Integer saveEformData(LoggedInInfo loggedInInfo, EForm eform) {
-        Integer formid = null;
-
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
         EFormData eFormData = EFormUtil.toEFormData(eform);
-        if (eFormData.isShowLatestFormOnly()) {
-            // Serializes saves of the patient's latest-only forms with EFormInstanceService.revise,
-            // which takes the same lock before refusing a revision a newer form has superseded.
-            // Callers save inside a transaction, so the lock is held until their commit.
-            demographicDao.findForUpdate(eFormData.getDemographicId());
+        // The browser may have loaded the template before latest-only was enabled.
+        // Serialize every patient save with revisions, regardless of that snapshot.
+        if (eFormData.getDemographicId() != null && eFormData.getDemographicId() > 0
+                && demographicDao.findForUpdate(eFormData.getDemographicId()) == null) {
+            throw new IllegalArgumentException("The eForm patient no longer exists");
         }
         eFormDataDao.persist(eFormData);
-        formid = eFormData.getId();
-
-        OscarLog logEntry = new OscarLog();
-        logEntry.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        if (loggedInInfo.getLoggedInSecurity() != null) {
-            logEntry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());
-        }
-        logEntry.setAction(LogConst.ADD);
-        logEntry.setContent("eform");
-        logEntry.setIp(loggedInInfo.getIp());
-        try {
-            String demoNo = eform.getDemographicNo();
-            if (demoNo != null) {
-                logEntry.setDemographicId(Integer.parseInt(demoNo));
-            }
-        } catch (NumberFormatException e) {
-            // demographic not set - continue without it
-        }
-
-        if (formid != null) {
-            logEntry.setContentId(formid.toString());
-            logEntry.setData("Saved eform: " + eform.getFormName());
-        } else {
-            logEntry.setData("Failed to save eform: " + eform.getFormName());
-        }
-        LogAction.addLogSynchronous(logEntry);
+        Integer formid = java.util.Objects.requireNonNull(eFormData.getId(), "Missing saved eForm ID");
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, "eform", formid.toString(),
+                eform.getDemographicNo(), "Saved eform: " + eform.getFormName());
 
         return formid;
     }

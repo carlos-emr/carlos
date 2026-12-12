@@ -860,26 +860,28 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     && "in kg".equals(measurement.getMeasuringInstruction())));
         }
 
-        @Test
-        @DisplayName("should accept a plain number on the seeded numeric rule that has no range")
-        void shouldRecordMeasurement_whenValueSatisfiesUnboundedNumericRule() {
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "1250", "0.5"})
+        @DisplayName("should accept zero and positive numbers for the seeded nonnegative rule")
+        void shouldRecordMeasurement_whenValueSatisfiesNonnegativeRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
             when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"1250\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
-        @Test
-        @DisplayName("should reject text on the seeded numeric rule that has no range")
-        void shouldReturn400_whenValueIsNotNumericForUnboundedNumericRule() {
+        @ParameterizedTest
+        @ValueSource(strings = {"abc", "-1", "-0.01"})
+        @DisplayName("should reject text and negative values for the seeded nonnegative rule")
+        void shouldReturn400_whenValueViolatesNonnegativeRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"abc\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -899,10 +901,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockValidationsDao.find(5)).thenReturn(seededWeightRule());
         }
 
-        /** Seeded rule 14, "Numeric Value greater than or equal to 0": numeric, 0/0 range, so no range applies. */
+        /** Seeded rule 14, "Numeric Value greater than or equal to 0": the name supplies the lower bound. */
         private void configureSeededAlkalinePhosphatase() {
             configureType("ALP", "U/L Range 50-300", "14");
             Validations rule = new Validations();
+            rule.setName("Numeric Value greater than or equal to 0");
             rule.setMaxValue(0.0);
             rule.setMinValue(0.0);
             rule.setMaxLength(0);

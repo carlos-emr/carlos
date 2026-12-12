@@ -443,8 +443,11 @@ public final class EFormSelectMarkup {
      * Whether a browser shows the select as a drop-down, which always has an option selected: no {@code multiple},
      * and a {@code size} that is absent, unreadable or at most 1 when read as HTML reads a non-negative integer
      * (leading white space and a "+" skipped, then the digits up to the first other character), as Chromium does.
+     *
+     * @param select select control
+     * @return true if the browser shows a single-line drop-down
      */
-    private static boolean isDropDown(Element select) {
+    public static boolean isDropDown(Element select) {
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) return false;
         String size = select.attr("size");
         int p = skipHtmlSpace(size, 0);
@@ -459,8 +462,11 @@ public final class EFormSelectMarkup {
     /**
      * The value a browser submits for an option: its {@code value} attribute when it has one (a bare
      * {@code value} is an explicit empty string), otherwise its text (see {@link #optionText}).
+     *
+     * @param option option from a select control
+     * @return the submitted value, preserving nonbreaking spaces
      */
-    static String submittedValue(Element option) {
+    public static String submittedValue(Element option) {
         return option.hasAttr(VALUE_ATTRIBUTE) ? option.attr(VALUE_ATTRIBUTE) : optionText(option);
     }
 

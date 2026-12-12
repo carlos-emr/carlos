@@ -29,7 +29,9 @@ width of `eform_values.var_name`) and the subject at most 255; longer ones are r
 cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
-on the template, and a radio or select value must be one of its choices. A checkbox takes the
+on the template, and a radio or select value must be one of its choices. Field
+names are case-sensitive. Input types follow the browser save rules. An option
+without a value attribute uses its submitted text, including nonbreaking spaces. A checkbox takes the
 value a browser submits for it when checked: its `value` attribute, or `"on"` when it has none.
 `""` unchecks it. A name shared by several checkboxes is refused, because the form can only check
 the first of them. Any other value (a name not on the template, `type="number"`, a control the form
@@ -61,6 +63,9 @@ A save through the API does what the browser save does, apart from the handoffs 
   value. A value the caller sends replaces the prefill. Appointment-based prefills are blank: the
   API has no appointment. A PUT does not refresh them, as a browser re-save does not; GET returns
   them as stored values to send back.
+- **Chart actions.** Only the original template defines actions. Field values and the
+  subject are literal text in those actions. A patient document must belong to
+  the patient whose form is being saved. A failed mutation audit rolls back the save.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run

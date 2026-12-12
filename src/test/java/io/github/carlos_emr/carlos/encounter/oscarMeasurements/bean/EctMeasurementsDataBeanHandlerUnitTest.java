@@ -123,13 +123,14 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
         Measurement older = ecgReading(1, new Date(1_000), new Date(1_000));
         Measurement newer = ecgReading(2, new Date(5_000), new Date(5_000));
         Measurement undated = ecgReading(3, null, new Date(9_000));
-        when(measurementDao.findByType(3, "ECGT")).thenReturn(List.of(older, undated, newer));
+        Measurement sameSecond = ecgReading(4, new Date(5_000), new Date(5_000));
+        when(measurementDao.findByType(3, "ECGT")).thenReturn(List.of(older, undated, newer, sameSecond));
 
         try (var catalogAccess = mockStatic(MeasurementTypes.class)) {
             catalogAccess.when(MeasurementTypes::getInstance).thenReturn(catalog);
             var readings = new EctMeasurementsDataBeanHandler(3, "ECGT", false).getMeasurementsDataVector();
 
-            assertThat(readings).extracting(EctMeasurementsDataBean::getId).containsExactly(2, 1, 3);
+            assertThat(readings).extracting(EctMeasurementsDataBean::getId).containsExactly(4, 2, 1, 3);
             assertThat(readings).extracting(EctMeasurementsDataBean::getTypeDisplayName).containsOnly("ECG Report");
             // No rule, so nothing to plot.
             assertThat(readings).extracting(EctMeasurementsDataBean::getCanPlot).containsOnlyNulls();

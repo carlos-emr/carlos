@@ -54,6 +54,11 @@ public class AttachmentSelectionAccess {
                         .anyMatch(row -> isLiveDemographicLink(row, patient));
                 case EFORM -> {
                     var form = eforms.find(id);
+                    // Existing historical links may be retained or removed. A stale picker
+                    // must never replace a moved link with its retired predecessor.
+                    if (form != null && !form.isCurrent() && !existing.contains(value)) {
+                        throw new IllegalArgumentException("The selected eForm has been retired. Reload the attachments.");
+                    }
                     yield form != null && Integer.valueOf(patient).equals(form.getDemographicId());
                 }
                 case HRM -> hrms.findByHrmDocumentId(id).stream().anyMatch(link ->

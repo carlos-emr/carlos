@@ -443,8 +443,7 @@ public class EForm extends EFormBase {
     /**
      * Writes values into the controls named exactly as given, typed the way a caller that validated
      * them against the parsed document typed them, such as the REST API: the first element of each
-     * name, by its tag and its {@code type} attribute as written. {@link #setValues} chooses its
-     * fields and folds the case of their types itself. Each value is written as {@link #setValues}
+     * name, with the same input type normalization as the browser save. Each value is written as {@link #setValues}
      * writes it (the first control of the name, or every radio of it); a name with no input,
      * textarea or select is skipped.
      *
@@ -459,14 +458,10 @@ public class EForm extends EFormBase {
             for (int i = 0; i < names.size(); i++) {
                 Element control = firstControlNamed(getDocument(), names.get(i));
                 if (control == null) continue;
-                String type = switch (control.normalName()) {
-                    case "textarea", "select" -> control.normalName();
-                    // A missing type is a text input, as getFieldType reads it; a present one is verbatim.
-                    case INPUT_TAG -> control.hasAttr("type") ? control.attr("type") : "text";
-                    default -> null;
-                };
-                if (type != null) {
-                    writeSubmittedValue(control, names.get(i), type, values.get(i));
+                switch (control.normalName()) {
+                    case "textarea", "select", INPUT_TAG ->
+                            writeSubmittedValue(control, names.get(i), submittedFieldType(control), values.get(i));
+                    default -> throw new IllegalArgumentException("Expected a form control");
                 }
             }
         } finally {
@@ -1291,8 +1286,11 @@ public class EForm extends EFormBase {
      * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
      * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
      * treat as that kind.
+     *
+     * @param field input, select or textarea from the template
+     * @return normalized type for validation and rendering
      */
-    private static String submittedFieldType(Element field) {
+    public static String submittedFieldType(Element field) {
         String tag = field.normalName();
         if ("textarea".equals(tag) || "select".equals(tag)) return tag;
         String type = field.attr("type").trim();

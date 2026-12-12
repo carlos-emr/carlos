@@ -169,6 +169,8 @@ public class EctMeasurementsDataBeanHandler {
     private static final Comparator<Measurement> NEWEST_FIRST = Comparator
             .comparing(Measurement::getDateObserved, Comparator.nullsFirst(Comparator.<java.util.Date>naturalOrder()))
             .thenComparing(Measurement::getCreateDate, Comparator.nullsFirst(Comparator.<java.util.Date>naturalOrder()))
+            // Both timestamps have second precision. Show the last inserted reading on ties.
+            .thenComparing(Measurement::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
             .reversed();
 
     /** The names and rule id a history shows for a measurement type. */

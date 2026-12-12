@@ -667,6 +667,12 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public Integer findPatientForRevision(Integer fdid) {
+        return entityManager.createQuery("select e.demographicId from EFormData e where e.id = :fdid", Integer.class)
+                .setParameter("fdid", fdid).getSingleResultOrNull();
+    }
+
+    @Override
     public EFormData lockForAttachmentSync(Integer id) {
         return entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
     }

@@ -905,14 +905,34 @@ public class EFormUtil {
         return results;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
-        String text = eForm != null ? eForm.getTemplate() : null;
+        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path,
+                eForm != null ? eForm.getTemplate() : null, false);
+    }
+
+    /**
+     * Runs the action template captured before REST data was rendered. Only the authored
+     * template defines chart actions. Field values and the subject are literal substitutions.
+     */
+    static void writeInstanceTemplate(LoggedInInfo info, ArrayList<String> names, ArrayList<String> values,
+                                      EForm form, String fdid, String programNo, String contextPath, String actions) {
+        writeTemplate(info, names, values, form, fdid, programNo, contextPath, actions, true);
+    }
+
+    private static String literalTemplateValue(String value) {
+        // Preserve ordinary clinical text while keeping it out of the tag and placeholder grammars.
+        return org.owasp.encoder.Encode.forHtmlContent(value).replace("$", "&#36;");
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparisons of legacy template keywords.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Matching legacy chart template keywords")
+    private static void writeTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames,
+                                      ArrayList<String> paramValues, EForm eForm, String fdid, String programNo,
+                                      String context_path, String text, boolean instance) {
         if (StringUtils.isBlank(text)) return;
 
-        text = putTemplateValues(paramNames, paramValues, text);
-        text = putTemplateEformValues(eForm, fdid, context_path, text);
+        text = putTemplateValues(paramNames, paramValues, text, instance);
+        text = putTemplateEformValues(eForm, fdid, context_path, text, instance);
         String[] template_echart = {"EncounterNote", "SocialHistory", "FamilyHistory", "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds"};
         String[] code = {"", "SocHistory", "FamHistory", "MedHistory", "Concerns", "RiskFactors", "Reminders", "OMeds"};
         ArrayList<String> templates = new ArrayList<String>();
@@ -962,6 +982,9 @@ public class EFormUtil {
             String docText = getContent("content", template, "");
             docText = putTemplateEformHtml(eForm.getFormHtml(), docText);
 
+            if (instance && "demographic".equals(belong) && !eForm.getDemographicNo().equals(docOwner)) {
+                throw new SecurityException("The document must belong to the eForm patient");
+            }
             if (NumberUtils.isDigits(docOwner)) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
                 edoc.setContentType("text/html");
@@ -1501,7 +1524,7 @@ public class EFormUtil {
         return attributeName.toLowerCase(Locale.ROOT);
     }
 
-    private static String putTemplateValues(ArrayList<String> paramNames, ArrayList<String> paramValues, String template) {
+    private static String putTemplateValues(ArrayList<String> paramNames, ArrayList<String> paramValues, String template, boolean instance) {
         if (StringUtils.isBlank(template)) return template;
 
         String tag = "$t{";
@@ -1514,7 +1537,8 @@ public class EFormUtil {
             pointer = fieldEnd + 1;
             String field = template.substring(fieldBegin + tag.length(), fieldEnd);
             if (paramNames.contains(field)) {
-                nwTemplate += paramValues.get(paramNames.indexOf(field));
+                String value = paramValues.get(paramNames.indexOf(field));
+                nwTemplate += instance ? literalTemplateValue(value) : value;
             } else {
                 nwTemplate += "";
                 logger.debug("Cannot find input name {" + field + "} in eform");
@@ -1526,13 +1550,15 @@ public class EFormUtil {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String putTemplateEformValues(EForm eForm, String fdid, String path, String template) {
+    private static String putTemplateEformValues(EForm eForm, String fdid, String path, String template, boolean instance) {
         if (eForm == null || StringUtils.isBlank(template)) return template;
 
         // $te{eform.provider} is the field eForm templates have always used; a 2025 package rename changed it
         // to $te{eform.providers}. Both give the submitting provider.
         String[] efields = {"name", "subject", "patient", "provider", "providers", "link"};
-        String[] eValues = {eForm.getFormName(), eForm.getFormSubject(), eForm.getDemographicNo(), eForm.getProviderNo(), eForm.getProviderNo(), "<a href='" + path + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>"};
+        String subject = eForm.getFormSubject();
+        if (instance && subject != null) subject = literalTemplateValue(subject);
+        String[] eValues = {eForm.getFormName(), subject, eForm.getDemographicNo(), eForm.getProviderNo(), eForm.getProviderNo(), "<a href='" + path + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>"};
 
         String tag = "$te{";
         String nwTemplate = "";

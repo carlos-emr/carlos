@@ -209,11 +209,34 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should retain the original current row when a revision or retirement audit fails")
+    void shouldRestoreCurrentInstance_whenAuditFails() {
+        try (var audit = mockStatic(LogAction.class)) {
+            int id = transactionalService.create(caller, templateId, patientId, "Original",
+                    Map.of("bp", "110/70"), "/carlos").getId();
+            audit.when(() -> LogAction.addLogStrict(org.mockito.ArgumentMatchers.eq(caller), anyString(),
+                    anyString(), anyString(), anyString(), any())).thenThrow(new IllegalStateException("audit failed"));
+
+            assertThatThrownBy(() -> transactionalService.revise(caller, id, null, Map.of("bp", "120/80"), "/carlos"))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+            assertThatThrownBy(() -> transactionalService.delete(caller, id))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+            tx.executeWithoutResult(status -> {
+                assertThat(eFormDataDao.findByDemographicIdAndFormId(patientId, templateId))
+                        .singleElement().satisfies(row -> {
+                            assertThat(row.getId()).isEqualTo(id);
+                            assertThat(row.isCurrent()).isTrue();
+                        });
+            });
+        }
+    }
+
+    @Test
     @DisplayName("should roll back persisted eForm data and values when chart writes fail during create")
     void shouldRollBackCreate_whenChartWritesFailAfterPersist() {
         try (var audit = mockStatic(LogAction.class);
              var util = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+            util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("Injected chart-write failure"));
 
             assertThatThrownBy(() -> transactionalService.create(
@@ -239,7 +262,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         Integer initialFdid;
         try (var audit = mockStatic(LogAction.class);
              var util = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+            util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenAnswer(invocation -> null);
 
             EFormData created = transactionalService.create(
@@ -288,13 +311,13 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         Integer initialFdid;
         try (var audit = mockStatic(LogAction.class);
              var util = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+            util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenAnswer(invocation -> null);
 
             initialFdid = transactionalService.create(
                     caller, templateId, patientId, "Initial Subject", Map.of("bp", "120/80"), "/carlos").getId();
 
-            util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+            util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("Injected revise chart-write failure"));
 
             assertThatThrownBy(() -> transactionalService.revise(

@@ -128,6 +128,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         eFormDataDao = mock(EFormDataDao.class);
         eFormValueDao = mock(EFormValueDao.class);
         demographicDao = mock(DemographicDao.class);
+        when(eFormDataDao.findPatientForRevision(5)).thenReturn(DEMOGRAPHIC_NO);
+        when(demographicDao.findForUpdate(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
         eFormDocsDao = mock(EFormDocsDao.class);
         consultDocsDao = mock(ConsultDocsDao.class);
         ectProgramManager = mock(EctProgramManager.class);
@@ -454,6 +456,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     + "</form></body></html>");
             when(eFormDao.findById(FID)).thenReturn(template);
 
+            EFormLoader.getInstance();
             assertThat(EFormLoader.getAP("today"))
                     .as("bundled apconfig.xml must define the 'today' database AP for this test")
                     .isNotNull();
@@ -492,9 +495,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
                 ArgumentCaptor<ArrayList<String>> names = ArgumentCaptor.forClass(ArrayList.class);
                 ArgumentCaptor<ArrayList<String>> values = ArgumentCaptor.forClass(ArrayList.class);
-                util.verify(() -> EFormUtil.writeEformTemplate(eq(loggedInInfo), names.capture(), values.capture(),
+                util.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), values.capture(),
                         any(io.github.carlos_emr.carlos.eform.data.EForm.class), eq(String.valueOf(SAVED_FDID)),
-                        eq("10016"), eq(CONTEXT)), org.mockito.Mockito.times(1));
+                        eq("10016"), eq(CONTEXT), eq("")), org.mockito.Mockito.times(1));
                 // The same nonblank values the browser save passes: the cleared note is not among them.
                 assertThat(names.getValue()).containsExactly("bp");
                 assertThat(values.getValue()).containsExactly("120/80");
@@ -506,7 +509,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         void shouldPropagateFailure_whenChartWritesFail() {
             try (org.mockito.MockedStatic<EFormUtil> util = org.mockito.Mockito.mockStatic(EFormUtil.class,
                     org.mockito.Mockito.CALLS_REAL_METHODS)) {
-                util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+                util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any(), any()))
                         .thenThrow(new IllegalStateException("note save failed"));
 
                 // Only propagation is shown here: the service is built directly and persistence is
@@ -716,7 +719,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
             service.revise(loggedInInfo, 5, null, Map.of(), CONTEXT);
 
-            logActionMock.verify(() -> LogAction.addLog(loggedInInfo, LogConst.UPDATE, EFormInstanceService.AUDIT_CONTENT,
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, EFormInstanceService.AUDIT_CONTENT,
                     String.valueOf(SAVED_FDID), String.valueOf(DEMOGRAPHIC_NO), "Revision of eform data 5"));
         }
 
@@ -781,7 +784,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             // The same lock every latest-only save takes, so no newer row can be inserted between
             // the check and this revision's commit.
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(demographicDao, eFormDataDao, eformDataManager);
+            order.verify(eFormDataDao).findPatientForRevision(5);
             order.verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
+            order.verify(eFormDataDao).lockForAttachmentSync(5);
             order.verify(eFormDataDao).findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID);
             order.verify(eformDataManager).saveEformData(any(), any());
         }
@@ -794,7 +799,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
 
             verify(eFormDataDao, never()).findCurrentByDemographicIdAndFormIdForUpdate(anyInt(), anyInt());
-            verify(demographicDao, never()).findForUpdate(anyInt());
+            verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
         }
 
         @Test
@@ -1019,6 +1024,36 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should retain browser input types and option text when a template uses legacy markup")
+        void shouldUseBrowserValues_whenInputCaseAndOptionWhitespaceVary() {
+            EForm template = template(true, " null ");
+            template.setFormHtml("<form><input type=TEXT name=note><input type=Checkbox name=smoker>"
+                    + "<select name=route><option>Other</option><option>A&nbsp;B</option></select></form>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData old = instance(5, true);
+            old.setRoleType("null");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(old);
+            EFormData revision = service.revise(loggedInInfo, 5, null,
+                    Map.of("note", "updated", "smoker", "on", "route", "A\u00a0B"), CONTEXT);
+            Document rendered = Jsoup.parse(revision.getFormData());
+            assertThat(rendered.selectFirst("[name=note]").val()).isEqualTo("updated");
+            assertThat(rendered.selectFirst("[name=smoker]").hasAttr("checked")).isTrue();
+            assertThat(rendered.selectFirst("option[selected]").wholeText()).isEqualTo("A\u00a0B");
+            verify(securityInfoManager, never()).hasPrivilege(any(), eq("_eform.null"), anyString(), nullable(String.class));
+        }
+
+        @Test
+        @DisplayName("should refuse the revision if ownership changed before the instance lock")
+        void shouldRefuseRevision_whenPatientChangesWhileWaiting() {
+            EFormData changed = instance(5, true);
+            changed.setDemographicId(DEMOGRAPHIC_NO + 1);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(changed);
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of(), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class);
+            verify(eformDataManager, never()).saveEformData(any(), any());
+        }
+
+        @Test
         @DisplayName("should write a value into a control the markup scan misses but validation accepts")
         void shouldWriteValue_whenControlTagIsUpperCase() {
             String templateHtml = "<html><body><form>"
@@ -1220,7 +1255,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
             service.delete(loggedInInfo, 5);
 
-            logActionMock.verify(() -> LogAction.addLog(loggedInInfo, LogConst.DELETE, EFormInstanceService.AUDIT_CONTENT,
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.DELETE, EFormInstanceService.AUDIT_CONTENT,
                     "5", String.valueOf(DEMOGRAPHIC_NO), null));
         }
 

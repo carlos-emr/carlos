@@ -70,6 +70,31 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldTreatInstanceValuesAsText_whenFilingPatientDocuments() {
+        EForm form = new EForm();
+        form.setDemographicNo("7");
+        form.setProviderNo("111");
+        form.setFormDate("2026-10-16");
+        form.setFormHtml("<form></form>");
+        form.setFormSubject("Follow-up <today>");
+        String actions = "<document belong=\"patient\"><docdesc>$te{eform.subject} $t{note}</docdesc>"
+                + "<content>Summary</content></document>";
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            EFormUtil.writeInstanceTemplate(null, new ArrayList<>(List.of("note")),
+                    new ArrayList<>(List.of("A < B & C")), form, "5", null, "/carlos", actions);
+            ArgumentCaptor<EDoc> filed = ArgumentCaptor.forClass(EDoc.class);
+            documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            assertThat(filed.getValue().getDescription()).isEqualTo("Follow-up &lt;today&gt; A &lt; B &amp; C");
+            documents.clearInvocations();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null,
+                    new ArrayList<>(), new ArrayList<>(), form, "5", null, "/carlos",
+                    "<document belong=\"patient\"><docowner>8</docowner><content>Summary</content></document>"))
+                    .isInstanceOf(SecurityException.class);
+            documents.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void shouldKeepTheWholeDescription_whenItFitsTheColumn() {
         assertThat(fileTemplateDocument("Asthma action plan", List.of(), List.of()).getDescription())
                 .isEqualTo("Asthma action plan");

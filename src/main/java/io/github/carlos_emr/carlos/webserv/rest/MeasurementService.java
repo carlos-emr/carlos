@@ -503,7 +503,7 @@ public class MeasurementService extends AbstractServiceImpl {
                     || !ectValidation.isNumeric(numeric, value)
                     // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
                     // type suffixes ("5d"). An API value must be a plain decimal number.
-                    || (Boolean.TRUE.equals(numeric) && !isPlainDecimal(value))
+                    || (Boolean.TRUE.equals(numeric) && !isValidDecimal(rule, value))
                     // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
                     // checked too: "2026-01-01x" must not pass as a date.
                     || (dateOnly && !(DATE_ONLY.matcher(value).matches() && ectValidation.isDate(value)))) {
@@ -525,8 +525,14 @@ public class MeasurementService extends AbstractServiceImpl {
                 || (rule.getName() != null && "Blood Pressure".equalsIgnoreCase(rule.getName().strip()));
     }
 
-    private static boolean isPlainDecimal(String value) {
+    private static boolean isValidDecimal(Validations rule, String value) {
         String trimmed = value.strip();
-        return PLAIN_DECIMAL.matcher(trimmed).matches() && Double.isFinite(Double.parseDouble(trimmed));
+        if (!PLAIN_DECIMAL.matcher(trimmed).matches() || !Double.isFinite(Double.parseDouble(trimmed))) {
+            return false;
+        }
+        // The seeded nonnegative rule stores 0/0 bounds, which the legacy range check
+        // treats as unbounded. Use exact decimal sign even for values below double precision.
+        return !"Numeric Value greater than or equal to 0".equals(rule.getName())
+                || new java.math.BigDecimal(trimmed).signum() >= 0;
     }
 }

@@ -303,10 +303,7 @@ public interface MeasurementManager {
      * @return String the property value, or null if property not found
      */
     public static String getPropertyValue(String prop) {
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        Property p = propertyDao.checkByName(prop);
-        String value = p.getValue();
-
-        return value;
+        Property property = SpringUtils.getBean(PropertyDao.class).checkByName(prop);
+        return property == null ? null : property.getValue();
     }
 }

@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.managers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -73,16 +75,7 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
     @DisplayName("should return the committed reading without inserting when the retry runs in a new transaction")
     void shouldReturnCommittedReading_whenRetriedInNewTransaction() {
         TransactionTemplate transaction = new TransactionTemplate(transactions);
-        patient = transaction.execute(status -> {
-            Demographic demographic = new Demographic();
-            demographic.setFirstName("FAKE-Retry");
-            demographic.setLastName("FAKE-MeasurementCommit");
-            demographic.setSex("U");
-            demographic.setProviderNo(PROVIDER_NO);
-            entityManager.persist(demographic);
-            entityManager.flush();
-            return demographic.getDemographicNo();
-        });
+        patient = createPatient(transaction);
         MeasurementManager manager = transactionalManager();
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
@@ -97,6 +90,41 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         List<Measurement> stored = transaction.execute(status ->
                 measurementDao.findByType(patient, List.of("ECGT")));
         assertThat(stored).singleElement().extracting(Measurement::getId).isEqualTo(first.getId());
+    }
+
+    @Test
+    @DisplayName("should leave no measurement committed when its patient audit fails")
+    void shouldRollBackUndatedReading_whenAuditWriteFails() {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        patient = createPatient(transaction);
+        MeasurementManager manager = transactionalManager();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        try (var audit = org.mockito.Mockito.mockStatic(LogAction.class)) {
+            audit.when(() -> LogAction.addLogStrict(org.mockito.ArgumentMatchers.eq(caller),
+                    org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
+                    org.mockito.ArgumentMatchers.eq("measurement"), org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.eq(patient.toString()), org.mockito.ArgumentMatchers.anyString()))
+                    .thenThrow(new IllegalStateException("synthetic audit failure"));
+            Measurement measurement = reading(new Date());
+            assertThatThrownBy(() -> manager.recordMeasurement(caller, measurement))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("synthetic audit failure");
+        }
+        List<Measurement> stored = transaction.execute(status ->
+                measurementDao.findByType(patient, List.of("ECGT")));
+        assertThat(stored).isEmpty();
+    }
+
+    private Integer createPatient(TransactionTemplate transaction) {
+        return transaction.execute(status -> {
+            Demographic demographic = new Demographic();
+            demographic.setFirstName("FAKE-Retry");
+            demographic.setLastName("FAKE-MeasurementCommit");
+            demographic.setSex("U");
+            demographic.setProviderNo(PROVIDER_NO);
+            entityManager.persist(demographic);
+            entityManager.flush();
+            return demographic.getDemographicNo();
+        });
     }
 
     /** The real manager behind the context's transaction proxy, wired to the context's DAOs. */

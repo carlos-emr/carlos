@@ -1013,6 +1013,17 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     class IsProperty {
 
         @Test
+        @DisplayName("should return null only when the measurement property or its value is absent")
+        void shouldReturnConfiguredValueOrNull_whenReadingMeasurementProperty() {
+            Property property = new Property();
+            property.setValue("chart.html");
+            when(mockPropertyDao.checkByName("configured")).thenReturn(property);
+
+            assertThat(MeasurementManager.getPropertyValue("configured")).isEqualTo("chart.html");
+            assertThat(MeasurementManager.getPropertyValue("missing")).isNull();
+        }
+
+        @Test
         @DisplayName("should return true when property exists")
         void shouldReturnTrue_whenPropertyExists() {
             // Given

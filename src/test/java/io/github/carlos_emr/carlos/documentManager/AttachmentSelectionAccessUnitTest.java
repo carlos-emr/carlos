@@ -54,6 +54,7 @@ class AttachmentSelectionAccessUnitTest {
             case EFORM -> {
                 EFormData form = new EFormData();
                 form.setDemographicId(patient);
+                form.setCurrent(true);
                 when(eforms.find(7)).thenReturn(form);
             }
             case HRM -> {
@@ -65,6 +66,18 @@ class AttachmentSelectionAccessUnitTest {
                     .thenReturn(List.of(new EctFormData.PatientForm("formAnnual", "Annual", 7, patient)));
             default -> throw new AssertionError(type);
         }
+    }
+
+    @Test
+    void shouldRejectStaleSelection_whenRevisionMovedAttachment() {
+        EFormData retired = new EFormData();
+        retired.setDemographicId(42);
+        retired.setCurrent(false);
+        when(eforms.find(7)).thenReturn(retired);
+        assertThatThrownBy(() -> access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("8")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Reload");
+        assertThat(access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("7"))).isTrue();
+        assertThat(access.validate(info, DocumentType.EFORM, 42, List.of(), List.of("8"))).isTrue();
     }
 
     @ParameterizedTest

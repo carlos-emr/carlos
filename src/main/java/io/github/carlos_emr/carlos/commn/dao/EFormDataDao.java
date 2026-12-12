@@ -135,6 +135,15 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
      */
     public List<Integer> findFdidsForDemographic(Integer demographicNo, Collection<Integer> fdids);
 
+    /**
+     * Looks up the patient without loading the instance into the persistence context.
+     * The revision can then lock the patient before reading the current instance for update.
+     *
+     * @param fdid saved instance ID
+     * @return patient number, or null when no such patient form exists
+     */
+    Integer findPatientForRevision(Integer fdid);
+
     EFormData lockForAttachmentSync(Integer id);
 
     /**

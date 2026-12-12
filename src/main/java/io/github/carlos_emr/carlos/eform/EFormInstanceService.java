@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.data.EFormSelectMarkup;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -261,7 +262,7 @@ public class EFormInstanceService {
      * so a body that names no fields cannot silently reset the form. A stored value of a field the
      * template cannot show is carried forward unchanged, whether sent back or left out; it cannot
      * be changed through the API. A {@code <select multiple>} keeps every choice it had while its
-     * value is sent back unchanged. The old row is locked first, so of two concurrent revisions of
+     * value is sent back unchanged. The patient and then the old row are locked, so of two concurrent revisions of
      * the same fdid, the second finds it retired and is refused rather than forking the history.</p>
      *
      * <p>The revision takes over the old row's place: its attachments are copied to the revision,
@@ -299,8 +300,14 @@ public class EFormInstanceService {
         requireValidFieldNames(values);
         requireValidSubject(subject);
 
+        // Lock in patient, instance, current-rows order. Loading the entity before waiting for
+        // the patient lock would leave a stale current flag in the persistence context.
+        Integer patient = eFormDataDao.findPatientForRevision(fdid);
+        if (patient == null || demographicDao.findForUpdate(patient) == null) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
+        }
         EFormData previous = eFormDataDao.lockForAttachmentSync(fdid);
-        if (previous == null) {
+        if (previous == null || !patient.equals(previous.getDemographicId())) {
             throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
         }
         requireInstanceAccess(loggedInInfo, SecurityInfoManager.WRITE, previous);
@@ -324,7 +331,6 @@ public class EFormInstanceService {
             // template (this one, create and the browser save, through
             // EformDataManager.saveEformData) first locks the patient row, so a concurrent save either
             // committed before this check or waits until this revision commits.
-            demographicDao.findForUpdate(previous.getDemographicId());
             if (hasNewerCurrentForm(previous)) {
                 throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
             }
@@ -339,7 +345,7 @@ public class EFormInstanceService {
         eFormDataDao.merge(previous);
         moveAttachments(fdid, revision.getId());
 
-        LogAction.addLog(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
+        LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
                 String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
         return revision;
     }
@@ -403,7 +409,7 @@ public class EFormInstanceService {
 
         data.setCurrent(false);
         eFormDataDao.merge(data);
-        LogAction.addLog(loggedInInfo, LogConst.DELETE, AUDIT_CONTENT, String.valueOf(fdid),
+        LogAction.addLogStrict(loggedInInfo, LogConst.DELETE, AUDIT_CONTENT, String.valueOf(fdid),
                 String.valueOf(data.getDemographicId()), null);
     }
 
@@ -440,6 +446,7 @@ public class EFormInstanceService {
         form.setFormFileName(template.getFileName());
         form.setFormCreator(template.getCreator());
         form.setFormHtml(template.getFormHtml());
+        String actions = form.getTemplate();
         form.setShowLatestFormOnly(template.isShowLatestFormOnly());
         form.setPatientIndependent(template.isPatientIndependent());
         form.setRoleType(template.getRoleType());
@@ -537,9 +544,9 @@ public class EFormInstanceService {
 
         // The template's chart writes, with the same nonblank values the browser save passes. In this
         // transaction, so a failure stores neither the form nor half of its chart entries.
-        EFormUtil.writeEformTemplate(loggedInInfo, names, fieldValues, form, String.valueOf(savedId),
+        EFormUtil.writeInstanceTemplate(loggedInInfo, names, fieldValues, form, String.valueOf(savedId),
                 EctProgram.programFor(ectProgramManager, providerNo),
-                inputs.contextPath() == null ? "" : inputs.contextPath());
+                inputs.contextPath() == null ? "" : inputs.contextPath(), actions);
 
         EFormData saved = eFormDataDao.find(savedId.intValue());
         if (saved == null) {
@@ -628,7 +635,7 @@ public class EFormInstanceService {
 
     private void requireRoleTypeAccess(LoggedInInfo loggedInInfo, String roleType) {
         String role = StringUtils.trimToNull(roleType);
-        if (role == null) {
+        if (role == null || "null".equals(role)) {
             return;
         }
         String objectName = "_eform." + role;
@@ -758,22 +765,10 @@ public class EFormInstanceService {
                 // but a single-line select shows its first option, so the clear could not be seen.
                 Element select = namedControls(template, name).first();
                 boolean matches = select.select("option").stream().anyMatch(option -> value.equals(optionValue(option)));
-                yield matches || (blank && isListBox(select));
+                yield matches || (blank && !EFormSelectMarkup.isDropDown(select));
             }
             default -> true;
         };
-    }
-
-    /** Whether the select shows as a list box ({@code multiple}, or a {@code size} above one), which can show no choice. */
-    private static boolean isListBox(Element select) {
-        if (select.hasAttr("multiple")) {
-            return true;
-        }
-        try {
-            return Integer.parseInt(select.attr("size").trim()) > 1;
-        } catch (NumberFormatException notANumber) {
-            return false;
-        }
     }
 
     /** The value a browser submits for a checked box: its {@code value}, or {@code "on"} without one. */
@@ -841,8 +836,7 @@ public class EFormInstanceService {
         for (Element control : namedControls(document, name)) {
             String type = switch (control.normalName()) {
                 case "textarea", "select" -> control.normalName();
-                // A missing type is a text input, as EForm reads it; a present one is used verbatim.
-                case "input" -> control.hasAttr("type") ? control.attr("type") : "text";
+                case "input" -> EForm.submittedFieldType(control);
                 default -> null;
             };
             if (type == null || !(type.equals("textarea") || type.equals("select") || SETTABLE_INPUT_TYPES.contains(type))
@@ -867,7 +861,7 @@ public class EFormInstanceService {
 
     /** The value a browser submits for an option, as {@link EForm} matches it. */
     private static String optionValue(Element option) {
-        return option.hasAttr("value") ? option.attr("value") : option.text();
+        return EFormSelectMarkup.submittedValue(option);
     }
 
     private static Document parse(String html) {
