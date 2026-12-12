@@ -122,6 +122,10 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
                 .extracting(Measurement::getId).containsExactly(latest.getId(), late.getId(), first.getId());
         assertThat(measurementDao.findByDemographicIdObservedDate(DEMO_NO, yesterday, tomorrow))
                 .extracting(Measurement::getId).containsExactly(latest.getId());
+        // The row exactly at tomorrow belongs to another patient. Use today's
+        // row as this patient's exclusive upper bound so <= cannot pass.
+        assertThat(measurementDao.findByDemographicIdObservedDate(DEMO_NO, lastWeek, today))
+                .extracting(Measurement::getId).containsExactly(late.getId(), first.getId());
         assertThat(measurementDao.findByDemographicIdUpdatedAfterDate(DEMO_NO, today))
                 .extracting(Measurement::getId).containsExactly(late.getId());
     }
