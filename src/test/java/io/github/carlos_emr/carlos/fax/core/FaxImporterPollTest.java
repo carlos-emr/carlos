@@ -697,6 +697,9 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
             assertThat(inbox.complete()).isFalse();
             assertThat(inbox.files()).singleElement().satisfies(file ->
                     assertThat(file).containsEntry("fileName", "pending.pdf").containsEntry("configId", "31"));
+            var retired = new FaxConfig();
+            retired.setId(32);
+            assertThat(faxImporter.blockedAccounts(List.of(retired)).getFirst().pendingFiles()).isNull();
         }
     }
 
