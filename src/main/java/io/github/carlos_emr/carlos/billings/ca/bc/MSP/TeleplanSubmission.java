@@ -30,10 +30,10 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
-import java.io.BufferedOutputStream;
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.PrintStream;
+import java.io.OutputStreamWriter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -264,10 +264,12 @@ public class TeleplanSubmission {
 
     private void write(File file, String fileValue) throws Exception {
         File validatedFile = PathValidationUtils.resolveTrustedPath(file);
+        // A failed flush or close must stop commit before the invoices are marked billed.
         try (FileOutputStream out = new FileOutputStream(validatedFile);
-                BufferedOutputStream bufout = new BufferedOutputStream(out);
-                PrintStream p = new PrintStream(bufout)) {
-            p.println(fileValue); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- MSP billing data stream
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, java.nio.charset.Charset.defaultCharset()))) {
+            writer.write(fileValue);
+            // The wire formatter already supplied the final CR. Complete it with exactly one LF.
+            writer.write(fileValue.endsWith("\r") ? "\n" : System.lineSeparator());
         }
     }
 

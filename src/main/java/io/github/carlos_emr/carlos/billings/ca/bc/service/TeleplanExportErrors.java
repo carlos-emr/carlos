@@ -24,6 +24,7 @@ public final class TeleplanExportErrors {
             entry("A provider has an invalid billing group", 400),
             entry("A valid Teleplan claim amount is required", 400),
             entry("A valid Teleplan billing unit is required", 400),
+            entry("Teleplan billing units must be between 1 and 999", 400),
             entry("Teleplan claim amount exceeds the wire capacity", 400),
             entry("Teleplan claim amount must use whole cents", 400),
             entry("Teleplan claim record length is invalid", 400),

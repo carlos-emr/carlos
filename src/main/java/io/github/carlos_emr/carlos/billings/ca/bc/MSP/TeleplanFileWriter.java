@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 
 /**
@@ -128,11 +129,12 @@ public class TeleplanFileWriter {
      *    9999999 is hit in the middle of a file generation
      */
     private String getNextSequenceNumber() {
-        sequenceNum++;
-        if (sequenceNum > 9999999) {
-            sequenceNum = 1;
-        }
-        return "" + sequenceNum;
+        sequenceNum = nextSequenceNumber();
+        return Integer.toString(sequenceNum);
+    }
+
+    private int nextSequenceNumber() {
+        return sequenceNum >= 9999999 ? 1 : sequenceNum + 1;
     }
 
     private void appendToFile(String str) {
@@ -186,7 +188,7 @@ public class TeleplanFileWriter {
                 Claims c = null;
                 if (billType.equals("MSP") || billType.equals("ICBC")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners);
+                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
                 } else if (billType.equals("WCB")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
                     c = createWCB2(loggedInInfo, billing_no, mspPractitioners);
@@ -318,19 +320,32 @@ public class TeleplanFileWriter {
 
 
 
-    //This needs to handle having multiple billingmaster line per billing but from now 
     private Claims createMSPICBCLines(String billing_no, String dataCenterId, String demoName,
-                                     Set<String> contributingPractitioners) {
+                                     Set<String> contributingPractitioners, boolean preview) {
         log.debug("createMSPICBCLines Start");
 
         Claims claims = new Claims();
         for (Billingmaster bm : openClaimLines(billing_no)) {
             bm.setDatacenter(dataCenterId);
 
+            int candidate = nextSequenceNumber();
+            String logNo = Integer.toString(candidate);
+            String dataLine;
+            try {
+                dataLine = getClaimDetailRecord(bm, logNo);
+            } catch (IllegalArgumentException invalid) {
+                // Committing a partial invoice would also mark the parent of the omitted line billed.
+                if (!preview) {
+                    throw invalid;
+                }
+                appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
+                        TeleplanExportErrors.describe(invalid).message()));
+                continue;
+            }
+
+            sequenceNum = candidate;
             claims.increaseClaims();
             contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
-            String logNo = getNextSequenceNumber();
-            String dataLine = getClaimDetailRecord(bm, logNo);  //NEED TO IMPLEMENT this method
             appendToFile("\n" + dataLine + "\r");
             setLog(logNo, dataLine, bm.getBillingmasterNo());
 
