@@ -98,7 +98,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='14%' align='right' class='bodytext'>BILLED</td> \n");
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td> \n");
-        htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td> \n");
+        htmlContentHeader.append("<td width='6%' align='right' class='bodytext' style='padding-right:0.75em'>DX3</td> \n");
         htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td> \n");
         htmlContentHeader.append("</tr> \n");
@@ -122,7 +122,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='14%' align='right' class='bodytext'>BILLED</td>");
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td>");
-        htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td>");
+        htmlContentHeader.append("<td width='6%' align='right' class='bodytext' style='padding-right:0.75em'>DX3</td>");
         htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td>");
         htmlContentHeader.append("</tr>");
@@ -170,7 +170,7 @@ public class HtmlTeleplanHelper {
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(billAmount)).append("</td>");
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx1, 5))).append("</td>");
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx2, 5))).append("</td>");
-        html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>");
+        html.append("<td align='right' class='bodytext' style='padding-right:0.75em'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>");
         html.append("<td class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.forwardZero(billingMasterNo, 7))).append("</td>");
         html.append("<td class='bodytext'>&nbsp;</td></tr>");
         return html.toString();
@@ -217,7 +217,7 @@ public class HtmlTeleplanHelper {
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(billAmount)).append("</td>\n");
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx1, 5))).append("</td>\n");
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx2, 5))).append("</td>\n");
-        htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>\n");
+        htmlContent.append("<td align='right' class='bodytext' style='padding-right:0.75em'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>\n");
         htmlContent.append("<td class='bodytext'>").append(SafeEncode.forHtmlContent(paddedId)).append("</td>\n");
         htmlContent.append("<td class='bodytext'>&nbsp;</td>\n");
         htmlContent.append("</tr>\n");
