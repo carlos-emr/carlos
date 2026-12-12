@@ -36,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -112,6 +113,48 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException.class)
                 .hasMessageContaining("private billing program");
         org.mockito.Mockito.verifyNoInteractions(mockPersister, mockBillingServiceDao);
+    }
+
+    private static BillingClaimSubmissionService.BillingClaimSubmission unitSubmission(String program, String unit) {
+        return new BillingClaimSubmissionService.BillingClaimSubmission(
+                new BillingClaimHeaderDto().withPayProgram(program),
+                List.of(new BillingClaimItemDto().withServiceCode("A007A").withServiceNumber(unit)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HCP,0", "RMB,100", "WCB,1.5", "HCP,-1", "RMB,00", "WCB,9999"})
+    void shouldRejectSave_whenMinistryClaimHasUnitOutsideOneToNinetyNine(String program, String unit) {
+        assertThatThrownBy(() -> service.addBillingRecord(unitSubmission(program, unit)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("whole number from 1 to 99");
+        org.mockito.Mockito.verifyNoInteractions(mockPersister);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "01", "99"})
+    void shouldSaveMinistryClaim_whenUnitIsBlankOrInRange(String unit) {
+        var submission = unitSubmission("HCP", unit);
+        when(mockPersister.addOneClaimHeaderRecord(submission.header())).thenReturn(1234);
+
+        assertThat(service.addBillingRecord(submission).saved()).isTrue();
+        verify(mockPersister).addItemRecord(submission.items(), 1234);
+    }
+
+    @Test
+    void shouldSaveMinistryClaim_whenUnitIsNull() {
+        var submission = unitSubmission("HCP", null);
+        when(mockPersister.addOneClaimHeaderRecord(submission.header())).thenReturn(1234);
+
+        assertThat(service.addBillingRecord(submission).saved()).isTrue();
+    }
+
+    @Test
+    void shouldSaveFractionalUnit_whenPayProgramIsPrivate() {
+        var submission = unitSubmission("PAT", "1.5");
+        when(mockPersister.addOneClaimHeaderRecord(submission.header())).thenReturn(1234);
+
+        assertThat(service.addBillingRecord(submission).saved()).isTrue();
+        verify(mockPersister).addItemRecord(submission.items(), 1234);
     }
 
     @Test
@@ -636,7 +679,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private MockHttpServletRequest hospitalBillingRequest() {
+    static MockHttpServletRequest hospitalBillingRequest() {
         // Hospital/ODP billing uses a slightly different field mix than the
         // standard office-billing path, so it gets its own baseline fixture.
         MockHttpServletRequest request = new MockHttpServletRequest();

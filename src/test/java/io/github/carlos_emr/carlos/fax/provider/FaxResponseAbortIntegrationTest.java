@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -24,8 +23,6 @@ import java.util.zip.GZIPOutputStream;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.model.FaxConfig;
-import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +31,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -47,17 +43,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 @Tag("fax")
 @Timeout(30)
 class FaxResponseAbortIntegrationTest {
-    private static final String ALLOWED_HOSTS = "carlos.fax.middleware.allowedHosts";
     private static final int BODY_BYTES = 2 * 1024 * 1024;
 
     @TempDir
     Path directory;
     private String previousCap;
-    private String previousHosts;
-    private String previousHttp;
 
     enum Transport {
-        SRFAX_DOCUMENT, SRFAX_METADATA, MIDDLEWARE_DOCUMENT, MIDDLEWARE_XML, MIDDLEWARE_METADATA
+        SRFAX_DOCUMENT, SRFAX_METADATA
     }
 
     enum Reply {
@@ -68,9 +61,6 @@ class FaxResponseAbortIntegrationTest {
     void configureLimits() {
         previousCap = CarlosProperties.getInstance().getProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY);
         CarlosProperties.getInstance().setProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY, "1");
-        previousHosts = System.getProperty(ALLOWED_HOSTS);
-        System.setProperty(ALLOWED_HOSTS, "127.0.0.1");
-        previousHttp = System.setProperty("carlos.fax.middleware.allowLoopbackHttp", "true");
     }
 
     @AfterEach
@@ -79,13 +69,6 @@ class FaxResponseAbortIntegrationTest {
             CarlosProperties.getInstance().remove(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY);
         } else {
             CarlosProperties.getInstance().setProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY, previousCap);
-        }
-        if (previousHttp == null) System.clearProperty("carlos.fax.middleware.allowLoopbackHttp");
-        else System.setProperty("carlos.fax.middleware.allowLoopbackHttp", previousHttp);
-        if (previousHosts == null) {
-            System.clearProperty(ALLOWED_HOSTS);
-        } else {
-            System.setProperty(ALLOWED_HOSTS, previousHosts);
         }
     }
 
@@ -126,9 +109,9 @@ class FaxResponseAbortIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = Transport.class, names = {"SRFAX_METADATA", "MIDDLEWARE_METADATA"})
-    void shouldReadSuccessfulGzipReply_withoutClosingErrors(Transport transport) throws Exception {
+    @org.junit.jupiter.api.Test
+    void shouldReadSuccessfulGzipReply_withoutClosingErrors() throws Exception {
+        Transport transport = Transport.SRFAX_METADATA;
         try (var server = new PausedResponse(transport, Reply.GZIP_SUCCESS)) {
             assertThat(invoke(transport, server.endpoint())).isEqualTo(3512L);
         }
@@ -154,42 +137,8 @@ class FaxResponseAbortIntegrationTest {
                 return download.metadata().path("jobId").asLong();
             }
         }
-        if (transport == Transport.SRFAX_METADATA) {
-            return srfax.postForm(endpoint, List.of()).path("jobId").asLong();
-        }
-        FaxConfig config = new FaxConfig() {
-            @Override
-            public String getFaxPasswd() {
-                return "dummy";
-            }
 
-            @Override
-            public String getPasswd() {
-                return "dummy";
-            }
-        };
-        config.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
-        config.setFaxUser("dummy");
-        config.setSiteUser("dummy");
-        config.setUrl(endpoint);
-        FaxJob fax = new FaxJob();
-        fax.setFile_name("synthetic.pdf");
-        fax.setUser("dummy");
-        fax.setJobId(3512L);
-        var middleware = new MiddlewareFaxProviderClient();
-        if (transport == Transport.MIDDLEWARE_XML) {
-            Path file = Files.writeString(directory.resolve("outgoing.pdf"), "small synthetic document");
-            return middleware.sendFax(config, fax, file).getJobId();
-        }
-        if (transport == Transport.MIDDLEWARE_METADATA) {
-            return middleware.fetchFaxStatus(config, fax).getJobId();
-        }
-        FaxJob downloaded = middleware.downloadFax(config, fax);
-        // Also clean up if a regression unexpectedly accepts the supposedly rejected document.
-        if (downloaded.getDocumentPath() != null) {
-            Files.deleteIfExists(downloaded.getDocumentPath());
-        }
-        return downloaded.getJobId() == null ? 0 : downloaded.getJobId();
+        return srfax.postForm(endpoint, List.of()).path("jobId").asLong();
     }
 
     /** Holds the final bytes back to distinguish prompt rejection from a blocking body drain. */
@@ -251,17 +200,12 @@ class FaxResponseAbortIntegrationTest {
             return switch (transport) {
                 case SRFAX_DOCUMENT -> "{\"Result\":\"";
                 case SRFAX_METADATA -> "{\"payload\":\"";
-                case MIDDLEWARE_DOCUMENT -> "{\"document\":\"";
-                case MIDDLEWARE_XML -> "<FaxJob><document>";
-                case MIDDLEWARE_METADATA -> "{\"statusString\":\"";
             };
         }
 
         private static String suffix(Transport transport) {
             return switch (transport) {
                 case SRFAX_DOCUMENT -> "\",\"Status\":\"Success\"}";
-                case MIDDLEWARE_DOCUMENT -> "\",\"status\":\"RECEIVED\"}";
-                case MIDDLEWARE_XML -> "</document><jobId>3512</jobId><status>SENT</status></FaxJob>";
                 default -> "\"}";
             };
         }

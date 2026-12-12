@@ -116,6 +116,8 @@ public class BillingOnReviewValidator {
 
         // Service-code validity.
         Date filterDate = resolveFilterDate(billReferenceDate);
+        boolean ministryBill = BillingReviewServiceParam.isMinistryBillType(request.getParameter("xml_billtype"));
+        boolean ministryUnitReported = false;
         for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
             String serviceCode = nullToEmpty(request.getParameter("serviceCode" + i));
             if (serviceCode.isEmpty()) {
@@ -126,6 +128,12 @@ public class BillingOnReviewValidator {
                 codeValid = false;
                 messages.add(new Message(Message.Severity.ERROR,
                         "Service units and percent must be decimal numbers of at most four characters. Please go back to correct them."));
+            } else if (ministryBill && !ministryUnitReported
+                    && !BillingReviewServiceParam.isMinistryServiceCount(request.getParameter("serviceUnit" + i))) {
+                ministryUnitReported = true;
+                codeValid = false;
+                messages.add(new Message(Message.Severity.ERROR,
+                        "Service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99. Please go back to correct them."));
             }
             // Pass the code through unescaped. The DAO compares with JPQL '=' and a bound
             // parameter, where '_' is already a literal. The old LIKE-style '\_' escaping made

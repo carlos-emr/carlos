@@ -454,6 +454,15 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("providerDao", providerDao);
         request.setAttribute("programManager2", SpringUtils.getBean(ProgramManager2.class));
 
+        if (request.getAttribute("phoneMessagesByInput") != null) {
+            request.setAttribute("patientPhoneEdit", true);
+            String submitted = request.getParameter(DemographicEditVersion.PARAMETER);
+            if (DemographicEditVersion.isPresent(submitted)) {
+                // A concurrent change after the initial refusal still requires a stale-edit decision.
+                request.setAttribute("demographicEditVersion", submitted);
+            }
+            return "phonePostback";
+        }
         return SUCCESS;
     }
 }

@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +56,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @Service
 @Transactional
 public class BillingObecOutputApplyService {
+
+    /**
+     * OBEC "unauthorized validation user" codes: 9A through 9M, case-sensitive. They describe the
+     * submitting account, not the card, so they never touch a chart.
+     */
+    private static final Pattern UNAUTHORIZED_USER_CODE = Pattern.compile("9[A-M]");
 
     private final BatchEligibilityDao batchEligibilityDao;
     private final DemographicCustDao demographicCustDao;
@@ -105,6 +112,13 @@ public class BillingObecOutputApplyService {
             try {
                 responseCodeNum = Integer.parseInt(responseCode);
             } catch (NumberFormatException e) {
+                if (UNAUTHORIZED_USER_CODE.matcher(safeValue(responseCode)).matches()) {
+                    skippedCount++;
+                    reasons.add("Skipped " + rowLabel + ": response code " + safeValue(responseCode)
+                            + " means this account is not authorized for health card validation; "
+                            + "the chart was not changed");
+                    continue;
+                }
                 // Skip unparseable rows: the legacy code fell through to a
                 // second unguarded Integer.parseInt(responseCode) which
                 // would crash the whole batch. Skipping here keeps the
@@ -116,6 +130,16 @@ public class BillingObecOutputApplyService {
                         LogSafe.sanitize(responseCode), e);
                 skippedCount++;
                 reasons.add("Skipped " + rowLabel + ": unparseable response code " + safeValue(responseCode));
+                continue;
+            }
+
+            if (responseCodeNum >= 90 && responseCodeNum <= 99) {
+                // System-information codes say nothing about the card; marking the version code
+                // invalid on one would corrupt a good chart.
+                skippedCount++;
+                reasons.add("Skipped " + rowLabel + ": response code " + responseCodeNum
+                        + " is health card validation system information, not a verdict on the card; "
+                        + "the chart was not changed");
                 continue;
             }
 

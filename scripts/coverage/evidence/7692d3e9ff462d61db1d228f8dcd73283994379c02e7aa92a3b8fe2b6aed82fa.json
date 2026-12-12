@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "83df7821a1d9ed2123353d06b1d02d3c66c0875e",
+  "comparisonSha256": "82c8b290a478a1308ea55c885da652e9553b81092cfa1e1bea40cb686cdd201e",
+  "baselineCommit": "e74b782fd642ee5e99660b66f2677f1414a32058",
+  "baselineSourceTree": "83df7821a1d9ed2123353d06b1d02d3c66c0875e",
+  "baselineReportSha256": "9d4d9f0cd7791a5d7095d786a6518d59570b3085b8cfa93cb7d993ca7e36d497",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on e74b782fd64. Maven package compiled the application and test sources on e5a98c0e276. The main Java sources are identical. JaCoCo 0.8.16 measured the PR Java tests plus eForm, chart action, attachment, DAO, consultation, privilege, JDBC and mutator regression suites. A supplemental Surefire run after javac recompiled EFormInstanceServiceUnitTest and EFormUtilTemplateDocumentUnitTest appended their coverage on the same production classes. Counts use individual Surefire testcase records with the two updated reports replacing the previous versions. Measurements use the release plan currentMain comparison. The separate MariaDB run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 2492,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "4624260c6989881ede01fbf837b02ee7b83cf4cf2e65b215bb0b352b6035f17e",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "e74b782fd642ee5e99660b66f2677f1414a32058",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 98.45261121856866,
+      "instructions": 98.18049490538573,
+      "branches": 89.81481481481481,
+      "sourceBlob": "8d3055f6b4057a1900706636f9afdf77ed0e536f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 90.28213166144201,
+      "instructions": 91.84357541899442,
+      "branches": 86.19402985074628,
+      "sourceBlob": "b1fce1e140542732bc3e9f89f0883dfd22ae2794"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

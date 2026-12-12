@@ -108,7 +108,7 @@
     },
     {
       "name": "phone",
-      "type": "varchar(20)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",

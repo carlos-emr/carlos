@@ -130,7 +130,12 @@ public final class FormSubmissionGuard {
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
-        FLOWSHEET_CREATE
+        FLOWSHEET_CREATE,
+        /**
+         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         */
+        INR_BATCH
     }
 
     private enum State { ISSUED, SAVING, SAVED }

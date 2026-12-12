@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -88,6 +89,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional
 public class BillingShortcutPg2Service {
+    private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+
     // The whole class runs read-write because the persist branch needs it.
     // The read-only no-save / calculate-only exits in {@link #assemble} get
     // the tx wrapper too, which is harmless but misses Hibernate's
@@ -156,9 +159,15 @@ public class BillingShortcutPg2Service {
         // usable for a future preview-only caller.
         CalcResult calc = calculate(request);
         b.calculationHtml(calc.html).totalAmount(calc.total);
+        b.warningMsg(demo.warningMsg + calc.warningHtml);
+        b.errorMsg(demo.errorMsg + calc.errorHtml);
 
         if (!"Confirm".equals(trim(request.getParameter("addition")))) {
             return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
+        }
+
+        if (!calc.errorHtml.isEmpty()) {
+            throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
         }
 
         persistBills(request, calc, demo, provider, userNo);
@@ -296,7 +305,7 @@ public class BillingShortcutPg2Service {
         b.assignedProviderLabel(providerBean.getProperty(assgProviderNo, ""));
 
         b.visitTypeLabel(splitOnPipeAfter(request.getParameter("xml_visittype")));
-        b.billTypeLabel(splitOnPipeAfter(request.getParameter("xml_billtype")));
+        b.billTypeLabel(splitOnPipeAfter(request.getParameter(BILL_TYPE_PARAMETER)));
         b.visitLocationLabel(splitOnPipeAfter(request.getParameter("xml_location")));
 
         // SLI code: take everything after the | (the "label" half), then
@@ -306,7 +315,7 @@ public class BillingShortcutPg2Service {
         String sliCode = splitOnPipeAfter(request.getParameter("xml_slicode"));
         String clinicNoTrim = io.github.carlos_emr.CarlosProperties.getInstance()
                 .getProperty("clinic_no", "").trim();
-        boolean sliNotApplicable = sliCode.startsWith(clinicNoTrim);
+        boolean sliNotApplicable = isSliNotApplicable(sliCode, clinicNoTrim);
         b.sliCode(sliCode).sliNotApplicable(sliNotApplicable);
 
         b.admissionDate(nullToEmpty(request.getParameter("xml_vdate")));
@@ -347,12 +356,23 @@ public class BillingShortcutPg2Service {
         b.requestParamEchoes(echoes);
     }
 
-    /** Returns the substring after the first {@code |} delimiter, or empty
-     *  string when the input is null or has no pipe. The legacy XML-attribute
-     *  pattern stored "key|label" pairs in many param values. */
-    private static String splitOnPipeAfter(String s) {
-        if (s == null || !s.contains("|")) return "";
-        return s.substring(s.indexOf('|') + 1);
+    /** Returns the substring after the first {@code |} delimiter, the whole
+     *  value when it has no pipe, or empty string when the input is null. The
+     *  legacy XML-attribute pattern stored "key|label" pairs in many param
+     *  values; OSCAR 19's {@code substring(indexOf("|")+1)} kept a pipe-less
+     *  value whole, and the SLI code option posts exactly that. */
+    static String splitOnPipeAfter(String s) {
+        if (s == null) return "";
+        int pipe = s.indexOf('|');
+        return pipe < 0 ? s : s.substring(pipe + 1);
+    }
+
+    /** True when the SLI code reads "Not Applicable": it is blank (the page-1
+     *  "N/A" option posts an empty value when clinic_no is unset), or it begins
+     *  with the configured clinic number. */
+    static boolean isSliNotApplicable(String sliCode, String clinicNo) {
+        if (sliCode == null || sliCode.isBlank()) return true;
+        return clinicNo != null && !clinicNo.isEmpty() && sliCode.startsWith(clinicNo);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -421,6 +441,32 @@ public class BillingShortcutPg2Service {
             }
         }
 
+        // A percentage line is priced once, whatever unit count was entered; say so rather than
+        // letting the unit look honoured.
+        StringBuilder warningHtml = new StringBuilder();
+        for (PercentageCodeRow row : percentageRows) {
+            String unit = nullToEmpty(row.unit()).trim();
+            if (!"1".equals(unit) && !"01".equals(unit)) {
+                warningHtml.append("<br><font color='orange'>Warning: percentage code ")
+                        .append(SafeEncode.forHtml(row.code()))
+                        .append(" is billed once; its unit count was ignored.</font><br>");
+            }
+        }
+
+        // A bad count on a Ministry claim is an error, not a warning: the save is refused.
+        if (BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))) {
+            for (BillingServiceLine line : lines) {
+                if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
+                    CalcResult refused = new CalcResult();
+                    refused.html = "";
+                    refused.total = "0.00";
+                    refused.warningHtml = warningHtml.toString();
+                    refused.errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
+                    return refused;
+                }
+            }
+        }
+
         int size = percentageRows.size();
         String[] aMinFee = new String[size];
         String[] aMaxFee = new String[size];
@@ -484,6 +530,7 @@ public class BillingShortcutPg2Service {
         result.total = "" + bdTotal;
         result.lines = lines;
         result.percentageRows = percentageRows;
+        result.warningHtml = warningHtml.toString();
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
@@ -508,7 +555,7 @@ public class BillingShortcutPg2Service {
                     for (int idx4 = 0; idx4 < calc.size; idx4++) {
                         PercentageCodeRow row = calc.percentageRows.get(idx4);
                         calc.lines.add(new BillingServiceLine(
-                                row.code(), row.description(), row.unit(), "" + calc.bdPercs[idx4]));
+                                row.code(), row.description(), "1", "" + calc.bdPercs[idx4]));
                     }
                 }
                 BillingClaimSubmissionService.BillingClaimSubmission submission =
@@ -543,7 +590,7 @@ public class BillingShortcutPg2Service {
         b.setClinicRefCode(splitOnPipeFirst(request.getParameter("xml_location")));
         b.setContent(buildContent(request, demo));
         b.setTotal(calc.total);
-        String billtype = request.getParameter("xml_billtype");
+        String billtype = request.getParameter(BILL_TYPE_PARAMETER);
         b.setStatus(billtype != null && billtype.length() >= 1 ? billtype.substring(0, 1) : "");
         b.setDob(request.getParameter("demographic_dob"));
         b.setVisitDate(MyDateFormat.getSysDate(request.getParameter("xml_vdate")));
@@ -558,22 +605,13 @@ public class BillingShortcutPg2Service {
 
         int nBillNo = b.getId();
 
-        // Append the percentage row into the per-line list (legacy did this
-        // once per date, accumulating one extra row per call — bill #2 saw
-        // one duplicated percentage, bill #3 two, …). Track whether we
-        // appended so the symmetric pop after the loop keeps the list
-        // stable for the next date in the outer persistBills() loop.
-        boolean appendedPercentageRow = false;
-        if (!calc.percentageRows.isEmpty()) {
-            PercentageCodeRow first = calc.percentageRows.get(0);
-            calc.lines.add(new BillingServiceLine(
-                    first.code(), first.description(), first.unit(), "" + calc.bdPercs[0]));
-            appendedPercentageRow = true;
+        List<BillingServiceLine> detailLines = new ArrayList<>(calc.lines);
+        for (int i = 0; i < calc.percentageRows.size(); i++) {
+            PercentageCodeRow premium = calc.percentageRows.get(i);
+            detailLines.add(new BillingServiceLine(premium.code(), premium.description(), "1", calc.bdPercs[i].toPlainString()));
         }
-
-        try {
-        for (int i = 0; i < calc.lines.size(); i++) {
-            BillingServiceLine line = calc.lines.get(i);
+        for (int i = 0; i < detailLines.size(); i++) {
+            BillingServiceLine line = detailLines.get(i);
             BigDecimal bdEachPrice = BillingMoney.amount(line.price());
             BigDecimal bdEachUnit = BillingMoney.amount(line.unit());
             BigDecimal bdEachTotal = bdEachPrice.multiply(bdEachUnit).setScale(2, RoundingMode.HALF_UP);
@@ -597,14 +635,6 @@ public class BillingShortcutPg2Service {
                 throw new BillingValidationException(
                         "Bill save rolled back: detail persist failed at row " + i
                                 + " for bill " + nBillNo);
-            }
-        }
-        } finally {
-            // Pop the percentage row we appended so the next date in the
-            // outer persistBills() loop sees the original list size and
-            // doesn't double-bill the percentage.
-            if (appendedPercentageRow) {
-                calc.lines.remove(calc.lines.size() - 1);
             }
         }
     }
@@ -717,6 +747,8 @@ public class BillingShortcutPg2Service {
     private static class CalcResult {
         String html;
         String total;
+        String warningHtml = "";
+        String errorHtml = "";
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
         BigDecimal[] bdPercs = new BigDecimal[0];

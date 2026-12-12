@@ -416,13 +416,25 @@ public final class CdsExportContactFieldReconciler {
         for (var group : Group.values()) {
             checkpoint.run();
             boolean proved = true;
-            for (String column : group.columns)
-                proved &=
-                        matches(
-                                previous.get(group.table()),
-                                column,
-                                expected.get(group.table()).get(column));
-            if (group == Group.NOTE) proved &= matches(oldAssociation, "note", source.note());
+            for (String column : group.columns) {
+                String sourceValue = expected.get(group.table()).get(column);
+                boolean exact = matches(previous.get(group.table()), column, sourceValue);
+                // An imported contact may have been written before or after phone normalization.
+                // Accept only a representation the corresponding native setter would have written.
+                if (!exact && group.table().equals("Contact") && sourceValue != null) {
+                    String normalized = switch (column) {
+                        case "residencePhone", "cellPhone", "workPhone" ->
+                                io.github.carlos_emr.carlos.phone.PhoneColumn.assign(null, sourceValue,
+                                        io.github.carlos_emr.carlos.phone.PhoneFieldKind.PHONE);
+                        case "workPhoneExtension" ->
+                                io.github.carlos_emr.carlos.phone.PhoneColumn.assignExtension(null, sourceValue);
+                        default -> sourceValue;
+                    };
+                    exact = matches(previous.get(group.table()), column, normalized);
+                }
+                proved &= exact;
+            }
+            if (group == Group.NOTE) proved &= matches(oldAssociation, "note", source.associationNote());
             if (!proved) {
                 mark(
                         nativeRows,
@@ -880,7 +892,7 @@ public final class CdsExportContactFieldReconciler {
         link.put("role", source.roles().getFirst());
         link.put("ec", Boolean.TRUE.equals(source.emergencyContact()) ? "true" : null);
         link.put("sdm", Boolean.TRUE.equals(source.substituteDecisionMaker()) ? "true" : null);
-        link.put("note", source.note());
+        link.put("note", source.associationNote());
         return Map.of("Contact", contact, "DemographicContact", link);
     }
 

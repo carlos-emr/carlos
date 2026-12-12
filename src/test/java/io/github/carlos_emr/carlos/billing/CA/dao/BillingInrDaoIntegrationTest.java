@@ -23,7 +23,10 @@ package io.github.carlos_emr.carlos.billing.CA.dao;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -37,9 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Integration tests for {@link BillingInrDao}.
  *
- * <p>Tests persist and findCurrentByProviderNo methods. The search_inrbilling_dt_billno
- * method requires a Demographic join and is not tested here to avoid complex
- * cross-entity setup.</p>
+ * <p>Tests persist, findCurrentByProviderNo, the row lock taken by INR batch generation
+ * ({@code findForUpdate}, #7154 A8) and search_inrbilling_dt_billno's join with a
+ * Demographic row.</p>
  *
  * @since 2026-03-07
  * @see BillingInrDao
@@ -53,6 +56,9 @@ public class BillingInrDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private BillingInrDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private BillingInr createEntity(String providerNo, String status) throws Exception {
         BillingInr entity = new BillingInr();
@@ -145,5 +151,59 @@ public class BillingInrDaoIntegrationTest extends CarlosTestBase {
         List<BillingInr> results = dao.findCurrentByProviderNo("DR%");
         assertThat(results).hasSize(1);
         assertThat(results.get(0).getProviderNo()).isEqualTo("DR100");
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return the row when locking it for update")
+    void shouldReturnTheRow_whenLockingItForUpdate() throws Exception {
+        BillingInr saved = createEntity("DR400", "A");
+        dao.persist(saved);
+        entityManager.flush();
+
+        BillingInr locked = dao.findForUpdate(saved.getId());
+
+        assertThat(locked).isNotNull();
+        assertThat(locked.getId()).isEqualTo(saved.getId());
+        assertThat(locked.getStatus()).isEqualTo("A");
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return null when locking a missing or null id")
+    void shouldReturnNull_whenLockingAMissingOrNullId() {
+        assertThat(dao.findForUpdate(-1)).isNull();
+        assertThat(dao.findForUpdate(null)).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return accepted rows and skip deleted ones when searching for billing")
+    void shouldReturnAcceptedRowsAndSkipDeletedOnes_whenSearchingForBilling() throws Exception {
+        Demographic demographic = new Demographic();
+        demographic.setFirstName("FAKE");
+        demographic.setLastName("InrBatch");
+        demographic.setYearOfBirth("1980");
+        demographic.setMonthOfBirth("01");
+        demographic.setDateOfBirth("02");
+        demographic.setProviderNo("");
+        demographic.setSex("U");
+        entityManager.persist(demographic);
+        entityManager.flush();
+
+        BillingInr accepted = createEntity("DR500", "A");
+        accepted.setDemographicNo(demographic.getDemographicNo());
+        BillingInr deleted = createEntity("DR500", "D");
+        deleted.setDemographicNo(demographic.getDemographicNo());
+        dao.persist(accepted);
+        dao.persist(deleted);
+        entityManager.flush();
+
+        List<Object[]> found = dao.search_inrbilling_dt_billno(accepted.getId());
+        assertThat(found).hasSize(1);
+        assertThat(((BillingInr) found.get(0)[0]).getId()).isEqualTo(accepted.getId());
+        assertThat(((Demographic) found.get(0)[1]).getDemographicNo()).isEqualTo(demographic.getDemographicNo());
+
+        assertThat(dao.search_inrbilling_dt_billno(deleted.getId())).isEmpty();
     }
 }

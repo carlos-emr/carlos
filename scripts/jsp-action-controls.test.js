@@ -39,8 +39,8 @@ function attribute(control, name) {
   return decodeHTML(match[3]);
 }
 
-function click(control, context) {
-  return vm.runInNewContext('(function () {' + attribute(control, 'onclick') + '})()', context);
+function click(control, context, element) {
+  return vm.runInNewContext('(function () {' + attribute(control, 'onclick') + '})', context).call(element);
 }
 
 test('diagnostic result buttons transfer each selected code without submitting the update form', () => {
@@ -120,4 +120,66 @@ test('messenger navigation has a real fallback route matching its popup', () => 
   const fallback = attribute(control, 'href');
   assert.equal(fallback, calls[0][2]);
   assert.equal(new URL(fallback, 'https://example.test').pathname, '/carlos/messenger');
+});
+
+test('admin popup links retain their real destinations and context path', () => {
+  const links = jsp('admin/admin.jsp').match(/<a\b[\s\S]*?<\/a>/g) || [];
+  const destinations = [
+    ['paymentReceived', 800, 1000, '/billing/CA/ON/BillingONPayment'],
+    ['appointmentStatusSetting', 500, 600, '/appointment/apptStatusSetting'],
+    ['btnAddGroupNoRecord', 360, 600, '/admin/AdminNewGroup'],
+    ['addRole', 300, 600, '/admin/ProviderAddRole'],
+  ];
+  for (const [key, height, width, route] of destinations) {
+    const raw = links.find(link => link.includes(`key="admin.admin.${key}"`));
+    assert.ok(raw, `Missing admin link for ${key}`);
+    const link = render(raw.replaceAll('${pageContext.request.contextPath}', '/carlos'));
+    const href = new URL(attribute(link, 'href'), 'https://example.test/carlos/admin/index');
+    assert.equal(href.pathname, '/carlos' + route);
+    const calls = [];
+    assert.equal(click(link, {popupPage: (...args) => calls.push(args)}, {href: href.href}), false);
+    assert.deepEqual(calls, [[height, width, href.href]]);
+  }
+});
+
+test('remittance row actions keep Error navigation and submit reconciliation through native buttons', () => {
+  const source = jsp('billing/CA/ON/onGenRA.jsp')
+    .replaceAll('${pageContext.request.contextPath}', '/carlos')
+    .replaceAll('<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>', '42')
+    .replaceAll("<carlos:encode value='${row.raNo}' context='uriComponent'/>", '42');
+  const anchors = source.match(/<a\b[\s\S]*?<\/a>/g) || [];
+  assert.equal(anchors.length, 1, 'Only Error is a navigation link');
+  assert.equal(attribute(anchors[0], 'href'), '/carlos/billing/CA/ON/ViewOnGenRAError?rano=42&proNo=');
+  assert.equal(attribute(anchors[0], 'target'), '_blank');
+  assert.doesNotMatch(anchors[0], /\bonclick=/i);
+
+  const postButtons = (source.match(/<button\b[\s\S]*?<\/button>/g) || [])
+    .filter(button => /\b(?:postTo|checkReconcile)\(/.test(button));
+  assert.equal(postButtons.length, 5);
+  const calls = [];
+  const prompts = [];
+  const alerts = [];
+  const context = vm.createContext({
+    carlosPostForm: (action, {rano}, {target}) => calls.push([action, rano, target]),
+    confirm: message => { prompts.push(message); return context.accept; },
+    alert: message => alerts.push(message),
+    accept: true,
+  });
+  vm.runInContext(source.match(/<script language="JavaScript">([\s\S]*?)<\/script>/i)[1], context);
+  for (const button of postButtons) {
+    assert.equal(attribute(button, 'type'), 'button');
+    assert.match(attribute(button, 'class'), /\bbtn-link\b/);
+    vm.runInContext(attribute(button, 'onclick'), context);
+  }
+  assert.deepEqual(calls.map(([action, ...args]) => [action.replace('/carlos/billing/CA/ON/', ''), ...args]), [
+    ['ViewOnGenRASummary', '42', '_blank'], ['ViewGenRADesc', '42', '_blank'],
+    ['ViewOnGenRAsettle', '42', undefined], ['ViewOnGenRAsettle35', '42', undefined],
+    ['ViewOnGenRAsettle35', '42', undefined],
+  ]);
+  assert.equal(prompts.length, 3);
+  assert.equal(alerts.length, 0);
+  context.accept = false;
+  vm.runInContext(attribute(postButtons[2], 'onclick'), context);
+  assert.equal(calls.length, 5, 'Cancelling Settle must leave the form unsubmitted');
+  assert.equal(alerts.length, 1);
 });

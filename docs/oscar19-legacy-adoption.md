@@ -26,7 +26,8 @@ sudo carlos-ctl db < myisambackup.sql       # if the clinic dumped MyISAM separa
 sudo carlos-ctl db-baseline --dry-run
 sudo carlos-ctl db-baseline
 
-# 3. Apply the forward deltas
+# 3. Apply the forward deltas. If the clinic confirmed a single area code
+# for the seven-digit values counted above, append --local-area-code NNN.
 sudo carlos-ctl db-migrate
 
 # 4. Verify, then destroy the plaintext dump

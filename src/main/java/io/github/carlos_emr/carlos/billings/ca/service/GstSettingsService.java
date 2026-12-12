@@ -61,8 +61,19 @@ public class GstSettingsService {
         return null;
     }
 
-    /** Persists {@code percent} as the new GST percent for every existing row. */
+    /**
+     * Persists {@code percent} as the new GST percent for every existing row.
+     *
+     * @throws IllegalArgumentException when {@code percent} is null, negative, above 100 or has a
+     *         fractional part (the {@code gstControl.gstPercent} column holds whole-number rates)
+     */
     public void setCurrentPercent(BigDecimal percent) {
+        if (percent == null
+                || percent.signum() < 0
+                || percent.compareTo(BigDecimal.valueOf(100)) > 0
+                || percent.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("GST percent must be a whole number from 0 to 100");
+        }
         for (GstControl g : dao.findAll()) {
             g.setGstPercent(percent);
             dao.merge(g);

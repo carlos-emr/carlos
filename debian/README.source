@@ -64,6 +64,14 @@ Other conventions
 
   * Source format is `3.0 (native)`: this repository packages itself; there
     is no upstream tarball.
+  * On Ubuntu 26.04 amd64, `debian/build-modsecurity.sh <output-dir>` builds
+    the ModSecurity backport shipped alongside this package. It verifies the
+    upstream 3.0.17 release tarball and the Debian packaging from Ubuntu's
+    archive before building them together. `debian/modsecurity.pin` records
+    the corresponding source versions and digests. Install the build
+    dependencies listed in the Debian Packages workflow. Both resulting .deb
+    files are required because the nginx connector depends on the headers
+    package, which depends on the exact runtime package version.
   * debhelper compat is pinned at 13 on purpose — at 14, dh_installtmpfiles
     would emit a `systemd-tmpfiles --purge` postrm snippet that could remove
     the patient document store. See the comment in debian/control before

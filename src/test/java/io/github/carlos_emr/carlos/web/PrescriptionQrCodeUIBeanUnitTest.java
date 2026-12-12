@@ -33,6 +33,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.hl7.v2.Hl7ParserUtils;
@@ -78,6 +79,10 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
         ClinicDAO clinicDao = createAndRegisterMock(ClinicDAO.class);
         ProviderDao providerDao = createAndRegisterMock(ProviderDao.class);
         DemographicDao demographicDao = createAndRegisterMock(DemographicDao.class);
+        var extensions = createAndRegisterMock(DemographicExtDao.class);
+        when(extensions.getAllValuesForDemo(1)).thenReturn(Map.of("hPhoneExt", "22"));
+        demographic.setDemographicNo(1);
+        demographic.setPhone("416-555-0100");
         PrescriptionDao prescriptionDao = createAndRegisterMock(PrescriptionDao.class);
         DrugDao drugDao = createAndRegisterMock(DrugDao.class);
         // The utility caches static DAOs; restore the previous values after each test.
@@ -130,7 +135,7 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
              var renderer = mockStatic(QrCodeUtils.class);
              var configuration = mockStatic(CarlosProperties.class);
              LogCapture logs = LogCapture.forLogger(PrescriptionQrCodeUIBean.class)) {
-            builder.when(() -> OmpO09Builder.makeOmpO09(clinic, provider, demographic, prescription, drugs))
+            builder.when(() -> OmpO09Builder.makeOmpO09(clinic, provider, demographic, prescription, drugs, Map.of("hPhoneExt", "22")))
                     .thenReturn(message);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             renderer.when(() -> QrCodeUtils.toMultipleQrCodePngs(anyString(), any(), any(), anyInt()))
@@ -184,6 +189,8 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
             String decoded = new com.google.zxing.qrcode.QRCodeReader().decode(bitmap).getText();
             assertThat(decoded).contains(PATIENT, MEDICATION);
             OMP_O09 parsed = (OMP_O09) Hl7ParserUtils.pipeParser.parse(decoded);
+            assertThat(parsed.getPATIENT().getPID().getPhoneNumberHome(0).getUnformattedTelephoneNumber().getValue())
+                    .isEqualTo("416-555-0100 ext. 22");
             assertThat(parsed.getPATIENT().getPID().getAdministrativeSex().getValue())
                     .isEqualTo("F".equals(gender) ? "F" : "U");
             assertThat(rendererLogs.events()).anyMatch(event -> event.getLevel() == Level.DEBUG);
@@ -212,12 +219,12 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             if (rendererFailure) {
                 OMP_O09 message = syntheticMessage();
-                builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList()))
+                builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList(), org.mockito.ArgumentMatchers.anyMap()))
                         .thenReturn(message);
                 renderer.when(() -> QrCodeUtils.toMultipleQrCodePngs(anyString(), any(), any(), anyInt()))
                         .thenThrow(failure);
             } else {
-                builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList()))
+                builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList(), org.mockito.ArgumentMatchers.anyMap()))
                         .thenThrow(failure);
             }
             assertThat(PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(PRESCRIPTION_ID)).isNull();

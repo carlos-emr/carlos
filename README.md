@@ -30,11 +30,17 @@ ModSecurity web application firewall, HTTPS, scheduled encrypted backups,
 eForm PDF rendering, and the `carlos-ctl` administration tool — with every
 long-running component under an unprivileged account.
 
+Download the release's `.deb` files and checksums into one empty directory.
+If a newer fixed ModSecurity pair is already installed, move both backport
+`.deb` files and their checksums out of that directory before installing.
+
 ```bash
-sudo apt install ./carlos-emr_<version>_amd64.deb \
-                 ./carlos-ctl_<ctl-version>_all.deb \
-                 ./carlos-emr-drugref_<version>_all.deb
-sudo carlos-ctl check
+(
+  for deb in ./*.deb; do
+    read -r digest _ < "$deb.sha256" || exit 1
+    printf '%s  %s\n' "$digest" "$deb" | sha256sum --check --strict || exit 1
+  done
+) && sudo apt install --no-remove ./*.deb && sudo carlos-ctl check
 ```
 
 Full install and quickstart guide: **[docs/install-deb.md](docs/install-deb.md)**;

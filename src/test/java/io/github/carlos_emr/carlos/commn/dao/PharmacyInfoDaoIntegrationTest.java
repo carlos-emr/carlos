@@ -89,6 +89,21 @@ public class PharmacyInfoDaoIntegrationTest extends CarlosTestBase {
                 .extracting(PharmacyInfo::getId).containsExactly(exact.getId());
     }
 
+    @Test
+    void shouldPreserveAnUnchangedNativePhone_whenRxPharmacyDataEditsAnExistingRow() {
+        var stored = createPharmacy("FAKE pharmacy", "Ottawa", PharmacyInfo.ACTIVE);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE pharmacyInfo SET phone1 = :phone WHERE recordID = :id")
+                .setParameter("phone", "(604) 555-0100").setParameter("id", stored.getId()).executeUpdate();
+        entityManager.clear();
+        var data = new io.github.carlos_emr.carlos.prescript.data.RxPharmacyData();
+        data.updatePharmacy(stored.getId().toString(), "FAKE renamed", "", "Ottawa", "ON", "",
+                "(604) 555-0100", null, "", "", "", "");
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("SELECT phone1 FROM pharmacyInfo WHERE recordID = :id")
+                .setParameter("id", stored.getId()).getSingleResult()).isEqualTo("(604) 555-0100");
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

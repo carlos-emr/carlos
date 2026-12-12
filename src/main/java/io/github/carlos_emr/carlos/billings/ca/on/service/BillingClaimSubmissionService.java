@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -158,7 +159,9 @@ public class BillingClaimSubmissionService {
         BillingClaimHeaderDto claim1Obj = (BillingClaimHeaderDto) val.get(0);
         // Review-page validation can be bypassed by a stale or crafted final save request.
         // Recheck private codes before any header, item or payment is written.
-        validatePrivateCodes(BillingClaimSubmission.fromLegacy(val));
+        BillingClaimSubmission submission = BillingClaimSubmission.fromLegacy(val);
+        validatePrivateCodes(submission);
+        validateMinistryServiceCounts(submission);
         int billingNo = claimPersister.addOneClaimHeaderRecord(claim1Obj);
         if (billingNo == 0) {
             _logger.error("addABillingRecord failed: claim header persist returned billingNo=0");
@@ -176,6 +179,22 @@ public class BillingClaimSubmissionService {
 
         throw new BillingValidationException(
                 "No billing item envelope for billing # " + billingNo);
+    }
+
+    static final String MINISTRY_UNIT_SAVE_REJECTED =
+            "Save rejected: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99. Return to edit the bill.";
+
+    /** Backstop for a stale or crafted final save: Ministry claims never carry a bad unit count. */
+    private void validateMinistryServiceCounts(BillingClaimSubmission submission) {
+        String program = submission.header().payProgram();
+        if (program == null || !program.matches("HCP|RMB|WCB")) {
+            return;
+        }
+        for (BillingClaimItemDto item : submission.items()) {
+            if (!BillingReviewServiceParam.isMinistryServiceCount(item.serviceNumber())) {
+                throw new BillingValidationException(MINISTRY_UNIT_SAVE_REJECTED);
+            }
+        }
     }
 
     private void validatePrivateCodes(BillingClaimSubmission submission) {
@@ -482,6 +501,11 @@ public class BillingClaimSubmissionService {
         return claim1Header;
     }
 
+    /**
+     * Builds the claim item lines from the posted service rows. The percentage line fee is the
+     * posted {@code percCodeSubtotal_i}. The review page rounds it half-up to cents
+     * ({@code percentSubtotal}), and it is stored as posted because the field is editable.
+     */
     private BillingClaimItemDto[] getItemObj(HttpServletRequest val) {
         int itemNum = parseRequiredIntParam(val, "totalItem");
         BillingClaimItemDto[] claimItem = new BillingClaimItemDto[itemNum];
@@ -552,7 +576,7 @@ public class BillingClaimSubmissionService {
 
         claim1Header = claim1Header.withDemographicNo(val.getParameter("demographic_no"));
         if (IsPropertiesOn.isMultisitesEnable()) {
-            claim1Header = claim1Header.withProviderNo(beforePipe(requiredParam(val, "xml_provider"), "xml_provider"));
+            claim1Header = claim1Header.withProviderNo(providerNoFromSelection(requiredParam(val, "xml_provider")));
         } else {
             claim1Header = claim1Header.withProviderNo(requiredParam(val, "xml_provider"));
         }
@@ -723,8 +747,7 @@ public class BillingClaimSubmissionService {
 
     // 1-default
     private String getDefaultUnit(String val) {
-        String ret = val == null || val.isBlank() ? "1" : val;
-        return ret;
+        return val == null || val.isBlank() ? "1" : val.trim();
     }
 
     private int parseRequiredIntParam(HttpServletRequest request, String fieldName) {
@@ -757,6 +780,18 @@ public class BillingClaimSubmissionService {
                             + LogSafe.sanitizeForDisplay(raw) + "]");
         }
         return raw.substring(0, length);
+    }
+
+    /**
+     * Provider number from the shortcut's page-1 provider selection. With multisites on, page 1 posts
+     * the bare provider number, while the other billing forms post "number|ohipNo"; both are accepted.
+     * A selection that starts with a pipe has no provider number and is refused.
+     */
+    private String providerNoFromSelection(String raw) {
+        if (raw.indexOf('|') < 0) {
+            return raw;
+        }
+        return beforePipe(raw, "xml_provider");
     }
 
     private String beforePipe(String raw, String fieldName) {

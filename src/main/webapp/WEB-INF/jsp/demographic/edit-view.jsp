@@ -735,19 +735,19 @@
                                                                             class="popup"
                                                                             onmouseover="nhpup.popup(homePhoneHistory);"
                                                                             title="Home phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/></span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/> <% if ("home".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<span
                                                                             class="popup"
                                                                             onmouseover="nhpup.popup(workPhoneHistory);"
                                                                             title="Work phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/></span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/> <% if ("work".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<span
                                                                             class="popup"
                                                                             onmouseover="nhpup.popup(cellPhoneHistory);"
                                                                             title="cell phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/></span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/> <% if ("cell".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("phoneComment")) %>' context="html"/></span>

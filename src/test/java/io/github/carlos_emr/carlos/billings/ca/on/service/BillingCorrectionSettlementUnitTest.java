@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException.Reason;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -36,8 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -247,6 +251,143 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         // 5.00 + 15.00 already refunded, plus the 30.00 returned now.
         verify(extensions).setExtItem(eq(42), eq(100), eq(BillingONExtDao.KEY_REFUND), eq("50.00"), any(),
                 eq('1'));
+    }
+
+    @Test
+    void shouldRefuseWithPaidExceedsTotal_whenAMinistrySettleFindsAnOverpaidBill() {
+        bill.setPaid(new BigDecimal("51.00"));
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
+                    assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL);
+                    assertThat(refused.argument()).isNull();
+                    assertThat(refused.messageKey()).isEqualTo("billing.billingCorrection.refused.paidExceedsTotal");
+                });
+        verify(payments, never()).persist(any(BillingONPayment.class));
+    }
+
+    @Test
+    void shouldSettleAfterRepricing_whenAThirdPartyBillHasItems() {
+        thirdPartyBillWithItem("100.00", "2", "100.00");
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", "3");
+        request.setParameter("billingamount0", "100.00");
+
+        service.updateInvoice(operator, request);
+
+        // 2 units of a $100.00 line are $50.00 each: 3 units are $150.00, and settling collects that.
+        assertThat(bill.getTotal()).isEqualByComparingTo("150.00");
+        verify(payments).createPayment(eq(bill), any(), eq("P"), eq(new BigDecimal("150.00")), eq(""), eq("999998"));
+        verify(payments, never()).persist(any(BillingONPayment.class));
+    }
+
+    @Test
+    void shouldRefuseSettlement_whenTheCorrectedTotalIsBelowWhatWasPaid() {
+        thirdPartyBillWithItem("100.00", "1", "100.00");
+        bill.setPaid(new BigDecimal("80.00"));
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42))
+                .thenReturn(List.of(oscar19(7, BillingONExtDao.KEY_PAYMENT, "80.00")));
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", "1");
+        request.setParameter("billingamount0", "60.00");
+
+        try (LogCapture logs = LogCapture.forLogger(BillingCorrectionService.class)) {
+            assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
+                        assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL);
+                        assertThat(refused.argument()).isNull();
+                    });
+            // One warning, naming the bill by number only: no amount (paid 80.00, corrected 60.00).
+            assertThat(logs.events()).filteredOn(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.getMessage().getFormattedMessage())
+                            .isEqualTo("Bill correction refused: payments on bill 42 exceed its corrected total;"
+                                    + " nothing saved")
+                            .doesNotContain("80.00", "60.00", "100.00", "20.00"));
+        }
+        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNotCollectAnything_whenTheCorrectedTotalEqualsWhatWasPaid() {
+        thirdPartyBillWithItem("100.00", "1", "100.00");
+        bill.setPaid(new BigDecimal("60.00"));
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42))
+                .thenReturn(List.of(oscar19(7, BillingONExtDao.KEY_PAYMENT, "60.00")));
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", "1");
+        request.setParameter("billingamount0", "60.00");
+
+        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+
+        assertThat(bill.isSettled()).isTrue();
+        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+        verify(payments, never()).persist(any(BillingONPayment.class));
+    }
+
+    @Test
+    void shouldNotSettleAgain_whenAThirdPartyBillWasAlreadySettled() {
+        thirdPartyBillWithItem("100.00", "1", "100.00");
+        bill.setStatus("S");
+        // The status is unchanged, so the save compares the other header fields a real claim stores.
+        bill.setRefNum("");
+        bill.setVisitType("00");
+        bill.setFaciltyNum("0001");
+        bill.setManReview("");
+        bill.setComment("");
+        bill.setLocation("P1");
+        bill.setProvince("ON");
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", "2");
+        request.setParameter("billingamount0", "100.00");
+
+        service.updateInvoice(operator, request);
+
+        // Repricing a bill that was already settled does not collect the difference.
+        assertThat(bill.getTotal()).isEqualByComparingTo("200.00");
+        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"total", "paid"})
+    void shouldRefuseThirdPartySettlement_whenBalanceIsMissing(String field) {
+        // Legacy rows can hold NULL: the settle must refuse as the Ministry settle does, not fail with a 500.
+        bill.setPayProgram("PAT");
+        request.setParameter("payProgram", "PAT");
+        request.setParameter("oldStatus", "thirdParty");
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
+        if (field.equals("total")) bill.setTotal(null);
+        else bill.setPaid(null);
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessage("Bill could not be settled: missing invoice balance; refresh and retry.");
+        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+        verify(payments, never()).persist(any(BillingONPayment.class));
+    }
+
+    /** A patient-billed bill with one A007A line, posted for settlement from the third-party page. */
+    private void thirdPartyBillWithItem(String total, String units, String fee) {
+        bill.setTotal(new BigDecimal(total));
+        bill.setPayProgram("PAT");
+        request.setParameter("payProgram", "PAT");
+        request.setParameter("oldStatus", "thirdParty");
+        request.setParameter("xml_diagnostic_detail", "250");
+        BillingONItem item = new BillingONItem();
+        ReflectionTestUtils.setField(item, "id", 7);
+        item.setCh1Id(42);
+        item.setServiceCode("A007A");
+        item.setServiceCount(units);
+        item.setFee(fee);
+        item.setDx("250");
+        item.setServiceDate(java.sql.Date.valueOf("2026-03-04"));
+        item.setStatus("O");
+        bill.addBillingItem(item);
+        // The page renders the line in row 1 with its stored values.
+        request.setParameter("xml_service_code1", "A007A");
+        request.setParameter("xml_billing_unit1", units);
+        request.setParameter("xml_billing_amount1", fee);
     }
 
     private static BillingONPayment oscar19(int id, String key, String value) {

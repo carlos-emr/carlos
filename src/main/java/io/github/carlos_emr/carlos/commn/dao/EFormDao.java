@@ -51,6 +51,13 @@ public interface EFormDao extends AbstractDao<EForm> {
 
     public List<EForm> findAll(Boolean current);
 
+    /**
+     * @param current Boolean status to select, or null for current and retired templates
+     * @param sortOrder EFormSortOrder for the listing, or null for the database order
+     * @return matching templates in the requested order
+     */
+    List<EForm> findAll(Boolean current, EFormSortOrder sortOrder);
+
     public List<EForm> findByStatus(boolean status);
 
     public List<EForm> findByStatus(boolean status, EFormSortOrder sortOrder);

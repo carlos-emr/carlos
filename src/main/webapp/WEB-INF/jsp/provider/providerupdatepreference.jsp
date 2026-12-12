@@ -103,6 +103,14 @@
                 throw new SecurityException("missing required sec object (_pref w)");
             }
 
+            io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties phoneProperties = ProviderPropertyAction.fullFormPhones(request, loggedInInfo.getLoggedInProviderNo());
+            io.github.carlos_emr.carlos.phone.PhoneFormResult phoneResult = phoneProperties.check();
+            if (phoneResult.refused()) {
+                phoneProperties.refuse(request, response, phoneResult);
+                pageContext.forward("/WEB-INF/jsp/common/phoneFormError.jsp");
+                return;
+            }
+
             String programId_forCME = request.getParameter("case_program_id");
             if (programId_forCME != null && programId_forCME.matches("\\d+")) {
                 request.getSession().setAttribute("case_program_id", programId_forCME);

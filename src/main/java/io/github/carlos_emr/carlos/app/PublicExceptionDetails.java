@@ -33,7 +33,9 @@ public final class PublicExceptionDetails {
             return fileFailure.reason().publicMessage();
         }
         if (failure instanceof BillingDataLoadException) return DATA_LOAD;
-        if (failure instanceof BillingValidationException) return VALIDATION;
+        if (failure instanceof BillingValidationException validation) {
+            return validation.publicReason() == null ? VALIDATION : validation.publicReason().publicMessage();
+        }
         return GENERAL;
     }
 
@@ -50,7 +52,10 @@ public final class PublicExceptionDetails {
         } else if (failure instanceof BillingDataLoadException dataFailure) {
             visible = new BillingDataLoadException(message(failure), dataFailure.phase(), Map.of());
         } else if (failure instanceof BillingValidationException) {
-            visible = new BillingValidationException(message(failure));
+            BillingValidationException.PublicReason reason = ((BillingValidationException) failure).publicReason();
+            visible = reason == null
+                    ? new BillingValidationException(message(failure))
+                    : new BillingValidationException(reason);
         } else {
             visible = new Exception(message(failure));
         }

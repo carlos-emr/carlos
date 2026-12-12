@@ -282,11 +282,11 @@
 
         }
 
-        window.onunload = function () {
-            if (popupWindow && !popupWindow.closed) {
+        window.addEventListener('pagehide', function (event) {
+            if (!event.persisted && popupWindow && !popupWindow.closed) {
                 popupWindow.close();
             }
-        };
+        });
 
         //--> Document Ready Methods
         jQuery(document).ready(function ($) {
@@ -411,7 +411,7 @@
                     </c:if>
                     <c:forEach items="${ demographicContactList }" var="demographicContact">
                         <c:set value="internal" var="internal" scope="page"/>
-                        <c:set value="${ demographicContact.details.workPhone }" var="workPhone" scope="page"/>
+                        <c:set value="${ demographicContact.details.workPhoneForDisplay() }" var="workPhone" scope="page"/>
 
                         <tr>
                             <td class="alignRight">

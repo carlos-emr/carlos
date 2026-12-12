@@ -38,6 +38,8 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -45,6 +47,7 @@ import jakarta.persistence.Query;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Repository;
 
@@ -667,8 +670,84 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public void lockPatientForSave(int demographicNo) {
+        entityManager.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = ?1 FOR UPDATE",
+                Integer.class).setParameter(1, demographicNo).getResultList();
+    }
+
+    @Override
+    public void lockPatientForRevision(int fdid) {
+        entityManager.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = "
+                + "(SELECT demographic_no FROM eform_data WHERE fdid = ?1) FOR UPDATE", Integer.class)
+                .setParameter(1, fdid).getResultList();
+    }
+
+    @Override
+    public Integer latestCurrentIdForUpdate(int demographicNo, int fid) {
+        // A locking read also sees the preceding browser commit under MariaDB REPEATABLE READ.
+        return (Integer) entityManager.createNativeQuery("SELECT fdid FROM eform_data WHERE demographic_no = ?1 "
+                + "AND fid = ?2 AND status = 1 ORDER BY form_date DESC, form_time DESC, fdid DESC LIMIT 1 FOR UPDATE",
+                Integer.class).setParameter(1, demographicNo).setParameter(2, fid).getSingleResultOrNull();
+    }
+
+    @Override
     public EFormData lockForAttachmentSync(Integer id) {
-        return entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
+        EFormData row = entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (row != null) {
+            // An attachment preflight can already have this id in the persistence context.
+            // Upgrading its lock alone would leave the old status and owner cached.
+            entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return row;
+    }
+
+    @Override
+    public boolean retireCurrent(int fdid) {
+        // A browser can post from a list rendered before PUT committed. Never merge
+        // that stale instance over the successor recorded by the revision.
+        return entityManager.createQuery("update EFormData x set x.current = false "
+                        + "where x.id = :fdid and x.current = true and x.replacedByFdid is null")
+                .setParameter("fdid", fdid).executeUpdate() == 1;
+    }
+
+    @Override
+    public boolean restoreDeleted(int fdid) {
+        // Match PUT's lock order. It deliberately leaves attachments on retired owners alone.
+        lockPatientForRevision(fdid);
+        EFormData form = lockForAttachmentSync(fdid);
+        if (form == null || form.getReplacedByFdid() != null) return false;
+        if (form.isCurrent()) return true;
+
+        List<EFormDocs> links = entityManager.createQuery("select x from EFormDocs x where x.fdid = :owner "
+                        + "and x.docType = :type and x.deleted is null order by x.id", EFormDocs.class)
+                .setParameter("owner", fdid).setParameter("type", EFormDocs.DOCTYPE_EFORM)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        Map<EFormDocs, Integer> replacements = new LinkedHashMap<>();
+        for (EFormDocs link : links) {
+            Integer target = resolveAttachment(form, link.getDocumentNo());
+            if (target == null) return false;
+            replacements.put(link, target);
+        }
+        // Never move a subset of links when another chain could not be resolved.
+        replacements.forEach(EFormDocs::setDocumentNo);
+        form.setCurrent(true);
+        return true;
+    }
+
+    private Integer resolveAttachment(EFormData owner, int targetId) {
+        var visited = new HashSet<Integer>();
+        visited.add(owner.getId());
+        while (visited.add(targetId)) {
+            EFormData target = lockForAttachmentSync(targetId);
+            if (target == null || owner.getDemographicId() == null
+                    || !owner.getDemographicId().equals(target.getDemographicId())) return null;
+            Integer next = target.getReplacedByFdid();
+            // A simple deletion is reversible independently of the owner. Preserve that
+            // link, but never reconnect a retired predecessor in place of a revision.
+            if (next == null) return targetId;
+            targetId = next;
+        }
+        return null;
     }
 
 }

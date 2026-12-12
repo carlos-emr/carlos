@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 
 import java.util.ArrayList;
@@ -76,11 +77,20 @@ public class BillingStatusLoader {
         return getBillsWithSorting(billType, statusType, providerNo, startDate, endDate, demoNo, serviceCodeParams, dx, visitType, billingForm, visitLocation, null, null, paymentStartDate, paymentEndDate, null);
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public List<BillingClaimHeaderDto> getBillsWithSorting(String[] billType, String statusType, String providerNo, String startDate, String endDate,
                                                              String demoNo, String serviceCodeParams, String dx, String visitType, String billingForm, String visitLocation, String sortName, String sortOrder,
                                                              String paymentStartDate, String paymentEndDate, String claimNo) {
+        return BillingOnClaimLoader.legacyHeaders(getItemReportWithSorting(billType, statusType, providerNo, startDate, endDate,
+                demoNo, serviceCodeParams, dx, visitType, billingForm, visitLocation, sortName, sortOrder,
+                paymentStartDate, paymentEndDate, claimNo));
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public List<ItemReportRow> getItemReportWithSorting(String[] billType, String statusType, String providerNo,
+            String startDate, String endDate, String demoNo, String serviceCodeParams, String dx, String visitType,
+            String billingForm, String visitLocation, String sortName, String sortOrder, String paymentStartDate,
+            String paymentEndDate, String claimNo) {
         billType = billType == null || billType.length == 0 ? null : billType;
         statusType = statusType == null || statusType.length() == 0 || statusType.equals(ANY_STATUS_TYPE) ? null : statusType;
         providerNo = providerNo == null || providerNo.length() == 0 || providerNo.equals(ANY_PROVIDER) ? null : providerNo;
@@ -100,8 +110,8 @@ public class BillingStatusLoader {
         claimNo = claimNo == null || claimNo.length() == 0 ? null : claimNo;
 
         List<String> serviceCodeList = claimLoader.mergeServiceCodes(serviceCodeParams, billingForm);
-        List<BillingClaimHeaderDto> retval = claimLoader.getBillWithSorting(billType, statusType, providerNo, startDate, endDate, demoNo, serviceCodeList, dx, visitType, visitLocation, sortName, sortOrder, paymentStartDate, paymentEndDate, claimNo);
-        return retval;
+        return claimLoader.getItemReportWithSorting(billType, statusType, providerNo, startDate, endDate,
+                demoNo, serviceCodeList, dx, visitType, visitLocation, sortName, sortOrder, paymentStartDate, paymentEndDate, claimNo);
     }
 
 

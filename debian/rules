@@ -248,6 +248,9 @@ override_dh_auto_install:
 	# diff the SQL that carlos-ctl applies without unpacking a webapp.
 	install -d $(STAGE)/$(SHAREDIR)/schema
 	cp -a database/mysql/migration $(STAGE)/$(SHAREDIR)/schema/
+	# The compiled migration runs from the WAR. The CLI verifies the source
+	# alongside SQL against the digest in both provincial contracts.
+	install -m 0644 src/main/java/db/migration/common/V*__*.java $(STAGE)/$(SHAREDIR)/schema/migration/common/
 	install -d $(STAGE)/$(SHAREDIR)/schema/contracts
 	install -m 0644 database/mysql/schema-contract/*.json $(STAGE)/$(SHAREDIR)/schema/contracts/
 	install -m 0644 database/mysql/collation-policy.json $(STAGE)/$(SHAREDIR)/schema/
@@ -376,6 +379,7 @@ override_dh_auto_install:
 	# front-door ports or keeps MariaDB from answering root; the postinst runs
 	# it on configure (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-host-conflicts $(STAGE)/$(LIBDIR)/carlos-emr-host-conflicts
+	install -m 0755 debian/assets/bin/carlos-emr-nginx-modsecurity-current $(STAGE)/$(LIBDIR)/carlos-emr-nginx-modsecurity-current
 	# The OSCAR 19 import manifests, generated from THIS tree's schema by
 	# scripts/migration/o19/generate_manifests.py and read by carlos-ctl's
 	# importer at run time (its loader checks the "format" every file

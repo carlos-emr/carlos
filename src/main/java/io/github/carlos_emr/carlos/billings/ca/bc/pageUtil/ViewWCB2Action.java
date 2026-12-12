@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -42,7 +44,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
@@ -95,9 +96,11 @@ public class ViewWCB2Action extends ActionSupport {
                 form.setW_fname(demographic.getFirstName());
                 form.setW_lname(demographic.getLastName());
                 form.setW_gender(demographic.getSex());
-                if (demographic.getPhone() != null && demographic.getPhone().length() > 0) {
-                    form.setW_phone(Misc.phoneNumber(demographic.getPhone().replace("-", "")));
-                    form.setW_area(Misc.areaCode(demographic.getPhone()));
+                String homePhone = demographic.getPhone();
+                if (homePhone != null && !homePhone.isEmpty()) {
+                    var phone = WcbContactPhone.home(homePhone);
+                    form.setW_phone(phone.number());
+                    form.setW_area(phone.area());
                 }
 
                 // The WCB postal code is stored without spaces; a patient may have none.

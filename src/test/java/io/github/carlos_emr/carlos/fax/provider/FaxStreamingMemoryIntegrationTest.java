@@ -35,9 +35,15 @@ class FaxStreamingMemoryIntegrationTest {
             String output = Files.readString(log);
             System.out.print(output);
             assertThat(process.exitValue()).as(output).isZero();
-            assertThat(output.lines().filter(line -> line.startsWith("STREAMING_HEAP")).count()).isEqualTo(8);
-            assertThat(output).contains("srfax inbound sizeMiB=256", "srfax outbound sizeMiB=256",
-                    "middleware inbound sizeMiB=256", "middleware outbound sizeMiB=256", "maxHeapMiB=48");
+            assertThat(output.lines().filter(line -> line.startsWith("STREAMING_HEAP")).toList())
+                    .hasSize(4)
+                    .allSatisfy(line -> assertThat(line).endsWith("maxHeapMiB=48"))
+                    .extracting(line -> line.substring(0, line.indexOf(" peakUsedMiB=")))
+                    .containsExactlyInAnyOrder(
+                            "STREAMING_HEAP srfax inbound sizeMiB=8",
+                            "STREAMING_HEAP srfax outbound sizeMiB=8",
+                            "STREAMING_HEAP srfax inbound sizeMiB=256",
+                            "STREAMING_HEAP srfax outbound sizeMiB=256");
         } finally {
             process.destroyForcibly();
         }

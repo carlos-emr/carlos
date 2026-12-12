@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.util.Arrays;
 import io.github.carlos_emr.carlos.util.UtilMisc;
 import java.util.ArrayList;
@@ -62,7 +64,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public class BillingmasterDAO {
 
-    public record PatientPhones(String phone, String phone2) { }
+    public record PatientPhones(String phone, String phone2) {
+        public PatientPhones {
+            phone = PhoneColumn.shown(phone);
+            phone2 = PhoneColumn.shown(phone2);
+        }
+    }
 
     /** Only the two report fields are hydrated; database errors propagate to the report owner. */
     @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
