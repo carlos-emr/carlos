@@ -752,9 +752,11 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormDao.findById(FID)).thenReturn(template);
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            // A clinician re-saved the form in the browser: a newer row, and the opened one still current.
+            // The browser saved a later copy and left the opened one current.
+            EFormData newer = instance(9, true);
+            newer.setShowLatestFormOnly(true);
             when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
-                    .thenReturn(List.of(previous, instance(9, true)));
+                    .thenReturn(List.of(previous, newer));
 
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
                     .isInstanceOf(EFormInstanceException.class)
@@ -814,6 +816,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
                     .isInstanceOf(EFormInstanceException.class)
                     .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SUPERSEDED);
+        }
+
+        @Test
+        void shouldAllowRevision_whenOnlyAnAlreadyHiddenCopyCarriesTheFlag() {
+            EFormData previous = instance(5, true);
+            EFormData hidden = instance(6, true);
+            hidden.setShowLatestFormOnly(true);
+            EFormData visible = instance(7, true);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(visible, previous, hidden));
+
+            assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
         }
 
         @Test

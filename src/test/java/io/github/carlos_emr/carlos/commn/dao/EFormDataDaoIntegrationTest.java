@@ -128,6 +128,29 @@ public class EFormDataDaoIntegrationTest extends CarlosTestBase {
         return efd;
     }
 
+    @Test
+    void shouldSortMissingDatesAndTimesFirst_whenFindingTheLatestSavedCopy() {
+        EFormData undated = createAndPersist(71801, FORM_ID, true, null);
+        EFormData tied = createAndPersist(71801, FORM_ID, true, null);
+        undated.setShowLatestFormOnly(true);
+        tied.setShowLatestFormOnly(true);
+        entityManager.flush();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(undated.getId())).isFalse();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(tied.getId())).isTrue();
+
+        EFormData dated = createAndPersist(71801, FORM_ID, true, today);
+        EFormData missingTime = createAndPersist(71801, FORM_ID, true, today);
+        missingTime.setFormTime(null);
+        missingTime.setShowLatestFormOnly(true);
+        dated.setShowLatestFormOnly(true);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(tied.getId())).isFalse();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(missingTime.getId())).isFalse();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(dated.getId())).isTrue();
+    }
+
     private void addResidentValue(EFormData form, String resident) {
         EFormValue value = new EFormValue();
         value.setFormDataId(form.getId());

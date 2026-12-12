@@ -462,8 +462,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * restore the template defaults on purpose; that resets the fields the template can show, and
 	 * keeps a stored value the current template cannot show (one with no control, or no longer one
 	 * of its control's choices), as every revision does. {@code fid} and {@code demographicNo} cannot be changed and
-	 * are ignored in the body. For a template that shows only its latest form, a revision of a row
-	 * that a newer form of the same template has replaced in the chart is refused with HTTP 409.</p>
+	 * are ignored in the body. HTTP 409 protects a newer copy that the revision would hide
+	 * from the chart because the saved copy carries the latest-only flag.</p>
 	 *
 	 * <p>HTTP: {@code PUT /eform/instance/{fdid}} — consumes and produces {@code application/json}</p>
 	 *

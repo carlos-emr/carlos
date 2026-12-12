@@ -275,11 +275,9 @@ public class EFormInstanceService {
      * and consultation requests, responses and eForms attaching the old row now attach the revision.
      * The template's chart writes run, as they do on every browser save.</p>
      *
-     * <p>For a template that shows only its latest form ({@code showLatestFormOnly}), a revision of
-     * a row that is no longer the newest one for the patient is refused: the chart would then show
-     * the revision and hide the newer form a clinician saved in the browser. The check and the
-     * insert are serialized with every other save of the patient's latest-only forms by a lock on
-     * the patient row, held until commit.</p>
+     * <p>Reject revisions that would hide a newer saved copy from the chart. Visibility
+     * follows the flag stored on that copy, even after a template edit. A patient lock
+     * serializes this check and the insert with browser and API saves until commit.</p>
      *
      * @param loggedInInfo the caller, recorded as the revision's provider
      * @param fdid the instance to replace; it must still be current
@@ -332,9 +330,7 @@ public class EFormInstanceService {
         // to this caller: refuse plainly ("Access Denied") rather than answer "not found" to a caller
         // who can GET and DELETE the same fdid.
         requireRoleTypeAccess(loggedInInfo, template.getRoleType());
-        // A newer instance may still be latest-only even after an administrator changed the
-        // template. The patient list checks the flag stored on each row it might hide.
-        if (hasNewerCurrentForm(previous, template.isShowLatestFormOnly())) {
+        if (wouldHideNewerForm(previous)) {
             throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
         }
 
@@ -354,30 +350,19 @@ public class EFormInstanceService {
     }
 
     /**
-     * Whether the patient has a current form of the same template saved after this one. A browser
-     * re-save stores a new row and leaves the opened one current, so this is the only sign of it.
-     * A locking read: under repeatable read a plain query would miss a row committed after this
-     * transaction's first read, even once the patient lock is held.
+     * A browser save leaves the previous copy current. Check whether a revision would
+     * displace the newest visible copy. Under repeatable read this must be a locking read
+     * to include changes committed while waiting for the patient lock.
      */
-    private boolean hasNewerCurrentForm(EFormData previous, boolean latestOnly) {
+    private boolean wouldHideNewerForm(EFormData previous) {
         List<EFormData> current = eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(
                 previous.getDemographicId(), previous.getFormId());
-        return current != null && current.stream()
-                .filter(row -> latestOnly || row.isShowLatestFormOnly())
-                .anyMatch(row -> newerThan(row, previous));
-    }
-
-    /** Same order as the chart: form date, time on that date, then fdid for a tie. */
-    private static boolean newerThan(EFormData candidate, EFormData previous) {
-        if (candidate.getFormDate() != null && previous.getFormDate() != null) {
-            int date = candidate.getFormDate().compareTo(previous.getFormDate());
-            if (date != 0) return date > 0;
-            if (candidate.getFormTime() != null && previous.getFormTime() != null) {
-                int time = candidate.getFormTime().compareTo(previous.getFormTime());
-                if (time != 0) return time > 0;
-            }
-        }
-        return candidate.getId() != null && candidate.getId() > previous.getId();
+        // Only the newest current copy can be visible with the latest-only flag.
+        // The chart checks the copy's flag, even if the template has since changed.
+        return current.stream().max(EFormDataDao.CHART_ORDER)
+                .filter(EFormData::isShowLatestFormOnly)
+                .filter(newest -> EFormDataDao.CHART_ORDER.compare(newest, previous) > 0)
+                .isPresent();
     }
 
     private record ConsultationLinks(List<ConsultDocs> requests, List<ConsultResponseDoc> responses) { }
@@ -963,9 +948,7 @@ public class EFormInstanceService {
             /** The instance was already deleted or replaced by a newer revision. */
             RETIRED("EForm instance is no longer current"),
             /**
-             * The instance is current, but its template shows only the latest form and the patient
-             * has a newer one, such as a clinician's re-save in the browser. Revising this row would
-             * hide that newer form from the chart.
+             * Revising this current instance would hide a newer latest-only copy from the chart.
              */
             SUPERSEDED("A newer form of this template exists for the patient; read and revise that one"),
             /** The template does not exist, or is retired and cannot start new instances. */

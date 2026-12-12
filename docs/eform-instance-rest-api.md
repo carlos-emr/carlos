@@ -112,11 +112,11 @@ that rule:
   eForm list in the chart.
 - **A browser re-save is not visible as a retirement.** The browser stores a new row and leaves the
   opened one current, so a PUT built from an older read can still succeed and replace a clinician's
-  later edit. For a template that shows only its latest form (`showLatestFormOnly`), the API refuses
-  that case with **409** ("A newer form of this template exists for the patient"), because the
-  chart would otherwise show the revision and hide the clinician's form. This also protects
-  newer rows that still carry the latest-only flag after it was disabled on the template.
-  The chart orders revisions by form date, form time and then `fdid` to break ties.
+  later edit. The API returns **409** if the revision would hide a newer copy in the eChart
+  eForms box. The newest current copy's saved `showLatestFormOnly` flag controls this check.
+  Changing the template affects future saves. Earlier copies retain their original flags.
+  The chart compares form date, form time and then `fdid`. Missing dates and times sort before
+  known ones, and the higher `fdid` wins a tie.
   When both forms stay visible, re-read the chart before revising a form another clinician may be editing.
 - The revision is rebuilt from the template **as it is now** plus the submitted `values`, the same
   way a browser re-save works. PUT replaces all values: a field left out gets the template default,
@@ -151,7 +151,7 @@ Only these are HTTP errors:
 | Status | When |
 |--------|------|
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it |
+| **409** | the instance was already deleted or revised, or a PUT would hide a newer latest-only copy |
 
 Every other refusal is HTTP **200** with `"status": "ERROR"` and a message, this service's usual
 convention: `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons

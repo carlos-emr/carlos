@@ -214,6 +214,27 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepTheNewerOrdinaryCopyVisible_whenLatestOnlyWasEnabledAfterBothSaves() {
+        try (var audit = mockStatic(LogAction.class)) {
+            int original = transactionalService.create(caller, templateId, patientId, "Original",
+                    Map.of("bp", "110/70"), "/carlos").getId();
+            int newer = transactionalService.create(caller, templateId, patientId, "Newer",
+                    Map.of("bp", "120/80"), "/carlos").getId();
+            tx.executeWithoutResult(status -> eFormDao.find(templateId).setShowLatestFormOnly(true));
+
+            int revision = transactionalService.revise(caller, original, null,
+                    Map.of("bp", "115/75"), "/carlos").getId();
+
+            tx.executeWithoutResult(status -> {
+                assertThat(eFormDataDao.find(original).isCurrent()).isFalse();
+                assertThat(eFormDataDao.find(newer).isCurrent()).isTrue();
+                assertThat(eFormDataDao.find(newer).isShowLatestFormOnly()).isFalse();
+                assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(revision)).isTrue();
+            });
+        }
+    }
+
+    @Test
     @DisplayName("should retain the original current row when a revision or retirement audit fails")
     void shouldRestoreCurrentInstance_whenAuditFails() {
         try (var audit = mockStatic(LogAction.class)) {
