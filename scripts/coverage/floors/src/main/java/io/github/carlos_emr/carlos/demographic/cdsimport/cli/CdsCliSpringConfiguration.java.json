@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6a09064605e8dd1f471ac607f06f1700a37e8300"
+  },
+  "evidenceSha256": "8bf97437211b61eed3be23e96ea4a51a547825ea6cece0cda95c0256532f116b"
+}

@@ -55,6 +55,35 @@ Source freshness passed. The selected runs were below the pre-existing threshold
 - A randomized 50,000-value MariaDB stress run including long and mixed-script strings had zero residual values and changed zero on its second pass. The loader and JPA mapping handled no run, pending values, then active mapping using temporary database tables.
 - The BC comparison used 16,132 ordinary directory values. SRFax dial digits were unchanged. Newly submitted middleware numbers lost an optional leading 1 in 236 cases. Unchanged queued and retried jobs preserve that prefix, including seven-digit 310 numbers. The middleware XML check used a local mock transport.
 
+## Follow-up on PR #7174
+
+The follow-up starts at `9f64e3ee720` on `claude/phone-normalization-2026.08`. It supersedes the earlier report that the branch lacked the converter. The CLI, manifest and Java migration are present.
+
+- The standalone CDS context now registers the transactional archive DAO. Its merged-chart round trip checks the imported number and distinguishes formatting from a destructive edit. Additional projection tests cover an area code with a seven-digit local number and an exchange with a four-digit number.
+- Surefire now discovers all 23 review action cases. The release plan routes the phone review, conversion, schema and storage checks to physical MariaDB for both provinces. The rollback fixture uses an account scoped to the generated test schema when the database bootstrap account has an empty password. It drops that account in a finally block.
+- The Debian runner groups the two expected missing-procedure notes from .71.1 with the other known setup notes. The runner tests check that unrelated procedures and error codes remain visible. Already-converted tables no longer cause a no-row warning in the .71.1 engine lookup.
+- The specialist lookup tests cover all four contact fields, blank inputs, unsupported fields and display values. The browser fixture verifies that an explicitly cleared preference stays cleared and a placeholder number stays empty through form validation.
+- The review page names the table selector and declares its language. The provider query uses fixed alternatives. The dry run binds its offset. Method-level S2077 review notes describe the permitted column names, metadata or fixed predicates that remain in composed queries.
+
+**Prerelease database compatibility.** The unpublished .71.1 SQL changed after the initial PR build. The .71 file has its original checksum. Flyway will reject a database that already recorded the earlier .71.1 checksum. Recreate disposable fixtures or restore an approved backup taken before .71.1 for another trial. Never bypass validation or overwrite a recorded checksum to make the upgrade pass.
+
+### Packaged upgrade evidence
+
+The Debian runner and the packaged WAR ran against disposable MariaDB 11.8.8 with 32 KiB InnoDB pages. Each database started with the release migrations through ON .69 or BC .70 and one synthetic legacy patient phone. The first pass applied .71, .71.1 and .72. A fresh JVM loaded the conversion state after each pass. Each database retained one migration marker, one byte-exact original for the test phone and the matching canonical value with extension `0022`. The counts include the provincial directory.
+
+| Province | State after upgrade and restart | Archive rows after upgrade | Migrations on second pass | Archive rows after restart |
+| --- | --- | ---: | ---: | ---: |
+| ON | ACTIVE | 4 | 0 | 4 |
+| BC | ACTIVE | 41,056 | 0 | 41,056 |
+
+The native regression starts with copies of the contact tables in their .71.1 layout. It asks Flyway to discover .72 and verifies restart, preservation and idempotence. The packaged upgrade above also exercised both earlier SQL steps. The separate release checks below still apply.
+
+### Focused verification
+
+The updated coverage records use 1,604 successful JUnit executions across unit, H2, CDS and MariaDB runs. This counts repeat executions where selections overlap. The measurement uses the nine changed production Java files and retains all higher prior thresholds. The new two-pass test is additional to this measurement. The release suite still needs its full union report.
+
+The Chromium phone fixture passed 160 observed assertions. The release plan validated 40 workstreams and 108 checks. The release and coverage tooling passed 684 and 44 Python cases respectively. Both Debian runner harnesses passed against the WAR.
+
 ## Checks still required for release
 
 1. Confirm the intended middleware dialing policy with the release owner and affected installations. The external eForm preset figures in the proposed PR text come from the earlier handoff. No live fax was sent.

@@ -5,10 +5,10 @@
   "exclusion": {
     "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
     "tests": [
-      "PhoneReview2ActionTest",
+      "PhoneReview2ActionUnitTest",
       "PhoneReviewViewModelAssemblerUnitTest"
     ]
   },
   "sourceBlob": "c76af350e06b9d85ec75f9c55cf85b63d8aa95dc",
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "8bf97437211b61eed3be23e96ea4a51a547825ea6cece0cda95c0256532f116b"
 }

@@ -622,3 +622,7 @@ The B12 corrective browser replay on combined WAR `ee8012cf92bc` passed with the
 ## Integration recovery from the published PR head
 
 The [integration review](integration-review.md) records the replacement work and current verification against `500fd3e22`. The [proposed PR text](proposed-pull-request.md) lists the behavior changes and tests. The older results above refer to their original revisions. Release decisions and environment-specific checks remain open.
+
+## PR #7174 follow-up from 9f64e3ee720
+
+See [the follow-up and packaged upgrade results](integration-review.md#follow-up-on-pr-7174). The CLI imports its archive DAO, the default Maven run includes the review action tests and the release plan runs the conversion and review suites on both provincial databases. An earlier test database that applied the first .71.1 build requires a fresh disposable fixture or a pre-.71.1 backup. The published release checks, owner decisions and external dependencies listed in the integration review remain separate.
