@@ -116,9 +116,11 @@ async function workflow(s) {
   // Rejection report reads for the explanation codes and the rejection date. The line names the claim by its
   // billingmaster number, zero-padded to the 7-character office folio claim number.
   const rejected = claims.find(c => c.status === 'R');
-  const remit = { s21: null, c12: null };
+  const [[payee, practitioner]] = sql.rows(`SELECT payee_no, practitioner_no FROM billingmaster
+    WHERE billingmaster_no=${rejected.billingmasterNo} AND billing_no=${rejected.billingNo}`);
+  const remit = { s21: null, c12: [] };
   s.cleanup(() => {
-    if (remit.c12) sql.execute(`DELETE FROM teleplanC12 WHERE c12_id=${remit.c12} AND filename=${q(marker)}`);
+    for (const id of remit.c12) sql.execute(`DELETE FROM teleplanC12 WHERE c12_id=${id} AND filename=${q(marker)}`);
     if (remit.s21) sql.execute(`DELETE FROM teleplanS21 WHERE s21_id=${remit.s21} AND filename=${q(marker)}`);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM teleplanC12 WHERE filename=${q(marker)})
       + (SELECT COUNT(*) FROM teleplanS21 WHERE filename=${q(marker)})`) === '0', 'The owned remittance rows were not removed');
@@ -126,12 +128,15 @@ async function workflow(s) {
   const payDay = day.replace(/-/g, '');
   remit.s21 = h.insertId(sql, `INSERT INTO teleplanS21 (filename, t_datacenter, t_dataseq, t_payment, t_linecode, t_payeeno,
       t_mspctlno, t_payeename, t_amtbilled, t_amtpaid, t_balancefwd, t_cheque, t_newbalance, t_filler, status)
-    VALUES (${q(marker)}, '00000', '0000001', ${q(payDay)}, '1', '00000', '000000', ${q(marker.slice(0, 25))}, '000002300',
+    VALUES (${q(marker)}, '00000', '0000001', ${q(payDay)}, '1', ${q(payee)}, '000000', ${q(marker.slice(0, 25))}, '000002300',
       '000000000', '000000000', '000000000', '000000000', '', 'O')`, 'remittance');
-  remit.c12 = h.insertId(sql, `INSERT INTO teleplanC12 (s21_id, filename, t_datacenter, t_dataseq, t_payeeno, t_practitioner_no,
-      t_exp1, t_officefolioclaimno, status)
-    VALUES (${remit.s21}, ${q(marker)}, '00000', '0000001', '00000', '00000', 'AA',
-      ${q(String(rejected.billingmasterNo).padStart(7, '0'))}, 'O')`, 'refusal line');
+  // The later refusal has the same folio at a different practice. It must not replace the local explanation.
+  for (const [owner, code] of [[practitioner, 'AA'], [practitioner === '98765' ? '98764' : '98765', 'BG']]) {
+    remit.c12.push(h.insertId(sql, `INSERT INTO teleplanC12 (s21_id, filename, t_datacenter, t_dataseq, t_payeeno, t_practitioner_no,
+        t_exp1, t_officefolioclaimno, status)
+      VALUES (${remit.s21}, ${q(marker)}, '00000', '0000001', ${q(payee)}, ${q(owner)}, ${q(code)},
+        ${q(String(rejected.billingmasterNo).padStart(7, '0'))}, 'O')`, 'refusal line'));
+  }
 
   /** The claims SQL selects for one report type on the run's day: every patient's, with all four payer types. */
   const expectedKeys = repType => new Set(sql.rows(`SELECT CONCAT(b.billing_no, '-', bm.billingmaster_no)
@@ -220,7 +225,11 @@ async function workflow(s) {
       'The report form does not offer the Spread Sheet format');
   });
 
-  await s.step(STEP.invoice, () => spreadsheet('REP_INVOICE'));
+  await s.step(STEP.invoice, async () => {
+    const rows = await spreadsheet('REP_INVOICE');
+    const row = rows.find(fields => fields[3] === `${rejected.billingNo}-${rejected.billingmasterNo}`);
+    h.assert(row && row[9].includes('AA') && !row[9].includes('BG'), 'The invoice must show only the local refusal code');
+  });
   await s.step(STEP.accountsReceivable, async () => {
     await spreadsheet('REP_ACCOUNT_REC');
     const legacy = [
@@ -306,6 +315,7 @@ async function workflow(s) {
     const dobColumn = rows[0].indexOf('DOB');
     h.assert(dobColumn >= 0, 'The Rejection spreadsheet has no DOB column');
     h.assert(rows.length === 2, 'The Rejection spreadsheet must have one header and one claim row');
+    h.assert(rows[1][9].trim() === 'AA', 'The rejection must show only the local refusal code');
     h.assert(rows[1][dobColumn] === '19800102', 'The Rejection spreadsheet must preserve DOB as stored text');
   });
   await admin.close();

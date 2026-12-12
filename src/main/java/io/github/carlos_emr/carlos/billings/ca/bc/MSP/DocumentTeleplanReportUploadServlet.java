@@ -33,7 +33,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Properties;
 
 import jakarta.servlet.RequestDispatcher;
@@ -45,7 +48,6 @@ import jakarta.servlet.http.Part;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -76,49 +78,59 @@ public class DocumentTeleplanReportUploadServlet extends HttpServlet {
             return;
         }
 
-        String foldername = "", fileheader = "", forwardTo = "";
+        Properties properties = CarlosProperties.getInstance();
+        String forwardTo = properties.getProperty("TA_FORWARD");
+        String directory = properties.getProperty("DOCUMENT_DIR");
+        if (forwardTo == null || forwardTo.isBlank() || directory == null || directory.isBlank()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Teleplan upload is not configured.");
+            return;
+        }
+        RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
+        if (dispatch == null) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Teleplan upload is unavailable.");
+            return;
+        }
 
-        Properties ap = CarlosProperties.getInstance();
-
-        forwardTo = ap.getProperty("TA_FORWARD");
-        foldername = ap.getProperty("DOCUMENT_DIR");
-
-        if (forwardTo == null || forwardTo.length() < 1) return;
-
-        File documentDir = new File(foldername);
-
+        var files = request.getParts().stream()
+                .filter(part -> part.getSubmittedFileName() != null && !part.getSubmittedFileName().isBlank())
+                .toList();
+        if (files.size() != 1 || files.getFirst().getSize() == 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose one nonempty Teleplan file.");
+            return;
+        }
+        Part part = files.getFirst();
+        Path saved;
         try {
-            for (Part part : request.getParts()) {
-                String submittedFilename = part.getSubmittedFileName();
-                if (submittedFilename == null || submittedFilename.isEmpty()) {
-                    continue;
-                }
-
-                File savedFile = PathValidationUtils.validatePath(submittedFilename, documentDir);
-                fileheader = savedFile.getName();
-
-                try (InputStream in = part.getInputStream()) {
-                    Files.copy(in, savedFile.toPath());
-                }
-            }
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().error("Path validation failed for uploaded Teleplan file", e);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            saved = PathValidationUtils.validatePath(part.getSubmittedFileName(), new File(directory)).toPath();
+            storeUpload(part, saved);
+        } catch (SecurityException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid Teleplan filename.");
+            return;
+        } catch (FileAlreadyExistsException duplicate) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, "A file with this name already exists. No file was imported.");
+            return;
         }
 
         DocumentBean documentBean = new DocumentBean();
+        documentBean.setFilename(saved.getFileName().toString());
         request.setAttribute("documentBean", documentBean);
-        documentBean.setFilename(fileheader);
-
-        RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
         dispatch.forward(request, response);
     }
 
-    /** The same rights the forward target, {@code billing/CA/BC/ViewGenTA}, requires. */
+    /** Only remove a partial file that this request created. Never forward an older upload. */
+    private static void storeUpload(Part part, Path saved) throws IOException {
+        var output = Files.newOutputStream(saved, StandardOpenOption.CREATE_NEW);
+        try (output; InputStream input = part.getInputStream()) {
+            input.transferTo(output);
+        } catch (IOException | RuntimeException failure) {
+            Files.deleteIfExists(saved);
+            throw failure;
+        }
+    }
+
+    /** Match ProcessRemittance before reading or storing any part. */
     private boolean hasUploadPrivilege(LoggedInInfo loggedInInfo) {
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null);
+        return securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null);
     }
 }

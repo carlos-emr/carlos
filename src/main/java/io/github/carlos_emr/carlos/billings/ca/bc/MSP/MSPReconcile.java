@@ -380,9 +380,9 @@ public class MSPReconcile {
     public int getSkippedC12Count() { return skippedC12Count; }
 
     public Properties currentC12Records() {
-        skippedC12Count = 0;
         Properties p = new Properties();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
+        skippedC12Count = dao.countInvalidCurrentFolios();
 
         for (TeleplanC12 tc : dao.findCurrent()) {
 
@@ -470,7 +470,7 @@ public class MSPReconcile {
     public ArrayList<String> getSequenceNumbers(String billingNo) {
         ArrayList<String> retval = new ArrayList<String>();
         TeleplanC12Dao cDao = SpringUtils.getBean(TeleplanC12Dao.class);
-        for (TeleplanC12 c : cDao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 c : cDao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             retval.add(c.getDataSeq());
         }
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
@@ -811,7 +811,7 @@ public class MSPReconcile {
         Properties p = new MspErrorCodes();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
 
-        for (TeleplanC12 t : dao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 t : dao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             String exp[] = t.getExps();
             String seq = t.getDataSeq();
 

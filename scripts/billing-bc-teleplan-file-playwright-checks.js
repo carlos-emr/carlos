@@ -30,7 +30,7 @@
  * Needs HOME_DIR: the server's Teleplan output directory, readable and writable by this runner
  * (SKIP without it).
  * Fixtures: one billing physician (bc.createBillingPhysician; its practitioner number is unique, so
- * Generate for it takes the owned claims only) and two MSP claims on the workflow's own FAKE
+ * Generate for it takes the owned claims only) and four claims on the workflow's own FAKE
  * patient, made a BC patient. Cleanup deletes every BC billing row of the patient, then the
  * physician, and asserts each is gone. BC installs only (billregion=BC).
  */
@@ -49,6 +49,8 @@ const SIM_ROUTE = '/billing/CA/BC/SimulateTeleplanFile';
 const GEN_ROUTE = '/billing/CA/BC/GenerateTeleplanFile';
 // Published test PHN, also used by the Java 4.8 examples. Never use a real chart here.
 const BC_PHN = '9012372173';
+// Synthetic check-digit-valid alternative used only for a conflicting registration.
+const OTHER_PHN = '9012372198';
 const CLAIMS = [
   { code: '00100', amount: '23.00', stored: '23', wire: '0002300', dx: '780' },
   { code: '00110', amount: '31.50', stored: '31.5', wire: '0003150', dx: '250' },
@@ -262,34 +264,49 @@ async function workflow(s) {
 
   await s.step(STEP.simulate, async () => {
     const frame = await contentFrame();
-    await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
-    const conflict = 'Teleplan P102 conflicts with the dependent code';
-    const correction = frame.getByRole('link', { name: conflict, exact: true });
-    h.assert(await correction.isVisible() &&
-      (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${newborn.billingmasterNo}'`),
-      'The P102 error does not link to the affected claim');
-    for (const claim of claims) {
-      h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === newborn ? 0 : 1),
-        'Only the conflicting claim should be omitted from the simulation');
-    }
-    assertUnchanged();
-    // Exercise the expected HTTP 400 without suppressing document errors in the browser recorder.
-    const refused = await authenticatedProbe(s, new URL(GEN_ROUTE.slice(1), base).toString(), {
-      method: 'POST', allowPost: true, mutatingPost: true, form: { providers: physician.ohipNo, Submit: 'Create Report' },
-    });
-    h.assert(refused.status() === 400 && (await refused.text()).includes(conflict),
-      `Generate must report the P102 conflict with HTTP 400, got ${refused.status()}`);
-    assertUnchanged();
+    const expectConflict = async (invalid, conflict) => {
+      await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
+      const correction = frame.getByRole('link', { name: conflict, exact: true });
+      h.assert(await correction.isVisible() &&
+        (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
+        'The P102 error does not link to the affected claim');
+      for (const claim of claims) {
+        h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === invalid ? 0 : 1),
+          'Only the conflicting claim should be omitted from the simulation');
+      }
+      h.assert(!(await frame.locator('body').innerText()).includes(OTHER_PHN), 'The simulation exposed a conflicting PHN');
+      assertUnchanged();
+      // Exercise the expected HTTP 400 without suppressing document errors in the browser recorder.
+      const refused = await authenticatedProbe(s, new URL(GEN_ROUTE.slice(1), base).toString(), {
+        method: 'POST', allowPost: true, mutatingPost: true, form: { providers: physician.ohipNo, Submit: 'Create Report' },
+      });
+      const message = await refused.text();
+      h.assert(refused.status() === 400 && message.includes(conflict) && !message.includes(OTHER_PHN),
+        `Generate must report the P102 conflict with HTTP 400, got ${refused.status()}`);
+      assertUnchanged();
+    };
+    const suffixConflict = 'Teleplan P102 conflicts with the dependent code';
+    const phnConflict = 'Teleplan P102 conflicts with the claim PHN';
+    await expectConflict(newborn, suffixConflict);
 
     // Reprocessing clears P102. The formatter must reconstruct it from the PHN and dependent code.
     sql.execute("UPDATE billingmaster SET oin_registration_no='' WHERE billingmaster_no=? AND demographic_no=?",
       [newborn.billingmasterNo, patient]);
+    const wc = claims.find(claim => claim.insurer === 'WC');
+    const setWcRegistration = value => sql.execute(
+      'UPDATE billingmaster SET oin_registration_no=? WHERE billingmaster_no=? AND demographic_no=?',
+      [value, wc.billingmasterNo, patient]);
+    setWcRegistration(OTHER_PHN);
+    await expectConflict(wc, phnConflict);
+    setWcRegistration(BC_PHN);
     await createReport(frame, SIM_ROUTE, 'GET', 'The corrected simulation');
     const total = frame.locator('tr').filter({ hasText: `Report total: ${claims.length} RECORDS PROCESSED` });
     h.assert(await total.isVisible() && (await total.innerText()).includes(`TOTAL: ${TOTAL}`),
       'The corrected simulation must total all four claims');
     h.assert(await frame.getByText('LOCAL ID', { exact: true }).isVisible(), 'The correction ID must not be labelled as the wire sequence');
-    h.assert(await frame.getByText(conflict, { exact: true }).count() === 0, 'A stale P102 error survived correction');
+    for (const conflict of [suffixConflict, phnConflict]) {
+      h.assert(await frame.getByText(conflict, { exact: true }).count() === 0, 'A stale P102 error survived correction');
+    }
     for (const claim of claims) {
       const link = claimLink(frame, claim.billingmasterNo);
       h.assert(await link.count() === 1, `The simulation does not list claim ${claim.billingmasterNo} once`);

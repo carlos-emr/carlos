@@ -29,6 +29,13 @@
 
 --%>
 
+<%--
+    Hand off a BC remittance upload for processing after the billing write check.
+    DocumentTeleplanReportUploadServlet supplies the request-scoped documentBean.
+    Pass its stored basename to ProcessRemittance in the filename request attribute.
+    This page accepts no filename URL parameter.
+    @since 2026.08
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%

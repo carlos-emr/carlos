@@ -608,9 +608,15 @@ public class ExtractBean extends Object implements Serializable {
         }
 
         // The BC reprocessing form keeps the PHN in P14's source and clears the registration.
-        String identity = registration.isEmpty() ? bill.getPhn().trim() : registration;
+        String phn = bill.getPhn().trim();
+        String identity = registration.isEmpty() ? phn : registration;
         if (!identity.matches("9[0-9]{9}(00|66)?") || !new CheckBillingData().checkPHN(identity.substring(0, 10))) {
             throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
+        }
+        // The two BC forms store either nine or ten zeroes when P14 is unused.
+        if (!registration.isEmpty() && !phn.isEmpty() && !phn.matches("0{9,10}")
+                && !phn.equals(identity.substring(0, 10))) {
+            throw new IllegalArgumentException("Teleplan P102 conflicts with the claim PHN");
         }
         String suffix = bill.getDependentNum().trim();
         if (suffix.isEmpty()) {

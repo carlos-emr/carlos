@@ -298,6 +298,34 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStopForManualReview_whenLegacyRefusalHasNoConfirmedHistory() throws Exception {
+        trackSummaries();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        org.mockito.Mockito.doThrow(new TeleplanC12Dao.UnconfirmedRefusalException())
+                .when(c12Dao).applyRefusal(any());
+        assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("Review the claim history");
+        verify(c12Dao).applyRefusal(any());
+    }
+
+    @Test
+    void shouldReuseTheCorrespondingSplitHeader_whenRecoveringRefusalsOnReplay() throws Exception {
+        var headers = trackSummaries();
+        String first = s21Line() + " ";
+        String second = first.replace("000012345", "000000001");
+        upload(first, second);
+        // The lookup orders by payment only. Force equal payments to come back in reverse ID order.
+        java.util.Collections.reverse(headers);
+        upload(first, REFUSAL, second, REFUSAL.replace("0000127", "0000128"));
+        var rows = ArgumentCaptor.forClass(TeleplanC12.class);
+        verify(c12Dao, times(2)).applyRefusal(rows.capture());
+        assertThat(rows.getAllValues()).extracting(TeleplanC12::getS21Id).containsExactly(41, 42);
+        assertThat(headers).hasSize(2);
+    }
+
+    @Test
     void shouldLeaveTheRemittanceUntouched_whenBillingAccessIsDenied() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);

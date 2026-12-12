@@ -111,8 +111,8 @@ public class GenTa2Action extends ActionSupport {
         // C12 has a payee but no payment date. Remember the most recent header for each
         // payee independently of the S21 detail replay flag.
         Map<String, Integer> refusalHeaders = new HashMap<>();
-        int recFlag = 0;
-        String raNo = "";
+        boolean importDetails = false;
+        int summaryId = 0;
         String filename = (String) request.getAttribute("filename"); // documentBean.getFilename();
 
         String forwardPage = "S21";
@@ -128,16 +128,15 @@ public class GenTa2Action extends ActionSupport {
             if (header.equals("S21")) {
                 S21 s21 = new S21();
                 s21.parse(nextline);
-                raNo = "";
 
-                List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno());
-                for (TeleplanS21 r : rs) {
-                    raNo = String.valueOf(r.getId());
-                }
-                recFlag = 0;
-                if (summaries.shouldImport(s21.getT_payment(), s21.getT_payeeno(), rs.size())) {
-                    recFlag = 1;
-                    //persist here
+                // Equal payment dates have no defined SQL order. IDs reflect the order of
+                // insertion, so replay can recover a C12 under its original split summary.
+                List<Integer> savedIds = s21Dao.findByFilenamePaymentPayeeNo(
+                                filename, s21.getT_payment(), s21.getT_payeeno()).stream()
+                        .map(TeleplanS21::getId).sorted().toList();
+                int index = summaries.nextIndex(s21.getT_payment(), s21.getT_payeeno());
+                importDetails = index >= savedIds.size();
+                if (importDetails) {
                     TeleplanS21 t = new TeleplanS21();
                     t.setFileName(filename);
                     t.setDataCentre(s21.getT_datacenter());
@@ -155,14 +154,16 @@ public class GenTa2Action extends ActionSupport {
                     t.setFiller(s21.getT_filler());
                     t.setStatus('N');
                     s21Dao.persist(t);
-                    raNo = t.getId().toString();
+                    summaryId = t.getId();
+                } else {
+                    summaryId = savedIds.get(index);
                 }
-                refusalHeaders.put(s21.getT_payeeno(), Integer.valueOf(raNo));
+                refusalHeaders.put(s21.getT_payeeno(), summaryId);
             } else if (header.equals("S01")) {
                 S01 s01 = new S01(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s01.t_s00type);
                     t.setDataCentre(s01.t_datacenter);
@@ -223,11 +224,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S02") || header.equals("S00") || header.equals("S03")) {
                 S02 s02 = new S02(nextline);
-                if (recFlag > 0) {
-                    recFlag = recFlag + 1;
-
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s02.t_s00type);
                     t.setDataCentre(s02.t_datacenter);
@@ -294,9 +293,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S04")) {
                 S04 s04 = new S04(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS00Type(s04.t_s00type);
                     t.setDataCentre(s04.t_datacenter);
@@ -359,9 +358,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S23") || header.equals("S24")) {
                 S23 s23 = new S23(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS23 t = new TeleplanS23();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS23Type(s23.t_s23type);
                     t.setDataCentre(s23.t_datacenter);
@@ -389,9 +388,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S25")) {
                 S25 s25 = new S25(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS25 t = new TeleplanS25();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS25Type(s25.t_s25type);
                     t.setDataCentre(s25.t_datacenter);
@@ -408,9 +407,9 @@ public class GenTa2Action extends ActionSupport {
                 }
             } else if (header.equals("S22")) {
                 S22 s22 = new S22(nextline);
-                if (recFlag > 0) {
+                if (importDetails) {
                     TeleplanS22 t = new TeleplanS22();
-                    t.setS21Id(Integer.parseInt(raNo));
+                    t.setS21Id(summaryId);
                     t.setFileName(filename);
                     t.setS22Type(s22.t_s22type);
                     t.setDataCentre(s22.t_datacenter);
@@ -446,7 +445,14 @@ public class GenTa2Action extends ActionSupport {
                 t.setExp7(c12.getT_exp7());
                 t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
                 t.setFiller(c12.getT_filler());
-                c12Dao.applyRefusal(t);
+                try {
+                    c12Dao.applyRefusal(t);
+                } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
+                    response.sendError(HttpServletResponse.SC_CONFLICT,
+                            "Import stopped at a previous C12 without a confirmed rejection. "
+                            + "Review the claim history before retrying. Earlier records may have been saved.");
+                    return NONE;
+                }
                 forwardPage = "C12";
 
             } else if (header.equals("M01")) {

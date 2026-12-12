@@ -240,6 +240,26 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @EnumSource(Writer.class)
+    void shouldRejectConflictingPhns_whenBothSourcesIdentifyABcResident(Writer writer) {
+        for (String insurer : List.of("PP", "WC")) {
+            Billingmaster bill = claim();
+            bill.setOinInsurerCode(insurer);
+            for (String registration : List.of("9012372198", "901237219800")) {
+                bill.setOinRegistrationNo(registration);
+                assertThatThrownBy(() -> format(writer, bill))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("Teleplan P102 conflicts with the claim PHN");
+            }
+            // The original form uses ten zeros, the reprocessing form can save nine.
+            for (String placeholder : List.of("", "000000000", "0000000000")) {
+                bill.setPhn(placeholder);
+                field(format(writer, bill), "P102", 267, "901237219800");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
     void shouldRefuseInvalidOrAmbiguousBcIdentities_beforeEmittingP102(Writer writer) {
         for (String insurer : List.of("WC", "PP")) {
             Billingmaster bill = claim();
@@ -299,6 +319,26 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         }
         bill.setCorrespondenceCode("C");
         field(format(writer, bill), "P58", 148, "SHORT COMMENT       ");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PP,false", "WC,false", "AB,false", "'',true", "' ',true"})
+    void shouldValidateWirePatientFields_forBothC02Reports(String insurer, boolean regular) throws Exception {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode(insurer);
+        bill.setOinRegistrationNo("901237217300");
+        bill.setPhn("");
+        bill.setDependentNum("");
+        ResultSet row = mock(ResultSet.class);
+        when(row.getString("oin_insurer_code")).thenReturn(insurer);
+        when(row.getString("phn")).thenReturn("");
+        when(row.getString("dependent_num")).thenReturn("");
+        CheckBillingData checks = new CheckBillingData();
+        for (String result : List.of(checks.checkC02("123", bill), checks.checkC02("123", row))) {
+            assertThat(result.contains("C02:P14")).isEqualTo(regular);
+            assertThat(result.contains("C02:P18")).isEqualTo(regular);
+        }
     }
 
     /** §§1.13.2 Y9 and 1.14.4–1.14.5. L and LU are both Ministry examples. */

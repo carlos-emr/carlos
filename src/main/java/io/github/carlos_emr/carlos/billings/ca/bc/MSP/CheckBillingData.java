@@ -310,6 +310,14 @@ public class CheckBillingData {
         return ret;
     }
 
+    /** Validate P14 and P18 as transmitted. Other insurers carry the identity in P102. */
+    private String checkPatientFields(String phn, String dependent, String insurer) {
+        if (insurer != null && !insurer.isBlank()) {
+            return checkMSPPHN("0000000000", insurer) + checkDependentNum("00");
+        }
+        return checkMSPPHN(phn, insurer) + checkDependentNum(dependent);
+    }
+
     public String checkC02(String billingNo, ResultSet rs2) throws SQLException {
         String ret = checkLength(rs2.getString("claimcode"), 3,
                 "C02:P00 Rec Code In Wrong! "); //P00
@@ -324,12 +332,8 @@ public class CheckBillingData {
         ret += checkLength(rs2.getString("practitioner_no"), 5,
                 "C02:P08 Practitioner Num Wrong! "); //P08
         // 5
-        ret += checkMSPPHN(rs2.getString("phn"), rs2
-                .getString("oin_insurer_code")); //P14
-
-        // 10
-        //* + forwardSpace(rs2.getString("name_verify"), 4) //P16 4 +
-        ret += checkDependentNum(rs2.getString("dependent_num")); //P18 2 +
+        ret += checkPatientFields(rs2.getString("phn"), rs2.getString("dependent_num"),
+                rs2.getString("oin_insurer_code"));
         ret += checkSrvUnits(rs2.getString("billing_unit")); //P20 3 +
 
         /*
@@ -418,11 +422,7 @@ public class CheckBillingData {
         ret.append(checkLength(bm.getPractitionerNo(), 5,
                 "C02:P08 Practitioner Num Wrong! ")); //P08
         // 5
-        ret.append(checkMSPPHN(bm.getPhn(), bm.getOinInsurerCode())); //P14
-
-        // 10
-        //* + forwardSpace(rs2.getString("name_verify"), 4) //P16 4 +
-        ret.append(checkDependentNum(bm.getDependentNum())); //P18 2 +
+        ret.append(checkPatientFields(bm.getPhn(), bm.getDependentNum(), bm.getOinInsurerCode()));
         ret.append(checkSrvUnits(bm.getBillingUnit())); //P20 3 +
 
         /*

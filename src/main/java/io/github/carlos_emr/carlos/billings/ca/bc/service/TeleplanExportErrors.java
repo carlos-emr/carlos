@@ -32,6 +32,7 @@ public final class TeleplanExportErrors {
             entry("Teleplan P102 requires a valid ten-digit BC PHN", 400),
             entry("Teleplan P102 has an invalid dependent code", 400),
             entry("Teleplan P102 conflicts with the dependent code", 400),
+            entry("Teleplan P102 conflicts with the claim PHN", 400),
             entry("Use either a Teleplan short comment or a note", 400),
             entry("A WCB invoice must have one open form and one eligible claim", 400),
             entry("WCB form and claim fee codes do not match", 400),

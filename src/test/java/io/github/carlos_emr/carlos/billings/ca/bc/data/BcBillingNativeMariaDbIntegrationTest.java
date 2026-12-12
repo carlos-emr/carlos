@@ -238,6 +238,57 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,?)";
+        String prefix = "T999900000058123491234";
+        jdbc.update(insert, MASTER, "C02" + prefix);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update(insert, MASTER, "N01" + prefix);
+        var renamed = refusal(MASTER, "0000005");
+        renamed.setFileName("renamed.txt");
+        refusals.applyRefusal(renamed);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        var additional = refusal(MASTER, "0000005");
+        additional.setFileName("extra.txt");
+        additional.setExp7("BG");
+        refusals.applyRefusal(additional);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        jdbc.update(insert, MASTER, "C02" + prefix);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(3);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED, MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection() {
+        refusals.persist(refusal(MASTER, "0000005"));
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+    }
+
+    @Test
+    void shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection() {
+        var old = refusal(MASTER, "0000005");
+        old.setFileName("old.txt");
+        refusals.persist(old);
+        jdbc.update("INSERT INTO billing_history (billingmaster_no, billingstatus, seqNum) VALUES (?,?,'0000005')",
+                MASTER, MSPReconcile.REJECTED);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + old.getId())).containsExactly("C12_RECORDED");
+    }
+
+    @Test
     void shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing() {
         jdbc.update("UPDATE billingmaster SET billingstatus=? WHERE billingmaster_no=?", MSPReconcile.SETTLED, MASTER);
         for (int master : new int[]{MASTER, MASTER + 1}) {
@@ -262,6 +313,38 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER))
                 .isZero();
+    }
+
+    @Test
+    void shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide() throws Exception {
+        String folio = String.valueOf(MASTER);
+        String suffix = " ".repeat(12) + folio + " ".repeat(24);
+        String otherPayee = "C12T999900000075432191234HA" + suffix;
+        String otherPractitioner = "C12T999900000088123498765DR" + suffix;
+        upload(otherPayee, otherPractitioner);
+        var reconcile = new MSPReconcile(true);
+        assertThat(refusals.findByOfficeClaimNo(folio)).hasSize(2);
+        assertThat(reconcile.currentC12Records()).doesNotContainKey(folio);
+        assertThat(reconcile.getSequenceNumbers(folio)).isEmpty();
+        assertThat(reconcile.getAllC12Records(folio)).isEmpty();
+        assertThat(refusals.findRejected()).isEmpty();
+        assertThat(refusals.select_c12_record("O", folio)).isEmpty();
+        jdbc.update("UPDATE billingmaster SET demographic_no=985546 WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO wcb (billing_no, demographic_no) VALUES (?,985546)", BILL);
+        // The report DAO normally starts a separate transaction. Read the uncommitted fixtures here.
+        BillingmasterDAO reports = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(dao);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row -> assertThat(row[18]).isNull());
+
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear(); // Reload JDBC fixture changes before the rejection updates the mapped claim.
+        upload("C12T999900000098123491234FX" + suffix);
+        entityManager.clear();
+        assertThat(reconcile.currentC12Records()).containsEntry(folio, "FX ");
+        assertThat(reconcile.getSequenceNumbers(folio)).containsExactly("0000009");
+        assertThat(reconcile.getAllC12Records(folio)).singleElement().asString().contains("FX");
+        assertThat(refusals.findRejected()).hasSize(1);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row -> assertThat(row[18]).isEqualTo("0000009"));
+        assertThat(refusals.select_c12_record("O", folio)).extracting(TeleplanC12::getExp1).containsExactly("FX");
     }
 
     @Test

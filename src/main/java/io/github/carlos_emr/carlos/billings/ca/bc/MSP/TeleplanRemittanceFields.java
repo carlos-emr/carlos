@@ -20,8 +20,8 @@ public final class TeleplanRemittanceFields {
         private final Map<String, Integer> occurrences = new HashMap<>();
 
         /** Payment and payee are fixed-width fields of eight and five characters. */
-        public boolean shouldImport(String payment, String payee, int storedCount) {
-            return occurrences.merge(payment + payee, 1, Integer::sum) > storedCount;
+        public int nextIndex(String payment, String payee) {
+            return occurrences.merge(payment + payee, 1, Integer::sum) - 1;
         }
     }
 

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,6 +47,7 @@ import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -171,15 +173,79 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should also store the report for a system administrator, as the report page allows")
-    void shouldStoreReport_forSystemAdministrator() throws Exception {
+    void shouldRefuseGeneralAdministrationAlone_beforeSavingTheReport() throws Exception {
         grant("_admin.billing", false);
         grant("_admin", true);
+        assertRefused(upload("POST"), 403);
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
+    private void assertRefused(MockHttpServletRequest request, int status) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
+        servlet.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("documentBean")).isNull();
+    }
 
-        servlet.service(upload("POST"), response);
+    @Test
+    void shouldKeepTheExistingFileAndNeverForwardIt_whenTheNameCollides() throws Exception {
+        grant("_admin.billing", true);
+        Path earlier = Files.writeString(documentDir.resolve("FAKE-teleplan.txt"), "earlier report");
+        assertRefused(upload("POST"), 409);
+        assertThat(earlier).hasContent("earlier report");
+    }
 
-        assertThat(documentDir.resolve("FAKE-teleplan.txt")).hasContent("FAKE report");
-        assertThat(response.getForwardedUrl()).isEqualTo("/billing/CA/BC/ViewGenTA");
+    @Test
+    void shouldRejectInvalidFileSelections_beforeSavingAnyReport() throws Exception {
+        grant("_admin.billing", true);
+        var multiple = upload("POST");
+        multiple.addPart(new MockPart("file2", "other.txt", new byte[]{1}));
+        assertRefused(multiple, 400);
+        var empty = new MockHttpServletRequest("POST", UPLOAD);
+        empty.addPart(new MockPart("field", new byte[]{1}));
+        empty.addPart(new MockPart("file1", "", new byte[0]));
+        assertRefused(empty, 400);
+        var blank = new MockHttpServletRequest("POST", UPLOAD);
+        blank.addPart(new MockPart("file1", "blank.txt", new byte[0]));
+        assertRefused(blank, 400);
+        var invalid = new MockHttpServletRequest("POST", UPLOAD);
+        invalid.addPart(new MockPart("file1", ".hidden", new byte[]{1}));
+        assertRefused(invalid, 400);
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldRemoveIncompleteFilesAndPropagateFailures_whenTheUploadCannotBeRead() throws Exception {
+        grant("_admin.billing", true);
+        var part = mock(jakarta.servlet.http.Part.class);
+        when(part.getName()).thenReturn("file1");
+        when(part.getSubmittedFileName()).thenReturn("partial.txt");
+        when(part.getSize()).thenReturn(30L);
+        when(part.getInputStream()).thenThrow(new IOException("read failed"));
+        var request = new MockHttpServletRequest("POST", UPLOAD);
+        request.addPart(part);
+        var response = new MockHttpServletResponse();
+        assertThatThrownBy(() -> servlet.service(request, response)).isInstanceOf(IOException.class);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("documentBean")).isNull();
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldRefuseMissingConfiguration_beforeSavingAnyReport() throws Exception {
+        grant("_admin.billing", true);
+        for (String key : new String[]{"TA_FORWARD", "DOCUMENT_DIR"}) {
+            String old = CarlosProperties.getInstance().getProperty(key);
+            CarlosProperties.getInstance().setProperty(key, " ");
+            assertRefused(upload("POST"), 503);
+            CarlosProperties.getInstance().remove(key);
+            assertRefused(upload("POST"), 503);
+            restore(key, old);
+        }
+        var context = mock(jakarta.servlet.ServletContext.class);
+        servlet.init(new MockServletConfig(context));
+        assertRefused(upload("POST"), 503);
+        assertThat(documentDir).isEmptyDirectory();
     }
 }

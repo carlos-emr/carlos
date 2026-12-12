@@ -55,6 +55,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     @PersistenceContext private EntityManager em;
 
     @Test
+    // The large CI fixture flushes 16,000 lines in a single rollback transaction.
+    @org.springframework.transaction.annotation.Transactional(timeout = 300)
     void shouldExportOnlyEligibleClaims_whenMixedBillsAreStoredInH2(@TempDir Path temp) throws Exception {
         em.unwrap(org.hibernate.Session.class).doWork(connection ->
                 assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("H2"));

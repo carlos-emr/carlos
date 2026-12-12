@@ -37,6 +37,7 @@ import jakarta.persistence.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanResponseLog;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -45,6 +46,16 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
+
+    // A transferred refusal remains available by its original folio for manual review.
+    // Match reports and corrections to the same owner as applyRefusal. Compare as text
+    // so that a legacy non-numeric folio cannot be coerced to a different local ID.
+    private static final String LOCAL_CLAIM = """
+            exists (select 1 from Billingmaster b
+                    where cast(b.billingmasterNo as string) = trim(leading '0' from t.officeFolioClaimNo)
+                      and trim(b.payeeNo) = trim(t.payeeNo)
+                      and trim(b.practitionerNo) = trim(t.practitionerNo))
+            """;
 
     public TeleplanC12Dao() {
         super(TeleplanC12.class);
@@ -59,13 +70,20 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     public void applyRefusal(TeleplanC12 refusal) {
         int folio = Integer.parseInt(refusal.getOfficeFolioClaimNo());
         Billingmaster claim = entityManager.find(Billingmaster.class, folio, LockModeType.PESSIMISTIC_WRITE);
-        List<TeleplanC12> existing = entityManager.createQuery("""
-                SELECT t FROM TeleplanC12 t
-                 WHERE t.fileName = :file AND t.dataCentre = :centre AND t.dataSeq = :seq
+        boolean eligible = claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())
+                && claim.getPayeeNo().strip().equals(refusal.getPayeeNo().strip())
+                && claim.getPractitionerNo().strip().equals(refusal.getPractitionerNo().strip());
+        String submission = submissionFor(refusal, folio);
+        List<Object[]> existing = entityManager.createQuery("""
+                SELECT t, r.id FROM TeleplanC12 t
+                 LEFT JOIN TeleplanResponseLog r ON r.transactionNo = concat('C12:', cast(t.id as string))
+                    AND r.result = 'C12_RECORDED'
+                 WHERE t.dataCentre = :centre AND t.dataSeq = :seq
                    AND t.payeeNo = :payee AND t.practitionerNo = :practitioner
                    AND t.officeFolioClaimNo = :folio
-                """, TeleplanC12.class)
-                .setParameter("file", refusal.getFileName())
+                   AND (r.id IS NULL OR :submission = 'unlogged' OR r.msgs = :submission)
+                """, Object[].class)
+                .setParameter("submission", submission)
                 .setParameter("centre", refusal.getDataCentre())
                 .setParameter("seq", refusal.getDataSeq())
                 .setParameter("payee", refusal.getPayeeNo())
@@ -75,19 +93,70 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         // §1.12 vendor testing can return one C12 per error on the same claim sequence.
         // Keep each explanation set, but reject the original claim only once.
         List<String> codes = explanationCodes(refusal);
-        if (existing.stream().anyMatch(row -> explanationCodes(row).equals(codes))) {
-            return;
+        for (Object[] row : existing) {
+            TeleplanC12 previous = (TeleplanC12) row[0];
+            if (row[1] == null) {
+                // Older importers committed the detail before the rejection and history.
+                // A corrected claim looks like an interrupted import without that archive.
+                if (eligible && !hasArchivedRejection(folio, refusal.getDataSeq())) {
+                    throw new UnconfirmedRefusalException();
+                }
+                recordReceipt(previous, submission);
+            }
+            if (explanationCodes(previous).equals(codes)) {
+                return;
+            }
         }
         persist(refusal);
-        // §3.2.5 C12 follows the payee to its current data centre. The local folio can
-        // belong to a different payee or practitioner, so check both original identifiers.
-        if (existing.isEmpty() && claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())
-                && claim.getPayeeNo().strip().equals(refusal.getPayeeNo().strip())
-                && claim.getPractitionerNo().strip().equals(refusal.getPractitionerNo().strip())) {
+        recordReceipt(refusal, submission);
+        // §3.2.5 C12 follows the payee to its current data centre, even if the local
+        // folio belongs to another payee or practitioner.
+        if (existing.isEmpty() && eligible) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
         }
+    }
+
+    /** P04 rolls over. Only a new matching outbound C02 identifies another submission.
+     * Imported legacy files without a local transmission share the unlogged identity. */
+    private String submissionFor(TeleplanC12 row, int folio) {
+        String prefix = "C02" + row.getDataCentre() + row.getDataSeq() + row.getPayeeNo() + row.getPractitionerNo();
+        Integer log = (Integer) entityManager.createNativeQuery("""
+                SELECT max(log_no) FROM log_teleplantx
+                WHERE billingmaster_no = :folio AND sequence_no = :seq AND substring(claim, 1, 25) = :prefix
+                """, Integer.class)
+                .setParameter("folio", folio)
+                .setParameter("seq", Integer.parseInt(row.getDataSeq()))
+                .setParameter("prefix", prefix)
+                .getSingleResultOrNull();
+        // Purging old logs does not establish a new submission.
+        return log == null ? "unlogged" : "log_teleplantx:" + log;
+    }
+
+    /** Link the detail to its transmission in the same transaction, without copying claim data. */
+    private void recordReceipt(TeleplanC12 row, String submission) {
+        var receipt = new TeleplanResponseLog();
+        receipt.setTransactionNo("C12:" + row.getId());
+        receipt.setResult("C12_RECORDED");
+        receipt.setMsgs(submission);
+        entityManager.persist(receipt);
+    }
+
+    private boolean hasArchivedRejection(int folio, String sequence) {
+        return !entityManager.createQuery("""
+                SELECT h.id FROM BillingHistory h WHERE h.billingMasterNo = :folio
+                  AND h.seqNum = :seq AND h.status = :rejected
+                """, Integer.class)
+                .setParameter("folio", folio)
+                .setParameter("seq", sequence)
+                .setParameter("rejected", MSPReconcile.REJECTED)
+                .setMaxResults(1).getResultList().isEmpty();
+    }
+
+    /** The legacy detail does not establish whether the original claim was rejected. */
+    public static final class UnconfirmedRefusalException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 
     private static List<String> explanationCodes(TeleplanC12 refusal) {
@@ -97,10 +166,28 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
 
     @SuppressWarnings("unchecked")
     public List<TeleplanC12> findCurrent() {
-        Query query = createQuery("t", "t.status <> 'E'");
+        Query query = createQuery("t", LOCAL_CLAIM + " and t.status <> 'E' order by t.id");
         return query.getResultList();
     }
 
+    /** Preserve the report warning for malformed folios excluded by the ownership join. */
+    public int countInvalidCurrentFolios() {
+        return entityManager.createQuery("""
+                select count(t) from TeleplanC12 t where t.status <> 'E'
+                  and (t.officeFolioClaimNo is null or length(t.officeFolioClaimNo) = 0
+                       or length(cast(function('regexp_replace', t.officeFolioClaimNo, '[0-9]', '') as string)) > 0)
+                """, Long.class).getSingleResult().intValue();
+    }
+
+    /** Claim-specific history and explanations must never include another centre's folio. */
+    public List<TeleplanC12> findByLocalClaimNo(String claimNo) {
+        return entityManager.createQuery("select t from TeleplanC12 t where " + LOCAL_CLAIM
+                        + " and t.officeFolioClaimNo = :claimNo order by t.id", TeleplanC12.class)
+                .setParameter("claimNo", claimNo)
+                .getResultList();
+    }
+
+    /** Raw refusal lookup, including unmatched records. */
     @SuppressWarnings("unchecked")
     public List<TeleplanC12> findByOfficeClaimNo(String claimNo) {
         Query query = createQuery("t", "t.officeFolioClaimNo = :claimNo");
@@ -110,7 +197,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
 
     @SuppressWarnings("unchecked")
     public List<Object[]> findRejected() {
-        String sql = "SELECT tc, ts FROM TeleplanC12 tc, TeleplanS21 ts WHERE tc.s21Id = ts.id AND tc.status != 'E'";
+        String sql = "select t, ts from TeleplanC12 t, TeleplanS21 ts where t.s21Id = ts.id"
+                + " and t.status <> 'E' and " + LOCAL_CLAIM + " order by t.id";
         Query query = entityManager.createQuery(sql);
         return query.getResultList();
     }
@@ -120,7 +208,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         if (status == null || status.length() != 1) {
             throw new IllegalArgumentException("Teleplan status must be exactly one character");
         }
-        Query query = createQuery("t", "t.status = :status and t.officeFolioClaimNo = :claimNo");
+        Query query = createQuery("t", LOCAL_CLAIM + " and t.status = :status and "
+                + "trim(leading '0' from t.officeFolioClaimNo) = trim(leading '0' from :claimNo)");
         query.setParameter("claimNo", claimNo);
         // The mapped status is Character; Hibernate 7 rejects a String binding.
         query.setParameter("status", status.charAt(0));

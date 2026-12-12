@@ -74,7 +74,8 @@ harness settings and point `HOME_DIR` at the server’s Teleplan output director
 Run this check alone because the batch counter and sequence are clinic-wide.
 
 The check uses two ordinary MSP claims, a Pay Patient newborn and a WC claim.
-It first introduces a conflicting newborn suffix. Simulation must link to the
+It checks a conflicting newborn suffix and then a WC registration with a
+different check-digit-valid PHN. Each simulation must link to the affected
 claim for correction and leave the other three visible. Generation must return
 HTTP 400 without creating files, changing bill status, advancing the sequence
 or recording a batch, submission link or log entry.
@@ -90,3 +91,25 @@ the newborn suffix 66 and the WC suffix 00. Local ID identifies the claim used
 for correction. The file carries its own sequence in P04.
 
 ![BC Teleplan simulation with two fictional claims totalling $54.50](../images/issue-6937/bc-teleplan-preview.png)
+
+## Checking returned refusals
+
+The BC Flyway tests also import synthetic C12 replies. A refusal belongs to a
+local claim only if its folio, payee and practitioner match. A renamed file
+must leave a corrected claim alone. Separate pre-edit explanations on one
+submission remain available, while a later logged C02 can reuse the same
+seven-digit sequence.
+
+The importer records the C12 row ID and the matching outbound log ID in
+`teleplan_response_log` in the rejection transaction. It stores no copy of
+the claim in this receipt. Without a matching outbound log, identical
+refusals are treated as replays. A legacy refusal for an eligible claim
+without an archived rejection for that sequence stops the import with HTTP
+409. Check the claim history before retrying. Earlier records may already
+have committed.
+
+The upload requires billing administration write access. An existing filename
+also returns HTTP 409 and leaves the original file untouched. Verify which
+file was already imported before choosing another name. The C12 replay
+check is independent of the filename. Payment summaries still use the
+original filename, payment date, payee and occurrence.

@@ -1895,6 +1895,22 @@
           "check": "java-native-bc-flyway",
           "cases": [
             {
+              "name": "shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver",
+              "container": ""
+            },
+            {
+              "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide",
+              "container": ""
+            },
+            {
               "name": "shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches",
               "container": ""
             },
@@ -5719,7 +5735,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 28,
+        "BcBillingNativeMariaDbIntegrationTest": 32,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -11009,6 +11025,18 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanValidationSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java": {
+      "reason": "Check billing write access before staging and forward only a complete upload from this request. Exercise duplicate names and failed reads.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServletUnitTest.java"
       ],
       "checks": [
         "java-all"
