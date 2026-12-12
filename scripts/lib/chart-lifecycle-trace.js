@@ -16,6 +16,84 @@ const ACTIONS = new Set(['edit', 'save', 'saveAndExit', 'issueList', 'viewNotesO
 const NETWORK_ERRORS = new Set(['net::ERR_FAILED', 'net::ERR_ABORTED', 'net::ERR_CONNECTION_RESET',
   'net::ERR_CONNECTION_REFUSED', 'net::ERR_TIMED_OUT']);
 
+const PHASES = new Set([
+  'bootstrap', 'variant-start', 'chart-opened', 'navbar-ready', 'save-start', 'save-counted',
+  'old-close-begin', 'reopen-begin', 'reopened-close-begin', 'strict-recorder-assertion',
+]);
+const SNAPSHOTS = new Set(['navbar-failed', 'card-not-visible', 'card-visible']);
+const MODULE_STATUSES = new Set([null, 'loading', 'loaded', 'error']);
+
+const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 2 ** 31 - 1;
+const boolean = value => typeof value === 'boolean';
+const variant = value => count(value) && value <= 6;
+const nullableCount = value => value === null || count(value);
+const coordinates = { page: count, document: count };
+const issuedFields = {
+  request: count, page: count, originDocument: count, mainFrame: boolean,
+  issuedPhase: value => PHASES.has(value), issuedVariant: variant, route: value => ROUTES.has(value),
+  method: value => METHODS.has(value), type: value => TYPES.has(value),
+  action: value => value === null || ACTIONS.has(value),
+};
+const terminalFields = {
+  ...issuedFields, currentDocument: count, navigating: boolean, closeBegan: boolean, closed: boolean,
+};
+
+function matchesFields(record, fields) {
+  return record !== null && typeof record === 'object' && !Array.isArray(record) &&
+    Object.keys(record).length === Object.keys(fields).length &&
+    Object.entries(fields).every(([name, accepts]) => Object.hasOwn(record, name) && accepts(record[name]));
+}
+
+function acceptsRecord(record) {
+  if (record === null || typeof record !== 'object') return false;
+  const { ms, phase, variant: index, event, ...fields } = record;
+  if (!count(ms) || !PHASES.has(phase) || !variant(index) || typeof event !== 'string') return false;
+  const cases = {
+    document: coordinates,
+    'navigation-begin': coordinates,
+    closed: { ...coordinates, closeBegan: boolean },
+    request: issuedFields,
+    headers: { ...terminalFields, status: value => count(value) && value <= 999 },
+    'request-finished': terminalFields,
+    'request-failed': { ...terminalFields, error: value => value === 'other' || NETWORK_ERRORS.has(value) },
+  };
+  if (Object.hasOwn(cases, event)) return matchesFields(fields, cases[event]);
+  if (event === 'phase') {
+    if (phase === 'variant-start') return matchesFields(fields, { signed: boolean });
+    if (phase === 'save-counted') return matchesFields(fields, {
+      ...coordinates, posts: count, rows: count, signedRows: count, logicalNotes: count,
+    });
+    if (phase === 'reopen-begin' || phase === 'strict-recorder-assertion') return matchesFields(fields, {});
+    return matchesFields(fields, coordinates);
+  }
+  if (!SNAPSHOTS.has(event)) return false;
+  return matchesFields(fields, { ...coordinates, unavailable: value => value === true }) ||
+    matchesFields(fields, {
+      ...coordinates, panelPresent: boolean, panelPatientMatches: boolean, noteCards: count,
+      ownedCardPresent: boolean, ownedCardVisible: boolean, navbarPending: nullableCount,
+      navbarFailed: nullableCount, navbarGeneration: nullableCount,
+      navbarModules: value => matchesFields(value, {
+        FamHistory: status => MODULE_STATUSES.has(status), OMeds: status => MODULE_STATUSES.has(status),
+        RiskFactors: status => MODULE_STATUSES.has(status),
+      }),
+    });
+}
+
+function retainTrace(input, output) {
+  const stat = fs.lstatSync(input);
+  if (!stat.isFile() || stat.size === 0 || stat.size > 16 * 1024 * 1024) {
+    throw new Error('Invalid diagnostic trace file');
+  }
+  const text = fs.readFileSync(input, 'utf8');
+  if (!text.endsWith('\n')) throw new Error('Incomplete diagnostic record');
+  const records = text.slice(0, -1).split('\n').map(line => {
+    const value = JSON.parse(line);
+    if (!acceptsRecord(value)) throw new Error('Unexpected diagnostic record');
+    return JSON.stringify(value);
+  });
+  fs.writeFileSync(output, records.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+}
+
 function createChartLifecycleTrace(output) {
   fs.writeFileSync(output, '', { flag: 'wx', mode: 0o600 });
   const started = performance.now();
@@ -129,6 +207,15 @@ function createChartLifecycleTrace(output) {
       write(name, { page: state.ordinal, document: state.document, ...snapshot });
     },
   };
+}
+
+if (require.main === module) {
+  try {
+    retainTrace(process.argv[2], process.argv[3]);
+  } catch {
+    console.error('Chart trace unavailable or failed validation');
+    process.exitCode = 1;
+  }
 }
 
 module.exports = { createChartLifecycleTrace };

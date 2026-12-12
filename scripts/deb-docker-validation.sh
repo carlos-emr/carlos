@@ -632,7 +632,7 @@ cmd_suite() {
     # The private chart diagnostic must see the normal variant order. Use the
     # reserved report stamp for its own file and clear the narrowing override.
     for arg in "${required_cases[@]}"; do
-      if [ "$arg" = double-submit-chart-note ]; then
+      if [ "${CARLOS_PACKAGE_NOTE_DIAGNOSTIC:-}" = true ] && [ "$arg" = double-submit-chart-note ]; then
         chart_trace="/root/suite-$stamp-chart-note-trace.jsonl"
         browser_env+=" DS_ONLY= CARLOS_CHART_TRACE_FILE=$(printf '%q' "$chart_trace")"
         break
@@ -643,7 +643,7 @@ cmd_suite() {
   in_container ". /root/suite-env.sh; $browser_env node scripts/run-playwright-suite.js $quoted --junit /root/suite-$stamp.xml" \
     2>&1 | tee "$LOG_DIR/suite-$stamp.log" || rc=$?
   if [ -n "$chart_trace" ] &&
-     ! docker cp "$CONTAINER:$chart_trace" "$LOG_DIR/" >/dev/null 2>&1; then
+     ! docker cp "$CONTAINER:$chart_trace" "$LOG_DIR/chart-note-trace.jsonl" >/dev/null 2>&1; then
     echo "FAIL chart note trace could not be retained" >&2
     [ "$rc" -ne 0 ] || rc=1
   fi

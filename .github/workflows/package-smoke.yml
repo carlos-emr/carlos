@@ -27,6 +27,11 @@ on:
       - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
+    inputs:
+      note_trace:
+        description: Retain only sanitized installed chart-note diagnostic evidence
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -130,6 +135,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash scripts/ci/package-smoke-installed-step.sh {0}
     strategy:
       fail-fast: false
       matrix:
@@ -143,6 +151,7 @@ jobs:
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
       LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
+      CARLOS_PACKAGE_NOTE_DIAGNOSTIC: ${{ github.event_name == 'workflow_dispatch' && inputs.note_trace && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,9 +162,12 @@ jobs:
           path: ${{ env.DEBS_DIR }}
       - name: Read the independent companion candidate
         id: cli
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: companion
         run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
       - name: Verify candidate bytes and obtain pinned CLI
         env:
+          CARLOS_PACKAGE_SMOKE_PHASE: package-verification
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SOURCE_BUILT: ${{ steps.cli.outputs.source_built }}
         run: |
@@ -168,10 +180,16 @@ jobs:
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
       - name: Install complete packages and reset the initial account
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: install
         run: bash scripts/deb-docker-validation.sh up
       - name: Verify the installed report lease upgrade
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: report-lease
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
       - name: Verify migration diagnostics on fresh install
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: migrations
         run: |
           set -euo pipefail
           log="$LOG_DIR/install.log"
@@ -182,6 +200,8 @@ jobs:
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
       - name: Exercise installed HTTPS and database contracts
         id: installed_browser
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: browser
         run: |
           docker exec "$CONTAINER" bash -eu -c '
             install -d -m 0700 /root/package-smoke-faults
@@ -207,6 +227,8 @@ jobs:
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
       - name: Verify server errors across the installed browser run
         if: always() && (steps.installed_browser.outcome == 'success' || steps.installed_browser.outcome == 'failure')
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: server-audit
         run: |
           mkdir -p "$LOG_DIR"
           set +e
@@ -217,13 +239,25 @@ jobs:
           cat "$LOG_DIR/server-error-audit.log"
           exit "$audit_exit"
       - name: Retain install and browser diagnostics
-        if: always()
+        if: always() && env.CARLOS_PACKAGE_NOTE_DIAGNOSTIC != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-smoke-${{ matrix.province }}
           path: ${{ env.LOG_DIR }}/
           if-no-files-found: warn
           retention-days: 7
+      - name: Retain sanitized installed chart-note evidence
+        if: always() && env.CARLOS_PACKAGE_NOTE_DIAGNOSTIC == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-smoke-note-trace-${{ matrix.province }}
+          path: |
+            ${{ runner.temp }}/carlos-package-note-trace/evidence/phase-*.json
+            ${{ runner.temp }}/carlos-package-note-trace/evidence/chart-note-trace.jsonl
+          if-no-files-found: warn
+          retention-days: 7
       - name: Remove the disposable installation
         if: always()
+        env:
+          CARLOS_PACKAGE_SMOKE_PHASE: cleanup
         run: bash scripts/deb-docker-validation.sh down
