@@ -4,6 +4,10 @@ const recordInputs = Object.freeze({
     checkNames(form, notify, message) {
         for (const field of [form.last_name, form.first_name]) {
             if (!field.value.trim()) {
+                if (field.validity?.valueMissing) {
+                    field.reportValidity();
+                    return false;
+                }
                 notify(message);
                 field.focus();
                 return false;

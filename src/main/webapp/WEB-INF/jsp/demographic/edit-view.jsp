@@ -185,7 +185,6 @@
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
 
     int nStrShowLen = 20;
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
 <%!
     // Helper methods available in each fragment (delegating to DemographicEditHelper)

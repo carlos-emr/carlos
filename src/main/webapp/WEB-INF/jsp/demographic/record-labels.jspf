@@ -12,3 +12,36 @@
     <span id="record-archive"><fmt:message key="demographic.demographiceditdemographic.paperChartIndicator.dateArchived"/></span>
     <span id="record-calendar"><fmt:message key="oscar.billing.ca.on.billingON.chooseDate"/></span>
 </div>
+<template id="record-address-picker">
+    <button type="button" class="record-address-open btn btn-primary btn-sm" aria-haspopup="dialog">
+        <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span><fmt:message key="global.btnSearch"/></span>
+    </button>
+    <dialog class="record-address-picker">
+        <h2><fmt:message key="demographic.address.find"/></h2>
+        <label><fmt:message key="demographic.address.query"/>
+            <input class="form-control form-control-sm" type="search" autocomplete="off" maxlength="120"/>
+        </label>
+        <label><fmt:message key="demographic.address.unit"/>
+            <input class="form-control form-control-sm" type="text" autocomplete="off" maxlength="20"/>
+        </label>
+        <div class="record-address-actions">
+            <button type="button" class="btn btn-primary btn-sm"><fmt:message key="global.btnSearch"/></button>
+            <button type="button" class="btn btn-secondary btn-sm"><fmt:message key="global.btnClose"/></button>
+        </div>
+        <div role="status" aria-live="polite" aria-atomic="true"></div>
+        <ul></ul>
+        <small>Statistics Canada &middot; National Address Register &middot; 2026-06</small>
+    </dialog>
+</template>
+<div hidden id="record-address-messages">
+    <span data-key="mailing"><fmt:message key="demographic.demographiceditdemographic.formAddr"/></span>
+    <span data-key="residential"><fmt:message key="demographic.demographiceditdemographic.formResidentialAddr"/></span>
+    <span data-key="searching"><fmt:message key="demographic.address.searching"/></span>
+    <span data-key="empty"><fmt:message key="demographic.address.empty"/></span>
+    <span data-key="choose"><fmt:message key="demographic.address.choose"/></span>
+    <span data-key="failed"><fmt:message key="demographic.address.failed"/></span>
+    <span data-key="invalid"><fmt:message key="demographic.address.invalid"/></span>
+    <span data-key="applied"><fmt:message key="demographic.address.applied"/></span>
+</div>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-kPqCx2zFDaRKvbcnzZpaz9AxhWknv74Yp+t8DVEYejRCK7oHxjH8qZDAnkNvCsm3"
+        data-endpoint="${pageContext.request.contextPath}/demographic/MasterRecordAddress"></script>

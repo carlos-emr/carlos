@@ -172,8 +172,9 @@ async function checkMasterRecordLayout(page, timeout) {
       return headers.length > 0 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
     };
     return matches('.MainTableTopRowLeftColumn', 'rgb(0, 51, 153)')
-      && matches('.MainTableLeftColumn .Header td', 'rgb(102, 153, 204)')
-      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(204, 204, 255)')
+      && matches('.MainTableLeftColumn .Header td', 'rgb(207, 229, 248)')
+      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(207, 229, 248)')
+      && matches('#viewDemographics2 .demographicSection', 'rgb(244, 245, 246)')
       && [...document.querySelectorAll('.demo-toolbar button, .record-print summary, .record-actions input[type="button"], .record-actions a')]
         .every(button => {
           const style = getComputedStyle(button);

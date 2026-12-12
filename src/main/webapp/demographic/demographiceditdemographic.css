@@ -21,13 +21,13 @@
    ============================================================ */
 body#demographiceditdemographic {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     color: var(--carlos-text, #333);
     background-color: #fff;
     margin: 0;
 }
 
-body#demographiceditdemographic table { font-size: 13px; font-family: inherit; }
+body#demographiceditdemographic table { font-size: var(--record-font, 13px); font-family: inherit; }
 body#demographiceditdemographic p,
 body#demographiceditdemographic label,
 body#demographiceditdemographic span,
@@ -41,10 +41,10 @@ body#demographiceditdemographic button,
 body#demographiceditdemographic select {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
-body#demographiceditdemographic th { font-size: 12px; }
-body#demographiceditdemographic h3 { font-size: 12px; margin-bottom: 0; }
+body#demographiceditdemographic th { font-size: var(--record-label-font, 12px); }
+body#demographiceditdemographic h3 { font-size: var(--record-label-font, 12px); margin-bottom: 0; }
 body#demographiceditdemographic .search-header-title,
-body#demographiceditdemographic h4 { font-size: 13px; margin-bottom: 0; }
+body#demographiceditdemographic h4 { font-size: var(--record-font, 13px); margin-bottom: 0; }
 
 body#demographiceditdemographic a { color: var(--carlos-link, #337ab7); text-decoration: none; }
 body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in srgb, var(--carlos-link, #337ab7) 75%, black); text-decoration: underline; }
@@ -53,7 +53,7 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
    2. Patient banner and OSCAR-style navigation
    ============================================================ */
 #editDemographicWrapper {
-    --record-rule: var(--record-heading);
+    --record-rule: #cbd9e5;
     --record-link: #215e91;
     --record-tint: #e5eff9;
     background: #fff;
@@ -79,7 +79,7 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
 .TopStatusBar { gap: 5px 18px; overflow-wrap: anywhere; }
 .TopStatusBar .patient-header-name {
     color: inherit;
-    font-size: 18px;
+    font-size: var(--record-title-font, 18px);
     line-height: 1.35;
     font-weight: 650;
     margin: 0;
@@ -92,17 +92,17 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
 .patient-header-appt { margin-left: auto; }
 .TopStatusBar i, .Header i, .demo-toolbar i { margin-right: 4px; }
 
-.record-rail { width: 9.5rem; }
+.record-rail { width: var(--record-sidebar, 9.5rem); }
 .MainTableLeftColumn {
-    width: 9.5rem;
+    width: var(--record-sidebar, 9.5rem);
     background: var(--record-panel);
     border-right: 1px solid var(--record-rule);
 }
 .MainTableLeftColumn td { padding: 0; }
 .MainTableLeftColumn .Header td {
-    background: #6699cc;
+    background: var(--record-heading);
     color: #071d35;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 650;
     padding: 2px 6px;
 }
@@ -117,7 +117,7 @@ body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger
     border-radius: 0;
     background: transparent;
     color: var(--record-link);
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     text-align: left;
     overflow-wrap: anywhere;
 }
@@ -143,7 +143,7 @@ body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger
 }
 body#demographiceditdemographic .demographicSection > h3 a:any-link {
     color: #143c77;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -151,7 +151,7 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
 }
 .demographicSection ul { list-style: none; padding: 0; margin: 0; }
 .demographicSection li {
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     line-height: 1.3;
     padding: 1px 5px;
     white-space: normal;
@@ -172,7 +172,7 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
 .provider-schedule li > br:last-child { display: none; }
 .demographicSection li:has(> .label + .info) {
     display: grid;
-    grid-template-columns: minmax(7rem, 38%) minmax(0, 1fr);
+    grid-template-columns: clamp(7rem, 38%, 12em) minmax(0, 1fr);
     gap: 0 10px;
 }
 .demographicSection .label { color: #394762; }
@@ -205,7 +205,7 @@ table[bgcolor="#EEEEFF"],
 .RowTop {
     background-color: var(--carlos-bg-light, #f5f5f5);
     color: var(--carlos-text, #333);
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 600;
     border-bottom: 1px solid var(--carlos-border, #ddd);
 }
@@ -217,13 +217,13 @@ table[bgcolor="#EEEEFF"],
    ============================================================ */
 .doctorInfo {
     background-color: var(--carlos-bg-light, #f5f5f5);
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 600;
     padding: 4px 8px;
 }
 .patientInfo {
     background-color: var(--carlos-bg-light, #f5f5f5);
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     font-weight: 600;
     padding: 4px 8px;
 }
@@ -245,7 +245,7 @@ table[bgcolor="#EEEEFF"],
     background-color: var(--carlos-primary, #337ab7);
     border: none;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
 }
 .menu a { color: #fff; text-decoration: none; }
 .menu a:hover { text-decoration: underline; }
@@ -261,7 +261,7 @@ table#editDemographic tr {
 }
 
 table#editDemographic tr td {
-    padding: 1px 4px;
+    padding: var(--record-row-padding, 1px) 4px;
     display: table-cell;
     vertical-align: middle;
     margin: 0;
@@ -279,8 +279,8 @@ table#editDemographic tr td input:not([type]),
 table#editDemographic tr td select,
 table#editDemographic tr td textarea {
     width: 100%;
-    min-height: 24px;
-    font-size: 13px;
+    min-height: var(--record-control-height, 24px);
+    font-size: var(--record-font, 13px);
     padding: 2px 5px;
     border: 1px solid #aec0d6;
     border-radius: 3px;
@@ -306,7 +306,7 @@ table#editDemographic tr td textarea:focus {
 }
 
 table#editDemographic tr td b,
-table#editDemographic tr td strong { font-size: 12px; color: #555; text-indent: 5px; }
+table#editDemographic tr td strong { font-size: var(--record-label-font, 12px); color: #35455a; text-indent: 5px; }
 
 table#editDemographic tr td input#age { width: 7rem; }
 table#editDemographic tr td input#hinBox { width: 55%; }
@@ -391,7 +391,7 @@ body#demographiceditdemographic button {
     border: 1px solid var(--carlos-primary, #337ab7);
     border-radius: 4px;
     padding: 6px 14px;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 500;
     cursor: pointer;
 }
@@ -467,7 +467,7 @@ span.footnote { background-color: var(--carlos-bg-light, #f5f5f5); }
     border-radius: 4px;
     background-color: #555;
     color: #fff;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
 }
 
 /* ============================================================
@@ -487,14 +487,14 @@ body#demographiceditdemographic .search-back-btn { display: none !important; }
 /* ============================================================
    18. DETAIL TABLE
    ============================================================ */
-table.demographicDetail { font-size: 12px; background-color: #fff; }
+table.demographicDetail { font-size: var(--record-label-font, 12px); background-color: #fff; }
 table.demographicDetail td { padding: 3px 5px; }
 table.demographicDetail > tbody > tr > td { padding: 1px 6px; }
 
 /* ============================================================
    19. TOPBOX/LEFTBOX — #6699cc → --carlos-primary (encounter left nav)
    ============================================================ */
-div.topBox h3, div.leftBox h3 { background-color: var(--carlos-primary, #337ab7); color: #fff; font-size: 12px; }
+div.topBox h3, div.leftBox h3 { background-color: var(--carlos-primary, #337ab7); color: #fff; font-size: var(--record-label-font, 12px); }
 div.topBox h3 a, div.leftBox h3 a { color: #fff; }
 div.topBox { border-color: var(--carlos-border, #ddd); }
 div.leftBox { border-color: var(--carlos-border, #ddd); }
@@ -514,7 +514,7 @@ body#demographiceditdemographic .record-actions :is(input[type="button"], a, sum
     padding: 3px 7px;
     border-radius: 4px;
     color: white;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
     font-weight: 500;
     line-height: 1.45;
     white-space: normal;
@@ -536,7 +536,7 @@ body#demographiceditdemographic .record-actions :is(input[type="button"], a, sum
 .record-print[open] > summary .fa-chevron-down { transform: rotate(180deg); }
 .record-print > div { padding-top: 4px; }
 
-.demo-toolbar-id { font-size: 15px; overflow-wrap: anywhere; }
+.demo-toolbar-id { font-size: var(--record-subtitle-font, 15px); overflow-wrap: anywhere; }
 .demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
 .MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
 body#demographiceditdemographic .category_table_heading h3 { font: inherit; margin: 0; }
@@ -576,7 +576,7 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
 #editDemographicWrapper:not(.editing) .MainTable .MainTableRightColumn > table,
 #editDemographicWrapper:not(.editing) .MainTable table.demographicDetail { table-layout: fixed; }
 /* Stack each label and its control in DOM order on narrow edit popups. */
-@media (max-width: 1080px) {
+@media (max-width: 1149px) {
     #editDemographicWrapper .MainTable,
     #editDemographicWrapper .MainTableRightColumn > table,
     #editDemographicWrapper .demographicDetail,
@@ -690,7 +690,7 @@ body#demographiceditdemographic .btn-toolbar-update {
     border-color: var(--carlos-primary, #337ab7);
     color: #fff;
     padding: 8px 20px;
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     font-weight: 600;
 }
 body#demographiceditdemographic .btn-toolbar-update:hover {
@@ -704,7 +704,7 @@ body#demographiceditdemographic .btn-toolbar-secondary {
     border: 1px solid var(--carlos-primary, #337ab7);
     color: #fff;
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--record-label-font, 12px);
 }
 body#demographiceditdemographic .btn-toolbar-secondary:hover {
     background-color: #2b689c;
@@ -742,7 +742,7 @@ body#demographiceditdemographic .dropdown-toggle:hover {
 
 /* Dropdown menu items */
 body#demographiceditdemographic .dropdown-menu {
-    font-size: 13px;
+    font-size: var(--record-font, 13px);
     border: 1px solid var(--carlos-border, #ddd);
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }

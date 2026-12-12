@@ -122,7 +122,7 @@
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-9SKmO0UF/0qKChKRxbXTfTmDNOjDlYwFseQamyWIWOKAnkS77FWIflTz4XQ7Fm/4"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-TKR+cvjSxmgjAPw4wyPZvJV4xkb5cX1D9f4Sc0cOZ9iq2zsgGDREEyglnBqErcoU"></script>
 
         <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-GmvOfB7EANxnKUDa2CINoyWSkNrAoUWjKN47V0AL1mwiWbWaDjxXeBobNl7mTE9s"
                 data-validate-postal="${recordScripts.validatePostal}"
