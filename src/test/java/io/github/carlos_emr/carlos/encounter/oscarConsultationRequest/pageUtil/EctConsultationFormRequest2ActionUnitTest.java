@@ -664,11 +664,17 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.execute();
 
         var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
-        var order = org.mockito.Mockito.inOrder(transactions, demographicDao, consultationRequestDao, documentAttachmentManager);
+        var order = org.mockito.Mockito.inOrder(transactions, demographicDao, consultationRequestDao,
+                consultationManager, documentAttachmentManager);
         order.verify(transactions).getTransaction(any());
         order.verify(demographicDao).findForUpdate(1);
-        if ("Submit".equals(submission)) order.verify(consultationRequestDao).persist(any());
-        else order.verify(consultationRequestDao).merge(any());
+        if ("Submit".equals(submission)) {
+            order.verify(consultationRequestDao).persist(any());
+        } else {
+            order.verify(consultationRequestDao).lockForEdit(9);
+            order.verify(consultationManager).archiveConsultationRequest(9);
+            order.verify(consultationRequestDao).merge(any());
+        }
         order.verify(documentAttachmentManager).attachToConsult(eq(loggedInInfo), eq(DocumentType.DOC), any(), any(), any(), eq(1));
         order.verify(documentAttachmentManager).attachToConsult(eq(loggedInInfo), eq(DocumentType.EFORM), any(), any(), any(), eq(1));
         order.verify(transactions).commit(any());
@@ -686,10 +692,13 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
+        verify(consultationRequestDao, never()).lockForEdit(any());
+        verify(consultationManager, never()).archiveConsultationRequest(anyInt());
         verify(consultationRequestDao, never()).merge(any());
         verify(documentAttachmentManager, never()).attachToConsult(any(), any(), any(), any(), any(), any());
         var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
     }
 
     @Test

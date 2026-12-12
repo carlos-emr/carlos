@@ -521,30 +521,29 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         saveConsultationWithAttachments(loggedInInfo, consult, false);
     }
 
-    /** Saves the consultation fields, extras and every attachment family in one transaction. */
+    /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
+    private static void lockConsultationPatient(int patient) {
+        if (SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) == null) {
+            throw new IllegalArgumentException("Missing consultation patient");
+        }
+    }
+
+    /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
     private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
-        return new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
-            // All attachment families join this transaction. Serialize with eForm revisions
-            // before the first consultation write or any DOC, LAB or FORM link lock.
-            Integer patient = consult.getDemographicId();
-            if (patient == null || SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) == null) {
-                throw new IllegalArgumentException("Missing consultation patient");
-            }
-            ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
-            ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
-            if (create) requests.persist(consult);
-            else requests.merge(consult);
-            int id = consult.getId();
-            saveFormExtensions(extras, id, create);
-            String provider = consult.getProviderNo();
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
-            return id;
-        });
+        int patient = consult.getDemographicId();
+        ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
+        ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
+        if (create) requests.persist(consult);
+        else requests.merge(consult);
+        int id = consult.getId();
+        saveFormExtensions(extras, id, create);
+        String provider = consult.getProviderNo();
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
+        return id;
     }
 
     private void saveFormExtensions(ConsultationRequestExtDao extras, int id, boolean create) {
@@ -778,7 +777,12 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 consult.setDemographicContact(consultant.contact());
                 request.setAttribute("professionalSpecialistName", consultant.displayName());
 
-                int consultationRequestId = saveConsultationWithAttachments(loggedInInfo, consult, true);
+                var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                        SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                int consultationRequestId = transaction.execute(status -> {
+                    lockConsultationPatient(demographicId);
+                    return saveConsultationWithAttachments(loggedInInfo, consult, true);
+                });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
             } catch (ParseException | IllegalArgumentException e) {
@@ -829,6 +833,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             try {
                 boolean saved = Boolean.TRUE.equals(transaction.execute(status -> {
+                    lockConsultationPatient(demographicId);
                     ConsultationRequest current = consultationRequestDao.lockForEdit(consultationRequestId);
                     if (current == null || !Objects.equals(current.getDemographicId(), demographicId)) {
                         throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
