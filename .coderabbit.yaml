@@ -1,11 +1,14 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# Keep the repository review profile and other settings. These five files
-# are reviewed release inputs, even though CodeRabbit normally skips CSV/TSV.
 inheritance: true
 reviews:
   path_filters:
-    - "docs/temporal/7177/CARLOS-2026.08-reader-candidates.csv"
-    - "docs/temporal/7177/CARLOS-2026.08-temporal-fields.csv"
-    - "docs/temporal/7177/cases.tsv"
-    - "docs/temporal/7177/release-checklist.csv"
-    - "scripts/ci/temporal-lab-access.tsv"
+    # Cancel the exact built-in exclusions. Individual positive paths would
+    # restrict the entire review and still lose to the built-in file globs.
+    - "**/*.csv"
+    - "**/*.tsv"
+    # Keep non-temporal exports, fee schedules and other fixtures excluded.
+    - "!database/**/*.{csv,tsv}"
+    - "!src/**/*.{csv,tsv}"
+    - "!docs/architecture/**/*.tsv"
+    - "!docs/ui-tests/**/*.csv"
+    - "!scripts/lib/**/*.tsv"
