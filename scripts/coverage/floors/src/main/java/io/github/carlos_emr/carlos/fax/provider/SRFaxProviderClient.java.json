@@ -3,10 +3,27 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.25,
+    "lines": 82.85714285714286,
     "instructions": 85.29411764705883,
     "branches": 100.0,
-    "sourceBlob": "84f89c86fefec53311ab149791e865a633ae68b1"
+    "missedLines": [
+      169,
+      170,
+      171,
+      262,
+      690,
+      691
+    ],
+    "missedBranchLines": [
+      160,
+      170,
+      523,
+      527,
+      681,
+      690
+    ],
+    "executableLines": 35,
+    "sourceBlob": "808b6c73997dc05fe95c717f4d6feffc2374c5dd"
   },
-  "evidenceSha256": "52d28d5d5594f49f5243676c8f4fe3c90768b589311d4192b45e87b3593deb9d"
+  "evidenceSha256": "d52bab919b0f938c2346ce363b7ef4a9a85eeda13f6579b06fedb52145624bba"
 }
