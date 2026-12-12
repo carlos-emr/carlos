@@ -1726,6 +1726,12 @@ async function checkSchedule({
     sql.execute(`INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,name,demographic_no,status)
         VALUES(?,?,'09:15:00','09:44:00',?,?,'t')`, [providerNo, date, marker, patientNo]);
     await verifyAvailability(false, 'booking overlaps the second quarter hour');
+    for (const [status, expected] of [['CS', true], ['CV', true], ['c', false]]) {
+      sql.execute(`UPDATE appointment SET status=?
+          WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+      [status, providerNo, date, marker, patientNo]);
+      await verifyAvailability(expected, `overlapping booking with status ${status}`);
+    }
   } finally {
     sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
       [providerNo, date, marker, patientNo]);
