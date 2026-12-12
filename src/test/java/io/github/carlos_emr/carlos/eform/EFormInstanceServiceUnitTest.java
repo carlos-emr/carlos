@@ -1018,10 +1018,12 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             previous.setFormData(html);
             when(eFormDataDao.find(5)).thenReturn(previous);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            EFormValue stored = new EFormValue();
-            stored.setVarName(name);
-            stored.setVarValue(value);
-            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+            if (value != null) {
+                EFormValue stored = new EFormValue();
+                stored.setVarName(name);
+                stored.setVarValue(value);
+                when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+            }
             return previous;
         }
 
@@ -1124,6 +1126,71 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(previous.isCurrent()).isTrue();
             verifyNoInteractions(eformDataManager);
             assertThat(persistedValues()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "<!-- <template><EncounterNote>Route $t{route}</EncounterNote></template> -->"})
+        void shouldRefuseAnEcho_whenReorderingPutsABlankBeforeTheSavedRoute(String chartAction) {
+            EFormData previous = storedChoice("route", "IV",
+                    "<select name=route multiple><option selected>IV</option>"
+                            + "<option selected value=''>Unspecified</option></select>",
+                    "<select name=route multiple><option value=''>Unspecified</option><option>IV</option></select>" + chartAction);
+            var echo = service.get(loggedInInfo, 5).values();
+            assertThat(echo).containsEntry("route", "IV");
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                writer.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString())).thenAnswer(call -> null);
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, echo, CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString()), never());
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "<option disabled value=''>None</option>"})
+        void shouldKeepSurvivingChoices_whenTheBlankFirstOptionIsUnavailableWithoutChartActions(String placeholder) {
+            storedChoice("sites", null,
+                    "<select name=sites multiple><option selected value=''>None</option>"
+                            + "<option selected>B</option><option selected>C</option></select>",
+                    "<select name=sites multiple>" + placeholder
+                            + "<option selected>A</option><option>B</option><option>C</option></select>");
+            var echo = service.get(loggedInInfo, 5).values();
+            assertThat(echo).containsEntry("sites", "");
+            EFormData revision = service.revise(loggedInInfo, 5, null, echo, CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("option[selected]").eachText())
+                    .containsExactly("B", "C");
+            assertThat(persistedValues()).isEmpty();
+
+            // The blank has no value row and is no longer in the template. A later
+            // GET/PUT must still preserve both choices instead of restoring default A.
+            when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID)).thenReturn(SAVED_FDID);
+            when(eFormDataDao.lockForAttachmentSync(SAVED_FDID)).thenReturn(revision);
+            var secondEcho = service.get(loggedInInfo, SAVED_FDID).values();
+            assertThat(secondEcho).containsEntry("sites", "");
+            EFormData next = service.revise(loggedInInfo, SAVED_FDID, null, secondEcho, CONTEXT);
+            assertThat(Jsoup.parse(next.getFormData()).select("option[selected]").eachText())
+                    .containsExactly("B", "C");
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "<option value=''>None</option>"})
+        void shouldRefuseToFileASurvivingRoute_whenTheBlankFirstOptionIsRemovedOrReordered(String placeholder) {
+            EFormData previous = storedChoice("route", null,
+                    "<select name=route multiple><option selected value=''>None</option><option selected>IV</option></select>",
+                    "<select name=route multiple><option>IV</option>" + placeholder + "</select>"
+                            + "<!-- <template><EncounterNote>Route $t{route}</EncounterNote></template> -->");
+            var echo = service.get(loggedInInfo, 5).values();
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, echo, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
         }
 
         @Test

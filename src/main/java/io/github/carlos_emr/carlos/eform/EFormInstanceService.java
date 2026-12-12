@@ -128,6 +128,9 @@ public class EFormInstanceService {
     private static final String CONTROL_RADIO = "radio";
     private static final String CHECKED = "checked";
     private static final String VALUE_ATTRIBUTE = "value";
+    // Blank answers have no eform_values row. Keep their history with the saved
+    // selections when the template no longer has the original blank option.
+    private static final String CARRIED_BLANK = "data-carlos-carried-blank";
 
     private final SecurityInfoManager securityInfoManager;
     private final EformDataManager eformDataManager;
@@ -635,29 +638,39 @@ public class EFormInstanceService {
         if (rendered == null) {
             return effective;
         }
+        boolean markedBlank = false;
         for (Element control : EFormSelectMarkup.submittedControls(rendered)) {
             String name = control.attr("name");
             if (StringUtils.isBlank(name) || effective.containsKey(name)) {
                 continue;
             }
             String value = effectiveControlValue(control);
-            if (StringUtils.isNotBlank(value)) {
-                boolean carried = plan.carried().containsKey(name);
-                if ((carried || plan.submittedSelections().containsKey(name)) && !value.equals(stored.get(name))) {
-                    // A control the renderer cannot fill (e.g. type=number) keeps its template
-                    // default. Never show or file that default alongside a different saved answer.
-                    if (!CONTROL_SELECT.equals(control.normalName())) {
-                        throw new EFormInstanceException(EFormInstanceException.Reason.VALUE_CONFLICT);
-                    }
-                    // A multiple select may retain a missing first choice as history without chart actions.
-                    if (!control.hasAttr("multiple") || !carried || StringUtils.isNotBlank(form.getTemplate())) {
-                        throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
-                    }
-                    continue;
+            // A cleared multiple select submits nothing (null). A selected blank option
+            // submits "" and can displace a nonblank first answer after a template edit.
+            if (value == null) continue;
+            boolean restored = plan.submittedSelections().containsKey(name);
+            boolean carried = plan.carried().containsKey(name);
+            boolean checkAnswer = restored || (carried && StringUtils.isNotBlank(value));
+            if (checkAnswer && !value.equals(stored.getOrDefault(name, ""))) {
+                // Never show or file an unrenderable field's default alongside a different saved answer.
+                if (!CONTROL_SELECT.equals(control.normalName())) {
+                    throw new EFormInstanceException(EFormInstanceException.Reason.VALUE_CONFLICT);
                 }
+                // A multiple select may retain a missing first choice as history without chart actions.
+                if (!control.hasAttr("multiple") || !carried || StringUtils.isNotBlank(form.getTemplate())) {
+                    throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
+                }
+                if (plan.carried().get(name).isEmpty()) {
+                    control.attr(CARRIED_BLANK, "");
+                    markedBlank = true;
+                }
+                continue;
+            }
+            if (StringUtils.isNotBlank(value)) {
                 effective.put(name, value);
             }
         }
+        if (markedBlank) form.setFormHtml(rendered.outerHtml());
         return effective;
     }
 
@@ -768,12 +781,18 @@ public class EFormInstanceService {
             String value = plan.carried().getOrDefault(name, submitted);
             if (value == null || !value.equals(stored.getOrDefault(name, ""))) continue;
             List<String> chosen = selectedOptions(before);
-            if (StringUtils.isBlank(value) && !hasBlankFirstSelection(chosen)) continue;
+            if (StringUtils.isBlank(value) && !hasBlankFirstSelection(before, chosen)) continue;
             // A repeated value does not identify which label was chosen. Never silently take
             // the first occurrence, even if an edit removed one of the original options.
             Set<String> selected = new LinkedHashSet<>(chosen);
-            requireUnambiguousOptions(before, selected);
-            requireUnambiguousOptions(after, selected);
+            unambiguousChoices(before, selected);
+            Set<String> surviving = unambiguousChoices(after, selected);
+            // An empty submission normally clears a multiple select. Here it echoes
+            // a real first choice. Treat its removal like a missing nonblank choice.
+            if (value.isEmpty() && !surviving.contains(value)) {
+                carry(template, previous, name, value, CONTROL_SELECT, plan);
+                chosen = List.copyOf(surviving);
+            }
             // An explicit empty list preserves a prior revision with no surviving selections.
             plan.submittedSelections().put(name, chosen);
         }
@@ -785,11 +804,12 @@ public class EFormInstanceService {
                 .map(EFormInstanceService::optionValue).toList();
     }
 
-    private static boolean hasBlankFirstSelection(List<String> selected) {
-        return selected.size() > 1 && selected.getFirst().isEmpty();
+    private static boolean hasBlankFirstSelection(Element select, List<String> selected) {
+        return select.hasAttr(CARRIED_BLANK) || (selected.size() > 1 && selected.getFirst().isEmpty());
     }
 
-    private static void requireUnambiguousOptions(Element select, Set<String> selected) {
+    /** Return the selected values still enabled, in the order the browser will submit them. */
+    private static Set<String> unambiguousChoices(Element select, Set<String> selected) {
         Set<String> seen = new LinkedHashSet<>();
         for (Element option : EFormSelectMarkup.ownedOptions(select)) {
             String value = optionValue(option);
@@ -797,6 +817,7 @@ public class EFormInstanceService {
                 throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
             }
         }
+        return seen;
     }
 
     private void requireEFormPrivilege(LoggedInInfo loggedInInfo, String privilege, String demographicNo) {
@@ -1127,7 +1148,7 @@ public class EFormInstanceService {
             String type = settableType(template, name);
             if (type == null || !type.equals(settableType(instance, name))) continue;
             Element saved = instance.multipleSelect(name);
-            if (saved != null && template.multipleSelect(name) != null && hasBlankFirstSelection(selectedOptions(saved))) {
+            if (saved != null && template.multipleSelect(name) != null && hasBlankFirstSelection(saved, selectedOptions(saved))) {
                 values.put(name, "");
             } else if (hasValue(template, name, type) && !hasValue(instance, name, type)
                     && applies(template, name, type, "", null, null)) {

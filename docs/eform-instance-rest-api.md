@@ -54,6 +54,9 @@ An empty selection remains empty if an old option reappears. PUT returns **409**
 values make the prior choice ambiguous, reordering would change the first submitted value,
 or a removed first choice would cause the chart to record a different one. With no chart actions,
 the historical value and surviving selections remain available after a removal.
+This includes a blank first option that was removed or disabled. GET still returns
+`""` and subsequent unchanged revisions keep the remaining selections. Moving a
+selected blank ahead of a saved nonblank answer returns **409** before any write.
 If the template now allows only one choice, the submitted value takes precedence.
 
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank

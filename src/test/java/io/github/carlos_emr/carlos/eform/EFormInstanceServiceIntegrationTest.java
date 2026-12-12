@@ -276,6 +276,37 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldKeepSurvivorsUntilAnExplicitChange_whenTheTemplateDropsABlankFirstChoice() {
+            EForm template = eFormDao.findById(activeTemplateId);
+            template.setFormHtml("<form><select multiple name=sites><option selected value=''>None</option>"
+                    + "<option selected>B</option><option selected>C</option></select></form>");
+            eFormDao.merge(template);
+            EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of(), CONTEXT);
+            template.setFormHtml("<form><select multiple name=sites><option selected>A</option>"
+                    + "<option>B</option><option>C</option></select></form>");
+            eFormDao.merge(template);
+            entityManager.flush();
+            entityManager.clear();
+
+            int id = original.getId();
+            for (int i = 0; i < 2; i++) {
+                id = service.revise(caller, id, null, Map.of("sites", ""), CONTEXT).getId();
+                entityManager.flush();
+                entityManager.clear();
+                assertThat(Jsoup.parse(eFormDataDao.find(id).getFormData()).select("option[selected]").eachText())
+                        .containsExactly("B", "C");
+                assertThat(eFormValueDao.findByFormDataId(id)).isEmpty();
+            }
+
+            int changed = service.revise(caller, id, null, Map.of("sites", "C"), CONTEXT).getId();
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(Jsoup.parse(eFormDataDao.find(changed).getFormData()).select("option[selected]").eachText())
+                    .containsExactly("C");
+            assertThat(eFormValueDao.findByFormDataId(changed)).extracting(v -> v.getVarValue()).containsExactly("C");
+        }
+
+        @Test
         void shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice() {
             EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of("status", "Normal"), CONTEXT);
             EForm template = eFormDao.findById(activeTemplateId);
