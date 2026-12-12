@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doAnswer;
@@ -169,6 +171,44 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(fileResult("Negative", "^NEGATIVE$", "2026-10-09 11:20:29", entered)).isNull();
         assertThat(fileResult("Negative", "^[^A-Z]+$", "2026-10-09 11:20:29", entered).getDataField())
                 .isEqualTo("Negative");
+    }
+
+    @ParameterizedTest(name = "filter [{0}]")
+    @ValueSource(strings = {"", " ", "\t"})
+    @DisplayName("should file the whole result when the filter setting is blank, as when it is unset (#6121)")
+    void shouldFileTheWholeResult_whenTheFilterIsBlank(String filter) {
+        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
+        assertThat(fileResult("5.7 mmol/L", filter, "2026-10-09 11:20:29", entered).getDataField())
+                .isEqualTo("5.7 mmol/L");
+    }
+
+    @ParameterizedTest(name = "result [{0}]")
+    @ValueSource(strings = {"Positive\nSee comment", "Positive\r\nSee comment", "Positive\rSee comment"})
+    @DisplayName("should file a multi-line result whole when the filter setting is blank, not just its first line (#6121)")
+    void shouldFileTheWholeResult_whenABlankFilterMeetsALineBreak(String result) {
+        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
+        assertThat(fileResult(result, "", "2026-10-09 11:20:29", entered).getDataField())
+                .isEqualTo(result);
+    }
+
+    @ParameterizedTest(name = "result [{0}]")
+    @ValueSource(strings = {"Positive\nSee comment", "Positive\r\nSee comment", "Positive\rSee comment"})
+    @DisplayName("should file a multi-line result whole when the filter setting is absent, as when it is blank (#6171)")
+    void shouldFileTheWholeResult_whenAnAbsentFilterMeetsALineBreak(String result) {
+        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
+        Measurement absent = fileResult(result, null, "2026-10-09 11:20:29", entered);
+        // fileResult checks that one filing persisted at most one measurement: start the count again for the second.
+        clearInvocations(measurementDao);
+        Measurement blank = fileResult(result, "", "2026-10-09 11:20:29", entered);
+        assertThat(absent.getDataField()).isEqualTo(result);
+        assertThat(absent.getDataField()).isEqualTo(blank.getDataField());
+    }
+
+    @Test
+    void shouldFileTheWholeResult_whenTheFilterIsAbsentAndTheResultIsOneLine() {
+        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
+        assertThat(fileResult("5.7 mmol/L", null, "2026-10-09 11:20:29", entered).getDataField())
+                .isEqualTo("5.7 mmol/L");
     }
 
     @Test
@@ -561,6 +601,81 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"0", "-7"})
+    @DisplayName("should replace only the report's own measurements when the matched patient has no positive number")
+    void shouldReplaceOnlyTheReportsOwn_whenThePatientNumberIsNotPositive(String patientNumber) {
+        // Nothing to compare a measurement's patient with. Before the filing service (#6391) every other
+        // version's values were archived here; the service replaces only the report's own, because the
+        // chain is resolved by accession number alone and a recycled accession must not delete another
+        // patient's values. #6171 pinned the older behaviour; this pins the one now in force.
+        Measurement otherPatients = new Measurement();
+        otherPatients.setDataField("7.7");
+        otherPatients.setDemographicId(4711);
+        when(measurementDao.findByValue("lab_no", "1111")).thenReturn(java.util.List.of(otherPatients));
+        // The report's own earlier row (a refile) is replaced, so "nothing removed" cannot pass by the
+        // archive doing nothing: exactly this row goes, and the other version's does not.
+        Measurement ownEarlierRow = new Measurement();
+        ownEarlierRow.setDataField("6.0");
+        when(measurementDao.findByValue("lab_no", "4616")).thenReturn(java.util.List.of(ownEarlierRow));
+        // A report filed with no positive patient number is routed to no patient: the filing service
+        // checks the live routing before it files (as the release's own not-usable-number test does),
+        // and setUp routes every report to patient 42.
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(4616, "HL7")).thenReturn(List.of());
+        fileForPatient(patientNumber);
+
+        verify(measurementDao).batchRemoveAtomically(org.mockito.ArgumentMatchers.argThat(
+                removed -> removed.size() == 1 && removed.get(0) == ownEarlierRow));
+    }
+
+    @Test
+    @DisplayName("should leave another version's measurement that names no patient alone when the matched patient is known")
+    void shouldLeaveAnotherVersionsUnownedMeasurement_whenThePatientIsKnown() {
+        // As above: #6171 pinned archiving an earlier version's value that names no patient; the filing
+        // service (#6391) replaces an unowned value only when it is the report's own.
+        Measurement unattributed = new Measurement();
+        unattributed.setDataField("7.7");
+        Measurement otherPatients = new Measurement();
+        otherPatients.setDataField("5.1");
+        otherPatients.setDemographicId(4711);
+        when(measurementDao.findByValue("lab_no", "1111")).thenReturn(java.util.List.of(unattributed, otherPatients));
+        // The report's own earlier row, which names no patient either, is the one that is replaced:
+        // exactly it goes, so "nothing else removed" cannot pass by the archive doing nothing.
+        Measurement ownEarlierRow = new Measurement();
+        ownEarlierRow.setDataField("6.0");
+        when(measurementDao.findByValue("lab_no", "4616")).thenReturn(java.util.List.of(ownEarlierRow));
+        fileForPatient("42");
+
+        verify(measurementDao).batchRemoveAtomically(org.mockito.ArgumentMatchers.argThat(
+                removed -> removed.size() == 1 && removed.get(0) == ownEarlierRow));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"", "   ", "abc", "0", "-7", "4.2"})
+    void shouldHaveNoPatientNumberToCompare_whenTheMatchedPatientIsNotAPositiveWholeNumber(String patientNumber) {
+        assertThat((Integer) ReflectionTestUtils.invokeMethod(Hl7textResultsData.class, "patientNumber", patientNumber))
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"42", " 42 "})
+    void shouldReadThePatientNumber_withoutSurroundingSpaces(String patientNumber) {
+        assertThat((Integer) ReflectionTestUtils.invokeMethod(Hl7textResultsData.class, "patientNumber", patientNumber))
+                .isEqualTo(42);
+    }
+
+    /** Files report 4616 for the given patient number, with versions 1111 and 2222 of it already on the chart. */
+    private void fileForPatient(String patientNumber) {
+        try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,2222,4616");
+            assertThat(fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                    LocalDateTime.parse("2026-03-10T14:00:00"),
+                    () -> Hl7textResultsData.populateMeasurementsTable("4616", patientNumber))).isNotNull();
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4616,2222", "1111,4616,2222", "4616,1111,2222"})
     @DisplayName("should file a correction that sorts before the report it corrects, and archive the original")
     void shouldFileACorrection_whenFewerFinalResultsSortItBeforeTheOriginal(String chain) {
@@ -774,9 +889,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         try (var settings = mockStatic(CarlosProperties.class); var logs = LogCapture.forLogger(Hl7textResultsData.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
-            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn("i");
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn("i");
             assertThat(value.invoke(null, "İ", null)).isNull();
-            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn(".*");
             for (String missing : new String[]{null, "", "DNR"}) assertThat(value.invoke(null, missing, null)).isNull();
             assertThat(value.invoke(null, "1".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1), null)).isNull();
             assertThat(logs.messages()).isEmpty();
@@ -899,7 +1014,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(handler.getTimeStamp(0, 0)).thenReturn(observationTimestamp);
 
         CarlosProperties properties = mock(CarlosProperties.class);
-        when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(filter);
+        if (filter == null) {
+            // The setting is absent: the property store answers with the default it was given.
+            when(properties.getProperty(eq("HL7_LAB_MEASUREMENT_FILTER"), anyString()))
+                    .thenAnswer(invocation -> invocation.getArgument(1));
+        } else {
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn(filter);
+        }
         when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
         Calendar entryCalendar = GregorianCalendar.from(entryTimestamp.atZone(ZoneId.systemDefault()));
 
@@ -985,7 +1106,43 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 "<br />negative | negative",
                 // A signed qualitative result keeps its sign, as it did before (#4613 review).
                 "+ve          | +",
-                "-ve          | -"})
+                "-ve          | -",
+                // A listed word is filed when it is the whole result (#6121).
+                "No           | No",
+                "N            | N",
+                "A            | A",
+                "AB           | AB",
+                "Yes          | Yes",
+                "No growth    | No growth",
+                "Non-reactive | Non-reactive",
+                "Test not performed | Test not performed",
+                "lrg++        | lrg++",
+                // A date that is the whole result is still filed (#6121); "2026 10 09" only through a date
+                // alternative, which the number alternative cannot file whole.
+                "2026/11/01   | 2026/11/01",
+                "2026 10 09   | 2026 10 09",
+                "2026.10.09   | 2026.10.09",
+                "12.05.2026   | 12.05.2026",
+                "2026-1-9     | 2026-1-9",
+                // The skip looks at the shape, not the calendar: a bare date-shaped run that is not a real date is
+                // filed whole, like any run of digits and separators (with text after it, see below, it is skipped).
+                "2026-13-40   | 2026-13-40",
+                "2026-02-30   | 2026-02-30",
+                // Ordinary numbers keep the leading-number rule (#6121 skips only a leading date), also when a
+                // date or another number follows: a date form uses the same separator twice.
+                "6.5 2026-10-09 | 6.5",
+                "5.2 2026/10/09 repeat | 5.2",
+                "2.5 1500 mL  | 2.5",
+                "1.1 1000 IU  | 1.1",
+                "4.5 2026 ref | 4.5",
+                "10/10 1000 x | 10/10",
+                "1000 1.5 x   | 1000",
+                "5.6 mmol/L   | 5.6",
+                "120/80 mmHg  | 120/80",
+                "1.5-2.0      | 1.5-2.0",
+                "100,000      | 100,000",
+                "3.14159      | 3.14159",
+                "1:1280       | 1:1280"})
         void shouldFileValueTheLabSent_whenShippedFilterMatchesResult(String result, String expected) throws IOException {
             Measurement measurement = fileResult(result, shippedFilter(), OBSERVED, ENTERED);
 
@@ -1000,6 +1157,29 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
+        /**
+         * A listed word or a date counts only as the whole result (#6121). Matched at the start of a longer result, a
+         * word filed an answer the lab did not give: "No organisms seen" as "No", "N/A" as "N", blood group
+         * "A positive" as "A". Matched anywhere, a date filed the date instead of the lab's answer:
+         * "Negative 2026-10-09" as "2026-10-09". A result that starts with a date and goes on ("2026-10-09 repeat") is
+         * not a date either.
+         */
+        @ParameterizedTest(name = "[{0}] is not filed")
+        @CsvSource(delimiter = '|', value = {"No organisms seen", "N/A", "A positive", "Negative for malignancy",
+                "Positive for E. coli", "Normal flora", "Moderate growth", "No growth after 48 hours", "Yes - see report",
+                "Negative 2026-10-09", "Collected 2026-10-09", "Positive (2026-10-09)", "Positive, repeat 2026/11/01",
+                // A result that starts with a date and goes on is not a date (#6121).
+                "2026-10-09 repeat", "12/05/2026 see note", "2026 10 09 repeat", "2026-10-09T10:30", "01/02/2026 (approx)",
+                "2026/10/09 x", "9.5.2026 x", "12.05.2026 x", "9 5 2026 x",
+                // The shape decides, not the calendar: an out-of-range date with more text after it is skipped too.
+                "2026-13-40 repeat", "2026-02-30 repeat",
+                // Nor is a date with spaces or a month name filed as its first part when no date alternative takes it.
+                "10 12 2026", "9 5 2026", "2026 10 9", "09-Oct-2026", "09-Oct-2026 x", "9 October 2026"})
+        void shouldNotFilePartOfTheResult_whenAWordOrDateIsNotTheWholeResult(String result) throws IOException {
+            assertThat(fileResult(result, shippedFilter(), OBSERVED, ENTERED)).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
         @Test
         void shouldSkipMeasurement_whenShippedFilterMatchesRunLongerThanDataField() throws IOException {
             // Five lines of 80 dashes with their <br /> markers removed: no longer cut to "----", and too long to file.
@@ -1009,6 +1189,214 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
+    }
+
+    private static String encoded(String message) {
+        return java.util.Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextMessage delivery(int id, String type, String body) {
+        var delivery = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        ReflectionTestUtils.setField(delivery, "id", id);
+        delivery.setType(type);
+        delivery.setBase64EncodedeMessage(body);
+        return delivery;
+    }
+
+    @ParameterizedTest(name = "second delivery {0}")
+    @CsvSource({"absent, Missing", "from another lab, Incomplete", "without a message, Incomplete"})
+    void shouldRefuseTheOntarioHistory_whenADeliveryCannotBeCompared(String second, String refusal) {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var reports = new java.util.ArrayList<>(List.of(delivery(101, "ExcellerisON", encoded("OBX|1"))));
+        if (second.equals("from another lab")) reports.add(delivery(102, "CML", encoded("OBX|1")));
+        if (second.equals("without a message")) reports.add(delivery(102, "ExcellerisON", null));
+        when(messages.findByIds(List.of(101, 102))).thenReturn(reports);
+
+        assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "102"}, false, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(refusal + " Ontario report in version history");
+    }
+
+    @Test
+    void shouldRefuseTheOntarioHistory_whenALabNumberIsMalformed() {
+        assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "x"}, false, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Malformed lab number in Ontario version history")
+                .hasCauseInstanceOf(NumberFormatException.class);
+    }
+
+    @Test
+    void shouldKeepShortSegments_whenComparingOntarioReports() {
+        // A bare "MSH" and a header too short to hold MSH-7 and MSH-10 are compared as written; an empty line is not.
+        String shortHeader = "MSH|^~\\&|SYNTHETIC";
+
+        assertThat(Hl7textResultsData.ontarioReportIdentity(encoded("MSH\r\r" + shortHeader + "\rOBX|1")))
+                .isEqualTo("MSH\r" + shortHeader + "\rOBX|1\r");
+    }
+
+    private static List<?> filedFrom(String type, String result, String identifier, String name, String status) {
+        var report = mock(MessageHandler.class);
+        when(report.getMsgType()).thenReturn(type);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(1);
+        when(report.getOBXResult(0, 0)).thenReturn(result);
+        when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+        when(report.getOBXName(0, 0)).thenReturn(name);
+        when(report.getOBXResultStatus(0, 0)).thenReturn(status);
+        when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+        var properties = mock(CarlosProperties.class);
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", "42");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}: result [{1}] code [{2}] name [{3}] status {4}")
+    @CsvSource({"ExcellerisON, '', GLU, Glucose, F", "ExcellerisON, DNR, GLU, Glucose, F",
+            "ExcellerisON, 4.3, GLU, Glucose, DNS", "ExcellerisON, 4.3, '', '', F", "CML, 4.3, GLU, '', F"})
+    void shouldSkipAResult_whenItIsEmptyWithheldOrUnnamed(String type, String result, String identifier, String name,
+            String status) {
+        assertThat(filedFrom(type, result, identifier, name, status)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}: code [{1}] name [{2}]")
+    @CsvSource(value = {"ExcellerisON, GLU, ''", "CML, GLU, NIL"}, nullValues = "NIL")
+    void shouldFileAResult_whenItsNameIsAbsentOrAnOntarioCodeStandsIn(String type, String identifier, String name) {
+        assertThat(filedFrom(type, "4.3", identifier, name, "F")).hasSize(1);
+    }
+
+    private List<?> filedWithMappingByName(String type, String identifier, String name) {
+        var report = mock(MessageHandler.class);
+        when(report.getMsgType()).thenReturn(type);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(1);
+        when(report.getOBXResult(0, 0)).thenReturn("4.3");
+        when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+        when(report.getOBXName(0, 0)).thenReturn(name);
+        when(report.getOBXResultStatus(0, 0)).thenReturn("F");
+        when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("true");
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", "42");
+        }
+    }
+
+    @Test
+    void shouldLookUpTheOntarioFlowsheetByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("ExcellerisON", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findOntarioFlowsheet("GLU", "Glucose", false);
+        verify(mappings, never()).findMeasurements(any(), any(), any());
+    }
+
+    @Test
+    void shouldLookUpTheFlowsheetMappingByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("CML", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findMeasurements("FLOWSHEET", "GLU", "Glucose");
+        verify(mappings, never()).findOntarioFlowsheet(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ExcellerisON", "CML"})
+    void shouldFileANamedResultWithoutAMappingLookup_whenItHasNoCode(String type) {
+        // A result with a name but no observation code has nothing to map by: it is filed untyped, unlooked-up.
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName(type, "  ", "Glucose")).hasSize(1);
+        verifyNoInteractions(mappings);
+    }
+
+    @Test
+    @DisplayName("should not look up filler order siblings when the one CLS match is not the selected report's own row")
+    void shouldSkipTheFillerLookup_whenTheOneClsMatchIsAnotherReport() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        // singletonList: List.of(oneArray) would spread the array into the list's elements.
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(
+                new Object[]{infoOf(30, "GTT-1"), infoOf(20, "GTT-1")}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("30");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextInfo ontarioReport(int labNumber, String facility,
+            String healthNumber, String obrDate) {
+        var info = infoOf(labNumber, null);
+        info.setSendingFacility(facility);
+        info.setHealthNumber(healthNumber);
+        info.setObrDate(obrDate);
+        return info;
+    }
+
+    private void routeOntarioReport(int labNumber, Integer... patients) {
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routings.findByLabNoAndLabType(labNumber, PatientLabRoutingDao.HL7)).thenReturn(
+                java.util.Arrays.stream(patients).map(patient -> new PatientLabRouting(labNumber, "HL7", patient)).toList());
+    }
+
+    private String ontarioChainOf(int selectedLab, java.util.function.IntPredicate includeReport,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo selected,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo... candidates) {
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("ExcellerisON");
+        when(messages.find(selectedLab)).thenReturn(message);
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(selectedLab)).thenReturn(java.util.Arrays.stream(candidates)
+                .map(candidate -> new Object[]{candidate, selected}).toList());
+        return Hl7textResultsData.getMatchingLabs(String.valueOf(selectedLab), includeReport);
+    }
+
+    @Test
+    @DisplayName("should chain an Ontario report only with the same lab's reports for the same patient")
+    void shouldChainOnlyTheSameLabsReportsForThePatient_whenTheSelectedReportHasAHealthNumber() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(20, "LAB-A", "9123456781", date);
+        routeOntarioReport(20, 42);
+        // 24 and 25 reach the chart by routing only; 26 has no route, 27 a route without a patient, 28 patient 0,
+        // 29 two patients: none of those four is "the same chart".
+        routeOntarioReport(24, 42);
+        routeOntarioReport(25, 43);
+        routeOntarioReport(27, (Integer) null);
+        routeOntarioReport(28, 0);
+        routeOntarioReport(29, 42, 43);
+
+        String chain = ontarioChainOf(20, version -> version != 30, selected,
+                selected,
+                ontarioReport(21, "LAB-B", "9123456781", date),   // another lab
+                ontarioReport(22, "LAB-A", "9123456781AB", date), // the same health number, with a version code
+                ontarioReport(23, "LAB-A", "9123456782", date),   // another patient's health number
+                ontarioReport(24, "LAB-A", null, date),
+                ontarioReport(25, "LAB-A", "UNKNOWN", date),
+                ontarioReport(26, "LAB-A", "", date),
+                ontarioReport(27, "LAB-A", "", date),
+                ontarioReport(28, "LAB-A", "", date),
+                ontarioReport(29, "LAB-A", "", date),
+                ontarioReport(30, "LAB-A", "9123456781", date),   // excluded by the caller
+                ontarioReport(31, "LAB-A", "9123456781", "2025-09-01 07:00:00")); // a recycled accession, months older
+
+        assertThat(chain).isEqualTo("20,22,24");
+    }
+
+    @Test
+    @DisplayName("should keep an Ontario report without a health number or chart out of every other chain")
+    void shouldChainNoOtherReport_whenTheSelectedReportHasNeitherHealthNumberNorChart() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(40, "LAB-A", " ", date);
+        routeOntarioReport(41, 42);
+
+        assertThat(ontarioChainOf(40, version -> true, selected,
+                selected, ontarioReport(41, "LAB-A", "9123456781", date), ontarioReport(42, "LAB-A", null, date)))
+                .isEqualTo("40");
     }
 
     private static String shippedFilter() throws IOException {
