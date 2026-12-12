@@ -37,7 +37,7 @@
  * stays strict.
  */
 const h = require('./lib/playwright-harness');
-const {runWorkflow} = require('./lib/workflow-session');
+const {runWorkflow, expectValue} = require('./lib/workflow-session');
 const {waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
 
 const TOTAL = 45;
@@ -151,6 +151,20 @@ async function workflow(s) {
     throbber: (() => { const el = document.getElementById('notesLoading'); return el && el.offsetParent !== null; })(),
     paneText: document.getElementById('encMainDiv').innerText,
   }));
+  // All five windows edit the same patient's note. Closing a window sends its release
+  // asynchronously. Wait for that release before opening the next editor, or the old
+  // window can release the new editor's lock while the test is paging through notes.
+  const editorLocks = `SELECT COUNT(*) FROM casemgmt_note_lock
+    WHERE demographic_no=${patient} AND provider_no=${q(provider)}`;
+  async function reopenChart(previous) {
+    await expectValue(sql, editorLocks, '1', 'The open chart did not hold its note lock');
+    await Promise.all([
+      previous.waitForEvent('close', {timeout: 20000}),
+      previous.close({runBeforeUnload: true}),
+    ]);
+    await expectValue(sql, editorLocks, '0', 'The previous chart did not release its note lock');
+    return s.chart();
+  }
   const firstPage = async chart => {
     await chart.waitForFunction(m => {
       const pane = document.getElementById('encMainDiv');
@@ -268,8 +282,7 @@ async function workflow(s) {
   });
 
   await s.step('a 200 page that is not the fragment is taken back out of the pane and paging goes on', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     let faked = false;
     await chart.route(NOTES_ROUTE, async route => {
@@ -295,8 +308,7 @@ async function workflow(s) {
   });
 
   await s.step('a persistent 500 is retried only three times, then the poll stops and nothing is inserted into the pane', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     seen = [];
     await chart.route(NOTES_ROUTE, async route => {
@@ -357,8 +369,7 @@ async function workflow(s) {
   });
 
   await s.step('a failed Load All Notes shows the indicator and can simply be clicked again', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     let failed = false;
     seen = [];
@@ -398,8 +409,7 @@ async function workflow(s) {
   });
 
   await s.step('a note save re-renders the fragment and paging starts over, so no batch is skipped', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     const requestedOffsets = [];
     chart.on('request', request => {
       if (!NOTES_ROUTE(new URL(request.url()))) return;
@@ -427,12 +437,14 @@ async function workflow(s) {
     // The pagination state lives in the page script; the fragment the save renders into #notCPP
     // must start it over or the next scroll to the top asks for the third batch and the second,
     // just replaced, is never shown again.
+    await expectValue(sql, editorLocks, '1', 'The reopened chart did not hold its note lock before saving');
     await chart.locator('textarea[name="caseNote_note"]').fill(`${marker} reload probe`);
     const saveIndex = requestedOffsets.length;
-    await Promise.all([
+    const [saveResponse] = await Promise.all([
       chart.waitForResponse(r => NOTE_SAVE_ROUTE(new URL(r.url())) && r.request().method() === 'POST', {timeout: 20000}),
       chart.locator('#saveImg').click(),
     ]);
+    h.assert(saveResponse.ok(), `The chart note save returned HTTP ${saveResponse.status()} before paging reset`);
     await chart.waitForFunction(({m, want}) => {
       // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
       // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
