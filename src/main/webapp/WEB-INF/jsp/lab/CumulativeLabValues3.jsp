@@ -257,7 +257,7 @@
         .lab-result-value {
             display: inline-block;
             max-inline-size: 24ch;
-            overflow-wrap: anywhere;
+            overflow-wrap: break-word;
             vertical-align: top;
         }
         /* Section-header rows (e.g. "Hematology") */
