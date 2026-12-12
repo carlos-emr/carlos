@@ -3,22 +3,24 @@
 // CARLOS_PORTAL_PROMPT_RENDER_DIR points at its captured output. PORTAL_OFF_REQUESTS=1
 // is the negative-control expectation on the unpatched baseline; omit it for the fix.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
-const captures = process.env.CARLOS_PORTAL_PROMPT_RENDER_DIR;
-assert(captures, 'CARLOS_PORTAL_PROMPT_RENDER_DIR is required');
-const fragments = {
-  off: fs.readFileSync(path.join(captures, 'portal-off.html'), 'utf8'),
-  enabled: fs.readFileSync(path.join(captures, 'portal-enabled.html'), 'utf8'),
-};
-const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/portalBookingPrompt.js'));
-const calls = { off: 0, enabled: 0 };
-const unexpected = [];
-(async () => {
-  const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
+const { launchBrowser, runCheck } = require('./lib/playwright-harness');
+
+async function run() {
+  const captures = process.env.CARLOS_PORTAL_PROMPT_RENDER_DIR;
+  assert(captures, 'CARLOS_PORTAL_PROMPT_RENDER_DIR is required');
+  const fragments = {
+    off: fs.readFileSync(path.join(captures, 'portal-off.html')),
+    enabled: fs.readFileSync(path.join(captures, 'portal-enabled.html')),
+  };
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/portalBookingPrompt.js'));
+  const calls = { off: 0, enabled: 0 };
+  const unexpected = [];
+  const requests = { off: [], enabled: [] };
+  const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH }, { logoutOnClose: false });
   try {
-    const requests = { off: [], enabled: [] };
     async function fixturePage(view) {
       const context = await browser.newContext({ serviceWorkers: 'block' });
       // Intercept HTTP(S); only this fixed origin and the explicit routes below are served.
@@ -67,8 +69,23 @@ const unexpected = [];
     assert.equal(requests.enabled.length, 1, 'enabled panel requests');
     assert.equal(calls.enabled, 1, 'enabled valid panel POST');
     assert.deepEqual(unexpected, [], 'unexpected network requests');
-    console.log(`PASS rendered portal panel: off=${requests.off.length}, enabled=${requests.enabled.length}`);
   } finally {
     await browser.close();
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  console.log(`Rendered portal panel: off=${requests.off.length}, enabled=${requests.enabled.length}`);
+  const proofPath = process.env.CARLOS_PORTAL_PROMPT_BROWSER_PROOF;
+  if (proofPath) {
+    fs.writeFileSync(proofPath, JSON.stringify({
+      invocation: process.env.CARLOS_PORTAL_PROMPT_RENDER_INVOCATION,
+      province: process.env.CARLOS_PORTAL_PROMPT_RENDER_PROVINCE,
+      captures: Object.fromEntries(Object.entries(fragments)
+        .map(([view, bytes]) => [view, createHash('sha256').update(bytes).digest('hex')])),
+      disabledRequests: requests.off.length,
+      enabledRequests: requests.enabled.length,
+      enabledValidPosts: calls.enabled,
+    }) + '\n', { flag: 'wx', mode: 0o600 });
+  }
+}
+
+runCheck({ name: 'portal-booking-prompt-rendered', run })
+  .catch(error => { console.error(error); process.exitCode = 1; });

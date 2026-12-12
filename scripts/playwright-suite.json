@@ -19360,6 +19360,28 @@
       "timeoutSec": 120
     },
     {
+      "name": "portal-booking-prompt-rendered",
+      "script": "scripts/portal-booking-prompt-rendered-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "manual": true,
+      "env": [
+        "CARLOS_PORTAL_PROMPT_RENDER_DIR",
+        "CHROME_PATH"
+      ],
+      "envSet": {
+        "PORTAL_OFF_REQUESTS": "0"
+      },
+      "fixtures": "Export CARLOS_PORTAL_PROMPT_RENDER_DIR pointing to a fresh directory. Run mvn -Dgroups= -Dtest=PortalBookingPromptJspIntegrationTest test to capture portal-off.html and portal-enabled.html through Jasper.",
+      "notes": "Run the two synthetic renders in local Chromium with node scripts/run-playwright-suite.js --only portal-booking-prompt-rendered. It intercepts requests locally and expects zero disabled requests and one enabled panel POST. CHROME_PATH is optional. PORTAL_OFF_REQUESTS=1 is only for direct invocation against the historical negative control."
+    },
+    {
       "name": "report-typed-queries",
       "script": "scripts/report-typed-queries-playwright-checks.js",
       "tiers": [

@@ -940,6 +940,7 @@
       "area": "Profile, locale, dialogs and browser matrix",
       "sources": [
         "scripts/run-playwright-suite.js",
+        "scripts/ci/portal_booking_rendered.py",
         "scripts/ci/run-browser-process-oracle.py",
         "scripts/ci/node_case_inventory.py",
         "scripts/ci/test_node_case_inventory.py",
@@ -965,6 +966,7 @@
         "packaged-profile-multisite",
         "packaged-profile-no-pin",
         "packaged-profile-private-consent",
+        "portal-booking-rendered",
         "manual-shared-outcomes-launch",
         "browser-process-oracle",
         "packaged-profile-first-nations",
@@ -7718,6 +7720,44 @@
         "{run}/browser.xml"
       ],
       "requireLockedChromium": true
+    },
+    {
+      "id": "portal-booking-rendered",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "selection": [
+        "portal-booking-prompt-rendered"
+      ],
+      "requiresExecutables": [
+        "mvn",
+        "node"
+      ],
+      "runtimeConstraints": {
+        "java": "25",
+        "node": "22",
+        "npm": "10.9.9"
+      },
+      "timeoutSeconds": 2100,
+      "command": [
+        "python3",
+        "scripts/ci/portal_booking_rendered.py",
+        "--profile",
+        "{profile}",
+        "--output",
+        "{run}/portal-booking-rendered.json"
+      ],
+      "resultContract": {
+        "file": "portal-booking-rendered.json",
+        "assertions": [
+          "candidate-and-province-bound",
+          "fresh-jasper-renders",
+          "strict-browser-result",
+          "portal-request-counts"
+        ]
+      }
     },
     {
       "id": "manual-jasper-production",
