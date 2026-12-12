@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.6124031007752,
+    "branches": 94.44444444444444,
+    "sourceBlob": "c82cb492045b56359ae35298d1c9c850d2b48228"
+  },
+  "evidenceSha256": "723d1f7b2dac91814e654965f823cb9468b743efdca44287ea224685f9ad7dc6"
+}
