@@ -44,10 +44,11 @@ class HtmlTeleplanHelperUnitTest {
     void shouldLabelCorrectionIdentifiersAsLocal_whenRenderingBothReportHeaders() {
         for (String header : List.of(HtmlTeleplanHelper.htmlNewProviderSection("12345", new java.util.Date()),
                 HtmlTeleplanHelper.htmlContentHeaderGen("12345", "20261212", ""))) {
-            assertThat(header).contains("align='left' class='bodytext'>LOCAL ID</td>").doesNotContain(">SEQUENCE</td>");
+            assertThat(header).contains("style='padding-right:0.75em'>DX3</td>",
+                    "align='left' class='bodytext'>LOCAL ID</td>").doesNotContain(">SEQUENCE</td>");
         }
-        assertThat(HtmlTeleplanHelper.htmlLine("17", "42", "TEST", "", "", "", "", "", "", ""))
-                .contains("billingmaster_no=0000017", ">0000017</td>");
+        assertThat(HtmlTeleplanHelper.htmlLine("17", "42", "TEST", "", "", "", "", "", "", "12345"))
+                .contains("billingmaster_no=0000017", "style='padding-right:0.75em'>12345</td>", ">0000017</td>");
     }
 
     @Test
