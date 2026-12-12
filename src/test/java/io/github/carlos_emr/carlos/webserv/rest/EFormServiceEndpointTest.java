@@ -234,11 +234,24 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             doThrow(new EFormInstanceService.InstanceAccessDeniedException("missing required sec object (_eform)"))
                 .when(mockInstanceService).delete(any(), eq(5));
 
-            for (Response response : List.of(request().path("/eform/instance/5").get(),
-                    request().path("/eform/instance/5").put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}")),
-                    request().path("/eform/instance/5").delete())) {
-                assertThat(response.getStatus()).isEqualTo(404);
-                assertThat(response.readEntity(String.class)).contains("EForm instance not found");
+            when(mockInstanceService.get(any(), eq(9)))
+                .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
+            when(mockInstanceService.revise(any(), eq(9), any(), any(), any()))
+                .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
+            doThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND))
+                .when(mockInstanceService).delete(any(), eq(9));
+
+            for (int fdid : List.of(5, 9)) {
+                String path = "/eform/instance/" + fdid;
+                for (Response response : List.of(request().path(path).get(),
+                        request().path(path).put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}")),
+                        request().path(path).delete())) {
+                    assertThat(response.getStatus()).isEqualTo(404);
+                    var json = responseJson(response);
+                    assertThat(json.at("/status").textValue()).isEqualTo("ERROR");
+                    assertThat(json.at("/error/message").textValue()).isEqualTo("EForm instance not found");
+                    assertThat(json.path("body").isNull() || json.path("body").isMissingNode()).isTrue();
+                }
             }
         }
     }
