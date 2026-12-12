@@ -499,6 +499,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 30 min before meals 1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
             "1000 mg #30 tabs po tid x 7 days | 1 | 1 | 21",
             "1000 mg dispense 30 tabs po tid x 7 days | 1 | 1 | 21",
+            "1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days | 1 | 1 | 84",
             "1000 mg po tid x 7 days (2 tabs) | 1 | 1 | 21",
             "1000 mg 1 tab or 2 tabs po tid x 7 days | 1 | 1 | 21"
         })
@@ -891,8 +892,19 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"7 days", "7d", "3/12"})
+        void shouldLeaveDurationUnspecified_whenOnlyTheFollowUpHasAnInterval(String interval) {
+            var rx = prescriptionWithSpecial("Instill 1 drop OD twice weekly; follow up in " + interval);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        }
+
+        @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
                 "Instill 1 drop OD twice weekly x 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4w; follow up in 7d | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4/52; follow up in 7 days | twice weekly | 8",
                 "Instill 1 drop in the right eye twice a week for 4 weeks | twice weekly | 8",
                 "Instill 1 drop OD twice per week for 4 weeks | twice weekly | 8",
                 "Instill 1 drop OD 2x/week x 4 weeks | twice weekly | 8",
@@ -949,6 +961,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OD 2-3 times daily x 7 days", "1 drop OD two to three times daily x 7 days",
                 "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
                 "3 drops (1 into each eye) BID x 7 days",
+                "Instill a total of 3 drops (1 in each eye) BID x 7 days",
                 "1 drop OU BID QID x 7 days", "1 drop in the left eye BID QID x 7 days",
                 "1 drop OD x 7 days and check pressure twice daily", "1 drop OD x 7 days; recheck pressure daily",
                 "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})

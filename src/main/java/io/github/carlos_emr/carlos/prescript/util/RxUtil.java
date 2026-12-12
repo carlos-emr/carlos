@@ -200,13 +200,14 @@ public class RxUtil {
     private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each|per)\\s+eyes?\\b");
     private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
     private static final String DROP_COUNT = "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b";
-    private static final Pattern LEADING_DROP_TOTAL = Pattern.compile("(?i)(?:a\\s+)?total(?:\\s+of)?\\s+(?=" + DROP_COUNT + ")");
+    private static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
+    private static final Pattern LEADING_DROP_TOTAL = Pattern.compile("(?i)" + DROP_TOTAL_PREFIX + "(?=" + DROP_COUNT + ")");
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     // The first count is an administered total when the second allocates it across both eyes.
     private static final Pattern ALLOCATED_DROPS = Pattern.compile(
-            "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(]*+"
+            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(]*+"
             + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
     private static final String CLARIFY_ALLOCATION = "Check that the total drop count equals the sum of the doses for both eyes.";
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
@@ -1189,8 +1190,12 @@ public class RxUtil {
     }
 
     private static String dosingClause(String instructions) {
+        return dosingClause(instructions, 0);
+    }
+
+    private static String dosingClause(String instructions, int start) {
         Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
-        return otherInstruction.find() ? instructions.substring(0, otherInstruction.start()) : instructions;
+        return otherInstruction.find(start) ? instructions.substring(0, otherInstruction.start()) : instructions;
     }
 
     /**
@@ -1535,13 +1540,11 @@ public class RxUtil {
             takeMax = amountFrequency;
         }
 
-        //calculate the number of pills to have per frequency which is used to calculate the duration later on.
-        //from frequency code we can deduce a duration unit.
-        //check if a durationunit is already specified, if not, use that, if yes, check if they are equal, if not output an warning and use specified.
+        // Follow-up and monitoring intervals do not set the prescription duration.
+        // A supply label can precede the actual schedule, e.g. "dispense 30 tabs po tid x 7 days".
+        String dosing = dosingClause(instructions, Math.max(0, frequencyEnd));
+        String instructionToCheck = checkInstructionStr(dosing, matchedFrequencyPhrase);
         for (String s : durationUnits) {
-            // p(instructions);
-            // p(s);
-            String instructionToCheck = checkInstructionStr(instructions, matchedFrequencyPhrase);
             Pattern p = Pattern.compile(s);
             Matcher m = p.matcher(instructionToCheck);
 
@@ -1566,7 +1569,6 @@ public class RxUtil {
         //match the pattern when there is no space between number and durationUnit.
         if (durationUnitSpec.equals("")) {
             for (String s : durUnits2) {
-                String instructionToCheck = checkInstructionStr(instructions, matchedFrequencyPhrase);
                 Pattern p = Pattern.compile(s);
                 Matcher m = p.matcher(instructionToCheck);
 
@@ -1592,11 +1594,11 @@ public class RxUtil {
         // "x" or "for", so that a dose fraction such as "1/2 tab" or a mixed number is never taken
         // for one. After a date word ("until 11/12", "starting 3/12") the token is a date.
         if (durationUnitSpec.isEmpty()) {
-            Matcher shorthand = SHORTHAND_DURATION.matcher(instructions);
+            Matcher shorthand = SHORTHAND_DURATION.matcher(dosing);
             while (shorthand.find()) {
                 boolean introduced = shorthand.group(1) != null;
                 boolean afterFrequency = frequencyStart >= 0 && shorthand.start(2) > frequencyStart;
-                boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(instructions, shorthand.start(2))));
+                boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(dosing, shorthand.start(2))));
                 if ((introduced || afterFrequency) && !dated) {
                     duration = shorthand.group(2);
                     durationUnitSpec = switch (shorthand.group(3)) {

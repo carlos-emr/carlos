@@ -490,7 +490,7 @@ public class LabMeasurementFilingService {
         var affected = new java.util.TreeSet<>(priorPatients);
         affected.add(destination);
         for (int patient : affected) {
-            Integer anchor = patient == destination ? selected : formerVersions.stream()
+            Integer anchor = patient == destination ? Integer.valueOf(selected) : formerVersions.stream()
                     .filter(version -> liveRouteMatches(version, patient)).findFirst().orElse(null);
             var replaced = new LinkedHashSet<String>();
             formerVersions.forEach(version -> replaced.add(version.toString()));

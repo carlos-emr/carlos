@@ -451,6 +451,25 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldClearTheFormerChart_whenItsOnlyDynacareReportMoves() {
+        secondPatient = tx.execute(status -> createPatient("Destination"));
+        int glucose = ingestDynacare(dynacareReading("ONLY", "QAGLU^Glucose", "12")
+                .replace("|3-8|N|", "|3-8|H|"), patient);
+        assertThat(filed()).containsExactly("12");
+        assertThat(filedFor(secondPatient)).isEmpty();
+
+        tx.executeWithoutResult(status -> {
+            var locked = filing.lockDynacareMove(infos.findLabId(glucose));
+            patients.findByLabNoAndLabTypeForUpdate(glucose, "HL7").getFirst().setDemographicNo(secondPatient);
+            filing.rebuildDynacareMove(locked, glucose, List.of(glucose), Set.of(patient), secondPatient);
+        });
+
+        assertThat(filed()).isEmpty();
+        assertThat(filedFor(secondPatient)).containsExactly("12");
+        assertThat(infos.findLabId(glucose).getResultStatus()).isEqualTo("A");
+    }
+
+    @Test
     void shouldRebuildBothCharts_whenAFullyFiledDynacarePartMoves() {
         secondPatient = tx.execute(status -> createPatient("Destination"));
         int glucose = ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "12")
