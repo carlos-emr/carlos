@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.fax.provider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.InetSocketAddress;
@@ -23,6 +24,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
+import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.fax.core.FaxSender;
@@ -30,8 +32,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,11 +44,17 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
     @Autowired private FaxJobDao jobs;
 
     @ParameterizedTest
-    @NullSource // Connection closed after upload, before the response headers.
-    @ValueSource(strings = {"{", "{\"Status\":\"Success\"}"})
+    @CsvSource(delimiter = '|', value = {
+            "200 |", // Connection closed after upload, before the response headers.
+            "200 | {",
+            "200 | {\"Status\":\"Success\"}",
+            "202 | Accepted",
+            "502 | Bad Gateway",
+            "504 | Gateway Timeout"
+    })
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldDispatchOnlyOnceAcrossTwoPolls_whenSRFaxDoesNotConfirmTheUpload(
-            String reply, @TempDir Path directory) throws Exception {
+            int status, String reply, @TempDir Path directory) throws Exception {
         var accounts = mock(FaxConfigDao.class);
         var config = mock(FaxConfig.class);
         String line = "4165550177";
@@ -66,14 +73,15 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
                 uploads.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 if (reply != null) {
                     byte[] body = reply.getBytes(StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.sendResponseHeaders(status, body.length);
                     exchange.getResponseBody().write(body);
                 }
             }
         });
         var client = new SRFaxProviderClient("http://127.0.0.1:" + server.getAddress().getPort() + "/");
         when(factory.getClient(config)).thenReturn(client);
-        var sender = new FaxSender(accounts, jobs, mock(FaxClientLogDao.class), factory);
+        var logs = mock(FaxClientLogDao.class);
+        var sender = new FaxSender(accounts, jobs, logs, factory);
 
         FaxJob job = new FaxJob();
         job.setStatus(FaxJob.STATUS.WAITING);
@@ -85,6 +93,8 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
         job.setStamp(new Date());
         Files.writeString(directory.resolve(job.getFile_name()), "abc");
         jobs.persist(job);
+        var audit = new FaxClientLog();
+        when(logs.findClientLogbyFaxId(job.getId())).thenReturn(audit);
         try (var properties = mockStatic(CarlosProperties.class)) {
             server.start();
             var settings = mock(CarlosProperties.class);
@@ -100,6 +110,8 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
 
             assertThat(uploads).singleElement().asString().endsWith("&sFileContent_1=YWJj");
             assertThat(jobs.find(job.getId()).getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            verify(logs).merge(audit);
+            assertThat(audit.getResult()).isEqualTo("UNKNOWN");
         } finally {
             server.stop(0);
             jobs.remove(job);

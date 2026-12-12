@@ -41,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -103,6 +104,24 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
                     assertThat(failure.isTransient()).isFalse();
                 });
         assertThat(recordedBody).contains("sFileContent_1=");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"202,true", "204,true", "408,true", "500,true", "502,true", "503,true", "504,true",
+            "400,false", "401,false", "403,false", "429,false"})
+    void shouldDistinguishHttpRejectionsFromUnconfirmedUploads_whenSending(int status, boolean unknown,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "abc");
+        responseStatus = status;
+        responseBody = "";
+
+        assertThatThrownBy(() -> client.postDocument(localEndpoint, java.util.List.of(), file, null))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.getHttpStatus()).isEqualTo(status);
+                    assertThat(failure.isOutcomeUnknown()).isEqualTo(unknown);
+                    assertThat(failure.isTransient()).isFalse();
+                });
+        assertThat(recordedBody).endsWith("sFileContent_1=YWJj");
     }
 
     @Test

@@ -675,8 +675,14 @@ public class SRFaxProviderClient implements FaxProviderClient {
                 FaxResponseStream.abortOnClose(response);
                 int statusCode = response.getCode();
                 if (statusCode != HttpStatus.SC_OK) {
-                    throw new FaxProviderException("SRFax API returned HTTP " + statusCode +
-                            ": " + response.getReasonPhrase(), statusCode);
+                    String message = "SRFax API returned HTTP " + statusCode + ": " + response.getReasonPhrase();
+                    // A gateway can time out after the service has queued the document. Even
+                    // HTTP 202 without a trackable job must go through delivery verification.
+                    if (request instanceof FaxDocumentEntity document && document.hasStartedWriting()
+                            && !isDefiniteRejection(statusCode)) {
+                        throw FaxProviderException.unconfirmedSend(message, statusCode);
+                    }
+                    throw new FaxProviderException(message, statusCode);
                 }
 
                 HttpEntity entity = response.getEntity();
@@ -697,6 +703,11 @@ public class SRFaxProviderClient implements FaxProviderClient {
             }
             throw new FaxProviderException("SRFax API communication failure", e, FaxProviderException.isTransientNetworkCause(e));
         }
+    }
+
+    private static boolean isDefiniteRejection(int status) {
+        return status >= HttpStatus.SC_BAD_REQUEST && status < HttpStatus.SC_INTERNAL_SERVER_ERROR
+                && status != HttpStatus.SC_REQUEST_TIMEOUT;
     }
 
     /**

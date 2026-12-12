@@ -56,8 +56,17 @@ public class FaxProviderException extends Exception {
      * @param httpStatus int the HTTP status code returned by the provider (for example 401 or 403)
      */
     public FaxProviderException(String message, int httpStatus) {
+        this(message, httpStatus, false);
+    }
+
+    /** The gateway responded, but the status does not say whether the provider queued the fax. */
+    static FaxProviderException unconfirmedSend(String message, int httpStatus) {
+        return new FaxProviderException(message, httpStatus, true);
+    }
+
+    private FaxProviderException(String message, int httpStatus, boolean unconfirmedSend) {
         super(message);
-        this.unconfirmedSend = false;
+        this.unconfirmedSend = unconfirmedSend;
         this.transientError = false;
         this.httpStatus = httpStatus;
     }
