@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/archive/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+    "tests": [
+      "PhoneOriginalWriterIntegrationTest",
+      "PhoneSchemaMariaDbIntegrationTest"
+    ]
+  },
+  "sourceBlob": "56c45f5a7923440140e6800b60efadf74387d2cc",
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

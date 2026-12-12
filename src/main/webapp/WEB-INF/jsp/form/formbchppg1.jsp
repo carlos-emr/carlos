@@ -577,7 +577,7 @@
                             </td>
                             <td><fmt:message key='form.bchp.tel'/></td>
                             <td><input type="text" name="pg1_phone" id="pg1_phone"
-                                       style="width: 100%" size="15" maxlength="15"
+                                       style="width: 100%" size="15" maxlength="40"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_phone", "")) %>" @oscar.formDB/>
                             </td>
                         </tr>
@@ -590,7 +590,7 @@
                             <td><fmt:message key='form.bchp.tel'/></td>
                             <td><input type="text" name="pg1_emergContactPhone"
                                        id="pg1_emergContactPhone" style="width: 100%" size="15"
-                                       maxlength="15"
+                                       maxlength="40"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_emergContactPhone", "")) %>"
                                        @oscar.formDB/></td>
                         </tr>
@@ -611,7 +611,7 @@
                             </td>
                             <td><fmt:message key='form.bchp.tel'/></td>
                             <td><input type="text" name="pg1_mdPhone" id="pg1_mdPhone"
-                                       style="width: 100%" size="15" maxlength="15"
+                                       style="width: 100%" size="15" maxlength="40"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_mdPhone", "")) %>" @oscar.formDB/>
                             </td>
                         </tr>

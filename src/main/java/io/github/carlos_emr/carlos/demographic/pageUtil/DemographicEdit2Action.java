@@ -479,6 +479,15 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("providerDao", providerDao);
 
+        if (request.getAttribute("phoneMessagesByInput") != null) {
+            request.setAttribute("patientPhoneEdit", true);
+            String submitted = request.getParameter(DemographicEditVersion.PARAMETER);
+            if (DemographicEditVersion.isPresent(submitted)) {
+                // A concurrent change after the initial refusal still requires a stale-edit decision.
+                request.setAttribute("demographicEditVersion", submitted);
+            }
+            return "phonePostback";
+        }
         return SUCCESS;
     }
 }

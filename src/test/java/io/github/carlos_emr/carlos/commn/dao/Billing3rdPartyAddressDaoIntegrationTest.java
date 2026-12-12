@@ -56,6 +56,20 @@ public class Billing3rdPartyAddressDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private Billing3rdPartyAddressDao dao;
 
+    @Test
+    void shouldCompareOnlyNumberPrefixes_whenSearchingTheBillingDirectory() throws Exception {
+        Billing3rdPartyAddress row = new Billing3rdPartyAddress();
+        EntityDataGenerator.generateTestDataForModelClass(row);
+        row.setTelephone("604-555-0199");
+        row.setFax("604-555-0188");
+        dao.persist(row);
+        dao.flush();
+        assertThat(dao.findAddresses("telephone", "id", "(604) 555", "0", "10")).contains(row);
+        assertThat(dao.findAddresses("fax", "id", "+16045550188", "0", "10")).contains(row);
+        assertThat(dao.findAddresses("telephone", "id", "5550199", "0", "10")).doesNotContain(row);
+        assertThat(dao.findAddresses("fax", "id", "%", "0", "10")).isEmpty();
+    }
+
     @Nested
     @DisplayName("create tests")
     @Tag("create")

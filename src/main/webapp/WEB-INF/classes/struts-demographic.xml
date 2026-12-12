@@ -132,11 +132,13 @@
 
         <action name="demographic/DemographicEdit"
                 class="demographicEdit2Action">
+            <result name="phonePostback">/WEB-INF/jsp/demographic/phonePostback.jsp</result>
             <result name="success">/WEB-INF/jsp/demographic/edit.jsp</result>
         </action>
 
         <action name="demographic/DemographicAdd"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2Action">
+            <result name="phonePostback">/WEB-INF/jsp/demographic/phonePostback.jsp</result>
             <result name="success">/WEB-INF/jsp/demographic/add.jsp</result>
         </action>
 
@@ -153,6 +155,7 @@
 
         <action name="demographic/DemographicUpdate"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2Action">
+            <result name="phoneError" type="chain">demographic/DemographicEdit</result>
             <result name="success">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
             <result name="duplicate">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
             <result name="validationError">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
@@ -164,6 +167,7 @@
 
         <action name="demographic/DemographicAddRecord"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2Action">
+            <result name="phoneError" type="chain">demographic/DemographicAdd</result>
             <result name="success">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
             <result name="duplicate">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
             <result name="validationError">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>

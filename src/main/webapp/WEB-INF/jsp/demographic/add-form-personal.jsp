@@ -91,7 +91,6 @@
     String prefillCity          = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_city"));
     String prefillProvince      = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_province"));
     String prefillPostal        = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_postal"));
-    String prefillPhone         = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_phone"));
     String prefillSex           = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_sex")).toUpperCase();
     String prefillYearOfBirth   = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_year_of_birth"));
     String prefillMonthOfBirth  = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_month_of_birth"));
@@ -694,36 +693,39 @@
                         </div>
 
                         <div class="row mb-2 align-items-center">
+                            <input type="hidden" name="phonePreferenceControls" value="true"/>
                             <div class="col-sm-2 text-end" id="phoneLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
+                                <label for="phone" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" id="phone" name="phone" class="form-control"
-                                           onBlur="formatPhoneNum(this)"
-                                           value="<carlos:encode value='<%= prefillPhone.isEmpty() ? props.getProperty("phoneprefix", "905-") : prefillPhone %>' context="htmlAttribute"/>">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
-                                    <input type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" id="phone" name="phone" class="form-control"
+                                           value="<carlos:encode value='<%= (String) request.getAttribute("shownHomePhone") %>' context="htmlAttribute"/>">
+                                    <label for="hPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
+                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="homePreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="phoneWorkLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
+                                <label for="phone2" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneWorkCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="phone2" class="form-control" onBlur="formatPhoneNum(this)" value="">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
-                                    <input type="text" name="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone2" id="phone2" class="form-control" value="">
+                                    <label for="wPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
+                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" name="wPhoneExt" id="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="workPreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                         </div>
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="phoneCellLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
+                                <label for="demo_cell" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCellCell">
-                                <input type="text" name="demo_cell" class="form-control" onBlur="formatPhoneNum(this)">
+                                <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell" class="form-control">
+                                    <label class="text-nowrap"><input type="checkbox" name="cellPreferred"/> <fmt:message key="phone.preferred"/></label>
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</label>

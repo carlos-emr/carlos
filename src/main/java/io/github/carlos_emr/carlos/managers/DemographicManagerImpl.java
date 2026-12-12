@@ -619,6 +619,13 @@ public class DemographicManagerImpl implements DemographicManager {
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
                 boolean storedExtension = ext.isPersistent();
+                if (storedExtension && io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("demographicExt", ext.getKey())) {
+                    var existing = demographicExtDao.find(ext.getId());
+                    // Detached merges can fire @PreUpdate even if the visible value was echoed.
+                    if (ext.getKey().equals(existing.getKey()) && Objects.equals(ext.storedValue(), existing.storedValue())
+                            && ext.isHidden() == existing.isHidden() && Objects.equals(ext.getProviderNo(), existing.getProviderNo()))
+                        continue;
+                }
                 updateExtension(loggedInInfo, ext);
                 if (storedExtension) {
                     // A new extension row is inserted as it is saved, but the UPDATE of a stored one
@@ -771,7 +778,7 @@ public class DemographicManagerImpl implements DemographicManager {
         // TODO: this needs a loggedInInfo
         if (ext != null && ext.getId() != null) {
             DemographicExt prevExt = demographicExtDao.find(ext.getId());
-            if (!(ext.getKey().equals(prevExt.getKey()) && Objects.equals(ext.getValue(), prevExt.getValue()))) {
+            if (!(Objects.equals(ext.getKey(), prevExt.getKey()) && Objects.equals(ext.storedValue(), prevExt.storedValue()))) {
                 demographicExtArchiveDao.archiveDemographicExt(prevExt);
             }
         }

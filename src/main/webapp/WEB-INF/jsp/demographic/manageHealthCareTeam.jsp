@@ -404,7 +404,7 @@
                     </c:if>
                     <c:forEach items="${ demographicContactList }" var="demographicContact">
                         <c:set value="internal" var="internal" scope="page"/>
-                        <c:set value="${ demographicContact.details.workPhone }" var="workPhone" scope="page"/>
+                        <c:set value="${ demographicContact.details.workPhoneForDisplay() }" var="workPhone" scope="page"/>
 
                         <tr>
                             <td class="alignRight">

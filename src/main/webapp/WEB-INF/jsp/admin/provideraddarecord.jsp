@@ -72,7 +72,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -99,6 +98,12 @@
         }
     }
     boolean alreadyExists = false;
+    io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm phoneForm =
+            io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm.check(request, true);
+    if (phoneForm.refusal(request, response) != null) {
+        pageContext.forward("/WEB-INF/jsp/common/phoneFormError.jsp");
+        return;
+    }
 %>
 <html>
     <head>
@@ -122,7 +127,7 @@
             int retry = 0;
             String curUser_no = (String) session.getAttribute("user");
 
-            Provider p = new Provider();
+            Provider p = phoneForm.provider();
             p.setProviderNo(request.getParameter("provider_no"));
             p.setLastName(request.getParameter("last_name"));
             p.setFirstName(request.getParameter("first_name"));
@@ -132,15 +137,12 @@
             p.setSex(request.getParameter("sex"));
             p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
             p.setAddress(request.getParameter("address"));
-            p.setPhone(request.getParameter("phone"));
-            p.setWorkPhone(request.getParameter("workphone"));
             p.setEmail(request.getParameter("email"));
             p.setOhipNo(request.getParameter("ohip_no"));
             p.setRmaNo(request.getParameter("rma_no"));
             p.setBillingNo(request.getParameter("billing_no"));
             p.setHsoNo(request.getParameter("hso_no"));
             p.setStatus(request.getParameter("status"));
-            p.setComments(SxmlMisc.createXmlDataString(request, "xml_p"));
             p.setProviderActivity(request.getParameter("provider_activity"));
             p.setPractitionerNo(request.getParameter("practitionerNo"));
             p.setPractitionerNoType(request.getParameter("practitionerNoType"));
@@ -219,7 +221,7 @@
                     isOk = false;
                     alreadyExists = true;
                 } else {
-                    providerDao.saveProvider(p);
+                    phoneForm.save();
                     isOk = true;
                 }
 

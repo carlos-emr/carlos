@@ -54,24 +54,10 @@
 
         <title><fmt:message key="provider.editRxPhone.title"/></title>
 
-        <script type="text/javascript">
-            function validate() {
-                var msg = "<fmt:message key="provider.editRxFax.msgPhoneFormat"/>";
-                var strnum = document.forms[0].elements[0].value;
-                if (strnum.length > 0) {
-                    if (!strnum.match(/^\d{3}-\d{3}-\d{4}$/)) {
-                        alert(msg);
-                        return false;
-                    }
-                }
-
-                return true;
-            }
-        </script>
-
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -91,9 +77,6 @@
                     if (request.getAttribute("status") == null) {
 
                 %>
-                <% if (Boolean.TRUE.equals(request.getAttribute("phoneError"))) { %>
-                    <span style="color:red">Invalid phone/fax number. Use only digits, spaces, and the characters + - ( ) . x (max 40).</span><br/>
-                <% } %>
                 <form action="${pageContext.request.contextPath}/EditPhoneNum" method="post">
 
 			
@@ -114,10 +97,10 @@
                      provider.editRxFax.msgProviderFaxNumber key, which is present in all five
                      locale bundles. --%>
                 <label for="faxNumber"><fmt:message key='provider.editRxFax.msgProviderFaxNumber'/></label>
-                <input type="text" id="faxNumber" name="faxNumber" value="<%= SafeEncode.forHtmlAttribute(phoneNum) %>" size="40"/>
+                <input data-carlos-phone="phone" type="text" id="faxNumber" name="faxNumber" value="<%= SafeEncode.forHtmlAttribute(phoneNum) %>" size="40"/>
                 <br>
 
-                <input type="submit" onclick="return validate();"
+                <input type="submit"
                        value="<fmt:message key='provider.editRxFax.btnSubmit'/>"/>
             </form> <%
             } else if (((String) request.getAttribute("status")).equals("complete")) {

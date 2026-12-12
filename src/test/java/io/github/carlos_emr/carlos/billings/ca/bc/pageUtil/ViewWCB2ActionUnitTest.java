@@ -159,6 +159,14 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveShortHomeFallback_whenDigitsAreSeparatedByAHyphen() {
+        patient("V6B 1A1").setPhone("1-2");
+        WCBForm form = open("0");
+        assertThat(form.getW_area()).isEqualTo("1-2");
+        assertThat(form.getW_phone()).isEqualTo("12");
+    }
+
+    @Test
     @DisplayName("should open a new form for a patient without a postal code")
     void shouldOpenNewForm_forPatientWithoutPostalCode() {
         patient(null);

@@ -379,6 +379,15 @@ class CdsExportMergedChartMariaDbIntegrationTest {
                 .as("Import run with patient state %s and diagnostic codes %s", patientState(importRun), diagnostics(importRun))
                 .isEqualTo("COMPLETE");
         assertThat(chart).isNotNull();
+        assertThat(sql.queryForObject(
+                        "select phone from demographic where demographic_no=?", String.class, chart))
+                .isEqualTo("+16135550100");
+        assertThat(sql.queryForObject(
+                        "select count(*) from phone_number_original where route='cds-import'"
+                                + " and table_name='demographic' and field_name='phone' and row_key=?",
+                        Integer.class, chart.toString()))
+                .as("Formatting an unambiguous number should not record a destructive edit")
+                .isZero();
         assertThat(diagnostics(importRun))
                 .contains("CDS_MERGED_CHARTS_IMPORTED")
                 .doesNotContain("CDS_MERGED_CHART_CARRIER_INVALID");

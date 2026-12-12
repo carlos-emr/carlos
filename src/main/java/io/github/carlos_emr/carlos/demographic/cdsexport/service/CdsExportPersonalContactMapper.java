@@ -313,7 +313,8 @@ public final class CdsExportPersonalContactMapper {
                 int work = -1;
                 for (int i = 0; i < phones.size(); i++)
                     if (phones.get(i).type().equals("W")) work = i;
-                if (work >= 0) {
+                if (work >= 0 && io.github.carlos_emr.carlos.phone.PhoneColumn
+                        .number(state.raw("workPhone")).extension().isEmpty()) {
                     try {
                         var old = phones.get(work);
                         var actual =
@@ -414,8 +415,8 @@ public final class CdsExportPersonalContactMapper {
             String column,
             String type,
             String root) {
-        String value = state.token(column, root + "/PhoneNumber[" + type + "]/phoneNumber", 25);
-        if (value != null) phones.add(new CdsExportDemographicMappingDto.Phone(type, value));
+        var phone = state.phone(column, root + "/PhoneNumber[" + type + "]/phoneNumber", type);
+        if (phone != null) phones.add(phone);
     }
 
     private static void requireRow(

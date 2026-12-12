@@ -609,6 +609,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
 				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
 						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+		pageContext.setAttribute("phoneWaiting", io.github.carlos_emr.carlos.phone.PhoneStorageState.waitingCount());
 	%>
 	<c:if test="${canCreateFlowsheet}">
 		<c:set var="canSeeSystemManagement" value="${true}" />
@@ -629,6 +630,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div id="collapseEight" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r">
+                    <li><a href="javascript:void(0);" class="xlink" rel="${ctx}/admin/phoneReview?method=view">
+                        <fmt:message key="phone.review.title"/>
+                        <c:if test="${phoneWaiting gt 0}">(<c:out value="${phoneWaiting}"/>)</c:if>
+                    </a></li>
+                </security:oscarSec>
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/ProviderAddRole">

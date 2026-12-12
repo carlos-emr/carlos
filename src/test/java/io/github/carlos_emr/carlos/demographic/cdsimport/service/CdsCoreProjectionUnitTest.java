@@ -429,8 +429,9 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldMapUnambiguousPhoneTypesAndExtensions_withoutForcingOverflowIntoNativeColumns()
+    void shouldSeparateValidExtensions_andRetainUnusableNumbersInThePhoneComment()
             throws Exception {
+        // A text field can be schema valid yet contain more digits than a telephone number.
         String phones =
                 "<PhoneNumber"
                         + " phoneNumberType='R'><cdsd:phoneNumber>613-555-0101</cdsd:phoneNumber><cdsd:extension>12</cdsd:extension></PhoneNumber><PhoneNumber"
@@ -438,13 +439,30 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
                         + " phoneNumberType='C'><cdsd:phoneNumber>1234567890123456789012345</cdsd:phoneNumber></PhoneNumber>";
         demographics.prepare("run", 1, "unit", parse("", phones), command);
         var dto = captured(CdsDemographicNativeDto.class);
-        assertThat(dto.home().number()).isEqualTo("613-555-0101");
+        assertThat(dto.home().number()).isEqualTo("+16135550101");
         assertThat(dto.home().extension()).isEqualTo("12");
-        assertThat(dto.work().number()).isEqualTo("613-555-0102");
+        assertThat(dto.work().number()).isEqualTo("+16135550102");
         assertThat(dto.cell()).isNull();
+        assertThat(dto.properties()).contains(new CdsDemographicNativeDto.Property(
+                "phoneComment", "Cell phone as received: 1234567890123456789012345", false));
         assertThat(dto.diagnostics())
                 .extracting(CdsClinicalDiagnosticDto::code)
-                .contains("CDS_PHONE_NUMBER_SOURCE_ONLY");
+                .doesNotContain("CDS_PHONE_NUMBER_SOURCE_ONLY");
+    }
+
+    @Test
+    void shouldKeepAnOverlongNumberSourceOnly_whenItExceedsTheNativeColumn() {
+        // A schema-valid document cannot reach this guard (phoneNumber is at most 25 characters),
+        // so it is pinned directly: one character past the column is never stored.
+        var notices = new java.util.ArrayList<CdsClinicalDiagnosticDto>();
+        String fits = "1".repeat(Demographic.PHONE_MAX_LENGTH);
+        assertThat(CdsDemographicPersister.nativePhoneNumber(fits, notices::add)).isEqualTo(fits);
+        assertThat(CdsDemographicPersister.nativePhoneNumber(null, notices::add)).isNull();
+        assertThat(notices).isEmpty();
+        assertThat(CdsDemographicPersister.nativePhoneNumber(fits + "2", notices::add)).isNull();
+        assertThat(notices)
+                .extracting(CdsClinicalDiagnosticDto::code, CdsClinicalDiagnosticDto::field)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("CDS_PHONE_NUMBER_SOURCE_ONLY", "PhoneNumber"));
     }
 
     @Test
@@ -493,6 +511,22 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNormalizeBothLocalFormats_whenCdsSuppliesAnAreaCode() throws Exception {
+        String phones =
+                "<PhoneNumber phoneNumberType='R'><cdsd:areaCode>604</cdsd:areaCode>"
+                        + "<cdsd:number>5550123</cdsd:number><cdsd:extension>0022</cdsd:extension></PhoneNumber>"
+                        + "<PhoneNumber phoneNumberType='W'><cdsd:areaCode>604</cdsd:areaCode>"
+                        + "<cdsd:number>0123</cdsd:number><cdsd:exchange>555</cdsd:exchange></PhoneNumber>";
+        demographics.prepare("run", 1, "unit", parse("", phones), command);
+
+        var dto = captured(CdsDemographicNativeDto.class);
+        assertThat(dto.home().number()).isEqualTo("+16045550123");
+        assertThat(dto.home().extension()).isEqualTo("0022");
+        assertThat(dto.work().number()).isEqualTo(dto.home().number());
+        assertThat(dto.work().extension()).isNullOrEmpty();
+    }
+
+    @Test
     void shouldCombineOnlyUnambiguousCompleteTelephoneComponents_withoutDuplicatedExchange()
             throws Exception {
         assertThat(
@@ -517,8 +551,11 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
                         "<PhoneNumber"
                                 + " phoneNumberType='R'><cdsd:areaCode>613</cdsd:areaCode><cdsd:number>5550142</cdsd:number><cdsd:exchange>555</cdsd:exchange></PhoneNumber>");
         demographics.prepare("run", 1, "unit", record, command);
-        assertThat(captured(CdsDemographicNativeDto.class).home().number())
-                .isEqualTo("613-555-0142");
+        // An explicit exchange requires a four-digit local number for a new import.
+        var dto = captured(CdsDemographicNativeDto.class);
+        assertThat(dto.home()).isNull();
+        assertThat(dto.properties()).contains(new CdsDemographicNativeDto.Property(
+                "phoneComment", "Home phone as received: 613-555-5550142", false));
     }
 
     @Test
@@ -527,7 +564,7 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
                 parse(
                         "",
                         "<PhoneNumber phoneNumberType='R'><cdsd:areaCode>"
-                                + "1".repeat(26)
+                                + "1".repeat(CdsPhoneProjection.MAX_COMPONENT + 1)
                                 + "</cdsd:areaCode><cdsd:number>5550142</cdsd:number></PhoneNumber>");
         demographics.prepare("run", 1, "unit", record, command);
         var dto = captured(CdsDemographicNativeDto.class);
