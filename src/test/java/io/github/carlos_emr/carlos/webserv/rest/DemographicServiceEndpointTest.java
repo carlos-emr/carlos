@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
+import io.github.carlos_emr.carlos.test.support.MeasurementReadHistory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
@@ -771,6 +772,28 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/documents")).hasSize(0);
             assertThat(wireJson.at("/medicationSummary").isArray()).isTrue();
             assertThat(wireJson.at("/medicationSummary")).hasSize(0);
+        }
+
+        @Test
+        void shouldAppendOnlyTheFirstWeight_whenTheRecentSummaryOmitsIt() {
+            var history = new MeasurementReadHistory();
+            when(mockDemographicManager.getDemographic(mockLoggedInInfo, 42))
+                    .thenReturn(createTestDemographic(42, "Synthetic", "Patient"));
+            when(mockMeasurementManager.getMeasurementByType(mockLoggedInInfo, 42, List.of("wt")))
+                    .thenReturn(history.byObservation());
+            when(mockMeasurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    eq(mockLoggedInInfo), eq(42), any(Date.class))).thenReturn(new ArrayList<>());
+
+            Response response = request().path("/demographics/42").query("includes[]", "measurements").get();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var rows = responseJson(response).at("/measurements");
+            assertThat(rows).hasSize(1);
+            assertThat(rows.at("/0/id").intValue()).isEqualTo(801);
+            assertThat(rows.at("/0/dateObserved").longValue()).isEqualTo(history.second.getDateObserved().getTime());
+            assertThat(rows.at("/0/createDate").longValue()).isEqualTo(history.second.getCreateDate().getTime());
+            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_measurement", "r", "42");
+            verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 42);
         }
 
         @Test

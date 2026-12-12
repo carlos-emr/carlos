@@ -55,16 +55,22 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
+import io.github.carlos_emr.carlos.test.support.MeasurementReadHistory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -79,7 +85,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("MeasurementService REST endpoint tests")
 class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
-    private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
+    private CdsLegacyProjectionService projections;
 
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
@@ -100,17 +106,21 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),eq("_measurement"),eq("r"),eq("123"))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class),eq(123))).thenReturn(true);
-        doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
-                .when(projections).requireRestSupported(123,java.util.Set.of("CareElements"));
+        var sources = createAndRegisterMock(CdsLegacyProjectionDao.class);
+        service.setCdsLegacyProjectionService(new CdsLegacyProjectionService(sources));
+        when(sources.hasSourceFields(123, java.util.Set.of("CareElements"))).thenReturn(true);
         Response response=request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
         assertThat(response.readEntity(String.class)).contains("requires review");
+        verifyNoInteractions(mockMeasurementManager);
     }
+
+    private MeasurementService service;
 
     @Override
     protected Object getServiceBean() {
-        MeasurementService service = new MeasurementService();
+        service = new MeasurementService();
         service.setSecurityInfoManager(mockSecurityInfoManager);
         service.setMeasurementManager(mockMeasurementManager);
         service.setDemographicDao(mockDemographicDao);
@@ -153,6 +163,43 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/measurements/BP/0/type").textValue()).isEqualTo("BP");
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
             verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
+        }
+
+        @Test
+        void shouldPreserveObservationOrderAndSeparateEntryTimes_whenLegacyReadingsArriveLate() {
+            var history = new MeasurementReadHistory();
+            var dao = createAndRegisterMock(MeasurementDao.class);
+            var manager = new MeasurementManagerImpl();
+            injectDependency(manager, "measurementDao", dao);
+            service.setMeasurementManager(manager);
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_measurement", "r", "42")).thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
+            when(dao.findByType(42, List.of("WT"))).thenReturn(history.byObservation());
+
+            Response response = request().path("/measurements/42").post(Entity.json("{\"types\":[\"WT\"]}"));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var rows = responseJson(response).at("/measurements/WT");
+            assertThat(rows).hasSize(4);
+            assertThat(rows).extracting(row -> row.path("id").intValue()).containsExactly(801, 802, 805, 804);
+            assertThat(rows).extracting(row -> row.path("dataField").textValue()).containsExactly("70", "69", "62", "71");
+            for (int index = 0; index < rows.size(); index++) {
+                var expected = history.byObservation().get(index);
+                var row = rows.get(index);
+                assertThat(row.path("demographicId").intValue()).isEqualTo(42);
+                assertThat(row.path("createDate").isIntegralNumber()).isTrue();
+                assertThat(row.path("createDate").longValue()).isEqualTo(expected.getCreateDate().getTime());
+                var observed = row.path("dateObserved");
+                if (expected.getDateObserved() == null) {
+                    assertThat(observed.isNull()).isTrue();
+                } else {
+                    assertThat(observed.isIntegralNumber()).isTrue();
+                    assertThat(observed.longValue()).isEqualTo(expected.getDateObserved().getTime());
+                }
+            }
+            verify(projections).requireRestSupported(42, java.util.Set.of("CareElements"));
+            logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo,
+                    "MeasurementManager.getMeasurementByType", "id=42"));
         }
 
         @Test
