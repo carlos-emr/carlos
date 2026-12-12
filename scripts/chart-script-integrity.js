@@ -58,15 +58,21 @@ function asset(view, src) {
 }
 
 function refresh(view, markup) {
-  // Match through the closing tag since a JSP expression in src may contain '>'.
-  return markup.replace(/<script\b[\s\S]*?<\/script>/gi, tag => {
+  // A quoted JSP expression may contain '>'. Check the complete tag, including
+  // the body, and report opening tags that did not have a matching end tag.
+  const scripts = /<script\b(?:[^<>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/script\s*>/gi;
+  let remaining = (markup.match(/<script\b/gi) || []).length;
+  const linked = markup.replace(scripts, (tag, body) => {
+    remaining--;
     const match = tag.match(/\ssrc="([^"]+)"/);
-    if (!match) throw Error(view + ' contains an inline script');
+    if (!match || body.trim()) throw Error(view + ' contains an inline script');
     const file = asset(view, match[1]);
     if (!file) return tag;
     return tag.replace(/\s+integrity="[^"]*"/, '')
       .replace(match[0], match[0] + ' integrity="' + integrity(file) + '"');
-  }).replace(/(data-(\w+)-src="([^"]+)"\s+data-\2-integrity=")[^"]*"/g,
+  });
+  if (remaining) throw Error(view + ' contains an unrecognized script tag');
+  return linked.replace(/(data-(\w+)-src="([^"]+)"\s+data-\2-integrity=")[^"]*"/g,
     (_, prefix, name, src) => prefix + integrity(asset(view, src)) + '"');
 }
 
@@ -102,4 +108,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {check, views, root, integrity};
+module.exports = {check, views, root, integrity, refresh};

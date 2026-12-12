@@ -4,18 +4,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const {check, views, root, integrity} = require('./chart-script-integrity');
+const {check, views, root, integrity, refresh} = require('./chart-script-integrity');
 
 test('chart views and fragments contain no executable inline markup', () => {
   for (const view of views) {
-    const markup = fs.readFileSync(path.join(root, view), 'utf8')
-      .replace(/<%--[\s\S]*?--%>|<!--[\s\S]*?-->/g, '');
-    assert.doesNotMatch(markup, /\son[a-z]+\s*=|(?:href|action|src)\s*=\s*["']\s*javascript:/i, view);
-    for (const [tag] of markup.matchAll(/<script\b[\s\S]*?<\/script>/gi)) {
-      assert.match(tag, /\ssrc="[^"]+"/, view);
-      assert.match(tag, /(?<!%)>\s*<\/script>$/i, view);
-    }
+    const markup = fs.readFileSync(path.join(root, view), 'utf8');
+    assert.doesNotMatch(markup, /\son[a-z]+\s*=|(?:href|action|src)\s*=\s*["']?\s*javascript:/i, view);
+    assert.doesNotThrow(() => refresh(view, markup), view);
   }
+});
+
+test('script checks accept whitespace in end tags and reject inline or incomplete tags', () => {
+  const tag = '<script src="<%= request.getContextPath() %>/js/global.js"></SCRIPT  >';
+  const pinned = refresh('example.jsp', tag);
+  assert.ok(pinned.includes(integrity('src/main/webapp/js/global.js')));
+  assert.equal(refresh('example.jsp', pinned), pinned);
+  assert.throws(() => refresh('example.jsp', '<script>work()</script >'), /inline script/);
+  assert.throws(() => refresh('example.jsp', tag.replace('></SCRIPT', '>work()</SCRIPT')), /inline script/);
+  assert.throws(() => refresh('example.jsp', '<script src="/js/global.js">'), /unrecognized script tag/);
 });
 
 test('chart and shared script integrity matches the shipped files, including deferred assets', () => {
