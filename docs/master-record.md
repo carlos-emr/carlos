@@ -2,18 +2,25 @@
 
 This change targets `release/2026.08`. The design keeps the [OSCAR 19 Master Record](https://bitbucket.org/oscaremr/oscar/src/a7900d569d3faf741993e5e1da8c14021bbefede/src/main/webapp/demographic/demographiceditdemographic.jsp) reading order. The first MVC change covers the patient banner and linked charts. The existing update transaction, database, and external URLs stay in place.
 
-![Master Record with synthetic patient details](images/master-record/carlos-blue.png)
+![Master Record with synthetic patient details](images/master-record/oscar19-view.png)
 
-[Before the change](images/master-record/before.png) · [Narrow screen](images/master-record/carlos-blue-narrow.png)
+| Width | Master Record | Add | Edit |
+| --- | --- | --- | --- |
+| Desktop | [View](images/master-record/oscar19-view.png) | [Registration form](images/master-record/oscar19-add.png) | [Update form](images/master-record/oscar19-edit.png) |
+| Phone | [View](images/master-record/oscar19-narrow.png) | [Registration form](images/master-record/oscar19-add-narrow.png) | [Update form](images/master-record/oscar19-edit-narrow.png) |
 
-The examples show a fictional patient in a synthetic Ontario fixture. Chromium rendered the JSPs with mocked data services, a stand-in search form and stand-ins for the care-team includes. The exact sections and actions depend on configuration and access.
+[Before the change](images/master-record/before.png)
+
+The examples show a fictional patient in a synthetic Ontario fixture. Chromium rendered the JSPs with mocked data services, a stand-in search form, inert CSRF tokens and stand-ins for the care-team includes. The exact sections and actions depend on configuration and access.
 
 ## How the screen works
 
 - Check the patient in the sticky banner. The name, age, date of birth, health number when available and next appointment stay together. A failed appointment query shows an unavailable state, distinct from an empty schedule.
 - Use the left column for appointments, billing, clinical modules and resources. At phone widths, Shortcuts expands this list. On the right, the Master Record number and authorized source charts sit beside Search Patient, Show all fields and Edit. Search stays collapsed until requested. A merged source stays read-only.
 - Read demographic, contact, roster, alert, paper chart, consent and custom details down the first column. Contact information, insurance, provider schedules, clinic assignments, notes and programs stay in the second. Below 961 CSS pixels they stack in that order. Text wraps. Field visibility changes the summary only. History controls stay reachable when a current value is blank.
-- Use the Bootstrap and Font Awesome assets already in `global-head.jspf`. The CARLOS primary blue marks all section headings. Icons are decorative. Two pixels of vertical row padding, six-pixel gutters and alternating row backgrounds leave room for data. Keep alerts recognizable by wording and icon as well as colour.
+- Use the existing Bootstrap and Font Awesome assets. The [OSCAR 19 demographic stylesheet](https://bitbucket.org/oscaremr/oscar/src/a7900d569d3faf741993e5e1da8c14021bbefede/src/main/webapp/demographic/demographiceditdemographic.css) supplies the lavender headings (`#CCCCFF`), pale panels (`#EEEEFF`) and two-pixel vertical gaps. The [encounter stylesheet](https://bitbucket.org/oscaremr/oscar/src/a7900d569d3faf741993e5e1da8c14021bbefede/src/main/webapp/oscarEncounter/encounterStyles.css) supplies the dark blue banner (`#003399`) and medium blue navigation headings (`#6699CC`). The toolbar uses solid CARLOS blue buttons with white text. Both rows wrap when space runs out.
+- Use the same heading icons on Add and Edit. Field order and form names stay in place. Group related fields under visible headings, keep date components and phone extensions distinguishable, and preserve the configured custom labels. Add and Edit stack fields in narrow windows.
+- Navigate by landmark, heading, link or form control. Icons are decorative. Tab to a History control and press Enter or Space to read its dated values. Escape closes the dialog and returns focus to the control. Empty, loading and unavailable states are distinct. The existing hover preview remains available. The Show all fields button reports its expanded state. Search focuses the keyword field. Clearing the view filter does not enable disabled fields.
 - Keep the full form, keyboard order, save controls, print and export actions. The existing mobile-optimized session path is distinct from the responsive desktop view.
 
 ## Implementation and migration plan
@@ -22,7 +29,7 @@ Use [Ontario billing](billing-ontario-module.md), [layer names](architecture/lay
 
 ### 1. Patient context and navigation, delivered here
 
-`struts-demographic.xml` resolves `demographic/DemographicEdit` to a Spring prototype. `DemographicEdit2Action` validates the session, canonical `demographic_no`, demographic read rights and patient access before loading the patient. Keep refusal and read auditing. `MasterRecordViewModelAssembler` projects display values, calendar availability, the document-browser preference and filtered links into the immutable `masterRecord` request attribute. `DemographicMergeResolver` shares cycle-safe traversal with the old merge API. Determine edit eligibility from the real head before filtering IDs. A cycle cannot produce an editable chart. Keep the write privilege gate on Edit.
+`struts-demographic.xml` resolves `demographic/DemographicEdit` to a Spring prototype. `DemographicEdit2Action` validates the session, canonical `demographic_no`, demographic read rights and patient access before loading the patient. Keep refusal and read auditing. `MasterRecordViewModelAssembler` projects display values, calendar availability, the document-browser preference and filtered links into the immutable `masterRecord` request attribute. `DemographicMergeResolver` shares cycle-safe traversal with the old merge API. Determine edit eligibility from the real head before filtering IDs. A cycle returns a controlled HTTP 409. A failed document preference lookup omits the optional browser link and logs a warning. Keep the write privilege gate on Edit.
 
 The banner and linked-chart list use EL, JSTL and context encoding. Their JSP no longer parses dates, loads appointments or traverses merges. The deferred page script handles the toolbar. The rest of the page is transitional. The action still builds legacy attributes, and the included JSPs still have scriptlets and service lookups.
 
@@ -50,6 +57,6 @@ Keep the existing successful redirect, waiting-list confirmation, duplicate, val
 | Save | Compare unchanged posts, successful changes, validation and duplicate responses, concurrent updates, missing row, stale recovery and failed writes. Verify stored values, archives and side effects against H2 and MariaDB. Exercise two open patients and lost responses. |
 | Release | Spring construction, unit and integration tests, browser console and request failures, release Playwright inventory, source-bound JaCoCo evidence, WAR and package checks. Treat skipped or unavailable lanes separately from passing evidence. |
 
-Use `MasterRecordViewModelAssemblerUnitTest`, `DemographicEdit2ActionTest`, `DemographicMergedUnitTest` and `MasterRecordEditPageJspIntegrationTest` as starting points. The installed browser suite includes `test:master-record-tabs-playwright`, `test:demographic-edit-update-playwright`, `test:concurrency-demographic-edit-playwright` and `test:demographic-open-writes-nothing-playwright`. Run against synthetic data only.
+Use `MasterRecordViewModelAssemblerUnitTest`, `DemographicEdit2ActionTest`, `DemographicMergedUnitTest` and `MasterRecordEditPageJspIntegrationTest` as starting points. The installed browser suite includes `test:demographic-add-playwright`, `test:master-record-tabs-playwright`, `test:demographic-edit-update-playwright`, `test:concurrency-demographic-edit-playwright` and `test:demographic-open-writes-nothing-playwright`. Run against synthetic data only.
 
 Ship each additional read slice with its corresponding view and tests. Revert that slice as a unit if any permission, navigation, field or save contract differs. This first step has no migration or stored preference change. Rolling back means redeploying the previous application and its matching assets.
