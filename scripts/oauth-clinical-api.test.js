@@ -1051,3 +1051,47 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('shouldRejectMissingOrDuplicateAuditActions_whenCheckingDatedMeasurementRetry', async () => {
+  const create = 'MeasurementManager.addMeasurement';
+  const retry = 'MeasurementManager.addMeasurementUnlessStored.existing';
+  for (const [createCount, retryCount, expectedRequests, failure] of [
+    ['0', '1', 2, /create audit/],
+    ['1', '0', 3, /retry audit/],
+    ['2', '1', 2, /create audit/],
+    ['1', '2', 3, /retry audit/],
+  ]) {
+    let requests = 0;
+    const sql = {
+      rows: () => [['sitting position', '6']],
+      value(query, parameters) {
+        if (query.includes('FROM log')) {
+          assert.match(query, /action\s*=\s*\?/);
+          assert.deepEqual(parameters.slice(0, 2), ['42', '101']);
+          const action = parameters[2];
+          assert.ok([create, retry].includes(action));
+          if (action === create) return createCount;
+          return requests === 2 ? '0' : retryCount;
+        }
+        if (query.includes('comments=?')) return '0';
+        return requests === 1 ? '1' : '2';
+      },
+    };
+    const signedRequest = async (method, route, token, payload) => {
+      requests += 1;
+      assert.equal(method, 'POST');
+      assert.equal(route, '/ws/services/measurements/42/new');
+      if (requests === 1) return { status: () => 403, text: async () => 'insufficient_scope' };
+      return {
+        status: () => 200,
+        json: async () => ({
+          ...payload, id: 101, demographicId: 42, dateObserved: Math.floor(payload.dateObserved / 1000) * 1000,
+        }),
+      };
+    };
+    await assert.rejects(checkMeasurementWrite({
+      sql, signedRequest, recordEndpoint: () => {}, patientNo: '42', measurementId: '100', runMarker: 'audit',
+    }), failure);
+    assert.equal(requests, expectedRequests);
+  }
+});

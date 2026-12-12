@@ -1187,8 +1187,17 @@ async function checkMeasurementWrite({
     && newMeasurement.measuringInstruction === bpInstruction
     && newMeasurement.dateObserved === expectedObservedAt,
   'OAuth new measurement did not return the saved patient reading with instruction and truncated dateObserved');
+  const auditCount = (action) => sql.value(
+    `SELECT COUNT(*) FROM log
+      WHERE demographic_no=? AND content='measurement' AND contentId=? AND action=?`,
+    [patientNo, newMeasurementId, action],
+  );
+  const createAction = 'MeasurementManager.addMeasurement';
+  const retryAction = 'MeasurementManager.addMeasurementUnlessStored.existing';
+  assert(auditCount(createAction) === '1' && auditCount(retryAction) === '0',
+    'Expected a single patient-scoped create audit and no retry audit before the retry');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', newMeasurementResponse,
-    'new BP measurement recorded for the patient');
+    'new BP measurement and create audit recorded for the patient');
 
   // Repeating the same dated request must return the already-stored reading instead of inserting
   // a duplicate row.
@@ -1198,6 +1207,7 @@ async function checkMeasurementWrite({
   await expectStatus(retryMeasurementResponse, 200, 'OAuth dated measurement retry');
   const retriedMeasurement = await readJson(retryMeasurementResponse, 'OAuth dated measurement retry');
   assert(String(retriedMeasurement.id) === newMeasurementId
+    && String(retriedMeasurement.demographicId) === patientNo
     && retriedMeasurement.type === newMeasurementPayload.type
     && retriedMeasurement.dataField === newMeasurementPayload.dataField
     && retriedMeasurement.comments === newMeasurementComment
@@ -1205,16 +1215,10 @@ async function checkMeasurementWrite({
     && retriedMeasurement.dateObserved === expectedObservedAt
     && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND type=?', [patientNo, 'BP']) === '2',
   'Retrying the same dated measurement created a duplicate or returned a different reading');
+  assert(auditCount(createAction) === '1' && auditCount(retryAction) === '1',
+    'Expected one patient-scoped create audit and one retry audit for the same reading');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryMeasurementResponse,
-    'dated retry returned the stored reading without duplicating');
-
-  // Verify the write audit entry is filed under the patient so patient-filtered audits see it.
-  const auditCount = Number(sql.value(
-    `SELECT COUNT(*) FROM log
-      WHERE demographic_no=? AND content='measurement' AND contentId=?`,
-    [patientNo, newMeasurementId],
-  ));
-  assert(auditCount >= 1, 'Measurement create did not file an audit row under the patient');
+    'dated retry returned the stored reading and recorded only a retry audit');
 
   const newMeasurementReadResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
