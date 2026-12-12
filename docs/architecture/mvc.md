@@ -24,6 +24,16 @@ Use an immutable record for a fixed response shape. Project only the fields the 
 
 Use Caffeine for repeated, measured work with a clear freshness limit. Define a size or weight bound, an expiry policy and the change that makes a value stale. Include every dimension that affects the value in a typed key. Check permissions on every request. Keep mutable entities and request objects out of caches. A failed load should be retryable. Test changes of patient, provider and program as well as expiry and invalidation. See [the ChartSpace examples](../chartspace/design.md#dtos-and-caffeine).
 
+## Browser scripts and Content Security Policy
+
+Keep executable JavaScript in linked files. This applies to pages, included fragments, server filters, HTML built by scripts and content inserted after a request. Use native links or buttons and register listeners in the linked script. Do not emit inline script bodies, event attributes, JavaScript URLs, string timers or code to evaluate from a response.
+
+Pass request data as HTML-attribute-encoded `data-*` values or encoded text nodes. Serialize structured data before encoding and read it with `JSON.parse`. Use an explicit initializer after replacing a fragment. Bind controls once, including when the same fragment is rendered again. Keep patient data and translated messages out of script URLs.
+
+Pin each static script with Subresource Integrity (`integrity="sha384-…"`) over its exact deployed bytes. Set `integrity` before inserting lazy-loaded scripts as well. Preserve the page nonce where required. The browser checks the bytes against the integrity value and separately checks whether CSP permits the script source, nonce or hash. Do not relax the policy to allow inline execution.
+
+Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. Include new views in the check. The logout filter also pins its linked file in Java. The legacy same-origin endpoints `/csrfguard`, `/casemgmt/ViewNewEncounterLayoutJs` and `/js/newCaseManagementView.js.jsp` currently generate request-specific responses. A static digest cannot describe those responses. New code must separate data from static behavior. Verify both the initial render and subsequent interactions in a browser with script restrictions enabled.
+
 ## Two examples to copy
 
 - **Billing review**. [ViewBillingOnReview2Action](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnReview2Action.java) receives a POST, invokes `BillingOnReviewDiagPersister` for the optional update, then uses `BillingOnReviewViewModelAssembler` for the review. The next save has a separate submission token. See [Ontario billing](../billing-ontario-module.md).

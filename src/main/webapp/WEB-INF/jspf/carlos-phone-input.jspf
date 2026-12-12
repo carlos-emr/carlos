@@ -1,4 +1,4 @@
 <%-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 CARLOS Contributors. --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js" integrity="sha384-PDiHurBekM5vicnY0lk4FU0MVCnR2wPuPt6IJw4d8KxdDL8vUYlM6UaD58lvzLG8"></script>
 <%@ include file="/WEB-INF/jspf/carlos-phone-messages.jspf" %>

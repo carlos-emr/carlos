@@ -517,357 +517,316 @@
      chartspace-editor.js and chartspace-note-hits.js. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-gRtbGGdX4O+bB6amkXohxO2mM8gUTNgcxpeJSVWYTFfc/DcHqLblYqRoATy9gnbJ"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fAgNS1fUwipuMo2xljC2tqupUiO7wFCnl/+Aew5ZOgkffj+kEOndYYu3eLvW1Skq"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-3mXenUlQ+BZx+Stiu5N7X+GKAow7JyXGPiONPipICu9kWXq01JVmptRGfptV6rVK"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-JqGZafmbhC1nQmD8FoRlTanJzyaePyPG+eOa5SjxsUWkjpkMS79vgRUlOqkSllZG"></script>
 <c:if test="${not empty csPage.sample}">
 <%-- The template editor's boxes answer invented rows (chartspace-samples.js), never a request. --%>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Cs4ESF3j98mCKzmTh1SzSIO+fM6v8jJwGWFECaz/2tPW4P/USB0HQUONZsPVESEQ"></script>
 </c:if>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}"></script>
-<%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
-     Ocean may show (ViewChartSpaceAction). It needs jQuery, waits up to ten seconds for the widget's
-     #ocean_placeholder, then loads the toolbar from the clinic's Ocean host (ocean_host).
-     The toolbar waits for the legacy eChart's notes (#notCPP) unless the page names its own
-     "section", so ChartSpace names itself; Ocean only treats "consultation" specially. --%>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-ezlywRN1pNVJJ2x4FKFtmfUUeRsxxHV2CePw4yWT8nUm1RWFPBV0XnrRpFR4OMdQ"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-nc6GgOaZf1AQxmBevhqrCROSYcAKhAvD6I1xK+oONGIjLjN885eBFgzOCg2ToCtb"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-iBjp9B0dH4ONTc9SZs5Lv1aNgLqkp2xKKZg5GoK3IAyK7Uin5RZt+AcFc8dWNKpW"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-a7t6RI+SPqzZcwzzoCL5Rx/rY1yvr4kpdzQzhNr5drzC3wQYcpLMaKtZIQfvkRMZ"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-pWphs8f/2gadPRPJmwD/pm8OHW5HDRgzvrlvc+DC6qxu+rbRoix7Okiwrvl7GV0V"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-bCu5fkwas5P/L0hPxb5/K+jzNjgU+1bge2z/s+1PoEPur81DX2ehIo6cZqLHsRha"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-+zszdl/OFdvHlZIvHbzEG5K+oj/n4zqaFp5RnKU6Q7LVH5bCIDII69aHrDe7Yn4T"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-kYkClDkl7hNBIeMgdfK/BEdUQNmH4WGksvX2n5Bhade42tyxnb229QpfMdFsJ3sB"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-TLYD53Tt4XOVn395VTf8sZ2lFD4gnJ6Pl7tk413x1RLa7uxGwEvbfVY7LvCve4hT"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/lgKAcqZJYS0zgBeFm1sfkLhxPkMBPRF0kfpcW8n2F8XfQ5u6ilYKQpz4zvBu5CG"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RJlmbEiC8z5tBCcTplyy9/ZEg009yi1UC7uyrL1fRPKRd4d4riv2+rr82cTRJKqZ"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Mhh7LS7sEt46QeU8+cQodI03OHp4g34lw6/II0iTiZk9t2sIgzWZ5QyEh2+8S5Xl"></script>
+<%-- Non-executable page data. The browser decodes attributes before JSON.parse.
+     Label paths below are fixed by the view. Translations are text, never code. --%>
+<div hidden id="cs-config"
+     data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+     data-demographic-no="${carlos:forHtmlAttribute(csPage.chart.demographicNo)}"
+     data-chart-context="${carlos:forHtmlAttribute(csPage.chart.context)}"
+     data-sample="${carlos:forHtmlAttribute(csPage.sample.id)}"
+     data-from="${carlos:forHtmlAttribute(csPage.sample.from)}"
+     data-catalogue="${carlos:forHtmlAttribute(csPage.layout.catalogueJson)}"
+     data-layout="${carlos:forHtmlAttribute(csPage.layout.json)}"
+     data-widget-keys="${carlos:forHtmlAttribute(csPage.chart.widgetKeysJson)}"
+     data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
+     data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
+     data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
+     data-editor-integrity="sha384-6T7QZuluPBcwPgoJuZ/EmxZkFkaagdmN+/vKEzOE9Du8WAk572N1aTM8UbUjCezl"
+     data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
+     data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
+     data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
+     data-legacy-boxes="${carlos:forHtmlAttribute(csPage.chart.legacyBoxesJson)}"
+     data-ocean-configured="${csPage.ocean.configured ? 'true' : 'false'}"
+     data-ocean-shown="${csPage.ocean.shown ? 'true' : 'false'}"
+     data-ocean-script="${csPage.ocean.script ? 'true' : 'false'}"
+     data-ocean-host="${carlos:forHtmlAttribute(csPage.ocean.host)}"
+     data-jquery-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"
+     data-jquery-integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"
+     data-loader-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
+     data-loader-integrity="sha384-Ht63mH9bhUwpM07L7rEwBn7FpCNV+JzkwLD9qNpGhlfsyqliDKH5xpMWTLVTxUkc"
+     data-can-write="${csPage.chart.canAddPhoto ? 'true' : 'false'}"
+     data-header-values="${carlos:forHtmlAttribute(csPage.headerValuesJson)}">
+    <span data-label="header.clickToCopy"><carlos:encode value="${csHeader_clickToCopy}"/></span>
+    <span data-label="header.move"><carlos:encode value="${csEdit_headerMove}"/></span>
+    <span data-label="header.remove"><carlos:encode value="${csEdit_headerRemove}"/></span>
+    <span data-label="header.copied"><carlos:encode value="${csHeader_copied}"/></span>
+    <span data-label="header.labels.name"><carlos:encode value="${csHeader_name}"/></span>
+    <span data-label="header.labels.age"><carlos:encode value="${csHeader_age}"/></span>
+    <span data-label="header.labels.dob"><carlos:encode value="${csHeader_dob}"/></span>
+    <span data-label="header.labels.sex"><carlos:encode value="${csHeader_sex}"/></span>
+    <span data-label="header.labels.gender"><carlos:encode value="${csHeader_gender}"/></span>
+    <span data-label="header.labels.pronoun"><carlos:encode value="${csHeader_pronoun}"/></span>
+    <span data-label="header.labels.hin"><carlos:encode value="${csHeader_hin}"/></span>
+    <span data-label="header.labels.phone"><carlos:encode value="${csHeader_phone}"/></span>
+    <span data-label="header.labels.cellPhone"><carlos:encode value="${csHeader_cellPhone}"/></span>
+    <span data-label="header.labels.homePhone"><carlos:encode value="${csHeader_homePhone}"/></span>
+    <span data-label="header.labels.workPhone"><carlos:encode value="${csHeader_workPhone}"/></span>
+    <span data-label="header.labels.email"><carlos:encode value="${csHeader_email}"/></span>
+    <span data-label="header.labels.address"><carlos:encode value="${csHeader_address}"/></span>
+    <span data-label="header.labels.city"><carlos:encode value="${csHeader_city}"/></span>
+    <span data-label="header.labels.province"><carlos:encode value="${csHeader_province}"/></span>
+    <span data-label="header.labels.postal"><carlos:encode value="${csHeader_postal}"/></span>
+    <span data-label="header.labels.mrp"><carlos:encode value="${csHeader_mrp}"/></span>
+    <span data-label="header.labels.nextAppointment"><carlos:encode value="${csHeader_nextAppointment}"/></span>
+    <span data-label="header.labels.rosterStatus"><carlos:encode value="${csHeader_rosterStatus}"/></span>
+    <span data-label="header.labels.patientStatus"><carlos:encode value="${csHeader_patientStatus}"/></span>
+    <span data-label="header.labels.chartNo"><carlos:encode value="${csHeader_chartNo}"/></span>
+    <span data-label="header.labels.language"><carlos:encode value="${csHeader_language}"/></span>
+    <span data-label="header.labels.layoutName"><carlos:encode value="${csHeader_layoutName}"/></span>
+    <span data-label="header.labels.editLayout"><carlos:encode value="${csHeader_editLayout}"/></span>
+    <span data-label="header.labels.search"><carlos:encode value="${csHeader_search}"/></span>
+    <span data-label="header.labels.legacyChart"><carlos:encode value="${csHeader_legacyChart}"/></span>
+    <span data-label="header.labels.masterRecord"><carlos:encode value="${csHeader_masterRecord}"/></span>
+    <span data-label="header.labels.appointmentHistory"><carlos:encode value="${csHeader_appointmentHistory}"/></span>
+    <span data-label="header.labels.calculators"><carlos:encode value="${csHeader_calculators}"/></span>
+    <span data-label="header.labels.spacer"><carlos:encode value="${csHeader_spacer}"/></span>
+    <span data-label="btnHidden"><carlos:encode value="${csBtnHidden}"/></span>
+    <span data-label="msgHiddenHasData"><carlos:encode value="${csMsgHiddenHasData}"/></span>
+    <span data-label="msgLoading"><carlos:encode value="${csMsgLoading}"/></span>
+    <span data-label="msgEmpty"><carlos:encode value="${csMsgEmpty}"/></span>
+    <span data-label="msgNoAccess"><carlos:encode value="${csMsgNoAccess}"/></span>
+    <span data-label="msgError"><carlos:encode value="${csMsgError}"/></span>
+    <span data-label="msgIncomplete"><carlos:encode value="${csMsgIncomplete}"/></span>
+    <span data-label="msgChanged"><carlos:encode value="${csMsgChanged}"/></span>
+    <span data-label="oceanOff"><carlos:encode value="${csOceanOff}"/></span>
+    <span data-label="photo.take"><carlos:encode value="${csPhoto_take}"/></span>
+    <span data-label="photo.upload"><carlos:encode value="${csPhoto_upload}"/></span>
+    <span data-label="photo.snap"><carlos:encode value="${csPhoto_snap}"/></span>
+    <span data-label="photo.keep"><carlos:encode value="${csPhoto_keep}"/></span>
+    <span data-label="photo.retake"><carlos:encode value="${csPhoto_retake}"/></span>
+    <span data-label="photo.cancel"><carlos:encode value="${csPhoto_cancel}"/></span>
+    <span data-label="photo.saving"><carlos:encode value="${csPhoto_saving}"/></span>
+    <span data-label="photo.unknown"><carlos:encode value="${csPhoto_unknown}"/></span>
+    <span data-label="photo.savingContinues"><carlos:encode value="${csPhoto_savingContinues}"/></span>
+    <span data-label="photo.close"><carlos:encode value="${csBtnClose}"/></span>
+    <span data-label="photo.saved"><carlos:encode value="${csPhoto_saved}"/></span>
+    <span data-label="photo.failed"><carlos:encode value="${csPhoto_failed}"/></span>
+    <span data-label="photo.wrongType"><carlos:encode value="${csPhoto_wrongType}"/></span>
+    <span data-label="photo.open"><carlos:encode value="${csPhoto_open}"/></span>
+    <span data-label="photo.cameraStarting"><carlos:encode value="${csPhoto_cameraStarting}"/></span>
+    <span data-label="photo.noCamera"><carlos:encode value="${csPhoto_noCamera}"/></span>
+    <span data-label="photo.sample"><carlos:encode value="${csPhoto_sample}"/></span>
+    <span data-label="announceLoaded"><carlos:encode value="${csAnnounceLoaded}"/></span>
+    <span data-label="announceEmpty"><carlos:encode value="${csAnnounceEmpty}"/></span>
+    <span data-label="announceNoAccess"><carlos:encode value="${csAnnounceNoAccess}"/></span>
+    <span data-label="announceError"><carlos:encode value="${csAnnounceError}"/></span>
+    <span data-label="announceChanged"><carlos:encode value="${csAnnounceChanged}"/></span>
+    <span data-label="countOf"><carlos:encode value="${csCountOf}"/></span>
+    <span data-label="countTitle"><carlos:encode value="${csCountTitle}"/></span>
+    <span data-label="moreHover"><carlos:encode value="${csMoreHover}"/></span>
+    <span data-label="moreClick"><carlos:encode value="${csMoreClick}"/></span>
+    <span data-label="showLess"><carlos:encode value="${csShowLess}"/></span>
+    <span data-label="searchNoMatch"><carlos:encode value="${csSearchNoMatch}"/></span>
+    <span data-label="searchFound"><carlos:encode value="${csSearchFound}"/></span>
+    <span data-label="searchNone"><carlos:encode value="${csSearchNone}"/></span>
+    <span data-label="searchKeepTyping"><carlos:encode value="${csSearchKeepTyping}"/></span>
+    <span data-label="searchFoundBoth"><carlos:encode value="${csSearchFoundBoth}"/></span>
+    <span data-label="searchSearching"><carlos:encode value="${csSearchSearching}"/></span>
+    <span data-label="notesFound"><carlos:encode value="${csNotesFound}"/></span>
+    <span data-label="notesFoundSome"><carlos:encode value="${csNotesFoundSome}"/></span>
+    <span data-label="notesNone"><carlos:encode value="${csNotesNone}"/></span>
+    <span data-label="notesLoading"><carlos:encode value="${csNotesLoading}"/></span>
+    <span data-label="notesNotShown"><carlos:encode value="${csNotesNotShown}"/></span>
+    <span data-label="notesFailed"><carlos:encode value="${csNotesFailed}"/></span>
+    <span data-label="edit.settings"><carlos:encode value="${csEdit_settings}"/></span>
+    <span data-label="edit.dragHint"><carlos:encode value="${csEdit_dragHint}"/></span>
+    <span data-label="edit.dialogTitle"><carlos:encode value="${csEdit_dialogTitle}"/></span>
+    <span data-label="edit.column"><carlos:encode value="${csEdit_column}"/></span>
+    <span data-label="edit.columnTop"><carlos:encode value="${csEdit_columnTop}"/></span>
+    <span data-label="edit.columnLeft"><carlos:encode value="${csEdit_columnLeft}"/></span>
+    <span data-label="edit.columnRight"><carlos:encode value="${csEdit_columnRight}"/></span>
+    <span data-label="edit.position"><carlos:encode value="${csEdit_position}"/></span>
+    <span data-label="edit.moveUp"><carlos:encode value="${csEdit_moveUp}"/></span>
+    <span data-label="edit.moveDown"><carlos:encode value="${csEdit_moveDown}"/></span>
+    <span data-label="edit.positionOf"><carlos:encode value="${csEdit_positionOf}"/></span>
+    <span data-label="edit.shows"><carlos:encode value="${csEdit_shows}"/></span>
+    <span data-label="edit.modeAuto"><carlos:encode value="${csEdit_modeAuto}"/></span>
+    <span data-label="edit.modeAlways"><carlos:encode value="${csEdit_modeAlways}"/></span>
+    <span data-label="edit.modeTuck"><carlos:encode value="${csEdit_modeTuck}"/></span>
+    <span data-label="edit.modeOff"><carlos:encode value="${csEdit_modeOff}"/></span>
+    <span data-label="edit.rows"><carlos:encode value="${csEdit_rows}"/></span>
+    <span data-label="edit.rowsHelp"><carlos:encode value="${csEdit_rowsHelp}"/></span>
+    <span data-label="edit.noLimit"><carlos:encode value="${csEdit_noLimit}"/></span>
+    <span data-label="edit.noLimitHelp"><carlos:encode value="${csEdit_noLimitHelp}"/></span>
+    <span data-label="edit.sizes"><carlos:encode value="${csEdit_sizes}"/></span>
+    <span data-label="edit.leftWidth"><carlos:encode value="${csEdit_leftWidth}"/></span>
+    <span data-label="edit.rightWidth"><carlos:encode value="${csEdit_rightWidth}"/></span>
+    <span data-label="edit.widthHelp"><carlos:encode value="${csEdit_widthHelp}"/></span>
+    <span data-label="edit.topRows"><carlos:encode value="${csEdit_topRows}"/></span>
+    <span data-label="edit.topRowsHelp"><carlos:encode value="${csEdit_topRowsHelp}"/></span>
+    <span data-label="edit.topColumns"><carlos:encode value="${csEdit_topColumns}"/></span>
+    <span data-label="edit.topColumnsHelp"><carlos:encode value="${csEdit_topColumnsHelp}"/></span>
+    <span data-label="edit.resetSizes"><carlos:encode value="${csEdit_resetSizes}"/></span>
+    <span data-label="edit.keep"><carlos:encode value="${csEdit_keep}"/></span>
+    <span data-label="edit.discard"><carlos:encode value="${csEdit_discard}"/></span>
+    <span data-label="edit.forChartOnly"><carlos:encode value="${csEdit_forChartOnly}"/></span>
+    <span data-label="edit.keptSaved"><carlos:encode value="${csEdit_keptSaved}"/></span>
+    <span data-label="edit.discarded"><carlos:encode value="${csEdit_discarded}"/></span>
+    <span data-label="edit.asText"><carlos:encode value="${csEdit_asText}"/></span>
+    <span data-label="edit.asTextHelp"><carlos:encode value="${csEdit_asTextHelp}"/></span>
+    <span data-label="edit.copy"><carlos:encode value="${csEdit_copy}"/></span>
+    <span data-label="edit.copied"><carlos:encode value="${csEdit_copied}"/></span>
+    <span data-label="edit.copyFailed"><carlos:encode value="${csEdit_copyFailed}"/></span>
+    <span data-label="edit.useText"><carlos:encode value="${csEdit_useText}"/></span>
+    <span data-label="edit.notJson"><carlos:encode value="${csEdit_notJson}"/></span>
+    <span data-label="edit.textRefused"><carlos:encode value="${csEdit_textRefused}"/></span>
+    <span data-label="edit.textUsed"><carlos:encode value="${csEdit_textUsed}"/></span>
+    <span data-label="edit.columnsShown"><carlos:encode value="${csEdit_columnsShown}"/></span>
+    <span data-label="edit.columnsHelp"><carlos:encode value="${csEdit_columnsHelp}"/></span>
+    <span data-label="edit.columnOff"><carlos:encode value="${csEdit_columnOff}"/></span>
+    <span data-label="edit.handleLeft"><carlos:encode value="${csEdit_handleLeft}"/></span>
+    <span data-label="edit.handleRight"><carlos:encode value="${csEdit_handleRight}"/></span>
+    <span data-label="edit.handleTop"><carlos:encode value="${csEdit_handleTop}"/></span>
+    <span data-label="edit.handleHint"><carlos:encode value="${csEdit_handleHint}"/></span>
+    <span data-label="edit.percent"><carlos:encode value="${csEdit_percent}"/></span>
+    <span data-label="edit.rowsValue"><carlos:encode value="${csEdit_rowsValue}"/></span>
+    <span data-label="edit.addToHeader"><carlos:encode value="${csEdit_addToHeader}"/></span>
+    <span data-label="edit.headerRow"><carlos:encode value="${csEdit_headerRow}"/></span>
+    <span data-label="edit.headerRowLabel"><carlos:encode value="${csEdit_headerRowLabel}"/></span>
+    <span data-label="edit.headerPatient"><carlos:encode value="${csEdit_headerPatient}"/></span>
+    <span data-label="edit.headerControls"><carlos:encode value="${csEdit_headerControls}"/></span>
+    <span data-label="edit.headerAdded"><carlos:encode value="${csEdit_headerAdded}"/></span>
+    <span data-label="edit.headerRemoved"><carlos:encode value="${csEdit_headerRemoved}"/></span>
+    <span data-label="edit.headerAddPicked"><carlos:encode value="${csEdit_headerAddPicked}"/></span>
+    <span data-label="edit.colour"><carlos:encode value="${csEdit_colour}"/></span>
+    <span data-label="edit.colourDefault"><carlos:encode value="${csEdit_colourDefault}"/></span>
+    <span data-label="edit.bold"><carlos:encode value="${csEdit_bold}"/></span>
+    <span data-label="edit.textSize"><carlos:encode value="${csEdit_textSize}"/></span>
+    <span data-label="edit.textSm"><carlos:encode value="${csEdit_textSm}"/></span>
+    <span data-label="edit.textMd"><carlos:encode value="${csEdit_textMd}"/></span>
+    <span data-label="edit.textLg"><carlos:encode value="${csEdit_textLg}"/></span>
+    <span data-label="edit.textXl"><carlos:encode value="${csEdit_textXl}"/></span>
+    <span data-label="edit.resetBox"><carlos:encode value="${csEdit_resetBox}"/></span>
+    <span data-label="edit.close"><carlos:encode value="${csEdit_close}"/></span>
+    <span data-label="edit.resetLayout"><carlos:encode value="${csEdit_resetLayout}"/></span>
+    <span data-label="edit.saveClinic"><carlos:encode value="${csEdit_saveClinic}"/></span>
+    <span data-label="edit.confirmClinic"><carlos:encode value="${csEdit_confirmClinic}"/></span>
+    <span data-label="edit.saving"><carlos:encode value="${csEdit_saving}"/></span>
+    <span data-label="edit.saved"><carlos:encode value="${csEdit_saved}"/></span>
+    <span data-label="edit.saveFailed"><carlos:encode value="${csEdit_saveFailed}"/></span>
+    <span data-label="edit.clinicSaved"><carlos:encode value="${csEdit_clinicSaved}"/></span>
+    <span data-label="edit.resetDone"><carlos:encode value="${csEdit_resetDone}"/></span>
+    <span data-label="edit.edited"><carlos:encode value="${csEdit_edited}"/></span>
+    <span data-label="edit.topFull"><carlos:encode value="${csEdit_topFull}"/></span>
+    <span data-label="edit.addWidget"><carlos:encode value="${csEdit_addWidget}"/></span>
+    <span data-label="edit.editLayout"><carlos:encode value="${csEdit_editLayout}"/></span>
+    <span data-label="edit.resetClinic"><carlos:encode value="${csEdit_resetClinic}"/></span>
+    <span data-label="edit.confirmResetClinic"><carlos:encode value="${csEdit_confirmResetClinic}"/></span>
+    <span data-label="edit.preset"><carlos:encode value="${csEdit_preset}"/></span>
+    <span data-label="edit.confirmPreset"><carlos:encode value="${csEdit_confirmPreset}"/></span>
+    <span data-label="edit.presetDone"><carlos:encode value="${csEdit_presetDone}"/></span>
+    <span data-label="edit.clinicResetDone"><carlos:encode value="${csEdit_clinicResetDone}"/></span>
+    <span data-label="edit.doneEditing"><carlos:encode value="${csEdit_doneEditing}"/></span>
+    <span data-label="edit.editingOn"><carlos:encode value="${csEdit_editingOn}"/></span>
+    <span data-label="edit.widgetType"><carlos:encode value="${csEdit_widgetType}"/></span>
+    <span data-label="edit.widgetTitle"><carlos:encode value="${csEdit_widgetTitle}"/></span>
+    <span data-label="edit.widgetSearch"><carlos:encode value="${csEdit_widgetSearch}"/></span>
+    <span data-label="edit.widgetChoices"><carlos:encode value="${csEdit_widgetChoices}"/></span>
+    <span data-label="edit.widgetNone"><carlos:encode value="${csEdit_widgetNone}"/></span>
+    <span data-label="edit.widgetLoading"><carlos:encode value="${csEdit_widgetLoading}"/></span>
+    <span data-label="edit.widgetOptionsFailed"><carlos:encode value="${csEdit_widgetOptionsFailed}"/></span>
+    <span data-label="edit.widgetPickOne"><carlos:encode value="${csEdit_widgetPickOne}"/></span>
+    <span data-label="edit.widgetAdd"><carlos:encode value="${csEdit_widgetAdd}"/></span>
+    <span data-label="edit.cancel"><carlos:encode value="${csEdit_cancel}"/></span>
+    <span data-label="edit.removeWidget"><carlos:encode value="${csEdit_removeWidget}"/></span>
+    <span data-label="edit.widgetRemoved"><carlos:encode value="${csEdit_widgetRemoved}"/></span>
+    <span data-label="titles.allergies"><carlos:encode value="${csTitleAllergies}"/></span>
+    <span data-label="titles.medications"><carlos:encode value="${csTitleMedications}"/></span>
+    <span data-label="titles.preventions"><carlos:encode value="${csTitlePreventions}"/></span>
+    <span data-label="titles.documents"><carlos:encode value="${csTitleDocuments}"/></span>
+    <span data-label="titles.labs"><carlos:encode value="${csTitleLabs}"/></span>
+    <span data-label="titles.ticklers"><carlos:encode value="${csTitleTicklers}"/></span>
+    <span data-label="titles.measurements"><carlos:encode value="${csTitleMeasurements}"/></span>
+    <span data-label="titles.consultations"><carlos:encode value="${csTitleConsultations}"/></span>
+    <span data-label="titles.forms"><carlos:encode value="${csTitleForms}"/></span>
+    <span data-label="titles.eforms"><carlos:encode value="${csTitleEForms}"/></span>
+    <span data-label="titles.socialHistory"><carlos:encode value="${csTitleSocialHistory}"/></span>
+    <span data-label="titles.medicalHistory"><carlos:encode value="${csTitleMedicalHistory}"/></span>
+    <span data-label="titles.concerns"><carlos:encode value="${csTitleConcerns}"/></span>
+    <span data-label="titles.reminders"><carlos:encode value="${csTitleReminders}"/></span>
+    <span data-label="titles.familyHistory"><carlos:encode value="${csTitleFamilyHistory}"/></span>
+    <span data-label="titles.otherMeds"><carlos:encode value="${csTitleOtherMeds}"/></span>
+    <span data-label="titles.riskFactors"><carlos:encode value="${csTitleRiskFactors}"/></span>
+    <span data-label="titles.familyDoctor"><carlos:encode value="${csTitleFamilyDoctor}"/></span>
+    <span data-label="titles.messenger"><carlos:encode value="${csTitleMessenger}"/></span>
+    <span data-label="titles.hrm"><carlos:encode value="${csTitleHrm}"/></span>
+    <span data-label="titles.diseaseRegistry"><carlos:encode value="${csTitleDiseaseRegistry}"/></span>
+    <span data-label="titles.unresolvedIssues"><carlos:encode value="${csTitleUnresolvedIssues}"/></span>
+    <span data-label="titles.resolvedIssues"><carlos:encode value="${csTitleResolvedIssues}"/></span>
+    <span data-label="titles.dsAlerts"><carlos:encode value="${csTitleDsAlerts}"/></span>
+    <span data-label="titles.careTeam"><carlos:encode value="${csTitleCareTeam}"/></span>
+    <span data-label="flags.ABNORMAL"><carlos:encode value="${csFlagAbnormal}"/></span>
+    <span data-label="flags.URGENT"><carlos:encode value="${csFlagUrgent}"/></span>
+    <span data-label="flags.UNREAD"><carlos:encode value="${csFlagUnread}"/></span>
+    <span data-label="flags.OVERDUE"><carlos:encode value="${csFlagOverdue}"/></span>
+    <span data-label="flags.HIGH_PRIORITY"><carlos:encode value="${csFlagHighPriority}"/></span>
+    <span data-label="flags.NO_REPORT"><carlos:encode value="${csFlagNoReport}"/></span>
+    <span data-label="details.service"><carlos:encode value="${csDetail_service}"/></span>
+    <span data-label="details.consultant"><carlos:encode value="${csDetail_consultant}"/></span>
+    <span data-label="details.consultStatus"><carlos:encode value="${csDetail_consultStatus}"/></span>
+    <span data-label="details.urgency"><carlos:encode value="${csDetail_urgency}"/></span>
+    <span data-label="details.appointment"><carlos:encode value="${csDetail_appointment}"/></span>
+    <span data-label="details.form"><carlos:encode value="${csDetail_form}"/></span>
+    <span data-label="details.subject"><carlos:encode value="${csDetail_subject}"/></span>
+    <span data-label="details.discipline"><carlos:encode value="${csDetail_discipline}"/></span>
+    <span data-label="details.orderedBy"><carlos:encode value="${csDetail_orderedBy}"/></span>
+    <span data-label="details.type"><carlos:encode value="${csDetail_type}"/></span>
+    <span data-label="details.source"><carlos:encode value="${csDetail_source}"/></span>
+    <span data-label="details.priority"><carlos:encode value="${csDetail_priority}"/></span>
+    <span data-label="details.assignedTo"><carlos:encode value="${csDetail_assignedTo}"/></span>
+    <span data-label="details.createdBy"><carlos:encode value="${csDetail_createdBy}"/></span>
+    <span data-label="detailCodes.consultStatus.1"><carlos:encode value="${csCode_consultStatus_1}"/></span>
+    <span data-label="detailCodes.consultStatus.2"><carlos:encode value="${csCode_consultStatus_2}"/></span>
+    <span data-label="detailCodes.consultStatus.3"><carlos:encode value="${csCode_consultStatus_3}"/></span>
+    <span data-label="detailCodes.consultStatus.4"><carlos:encode value="${csCode_consultStatus_4}"/></span>
+    <span data-label="detailCodes.consultStatus.5"><carlos:encode value="${csCode_consultStatus_5}"/></span>
+    <span data-label="detailCodes.urgency.1"><carlos:encode value="${csCode_urgency_1}"/></span>
+    <span data-label="detailCodes.urgency.2"><carlos:encode value="${csCode_urgency_2}"/></span>
+    <span data-label="detailCodes.urgency.3"><carlos:encode value="${csCode_urgency_3}"/></span>
+    <span data-label="prevention.DUE"><carlos:encode value="${csPrevDue}"/></span>
+    <span data-label="prevention.TIMING_REVIEW"><carlos:encode value="${csPrevTimingReview}"/></span>
+    <span data-label="prevention.UP_TO_DATE"><carlos:encode value="${csPrevUpToDate}"/></span>
+    <span data-label="prevention.DECLINED"><carlos:encode value="${csPrevDeclined}"/></span>
+    <span data-label="prevention.INELIGIBLE"><carlos:encode value="${csPrevIneligible}"/></span>
+    <span data-label="prevention.PENDING"><carlos:encode value="${csPrevPending}"/></span>
+    <span data-label="prevention.NOT_DOCUMENTED"><carlos:encode value="${csPrevNotDocumented}"/></span>
+    <span data-label="medication.longTerm"><carlos:encode value="${csMedLongTerm}"/></span>
+    <span data-label="medication.expiringSoon"><carlos:encode value="${csMedExpiringSoon}"/></span>
+    <span data-label="medication.expired"><carlos:encode value="${csMedExpired}"/></span>
+    <span data-label="medication.discontinued"><carlos:encode value="${csMedDiscontinued}"/></span>
+    <span data-label="medication.external"><carlos:encode value="${csMedExternal}"/></span>
+    <span data-label="severity.severe"><carlos:encode value="${csSevSevere}"/></span>
+    <span data-label="severity.moderate"><carlos:encode value="${csSevModerate}"/></span>
+    <span data-label="severity.mild"><carlos:encode value="${csSevMild}"/></span>
+    <span data-label="severity.none"><carlos:encode value="${csSevNone}"/></span>
+    <span data-label="severity.unknown"><carlos:encode value="${csSevUnknown}"/></span>
+</div>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-GlH6vxxt1pZ0V1VRHZlHhz4ch4AXkett65wrsmmP3AmkkFwgep6NcUw0bIgKnsfK"></script>
+<%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
-<script>window.section = 'chartspace';</script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"></script>
-<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js" integrity="sha384-Ht63mH9bhUwpM07L7rEwBn7FpCNV+JzkwLD9qNpGhlfsyqliDKH5xpMWTLVTxUkc"
         ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"></script>
 </c:if>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        window.ChartSpace.init({
-            contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
-            demographicNo: '${carlos:forJavaScript(csPage.chart.demographicNo)}',
-            // This window's signed chart program context (ViewChartSpaceAction); none on the template page.
-            chartContext: '${carlos:forJavaScript(csPage.chart.context)}',
-            // The template editor (ViewChartSpaceTemplateAction): a made-up patient, editing from the start.
-            // A chart has no sample patient, so its template is null. Plain script, no JSP tags: the
-            // block must parse as it is (scripts/jsp-inline-scripts.test.js).
-            template: '${carlos:forJavaScript(csPage.sample.id)}'
-                ? { sample: '${carlos:forJavaScript(csPage.sample.id)}', from: '${carlos:forJavaScript(csPage.sample.from)}' } : null,
-            // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
-            widgetCatalogue: JSON.parse('${carlos:forJavaScript(csPage.layout.catalogueJson)}'),
-            layout: JSON.parse('${carlos:forJavaScript(csPage.layout.json)}'),
-            // Each widget's key (ChartSpaceIssuedWidgets), sent back with its reads; none on the template page.
-            widgetKeys: JSON.parse('${carlos:forJavaScript(csPage.chart.widgetKeysJson)}' || '{}'),
-            // Preferences > eChart: boxes with more rows than they show open on hover.
-            expandOnHover: ${csPage.layout.expandOnHover ? 'true' : 'false'},
-            // Whether the page offers layout editing; the save endpoint checks the privileges again.
-            canEdit: ${csPage.layout.canEdit ? 'true' : 'false'},
-            // On a chart, "Edit layout" opens the template editor for this chart (chartspace.js).
-            templateUrl: '${carlos:forJavaScript(pageContext.request.contextPath)}/encounter/chartspace/template?from=echart',
-            // The layout editor, loaded only when "Edit layout" is clicked (chartspace.js startEditor).
-            editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csPage.assetVersion)}',
-            canSaveClinic: ${csPage.layout.canSaveClinic ? 'true' : 'false'},
-            layoutSource: '${carlos:forJavaScript(csPage.layout.source)}',
-            layoutCustomised: ${csPage.layout.customised ? 'true' : 'false'},
-            // Legacy command -> block id (LegacyNavbarCommands), for refreshes named by a legacy popup.
-            legacyBoxes: JSON.parse('${carlos:forJavaScript(csPage.chart.legacyBoxesJson)}' || '{}'),
-            // Ocean: configured offers the widget in "Add a widget"; shown lets its box host the toolbar.
-            ocean: {
-                configured: ${csPage.ocean.configured ? 'true' : 'false'},
-                shown: ${csPage.ocean.shown ? 'true' : 'false'},
-                // For a widget the saved layout lacks (chartspace-ocean.js adds the loader then).
-                host: '${carlos:forJavaScript(csPage.ocean.host)}',
-                jquery: '${carlos:forJavaScript(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
-                loader: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/custom/ocean/cme.js'
-            },
-            photo: {
-                canWrite: ${csPage.chart.canAddPhoto ? 'true' : 'false'}
-            },
-            // The patient details the layout's header places (ChartSpaceHeaderViewModelAssembler):
-            // item id -> {text, href}. Written as text by chartspace-header.js.
-            headerValues: JSON.parse('${carlos:forJavaScript(csPage.headerValuesJson)}'),
-            i18n: {
-                header: {
-                    clickToCopy: '${carlos:forJavaScript(csHeader_clickToCopy)}',
-                    move: '${carlos:forJavaScript(csEdit_headerMove)}',
-                    remove: '${carlos:forJavaScript(csEdit_headerRemove)}',
-                    copied: '${carlos:forJavaScript(csHeader_copied)}',
-                    labels: {
-                    name: '${carlos:forJavaScript(csHeader_name)}',
-                    age: '${carlos:forJavaScript(csHeader_age)}',
-                    dob: '${carlos:forJavaScript(csHeader_dob)}',
-                    sex: '${carlos:forJavaScript(csHeader_sex)}',
-                    gender: '${carlos:forJavaScript(csHeader_gender)}',
-                    pronoun: '${carlos:forJavaScript(csHeader_pronoun)}',
-                    hin: '${carlos:forJavaScript(csHeader_hin)}',
-                    phone: '${carlos:forJavaScript(csHeader_phone)}',
-                    cellPhone: '${carlos:forJavaScript(csHeader_cellPhone)}',
-                    homePhone: '${carlos:forJavaScript(csHeader_homePhone)}',
-                    workPhone: '${carlos:forJavaScript(csHeader_workPhone)}',
-                    email: '${carlos:forJavaScript(csHeader_email)}',
-                    address: '${carlos:forJavaScript(csHeader_address)}',
-                    city: '${carlos:forJavaScript(csHeader_city)}',
-                    province: '${carlos:forJavaScript(csHeader_province)}',
-                    postal: '${carlos:forJavaScript(csHeader_postal)}',
-                    mrp: '${carlos:forJavaScript(csHeader_mrp)}',
-                    nextAppointment: '${carlos:forJavaScript(csHeader_nextAppointment)}',
-                    rosterStatus: '${carlos:forJavaScript(csHeader_rosterStatus)}',
-                    patientStatus: '${carlos:forJavaScript(csHeader_patientStatus)}',
-                    chartNo: '${carlos:forJavaScript(csHeader_chartNo)}',
-                    language: '${carlos:forJavaScript(csHeader_language)}',
-                    layoutName: '${carlos:forJavaScript(csHeader_layoutName)}',
-                    editLayout: '${carlos:forJavaScript(csHeader_editLayout)}',
-                    search: '${carlos:forJavaScript(csHeader_search)}',
-                    legacyChart: '${carlos:forJavaScript(csHeader_legacyChart)}',
-                    masterRecord: '${carlos:forJavaScript(csHeader_masterRecord)}',
-                    appointmentHistory: '${carlos:forJavaScript(csHeader_appointmentHistory)}',
-                    calculators: '${carlos:forJavaScript(csHeader_calculators)}',
-                    spacer: '${carlos:forJavaScript(csHeader_spacer)}'
-                    }
-                },
-                btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
-                msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
-                msgLoading: '${carlos:forJavaScript(csMsgLoading)}',
-                msgEmpty: '${carlos:forJavaScript(csMsgEmpty)}',
-                msgNoAccess: '${carlos:forJavaScript(csMsgNoAccess)}',
-                msgError: '${carlos:forJavaScript(csMsgError)}',
-                msgIncomplete: '${carlos:forJavaScript(csMsgIncomplete)}',
-                msgChanged: '${carlos:forJavaScript(csMsgChanged)}',
-                oceanOff: '${carlos:forJavaScript(csOceanOff)}',
-                photo: {
-                    take: '${carlos:forJavaScript(csPhoto_take)}',
-                    upload: '${carlos:forJavaScript(csPhoto_upload)}',
-                    snap: '${carlos:forJavaScript(csPhoto_snap)}',
-                    keep: '${carlos:forJavaScript(csPhoto_keep)}',
-                    retake: '${carlos:forJavaScript(csPhoto_retake)}',
-                    cancel: '${carlos:forJavaScript(csPhoto_cancel)}',
-                    saving: '${carlos:forJavaScript(csPhoto_saving)}',
-                    unknown: '${carlos:forJavaScript(csPhoto_unknown)}',
-                    savingContinues: '${carlos:forJavaScript(csPhoto_savingContinues)}',
-                    close: '${carlos:forJavaScript(csBtnClose)}',
-                    saved: '${carlos:forJavaScript(csPhoto_saved)}',
-                    failed: '${carlos:forJavaScript(csPhoto_failed)}',
-                    wrongType: '${carlos:forJavaScript(csPhoto_wrongType)}',
-                    open: '${carlos:forJavaScript(csPhoto_open)}',
-                    cameraStarting: '${carlos:forJavaScript(csPhoto_cameraStarting)}',
-                    noCamera: '${carlos:forJavaScript(csPhoto_noCamera)}',
-                    sample: '${carlos:forJavaScript(csPhoto_sample)}'
-                },
-                announceLoaded: '${carlos:forJavaScript(csAnnounceLoaded)}',
-                announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
-                announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
-                announceError: '${carlos:forJavaScript(csAnnounceError)}',
-                announceChanged: '${carlos:forJavaScript(csAnnounceChanged)}',
-                countOf: '${carlos:forJavaScript(csCountOf)}',
-                countTitle: '${carlos:forJavaScript(csCountTitle)}',
-                moreHover: '${carlos:forJavaScript(csMoreHover)}',
-                moreClick: '${carlos:forJavaScript(csMoreClick)}',
-                showLess: '${carlos:forJavaScript(csShowLess)}',
-                searchNoMatch: '${carlos:forJavaScript(csSearchNoMatch)}',
-                searchFound: '${carlos:forJavaScript(csSearchFound)}',
-                searchNone: '${carlos:forJavaScript(csSearchNone)}',
-                searchKeepTyping: '${carlos:forJavaScript(csSearchKeepTyping)}',
-                searchFoundBoth: '${carlos:forJavaScript(csSearchFoundBoth)}',
-                searchSearching: '${carlos:forJavaScript(csSearchSearching)}',
-                notesFound: '${carlos:forJavaScript(csNotesFound)}',
-                notesFoundSome: '${carlos:forJavaScript(csNotesFoundSome)}',
-                notesNone: '${carlos:forJavaScript(csNotesNone)}',
-                notesLoading: '${carlos:forJavaScript(csNotesLoading)}',
-                notesNotShown: '${carlos:forJavaScript(csNotesNotShown)}',
-                notesFailed: '${carlos:forJavaScript(csNotesFailed)}',
-                edit: {
-                    settings: '${carlos:forJavaScript(csEdit_settings)}',
-                    dragHint: '${carlos:forJavaScript(csEdit_dragHint)}',
-                    dialogTitle: '${carlos:forJavaScript(csEdit_dialogTitle)}',
-                    column: '${carlos:forJavaScript(csEdit_column)}',
-                    columnTop: '${carlos:forJavaScript(csEdit_columnTop)}',
-                    columnLeft: '${carlos:forJavaScript(csEdit_columnLeft)}',
-                    columnRight: '${carlos:forJavaScript(csEdit_columnRight)}',
-                    position: '${carlos:forJavaScript(csEdit_position)}',
-                    moveUp: '${carlos:forJavaScript(csEdit_moveUp)}',
-                    moveDown: '${carlos:forJavaScript(csEdit_moveDown)}',
-                    positionOf: '${carlos:forJavaScript(csEdit_positionOf)}',
-                    shows: '${carlos:forJavaScript(csEdit_shows)}',
-                    modeAuto: '${carlos:forJavaScript(csEdit_modeAuto)}',
-                    modeAlways: '${carlos:forJavaScript(csEdit_modeAlways)}',
-                    modeTuck: '${carlos:forJavaScript(csEdit_modeTuck)}',
-                    modeOff: '${carlos:forJavaScript(csEdit_modeOff)}',
-                    rows: '${carlos:forJavaScript(csEdit_rows)}',
-                    rowsHelp: '${carlos:forJavaScript(csEdit_rowsHelp)}',
-                    noLimit: '${carlos:forJavaScript(csEdit_noLimit)}',
-                    noLimitHelp: '${carlos:forJavaScript(csEdit_noLimitHelp)}',
-                    sizes: '${carlos:forJavaScript(csEdit_sizes)}',
-                    leftWidth: '${carlos:forJavaScript(csEdit_leftWidth)}',
-                    rightWidth: '${carlos:forJavaScript(csEdit_rightWidth)}',
-                    widthHelp: '${carlos:forJavaScript(csEdit_widthHelp)}',
-                    topRows: '${carlos:forJavaScript(csEdit_topRows)}',
-                    topRowsHelp: '${carlos:forJavaScript(csEdit_topRowsHelp)}',
-                    topColumns: '${carlos:forJavaScript(csEdit_topColumns)}',
-                    topColumnsHelp: '${carlos:forJavaScript(csEdit_topColumnsHelp)}',
-                    resetSizes: '${carlos:forJavaScript(csEdit_resetSizes)}',
-                    keep: '${carlos:forJavaScript(csEdit_keep)}',
-                    discard: '${carlos:forJavaScript(csEdit_discard)}',
-                    forChartOnly: '${carlos:forJavaScript(csEdit_forChartOnly)}',
-                    keptSaved: '${carlos:forJavaScript(csEdit_keptSaved)}',
-                    discarded: '${carlos:forJavaScript(csEdit_discarded)}',
-                    asText: '${carlos:forJavaScript(csEdit_asText)}',
-                    asTextHelp: '${carlos:forJavaScript(csEdit_asTextHelp)}',
-                    copy: '${carlos:forJavaScript(csEdit_copy)}',
-                    copied: '${carlos:forJavaScript(csEdit_copied)}',
-                    copyFailed: '${carlos:forJavaScript(csEdit_copyFailed)}',
-                    useText: '${carlos:forJavaScript(csEdit_useText)}',
-                    notJson: '${carlos:forJavaScript(csEdit_notJson)}',
-                    textRefused: '${carlos:forJavaScript(csEdit_textRefused)}',
-                    textUsed: '${carlos:forJavaScript(csEdit_textUsed)}',
-                    columnsShown: '${carlos:forJavaScript(csEdit_columnsShown)}',
-                    columnsHelp: '${carlos:forJavaScript(csEdit_columnsHelp)}',
-                    columnOff: '${carlos:forJavaScript(csEdit_columnOff)}',
-                    handleLeft: '${carlos:forJavaScript(csEdit_handleLeft)}',
-                    handleRight: '${carlos:forJavaScript(csEdit_handleRight)}',
-                    handleTop: '${carlos:forJavaScript(csEdit_handleTop)}',
-                    handleHint: '${carlos:forJavaScript(csEdit_handleHint)}',
-                    percent: '${carlos:forJavaScript(csEdit_percent)}',
-                    rowsValue: '${carlos:forJavaScript(csEdit_rowsValue)}',
-                    addToHeader: '${carlos:forJavaScript(csEdit_addToHeader)}',
-                    headerRow: '${carlos:forJavaScript(csEdit_headerRow)}',
-                    headerRowLabel: '${carlos:forJavaScript(csEdit_headerRowLabel)}',
-                    headerPatient: '${carlos:forJavaScript(csEdit_headerPatient)}',
-                    headerControls: '${carlos:forJavaScript(csEdit_headerControls)}',
-                    headerAdded: '${carlos:forJavaScript(csEdit_headerAdded)}',
-                    headerRemoved: '${carlos:forJavaScript(csEdit_headerRemoved)}',
-                    headerAddPicked: '${carlos:forJavaScript(csEdit_headerAddPicked)}',
-                    colour: '${carlos:forJavaScript(csEdit_colour)}',
-                    colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
-                    bold: '${carlos:forJavaScript(csEdit_bold)}',
-                    textSize: '${carlos:forJavaScript(csEdit_textSize)}',
-                    textSm: '${carlos:forJavaScript(csEdit_textSm)}',
-                    textMd: '${carlos:forJavaScript(csEdit_textMd)}',
-                    textLg: '${carlos:forJavaScript(csEdit_textLg)}',
-                    textXl: '${carlos:forJavaScript(csEdit_textXl)}',
-                    resetBox: '${carlos:forJavaScript(csEdit_resetBox)}',
-                    close: '${carlos:forJavaScript(csEdit_close)}',
-                    resetLayout: '${carlos:forJavaScript(csEdit_resetLayout)}',
-                    saveClinic: '${carlos:forJavaScript(csEdit_saveClinic)}',
-                    confirmClinic: '${carlos:forJavaScript(csEdit_confirmClinic)}',
-                    saving: '${carlos:forJavaScript(csEdit_saving)}',
-                    saved: '${carlos:forJavaScript(csEdit_saved)}',
-                    saveFailed: '${carlos:forJavaScript(csEdit_saveFailed)}',
-                    clinicSaved: '${carlos:forJavaScript(csEdit_clinicSaved)}',
-                    resetDone: '${carlos:forJavaScript(csEdit_resetDone)}',
-                    edited: '${carlos:forJavaScript(csEdit_edited)}',
-                    topFull: '${carlos:forJavaScript(csEdit_topFull)}',
-                    addWidget: '${carlos:forJavaScript(csEdit_addWidget)}',
-                    editLayout: '${carlos:forJavaScript(csEdit_editLayout)}',
-                    resetClinic: '${carlos:forJavaScript(csEdit_resetClinic)}',
-                    confirmResetClinic: '${carlos:forJavaScript(csEdit_confirmResetClinic)}',
-                    preset: '${carlos:forJavaScript(csEdit_preset)}',
-                    confirmPreset: '${carlos:forJavaScript(csEdit_confirmPreset)}',
-                    presetDone: '${carlos:forJavaScript(csEdit_presetDone)}',
-                    clinicResetDone: '${carlos:forJavaScript(csEdit_clinicResetDone)}',
-                    doneEditing: '${carlos:forJavaScript(csEdit_doneEditing)}',
-                    editingOn: '${carlos:forJavaScript(csEdit_editingOn)}',
-                    widgetType: '${carlos:forJavaScript(csEdit_widgetType)}',
-                    widgetTitle: '${carlos:forJavaScript(csEdit_widgetTitle)}',
-                    widgetSearch: '${carlos:forJavaScript(csEdit_widgetSearch)}',
-                    widgetChoices: '${carlos:forJavaScript(csEdit_widgetChoices)}',
-                    widgetNone: '${carlos:forJavaScript(csEdit_widgetNone)}',
-                    widgetLoading: '${carlos:forJavaScript(csEdit_widgetLoading)}',
-                    widgetOptionsFailed: '${carlos:forJavaScript(csEdit_widgetOptionsFailed)}',
-                    widgetPickOne: '${carlos:forJavaScript(csEdit_widgetPickOne)}',
-                    widgetAdd: '${carlos:forJavaScript(csEdit_widgetAdd)}',
-                    cancel: '${carlos:forJavaScript(csEdit_cancel)}',
-                    removeWidget: '${carlos:forJavaScript(csEdit_removeWidget)}',
-                    widgetRemoved: '${carlos:forJavaScript(csEdit_widgetRemoved)}'
-                },
-                titles: {
-                    allergies: '${carlos:forJavaScript(csTitleAllergies)}',
-                    medications: '${carlos:forJavaScript(csTitleMedications)}',
-                    preventions: '${carlos:forJavaScript(csTitlePreventions)}',
-                    documents: '${carlos:forJavaScript(csTitleDocuments)}',
-                    labs: '${carlos:forJavaScript(csTitleLabs)}',
-                    ticklers: '${carlos:forJavaScript(csTitleTicklers)}',
-                    measurements: '${carlos:forJavaScript(csTitleMeasurements)}',
-                    consultations: '${carlos:forJavaScript(csTitleConsultations)}',
-                    forms: '${carlos:forJavaScript(csTitleForms)}',
-                    eforms: '${carlos:forJavaScript(csTitleEForms)}',
-                    socialHistory: '${carlos:forJavaScript(csTitleSocialHistory)}',
-                    medicalHistory: '${carlos:forJavaScript(csTitleMedicalHistory)}',
-                    concerns: '${carlos:forJavaScript(csTitleConcerns)}',
-                    reminders: '${carlos:forJavaScript(csTitleReminders)}',
-                    familyHistory: '${carlos:forJavaScript(csTitleFamilyHistory)}',
-                    otherMeds: '${carlos:forJavaScript(csTitleOtherMeds)}',
-                    riskFactors: '${carlos:forJavaScript(csTitleRiskFactors)}',
-                    familyDoctor: '${carlos:forJavaScript(csTitleFamilyDoctor)}',
-                    messenger: '${carlos:forJavaScript(csTitleMessenger)}',
-                    hrm: '${carlos:forJavaScript(csTitleHrm)}',
-                    diseaseRegistry: '${carlos:forJavaScript(csTitleDiseaseRegistry)}',
-                    unresolvedIssues: '${carlos:forJavaScript(csTitleUnresolvedIssues)}',
-                    resolvedIssues: '${carlos:forJavaScript(csTitleResolvedIssues)}',
-                    dsAlerts: '${carlos:forJavaScript(csTitleDsAlerts)}',
-                    careTeam: '${carlos:forJavaScript(csTitleCareTeam)}'
-                },
-                flags: {
-                    ABNORMAL: '${carlos:forJavaScript(csFlagAbnormal)}',
-                    URGENT: '${carlos:forJavaScript(csFlagUrgent)}',
-                    UNREAD: '${carlos:forJavaScript(csFlagUnread)}',
-                    OVERDUE: '${carlos:forJavaScript(csFlagOverdue)}',
-                    HIGH_PRIORITY: '${carlos:forJavaScript(csFlagHighPriority)}',
-                    NO_REPORT: '${carlos:forJavaScript(csFlagNoReport)}'
-                },
-                // Row details (RowBlockDto.Detail): a label per key, and names for coded values.
-                details: {
-                    service: '${carlos:forJavaScript(csDetail_service)}',
-                    consultant: '${carlos:forJavaScript(csDetail_consultant)}',
-                    consultStatus: '${carlos:forJavaScript(csDetail_consultStatus)}',
-                    urgency: '${carlos:forJavaScript(csDetail_urgency)}',
-                    appointment: '${carlos:forJavaScript(csDetail_appointment)}',
-                    form: '${carlos:forJavaScript(csDetail_form)}',
-                    subject: '${carlos:forJavaScript(csDetail_subject)}',
-                    discipline: '${carlos:forJavaScript(csDetail_discipline)}',
-                    orderedBy: '${carlos:forJavaScript(csDetail_orderedBy)}',
-                    type: '${carlos:forJavaScript(csDetail_type)}',
-                    source: '${carlos:forJavaScript(csDetail_source)}',
-                    priority: '${carlos:forJavaScript(csDetail_priority)}',
-                    assignedTo: '${carlos:forJavaScript(csDetail_assignedTo)}',
-                    createdBy: '${carlos:forJavaScript(csDetail_createdBy)}'
-                },
-                detailCodes: {
-                    consultStatus: { '1': '${carlos:forJavaScript(csCode_consultStatus_1)}', '2': '${carlos:forJavaScript(csCode_consultStatus_2)}', '3': '${carlos:forJavaScript(csCode_consultStatus_3)}', '4': '${carlos:forJavaScript(csCode_consultStatus_4)}', '5': '${carlos:forJavaScript(csCode_consultStatus_5)}' },
-                    urgency: { '1': '${carlos:forJavaScript(csCode_urgency_1)}', '2': '${carlos:forJavaScript(csCode_urgency_2)}', '3': '${carlos:forJavaScript(csCode_urgency_3)}' }
-                },
-                prevention: {
-                    DUE: '${carlos:forJavaScript(csPrevDue)}',
-                    TIMING_REVIEW: '${carlos:forJavaScript(csPrevTimingReview)}',
-                    UP_TO_DATE: '${carlos:forJavaScript(csPrevUpToDate)}',
-                    DECLINED: '${carlos:forJavaScript(csPrevDeclined)}',
-                    INELIGIBLE: '${carlos:forJavaScript(csPrevIneligible)}',
-                    PENDING: '${carlos:forJavaScript(csPrevPending)}',
-                    NOT_DOCUMENTED: '${carlos:forJavaScript(csPrevNotDocumented)}'
-                },
-                medication: {
-                    longTerm: '${carlos:forJavaScript(csMedLongTerm)}',
-                    expiringSoon: '${carlos:forJavaScript(csMedExpiringSoon)}',
-                    expired: '${carlos:forJavaScript(csMedExpired)}',
-                    discontinued: '${carlos:forJavaScript(csMedDiscontinued)}',
-                    external: '${carlos:forJavaScript(csMedExternal)}'
-                },
-                severity: {
-                    severe: '${carlos:forJavaScript(csSevSevere)}',
-                    moderate: '${carlos:forJavaScript(csSevModerate)}',
-                    mild: '${carlos:forJavaScript(csSevMild)}',
-                    none: '${carlos:forJavaScript(csSevNone)}',
-                    unknown: '${carlos:forJavaScript(csSevUnknown)}'
-                }
-            }
-        });
-    });
-</script>
 </body>
 </html>

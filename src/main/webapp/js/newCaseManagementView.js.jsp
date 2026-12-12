@@ -738,18 +738,17 @@
                         fullChart = displayFullChart ? "true" : "false";
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
+                        if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         chartLoaded = true;
                         var qc = $("quickChart");
                         if (displayFullChart) {
                             if (qc) {
                                 qc.textContent = quickChartMsg;
-                                qc.onclick = function () { return viewFullChart(false); }
                             }
                             scrollDownInnerBar();
                         } else {
                             if (qc) {
                                 qc.textContent = fullChartMsg;
-                                qc.onclick = function () { return viewFullChart(true); }
                             }
                             scrollDownInnerBar();
                         }
@@ -1124,7 +1123,7 @@
             {
                 method: 'post',
                 postBody: params,
-                evalScripts: true,
+                evalScripts: false,
                 insertion: 'top',
                 onSuccess: function () {
                     // Runs just before the batch is inserted — see notesCaptureScrollAnchor.
@@ -1149,9 +1148,9 @@
                         notesLastBatchSize = -1;
                         return;
                     }
-                    // CarlosAjax.updater inserts the fragment and runs its scripts before
-                    // it calls onComplete, so notesLastBatchSize already holds the count
-                    // this response rendered.
+                    if (inserted && typeof initializeNoteBatch === 'function') {
+                        initializeNoteBatch(notesContainer);
+                    }
                     if (notesLastBatchSize < 0) {
                         // Nothing rendered: the response never ran ChartNotesAjax.jsp's
                         // scripts (error page, CSRF rejection, login redirect, dropped
@@ -1524,7 +1523,7 @@
         }
         noteIssueUl += "</ul>";
 
-        var noteInfo = "<div style='width: 50%;text-align: right;float: right;clear: both;'><i>Encounter Date:&nbsp;" + date + "&nbsp;rev<a href='#' onclick='return showHistory(\"" + noteId + "\",event);'>" + revision + "</a></i></div>" +
+        var noteInfo = "<div style='width: 50%;text-align: right;float: right;clear: both;'><i>Encounter Date:&nbsp;" + date + "&nbsp;rev<a href='#' data-note-action='history' data-note-id='" + noteId + "'>" + revision + "</a></i></div>" +
             "<div style='width: 50%;text-align:left;'><label>Editors: </label>" + editorUl + "</div><div style='width:100%'>" + noteIssueUl + "</div>";
 
         $("issueNoteInfo").update(noteInfo);
@@ -2234,7 +2233,7 @@ function updateCPPNote() {
     function resetView(frm, error, e) {
         var parent = Event.element(e).parentNode.id;
         var nId = parent.substr(1);
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
 
         Element.remove(Event.element(e).id);
@@ -2407,7 +2406,7 @@ function updateCPPNote() {
         var pressed = selected ? "aria-pressed='true'" : "aria-pressed='false'";
         return "<button type='button' title='Print' id='print" + id
             + "' " + pressed
-            + " onclick='togglePrint(this.id.substr(5), event)' style='float:right; margin-right:5px; border:0; padding:0; background:transparent; cursor:pointer; line-height:0;'>"
+            + " data-note-action='print' style='float:right; margin-right:5px; border:0; padding:0; background:transparent; cursor:pointer; line-height:0;'>"
             + "<img alt='Toggle Print Note' src='" + ctx + "/encounter/graphics/" + (selected ? "printerGreen.png" : "printer.png") + "'></button>";
     }
 
@@ -2495,24 +2494,24 @@ function updateCPPNote() {
 
         if (!saving) {
             if (largeNote(tmp)) {
-                var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' onclick='minView(event)' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+                var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
                 $(sig).insertAdjacentHTML('beforebegin', btmImg);
             }
 
             var printImg = "print" + nId;
-            var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
             var printimg = notePrintButton(nId);
             var input = "<div id='txt" + nId + "'>" + tmp + "<\/div>";
 
             var func;
             var editWarn = "editWarn" + nId;
             if ($F(editWarn) == "true") {
-                func = "noPrivs(event);";
+                func = "noPrivs";
             } else {
-                func = "editNote(event);";
+                func = "edit";
             }
 
-            var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+            var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
             var editId = "edit" + nId;
 
             $(parent).insertAdjacentHTML('afterbegin', editAnchor);
@@ -2568,7 +2567,7 @@ function updateCPPNote() {
 
         note = escapeNoteText(note).replace(/\n/g, "<br>");
         if (largeNote(note)) {
-            var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + newId + "' alt='Minimize Display' onclick='minView(event)' style='float:right; margin-right:5px; margin-bottom:3px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + newId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
             $(parent).insertAdjacentHTML('afterbegin', btmImg);
         }
 
@@ -2576,7 +2575,7 @@ function updateCPPNote() {
 
         var imgId = "quitImg" + newId;
         var printId = "print" + newId;
-        var img = "<img title='Minimize Display' id='" + imgId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'/>";
+        var img = "<img title='Minimize Display' id='" + imgId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'/>";
         var printimg = notePrintButton(newId);
         if ($(printId) != null) {
             Element.remove(printId);
@@ -2585,12 +2584,12 @@ function updateCPPNote() {
         var func;
         var editWarn = "editWarn" + newId;
         if ($F(editWarn) == "true") {
-            func = "noPrivs(event);";
+            func = "noPrivs";
         } else {
-            func = "editNote(event);";
+            func = "edit";
         }
 
-        var anchor = "<a title='Edit' id='edit" + newId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+        var anchor = "<a title='Edit' id='edit" + newId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
 
         $(parent).insertAdjacentHTML('afterbegin', input);
         $(parent).insertAdjacentHTML('afterbegin', anchor);
@@ -2605,7 +2604,7 @@ function updateCPPNote() {
     // xpandView, which removes the image again. minView and minStaleNoteView both fold a note this way; the
     // markup is here once so the two cannot drift apart or give a note the same image id twice.
     function addExpandImage(txt, nId) {
-        $(txt).insertAdjacentHTML('afterbegin', "<img title='Maximize Display' alt='Maximize Display' id='xpImg" + nId + "' name='expandViewTrigger' onclick='xpandView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_down.gif'>");
+        $(txt).insertAdjacentHTML('afterbegin', "<img title='Maximize Display' alt='Maximize Display' id='xpImg" + nId + "' name='expandViewTrigger' data-note-action='expandNote' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_down.gif'>");
         Element.observe(txt, 'click', xpandView);
     }
 
@@ -2650,11 +2649,11 @@ function updateCPPNote() {
         var func;
         var editWarn = "editWarn" + nId;
         if ($F(editWarn) === "true") {
-            func = "noPrivs(event);";
+            func = "noPrivs";
         } else {
-            func = "editNote(event);";
+            func = "edit";
         }
-        var anchor = "<a title='Edit' id='edit" + nId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>Edit</a>";
+        var anchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>Edit</a>";
         $(print).insertAdjacentHTML('afterend', anchor);
 
 
@@ -2724,7 +2723,7 @@ function updateCPPNote() {
         var content = "c" + nId;
         var date = "d" + nId;
 
-        var imgTag = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var imgTag = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
 
         Element.remove(img);
@@ -2831,8 +2830,8 @@ function updateCPPNote() {
             }
         );
 
-        var imgTag1 = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minNonEditableNoteView(" + nId + ")' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-        const imgTag2 = "<img title='Minimize Display' id='quitImg" + nId + "' alt='Minimize Display' onclick='minNonEditableNoteView(" + nId + ")' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var imgTag1 = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='minReadOnly' data-note-id='" + nId + "' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        const imgTag2 = "<img title='Minimize Display' id='quitImg" + nId + "' alt='Minimize Display' data-note-action='minReadOnly' data-note-id='" + nId + "' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         document.getElementById(img)?.remove();
 
@@ -2861,7 +2860,7 @@ function updateCPPNote() {
     const isEmailNote = document.getElementById("emailNote" + id) !== null;
     const observationDivId = "#observation" + id;
     if (isEmailNote) {
-        const maxDisplayImg = "<img title='Maximize Display' id='fullImg" + id + "' alt='Maximize Display' onclick='fullView(event)' style='float: right;' src='" + ctx + "/encounter/graphics/triangle_down.gif' />";
+        const maxDisplayImg = "<img title='Maximize Display' id='fullImg" + id + "' alt='Maximize Display' data-note-action='full' style='float: right;' src='" + ctx + "/encounter/graphics/triangle_down.gif' />";
         $("n" + id).insertAdjacentHTML('afterbegin', maxDisplayImg);
     } else {
         Element.observe(noteTxtId, 'click', fullView);
@@ -2872,7 +2871,7 @@ function updateCPPNote() {
         var txt = Event.element(e).id;
         var nId = txt.substr(1);
 
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
         var divHeight = 14;
         var divSize = "size";
 
@@ -3303,7 +3302,7 @@ function updateCPPNote() {
     function viewNote(e) {
         var txt = Event.element(e).id;
         var html;
-        var img = "<img id='quitImg" + txt.substr(1) + "' onclick='collapseView(event)' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img id='quitImg" + txt.substr(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         $(txt).style.height = "auto";
         //html = $(txt).innerHTML;
@@ -3464,6 +3463,7 @@ function updateCPPNote() {
                 evalScripts: true,
                 onSuccess: function (request) {
                     $("notCPP").update(request.responseText);
+                    if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                     var replacementEditor = document.forms["caseManagementEntryForm"];
                     if (replacementEditor && replacementEditor !== caseMgtEntryfrm) {
                         lostNoteLock = false;
@@ -3846,11 +3846,12 @@ function updateCPPNote() {
                         }
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
+                        if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         var qc = $("quickChart");
                         if (fullChart == "true") {
-                            if (qc) { qc.textContent = quickChartMsg; qc.onclick = function () { return viewFullChart(false); } }
+                            if (qc) { qc.textContent = quickChartMsg; }
                         } else {
-                            if (qc) { qc.textContent = fullChartMsg; qc.onclick = function () { return viewFullChart(true); } }
+                            if (qc) { qc.textContent = fullChartMsg; }
                         }
                     },
                     onFailure: function (request) {
@@ -5063,7 +5064,7 @@ function autoSave() {
 
     var autoSaveTimer;
     function setTimer() {
-        autoSaveTimer = setTimeout("backup()", 5000);
+        autoSaveTimer = setTimeout(backup, 5000);
     }
 
     function clearAutoSaveTimer() {

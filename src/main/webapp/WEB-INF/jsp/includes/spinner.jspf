@@ -72,38 +72,7 @@
     }
 </style>
 
-<script type="text/javascript">
-
-    // if locked is true: can't click away
-    // if locked is false: can click away from it
-    function ShowSpin(locked) {
-        let screen = document.getElementById("oscar-spinner-screen");
-        let spinner = document.getElementById("oscar-spinner");
-
-        screen.classList.add("active-oscar-spinner");
-        spinner.classList.add("active-oscar-spinner");
-
-        if (locked) {
-            screen.removeEventListener("click", HideSpin);
-        } else {
-            screen.addEventListener("click", HideSpin);
-        }
-        return true;
-    }
-
-    function HideSpin() {
-        let screen = document.getElementById("oscar-spinner-screen");
-        let spinner = document.getElementById("oscar-spinner");
-
-        screen.classList.remove("active-oscar-spinner");
-        spinner.style.opacity = "0";
-
-        setTimeout(function () {
-            spinner.classList.remove("active-oscar-spinner");
-            spinner.style.opacity = "1";
-        }, 300);
-    }
-</script>
+<script src="${pageContext.request.contextPath}/js/spinner.js" integrity="sha384-moPo36Ex80QYkvRcfGkJ21fKtkd8KhROOpsJc6oWcpeNbqIs6SyYfD4Hlys5hB3y"></script>
 <div id="oscar-spinner-screen" class="oscar-spinner-screen"></div>
 <div id="oscar-spinner" class="oscar-spinner">
     <img id="img-oscar-spinner" src="<%=request.getContextPath() %>/images/spinner.jpg" alt="Loading"/>

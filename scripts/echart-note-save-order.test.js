@@ -527,8 +527,9 @@ test('the editable note Print control follows its committed revision after an ac
   vm.runInContext(source.slice(source.indexOf('    function notePrintButton('), source.indexOf('    function finishChangeToView(')), context);
   const start = source.indexOf('        var printimg =', source.indexOf('    function editNote('));
   vm.runInContext(source.slice(start, source.indexOf('\n', start)), context);
-  const handler = context.printimg.match(/onclick='([^']+)'/)[1];
-  vm.runInContext(`(function(event) { ${handler}; }).call(control, event);`, context);
+  const action = context.printimg.match(/data-note-action='([^']+)'/)[1];
+  context.document = {forms: {}};
+  require('./lib/chart-notes-test').install(context)(action, context.control);
   assert.deepEqual(calls, ['202']);
   assert.ok(context.printimg.includes("<button type='button'"));
   assert.ok(context.printimg.includes("alt='Toggle Print Note'"), 'the image supplies the native button accessible name');

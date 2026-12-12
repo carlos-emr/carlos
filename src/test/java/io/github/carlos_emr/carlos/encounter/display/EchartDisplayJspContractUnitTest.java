@@ -236,7 +236,7 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
         int bar = layout.indexOf("<c:if test=\"${noteFormattingShown}\">");
         assertThat(layout).contains(".isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())");
         assertThat(bar).as("the formatting bar loads only for a provider with formatting on").isPositive();
-        assertThat(layout.indexOf("window.noteFormatLabels")).isGreaterThan(bar);
+        assertThat(layout.indexOf("data-bold=")).isGreaterThan(bar);
         assertThat(layout.indexOf("/js/noteFormatToolbar.js")).isGreaterThan(bar)
                 .isLessThan(layout.indexOf("</c:if>", bar));
 

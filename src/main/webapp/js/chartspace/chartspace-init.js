@@ -1,0 +1,58 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+(function () {
+  'use strict';
+
+  const config = document.getElementById('cs-config');
+  const data = config.dataset;
+  if (data.oceanScript === 'true') {
+    window.section = 'chartspace';
+  }
+
+  function readLabels() {
+    const labels = Object.create(null);
+    for (const element of config.querySelectorAll('[data-label]')) {
+      const path = element.dataset.label.split('.');
+      const key = path.pop();
+      let group = labels;
+      for (const section of path) {
+        group[section] ??= Object.create(null);
+        group = group[section];
+      }
+      group[key] = element.textContent;
+    }
+    return labels;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    window.ChartSpace.init({
+      contextPath: data.contextPath,
+      demographicNo: data.demographicNo,
+      chartContext: data.chartContext,
+      template: data.sample ? {sample: data.sample, from: data.from} : null,
+      widgetCatalogue: JSON.parse(data.catalogue),
+      layout: JSON.parse(data.layout),
+      widgetKeys: JSON.parse(data.widgetKeys || '{}'),
+      expandOnHover: data.expandOnHover === 'true',
+      canEdit: data.canEdit === 'true',
+      templateUrl: data.contextPath + '/encounter/chartspace/template?from=echart',
+      editorScript: data.editorSrc,
+      editorIntegrity: data.editorIntegrity,
+      canSaveClinic: data.canSaveClinic === 'true',
+      layoutSource: data.layoutSource,
+      layoutCustomised: data.layoutCustomised === 'true',
+      legacyBoxes: JSON.parse(data.legacyBoxes || '{}'),
+      ocean: {
+        configured: data.oceanConfigured === 'true',
+        shown: data.oceanShown === 'true',
+        host: data.oceanHost,
+        jquery: data.jquerySrc,
+        jqueryIntegrity: data.jqueryIntegrity,
+        loader: data.loaderSrc,
+        loaderIntegrity: data.loaderIntegrity
+      },
+      photo: {canWrite: data.canWrite === 'true'},
+      headerValues: JSON.parse(data.headerValues),
+      i18n: readLabels()
+    });
+  });
+})();

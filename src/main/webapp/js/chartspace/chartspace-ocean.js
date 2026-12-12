@@ -97,6 +97,7 @@
       var script = doc.createElement('script');
       script.setAttribute('id', LOADER_ID);
       script.setAttribute('ocean-host', encodeURIComponent(String(ocean.host || '')));
+      script.integrity = ocean.loaderIntegrity;
       script.src = ocean.loader;
       parent.appendChild(script);
     }
@@ -105,6 +106,7 @@
       return;
     }
     var jquery = doc.createElement('script');
+    jquery.integrity = ocean.jqueryIntegrity;
     jquery.src = ocean.jquery;
     jquery.onload = addCme;
     parent.appendChild(jquery);

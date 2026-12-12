@@ -60,10 +60,8 @@ test('Clear removes ALL_NOTES and resets every section, date and scope', () => {
   assert.equal(elements.printopSelected.checked, true);
 });
 test('paging retains loaded container IDs through an empty final batch and resets on a fresh chart', () => {
-  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
-  const assignment = jsp.match(/maxNcId = .*;/)[0];
   const context = vm.createContext({maxNcId: 9});
-  const batch = (offset, maxId) => vm.runInContext(assignment.replaceAll('<%=offset%>', offset).replaceAll('<%=maxId%>', maxId), context);
+  const batch = (offset, maxId) => require('./lib/chart-notes-test').loadBatch(context, offset, maxId);
   batch(20, 2020);
   assert.equal(context.maxNcId, 2020);
   batch(40, 0);
@@ -73,12 +71,9 @@ test('paging retains loaded container IDs through an empty final batch and reset
 });
 
 test('an appended batch initializes an absent or invalid container bound', () => {
-  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
-  const assignment = jsp.match(/maxNcId = .*;/)[0]
-    .replaceAll('<%=offset%>', '20').replaceAll('<%=maxId%>', '201');
   for (const state of [{}, {maxNcId: undefined}, {maxNcId: NaN}, {maxNcId: Infinity}]) {
     const context = vm.createContext(state);
-    vm.runInContext(assignment, context);
+    require('./lib/chart-notes-test').loadBatch(context, 20, 201);
     assert.equal(context.maxNcId, 201);
   }
 });

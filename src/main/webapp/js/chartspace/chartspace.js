@@ -760,6 +760,7 @@
           showFailed(false);
           loading = new Promise(function (resolve, reject) {
             var script = doc.createElement('script');
+            script.integrity = options.editorIntegrity;
             script.src = options.editorScript;
             script.onload = resolve;
             script.onerror = reject;

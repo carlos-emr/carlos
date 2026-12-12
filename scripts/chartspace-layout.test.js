@@ -149,11 +149,11 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.ok(jsp.includes('${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css'));
   assert.ok(!jsp.includes('/library/bootstrap/'), 'Bootstrap asset versions belong in the shared include');
   // Every external script of the page, in order: each is loaded through the encoded context path,
-  // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
+  // like the stylesheet links, including the linked initializer.
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-header.js', 'chartspace-edit.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-photo.js', 'chartspace-notes.js',
-    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace-widgets.js', 'chartspace.js'];
+    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace-widgets.js', 'chartspace.js', 'chartspace-init.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
   // The template editor: a placeholder in the frame's place, which names no patient.
@@ -164,7 +164,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   const ocean = /<c:if test="\$\{csPage\.ocean\.script\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
   // The template editor's invented rows (chartspace-samples.js), only on its page, right after the
   // shared block request they replace.
-  const samples = /<c:if test="\$\{not empty csPage\.sample\}">\n<%--[^]*?--%>\n<script src="([^"]*)"><\/script>\n<\/c:if>/.exec(jsp);
+  const samples = /<c:if test="\$\{not empty csPage\.sample\}">\n<%--[^]*?--%>\n<script src="([^"]*)" integrity="sha384-[^"]+"><\/script>\n<\/c:if>/.exec(jsp);
   assert.ok(samples, 'the samples script is only on the template page');
   assert.equal(samples[1], '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js'
     + '?v=${carlos:forUriComponent(csPage.assetVersion)}');
@@ -173,25 +173,26 @@ test('chartSpace.jsp keeps the presentation contract', () => {
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js']);
   assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"'));
-  assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
+  const init = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/chartspace/chartspace-init.js'), 'utf8');
+  assert.ok(init.includes("window.section = 'chartspace'") && jsp.indexOf('chartspace-init.js') < jsp.indexOf('id="mainScript"'),
+    'section named before the loader');
   assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src) && src !== samples[1]), SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
       + '?v=${carlos:forUriComponent(csPage.assetVersion)}'), 'each script carries the deploy version');
   // The layout editor is loaded only when it is needed (chartspace.js startEditor), with the same version.
-  assert.ok(jsp.includes("editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csPage.assetVersion)}',"),
+  assert.ok(jsp.includes('data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"'),
     'the editor script is named for chartspace.js, not loaded with the page');
   assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csPage.assetVersion)}"'));
   // The shared block request loads before the blocks that use it, and the shell last.
-  assert.ok(jsp.includes("widgetCatalogue: JSON.parse('${carlos:forJavaScript(csPage.layout.catalogueJson)}'),"));
-  assert.ok(jsp.includes("legacyBoxes: JSON.parse('${carlos:forJavaScript(csPage.chart.legacyBoxesJson)}' || '{}'),"));
+  assert.ok(jsp.includes('data-catalogue="${carlos:forHtmlAttribute(csPage.layout.catalogueJson)}"'));
+  assert.ok(jsp.includes('data-legacy-boxes="${carlos:forHtmlAttribute(csPage.chart.legacyBoxesJson)}"'));
   assert.ok(jsp.includes('id="cs-layout-unavailable"') && jsp.includes('csPage.layout.unavailable'));
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
   assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));
   ['cs-top', 'cs-left', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));
-  // The provider's layout reaches the page as a JavaScript-encoded JSON string, never as raw script.
-  assert.ok(jsp.includes("layout: JSON.parse('${carlos:forJavaScript(csPage.layout.json)}'),"), 'layout passed encoded');
+  assert.ok(jsp.includes('data-layout="${carlos:forHtmlAttribute(csPage.layout.json)}"'), 'layout passed encoded');
   assert.ok(jsp.includes('id="cs-layout"'), 'the layout element can collapse an empty side column');
   assert.ok(jsp.includes('<fmt:message key="${csPage.layout.labelKey}" var="csLayoutName"/>'), 'layout name from the bundle');
 });
@@ -285,7 +286,7 @@ test('JSP passes the announce messages to the shell, JavaScript-encoded', () => 
   ['announceLoaded', 'announceEmpty', 'announceNoAccess', 'announceError'].forEach((k) => {
     const cap = 'csA' + k.slice(1);
     assert.ok(jsp.includes('<fmt:message key="chartspace.chartSpace.' + k + '" var="' + cap + '"/>'), k);
-    assert.ok(jsp.includes(k + ": '${carlos:forJavaScript(" + cap + ")}'"), k);
+    assert.ok(jsp.includes('<span data-label="' + k + '"><carlos:encode value="${' + cap + '}"/></span>'), k);
   });
 });
 
@@ -374,7 +375,7 @@ test('chartSpace.jsp passes every label the layout editor uses', () => {
   const editor = fs.readFileSync(path.join(root, 'js', 'chartspace', 'chartspace-editor.js'), 'utf8');
   const jsp = fs.readFileSync(path.join(root, 'WEB-INF', 'jsp', 'chartspace', 'chartSpace.jsp'), 'utf8');
   const used = [...new Set(Array.from(editor.matchAll(/\bt\.(\w+)/g), (m) => m[1]))];
-  const passed = new Set(Array.from(jsp.matchAll(/^\s+(\w+): '\$\{carlos:forJavaScript\(csEdit_/gm), (m) => m[1]));
+  const passed = new Set(Array.from(jsp.matchAll(/data-label="edit\.(\w+)"><carlos:encode value="\$\{csEdit_/g), (m) => m[1]));
   assert.ok(used.includes('asText') && used.includes('textRefused'));
   assert.deepEqual(used.filter((key) => !passed.has(key)), [], 'a label the page never passes shows as nothing');
 });

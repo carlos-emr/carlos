@@ -52,10 +52,10 @@ test('the calculators drop-down sits beside Filter and exposes no patient attrib
   const menu = markup.slice(markup.indexOf('id="chartCalculatorsMenu"'), markup.indexOf('</c:forEach>', toggleAt));
   assert.match(menu, /<button type="button" role="menuitem"/, 'Menu entries must be buttons');
   assert.doesNotMatch(menu, /<a\b|href=/, 'Menu entries must not expose a followable URL');
-  assert.match(menu, /onclick="return openChartCalculator\(/);
-  assert.match(menu, /carlos:forJavaScriptAttribute\(calculator\.url\(/,
-    'The calculator address must be JavaScript-attribute encoded');
-  assert.match(menu, /, \$\{calculator\.external\}\);"/,
+  assert.match(menu, /data-note-action="calculator"/);
+  assert.match(menu, /carlos:forHtmlAttribute\(calculator\.url\(/,
+    'The calculator address must be HTML-attribute encoded');
+  assert.match(menu, /data-external="\$\{calculator\.external\}"/,
     'Each entry must tell the chart script whether it opens an outside site');
 });
 
@@ -155,7 +155,7 @@ test('encounter copy controls use native non-submitting buttons for keyboard act
     const tag = source.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'));
     assert.ok(tag, `Missing native copy button: ${label}`);
     assert.match(tag[0], /type="button"/, 'Copy must never submit the surrounding form');
-    assert.match(tag[0], /onclick="copyToClip\(/, 'Native keyboard activation must invoke the copy handler');
+    assert.match(tag[0], /data-copy="/, 'Native keyboard activation must invoke the copy handler');
     assert.doesNotMatch(tag[0], /onkey(?:down|up)=/, 'Use native Enter/Space behavior without duplicate activation');
   }
 });

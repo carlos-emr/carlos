@@ -44,7 +44,9 @@ class EChartLayoutRegressionTest {
 
         assertThat(layout).contains("<jsp:include page=\"/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp\"/>");
         // The initial AJAX render is the only render of the notes panel.
-        assertThat(layout).contains("viewFullChart(false);");
+        assertThat(layout).contains("/js/encounterLayout.js", "/js/chartNotes.js");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/encounterLayout.js")))
+                .contains("viewFullChart(false);");
         assertThat(layout).doesNotContain("<jsp:include page=\"/WEB-INF/jsp/casemgmt/ChartNotes.jsp\"");
         assertThat(layout).doesNotContain("eChartLayoutIncludesDependencies");
         // viewFullChart() and the filter/save reloads all replace this container.
@@ -63,7 +65,9 @@ class EChartLayoutRegressionTest {
         // between the first page and where paging had reached are never shown again; and the
         // poll it arms must stop the previous one first, or a reload leaves a timer polling
         // for the life of the chart.
-        assertThat(jsp).contains("notesLoadFirstPage();");
+        assertThat(jsp).contains("/js/chartNotes.js", "data-chart-notes");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/chartNotes.js")))
+                .contains("notesLoadFirstPage();");
         assertThat(jsp).doesNotContain("setInterval(");
         String js = Files.readString(NOTES_PAGINATION_JS, StandardCharsets.UTF_8);
         assertThat(js)

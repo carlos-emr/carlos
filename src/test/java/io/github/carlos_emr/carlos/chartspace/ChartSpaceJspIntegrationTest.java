@@ -58,7 +58,9 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-layout-unavailable[hidden]")).isEmpty();
             assertThat(html.select("#cs-layout-unavailable").text()).isNotBlank();
             assertThat(html.select("#cs-edit-bar")).isEmpty();
-            assertThat(rendered.body()).contains("canWrite: true", "chartspace-widgets.js?v=abc");
+            assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
+            assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
+            assertThat(rendered.body()).contains("chartspace-widgets.js?v=abc", "chartspace-init.js?v=abc");
 
             var editor = server.render(JSP, request -> request.setAttribute(ChartSpaceViewModel.ATTRIBUTE, sample))
                     .assertOk();
@@ -67,7 +69,10 @@ class ChartSpaceJspIntegrationTest {
             assertThat(editor.document().select("#cs-template-sample option")).hasSize(3);
             assertThat(editor.document().body().attr("data-sample")).isEqualTo("lots");
             assertThat(editor.document().select("script#mainScript")).isEmpty();
-            assertThat(editor.body()).contains("canWrite: false", "legacyBoxes: JSON.parse('' || '{}')")
+            assertThat(editor.document().select("#cs-config").attr("data-can-write")).isEqualTo("false");
+            assertThat(editor.document().select("#cs-config[data-legacy-boxes]").eachAttr("data-legacy-boxes"))
+                    .containsExactly("");
+            assertThat(editor.body())
                     .doesNotContain("FAKE-context", "FAKE &lt;Family", "/carlos/notes");
         }
     }

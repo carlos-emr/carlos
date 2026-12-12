@@ -688,7 +688,7 @@ test('consumeInjectedFault removes only recorded injected request failures and u
   assert.deepEqual(cleanRecorder.consoleIssues.map(c => c.location.url), [urlNotes]);
 });
 
-const chartLayout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp'), 'utf8');
+const chartLayout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterLayout.js'), 'utf8');
 const paneStartup = chartLayout.match(/jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bviewFullChart\(false\);[^{}]*\}\);/g);
 
 test('the initial chart opens the timeline, starts its sidebars and applies preferences once at DOM ready', () => {
@@ -716,7 +716,7 @@ test('the initial chart opens the timeline, starts its sidebars and applies pref
 
 test('ChartSpace\'s notes-only frame opens the timeline without sidebars or preference boxes', () => {
   // The flag is a plain boolean rendered once before the handler (#4349).
-  assert.match(chartLayout, /var chartSpaceNotesOnly = <%= chartSpaceNotesOnly %>;/);
+  assert.match(chartLayout, /var chartSpaceNotesOnly = encounter.notesOnly === 'true';/);
   const document = {};
   const callbacks = [];
   const calls = [];
@@ -733,19 +733,15 @@ test('ChartSpace\'s notes-only frame opens the timeline without sidebars or pref
 });
 
 test('saved and maximized window sizes apply before the native chart starts', () => {
-  const resizeCallbacks = [...chartLayout.matchAll(
-    /jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bwindow\.resizeTo\([^)]*\)[^{}]*\}\);?/g
-  )];
-  assert.equal(resizeCallbacks.length, 2);
-  for (const callback of resizeCallbacks) {
-    assert.ok(callback.index < chartLayout.indexOf(paneStartup[0]));
+  const resize = chartLayout.slice(chartLayout.indexOf('jQuery(document).ready'), chartLayout.indexOf('jQuery(document).ready( function'));
+  assert.ok(chartLayout.indexOf(resize) < chartLayout.indexOf(paneStartup[0]));
+  for (const maximize of ['yes', 'no']) {
     const document = {};
     const callbacks = [];
     const calls = [];
-    const savedSize = callback[0].includes('<%=width%>');
-    const expected = savedSize ? [900, 700] : [1920, 1080];
-    const code = callback[0].replace('<%=width%>', '900').replace('<%=height%>', '700');
-    vm.runInNewContext(code + '\n' + paneStartup[0], {
+    const expected = maximize === 'yes' ? [1920, 1080] : [900, 700];
+    vm.runInNewContext(resize + '\n' + paneStartup[0], {
+      encounter: {maximize, width: '900', height: '700'},
       document, screen: {width: 1920, height: 1080}, chartSpaceNotesOnly: false,
       window: {resizeTo(width, height) { calls.push([width, height]); }},
       jQuery(target) {

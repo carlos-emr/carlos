@@ -559,7 +559,7 @@
 </head>
 <body>
     <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
-<form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference" onsubmit="return checkTypeInAll()">
+<form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference">
 <input type="hidden" name="color_template" value="deepblue">
 <%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
      The name is ProviderPropertyAction.FULL_FORM_PARAMETER; ProviderPropertyActionFullFormUnitTest pins it. --%>
@@ -704,7 +704,7 @@
                         <input type="button" value="<carlos:encode value='<%= qlRemoveLabel %>' context="htmlAttribute"/>"
                                class="btn btn-sm btn-outline-danger"
                                style="font-size:10px; padding:1px 6px"
-                               onclick="submitQuickLinkAction('remove','<carlos:encode value='<%= ql.getName() %>' context="javaScriptAttribute"/>','')">
+                               data-remove-quick-link="<carlos:encode value='<%= ql.getName() %>' context="htmlAttribute"/>">
                         <strong><carlos:encode value='<%= ql.getName() %>' context="html"/></strong>:
                         <carlos:encode value='<%= ql.getUrl() %>' context="html"/>
                     </div><%
@@ -727,7 +727,7 @@
                             <td>
                                 <button type="button" class="btn btn-sm mt-1"
                                         style="background:var(--carlos-navy); color:#fff; font-size:11px"
-                                        onclick="addQuickLink()">
+                                        data-pref-action="addQuickLink">
                                     <i class="fas fa-plus"></i> <fmt:message key="provider.providerpreference.quickLinks.addLink"/>
                                 </button>
                             </td>
@@ -1221,7 +1221,7 @@
                     <span class="hint"><fmt:message key="provider.providerpreference.echart.chartspaceTemplateHint"/></span></div>
                 <div class="pref-value">
                     <button type="button" id="chartspace_template" class="btn btn-sm btn-outline-secondary" aria-describedby="chartspace_template-label"
-                            onclick="window.open('${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/encounter/chartspace/template?from=preferences', 'chartspaceTemplate', 'width=1400,height=900,resizable=yes,scrollbars=yes')"><fmt:message key="provider.providerpreference.echart.chartspaceTemplateOpen"/></button>
+                            data-template-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/chartspace/template?from=preferences"><fmt:message key="provider.providerpreference.echart.chartspaceTemplateOpen"/></button>
                 </div>
             </div>
         </div>
@@ -1470,7 +1470,7 @@
                 <div class="d-flex align-items-center gap-2">
                     <input type="file" id="sigFileInput" accept="image/png,image/jpeg,image/gif"
                            class="form-control form-control-sm" style="max-width:300px;"/>
-                    <button type="button" class="btn btn-sm btn-primary" onclick="uploadSignatureFile()">
+                    <button type="button" class="btn btn-sm btn-primary" data-pref-action="uploadSignatureFile">
                         <i class="fas fa-upload"></i> <fmt:message key="provider.providerpreference.signatureStamp.btnUpload"/>
                     </button>
                 </div>
@@ -1485,10 +1485,10 @@
                             style="cursor:crosshair; display:block; touch-action:none;"></canvas>
                 </div>
                 <div class="mt-2 d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-primary" onclick="saveDrawnSignature()">
+                    <button type="button" class="btn btn-sm btn-primary" data-pref-action="saveDrawnSignature">
                         <i class="fas fa-save"></i> <fmt:message key="provider.providerpreference.signatureStamp.btnSaveDrawing"/>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearCanvas()">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-pref-action="clearCanvas">
                         <i class="fas fa-eraser"></i> <fmt:message key="provider.providerpreference.signatureStamp.btnClear"/>
                     </button>
                 </div>
@@ -1497,7 +1497,7 @@
             <%-- Delete signature --%>
             <% if (hasConsultSignature) { %>
             <div class="mb-0" id="sigDeleteSection">
-                <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteSignature()">
+                <button type="button" class="btn btn-sm btn-outline-danger" data-pref-action="deleteSignature">
                     <i class="fas fa-trash-alt"></i> <fmt:message key="provider.providerpreference.signatureStamp.btnDelete"/>
                 </button>
             </div>
@@ -1562,7 +1562,7 @@
     <button type="submit" class="btn btn-save">
         <i class="fas fa-save"></i> <fmt:message key="provider.providerpreference.btn.saveAll"/>
     </button>
-    <button type="button" class="btn btn-close-pref ms-2" onclick="closePreferences()">
+    <button type="button" class="btn btn-close-pref ms-2" data-pref-action="closePreferences">
         <i class="fas fa-times"></i> <fmt:message key="provider.providerpreference.btn.close"/>
     </button>
 </div>
@@ -1610,224 +1610,17 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script>
-var _i18n = {
-    schedInvalidNumbers: '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsSchedInvalidNumbers") %>' context="javaScriptBlock"/>',
-    endHourRange:        '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsEndHourRange") %>' context="javaScriptBlock"/>',
-    startBeforeEnd:      '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsStartBeforeEnd") %>' context="javaScriptBlock"/>',
-    periodInvalid:       '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsPeriodInvalid") %>' context="javaScriptBlock"/>',
-    periodMax120:        '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsPeriodMax120") %>' context="javaScriptBlock"/>',
-    quickLinkRequired:   '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsQuickLinkRequired") %>' context="javaScriptBlock"/>',
-    quickLinkNavigate:   '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsQuickLinkNavigate") %>' context="javaScriptBlock"/>',
-    rxWarnSession:       '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsRxWarnSession") %>' context="javaScriptBlock"/>',
-    rxWarnRetry:         '<carlos:encode value='<%= (String)pageContext.getAttribute("_jsRxWarnRetry") %>' context="javaScriptBlock"/>'
-};
-
-/**
- * Sets initial focus on the group number field for quick editing.
- */
-function setfocus() {
-    document.UPDATEPRE.mygroup_no.focus();
-    document.UPDATEPRE.mygroup_no.select();
-}
-
-// Ensure initial focus is applied once the DOM is ready
-document.addEventListener('DOMContentLoaded', function () {
-    if (document.UPDATEPRE && document.UPDATEPRE.mygroup_no) {
-        setfocus();
-    }
-});
-/**
- * Validates schedule parameters before form submission.
- * Ensures start < end, values are numeric, and period fits within the range.
- * Also enforces server-side 120-minute maximum to prevent confusing UX.
- * @returns {boolean} true if validation passes, false to prevent submission
- */
-function checkTypeInAll() {
-    var s = parseInt(document.UPDATEPRE.start_hour.value);
-    var e = parseInt(document.UPDATEPRE.end_hour.value);
-    var i = parseInt(document.UPDATEPRE.every_min.value);
-
-    // All three schedule fields must be valid numbers
-    if (isNaN(s) || isNaN(e) || isNaN(i)) {
-        alert(_i18n.schedInvalidNumbers);
-        return false;
-    }
-    // End hour must be within 24-hour range
-    if (e >= 24) {
-        alert(_i18n.endHourRange);
-        return false;
-    }
-    // Start must come before end
-    if (s >= e) {
-        alert(_i18n.startBeforeEnd);
-        return false;
-    }
-    // Period must be positive and fit within the hour range
-    if (i <= 0 || i > (e - s) * 60) {
-        alert(_i18n.periodInvalid);
-        return false;
-    }
-    // Enforce server-side 120-minute maximum to match backend validation
-    if (i > 120) {
-        alert(_i18n.periodMax120);
-        // Allow submission - server will clamp the value and notify user
-        return true;
-    }
-    return true;
-}
-
-/**
- * Submits a quick link action (add/remove) via POST form.
- * @param {string} action - The action to perform ('add' or 'remove')
- * @param {string} name - The quick link name
- * @param {string} url - The quick link URL; always submitted, or an empty string when falsy
- */
-function submitQuickLinkAction(action, name, url) {
-    var form = document.getElementById('quickLinkActionForm');
-    form.elements.namedItem('action').value = action;
-    form.elements.namedItem('name').value = name;
-    form.elements.namedItem('url').value = url || '';
-    form.submit();
-}
-
-/**
- * Adds a quick link by submitting to the quick links action JSP via POST.
- * Quick links appear on the appointment screen for fast access to URLs.
- */
-function addQuickLink() {
-    var name = document.UPDATEPRE.quickLinkName.value.trim();
-    var url = document.UPDATEPRE.quickLinkUrl.value.trim();
-    if (!name || !url) {
-        alert(_i18n.quickLinkRequired);
-        return;
-    }
-    if (!confirm(_i18n.quickLinkNavigate)) {
-        return;
-    }
-    submitQuickLinkAction('add', name, url);
-}
-
-/**
- * Closes the preferences window/tab. Tries window.close() first (works when
- * opened as a popup), falls back to browser history, then to the main provider page.
- */
-function closePreferences() {
-    try { window.close(); } catch(e) { console.warn('Could not close window:', e.message); }
-    setTimeout(function() {
-        if (!window.closed) {
-            if (history.length > 1) {
-                history.back();
-            } else {
-                location.href = '<%= request.getContextPath() %>/provider/providercontrol';
-            }
-        }
-    }, 150);
-}
-
-// ── Auto-save listeners ───────────────────────────────────────────────
-// These two fields save immediately on change without requiring the main
-// form submission, using fetch() with CSRF token.
-
-function flashAutoSave(el, success) {
-    el.style.borderColor = success ? '#00A488' : '#dc3545';
-    if (success) {
-        setTimeout(function() { el.style.borderColor = ''; }, 1500);
-    }
-    // On failure the red border stays until the user interacts with the field again
-}
-
-/**
- * Checks whether a fetch response looks like a valid save response (not a
- * session-expired login redirect page). Returns false if the response body
- * contains HTML that looks like a full page (e.g., a login redirect).
- */
-function isValidAutoSaveResponse(status, body) {
-    if (status !== 200) return false;
-    var text = (body || '').trim();
-    if (text.indexOf('<html') !== -1 || text.indexOf('login') !== -1) return false;
-    return true;
-}
-
-// Rx Interaction Warning Level - saves via dedicated endpoint
-(function() {
-    var el = document.getElementById('rxInteractionWarningLevel');
-    var previousValue = el.value;
-    el.addEventListener('focus', function() { previousValue = this.value; });
-    el.addEventListener('change', function() {
-        var self = this;
-        var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-        var csrfToken = csrfEl ? csrfEl.value : '';
-        fetch('${carlos:forJavaScript(ctx)}/provider/rxInteractionWarningLevel', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest',
-                'CSRF-TOKEN': csrfToken
-            },
-            body: 'method=update&value=' + encodeURIComponent(self.value)
-        }).then(function(r) {
-            return r.text().then(function(body) {
-                if (isValidAutoSaveResponse(r.status, body)) {
-                    flashAutoSave(self, true);
-                    previousValue = self.value;
-                } else {
-                    console.error('Rx interaction warning level: unexpected response (possible session expiry)');
-                    self.value = previousValue;
-                    flashAutoSave(self, false);
-                    alert(_i18n.rxWarnSession);
-                }
-            });
-        }).catch(function(err) {
-            console.error('Failed to save rx interaction warning level:', err);
-            self.value = previousValue;
-            flashAutoSave(self, false);
-            alert(_i18n.rxWarnRetry);
-        });
-    });
-})();
-
-// ── Dx Code Search Modal ─────────────────────────────────────────────
-// Loads billingDigSearch.jsp in an iframe when the modal opens.
-// Register before loading the iframe: a single search result selects during document parsing.
-var dxSearchModalShown = false;
-var dxSearchSelectionPending = false;
-function selectDefaultDiagnosticCode(file) {
-    if (typeof file !== 'string' || !file) return;
-    document.getElementById('dxCode').value = file.split('|')[0];
-    var modal = bootstrap.Modal.getInstance(document.getElementById('dxSearchModal'));
-    if (dxSearchModalShown) {
-        if (modal) modal.hide();
-    } else {
-        // Bootstrap ignores hide() while a fading modal is opening.
-        dxSearchSelectionPending = true;
-    }
-}
-
-document.getElementById('dxSearchModal').addEventListener('shown.bs.modal', function() {
-    dxSearchModalShown = true;
-    if (dxSearchSelectionPending) {
-        dxSearchSelectionPending = false;
-        var modal = bootstrap.Modal.getInstance(this);
-        if (modal) modal.hide();
-    }
-});
-
-document.getElementById('dxSearchModal').addEventListener('show.bs.modal', function() {
-    dxSearchModalShown = false;
-    dxSearchSelectionPending = false;
-    var code = document.getElementById('dxCode').value;
-    document.getElementById('dxSearchFrame').src = '<%= request.getContextPath() %>/billing/CA/ON/ViewBillingDigSearch?name='
-        + encodeURIComponent(code) + '&search=';
-});
-
-document.getElementById('dxSearchModal').addEventListener('hidden.bs.modal', function() {
-    dxSearchModalShown = false;
-    dxSearchSelectionPending = false;
-    document.getElementById('dxSearchFrame').src = 'about:blank';
-});
-</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-EvL7/jKmV90ERrlOCCO24hwDQgzAMexwoi4U1wcLLC1eb2TxAi8FLhjkGjW20V+j"
+        data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+        data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
+        data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
+        data-start-before-end="${carlos:forHtmlAttribute(_jsStartBeforeEnd)}"
+        data-period-invalid="${carlos:forHtmlAttribute(_jsPeriodInvalid)}"
+        data-period-max120="${carlos:forHtmlAttribute(_jsPeriodMax120)}"
+        data-quick-link-required="${carlos:forHtmlAttribute(_jsQuickLinkRequired)}"
+        data-quick-link-navigate="${carlos:forHtmlAttribute(_jsQuickLinkNavigate)}"
+        data-rx-warn-session="${carlos:forHtmlAttribute(_jsRxWarnSession)}"
+        data-rx-warn-retry="${carlos:forHtmlAttribute(_jsRxWarnRetry)}"></script>
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      SIGNATURE STAMP - Canvas drawing and upload/delete AJAX handlers.
@@ -1848,234 +1641,22 @@ document.getElementById('dxSearchModal').addEventListener('hidden.bs.modal', fun
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script>
-(function() {
-    var sigStampUrl = '<%=request.getContextPath()%>/provider/providerSignatureStamp';
-
-    var _msg = {
-        selectFirst:    '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigSelectFirst") %>' context="javaScriptBlock"/>',
-        uploadSuccess:  '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigUploadSuccess") %>' context="javaScriptBlock"/>',
-        uploadFailed:   '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigUploadFailed") %>' context="javaScriptBlock"/>',
-        uploadError:    '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigUploadError") %>' context="javaScriptBlock"/>',
-        drawFirst:      '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigDrawFirst") %>' context="javaScriptBlock"/>',
-        saveSuccess:    '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigSaveSuccess") %>' context="javaScriptBlock"/>',
-        saveFailed:     '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigSaveFailed") %>' context="javaScriptBlock"/>',
-        saveError:      '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigSaveError") %>' context="javaScriptBlock"/>',
-        deleteConfirm:  '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigDeleteConfirm") %>' context="javaScriptBlock"/>',
-        deleteSuccess:  '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigDeleteSuccess") %>' context="javaScriptBlock"/>',
-        deleteFailed:   '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigDeleteFailed") %>' context="javaScriptBlock"/>',
-        deleteError:    '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigDeleteError") %>' context="javaScriptBlock"/>',
-        noSigUploaded:  '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigNoSigUploaded") %>' context="javaScriptBlock"/>',
-        btnDelete:      '<carlos:encode value='<%= (String)pageContext.getAttribute("_sigBtnDelete") %>' context="javaScriptBlock"/>'
-    };
-
-    // ── Canvas drawing ──
-    var canvas = document.getElementById('sigCanvas');
-    if (canvas) {
-        var ctx = canvas.getContext('2d');
-        var drawing = false;
-        var hasDrawn = false;
-
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-
-        function getPos(e) {
-            var rect = canvas.getBoundingClientRect();
-            var clientX, clientY;
-            if (e.touches && e.touches.length > 0) {
-                clientX = e.touches[0].clientX;
-                clientY = e.touches[0].clientY;
-            } else {
-                clientX = e.clientX;
-                clientY = e.clientY;
-            }
-            return {
-                x: (clientX - rect.left) * (canvas.width / rect.width),
-                y: (clientY - rect.top) * (canvas.height / rect.height)
-            };
-        }
-
-        function startDraw(e) {
-            e.preventDefault();
-            drawing = true;
-            hasDrawn = true;
-            var pos = getPos(e);
-            ctx.beginPath();
-            ctx.moveTo(pos.x, pos.y);
-        }
-
-        function draw(e) {
-            if (!drawing) return;
-            e.preventDefault();
-            var pos = getPos(e);
-            ctx.lineTo(pos.x, pos.y);
-            ctx.stroke();
-        }
-
-        function stopDraw(e) {
-            if (drawing) {
-                e.preventDefault();
-                drawing = false;
-            }
-        }
-
-        canvas.addEventListener('mousedown', startDraw);
-        canvas.addEventListener('mousemove', draw);
-        canvas.addEventListener('mouseup', stopDraw);
-        canvas.addEventListener('mouseleave', stopDraw);
-        canvas.addEventListener('touchstart', startDraw);
-        canvas.addEventListener('touchmove', draw);
-        canvas.addEventListener('touchend', stopDraw);
-    }
-
-    // ── Status message helper ──
-    function showStatus(msg, type) {
-        var el = document.getElementById('sigStatusMsg');
-        if (!el) {
-            return;
-        }
-        el.className = 'alert alert-' + type;
-        el.textContent = msg;
-        el.style.display = 'block';
-        setTimeout(function() { el.style.display = 'none'; }, 4000);
-    }
-
-    function updatePreview(imageUrl) {
-        if (!imageUrl) {
-            return;
-        }
-        var img = document.getElementById('sigPreviewImg');
-        var placeholder = document.getElementById('sigPlaceholder');
-        img.src = imageUrl + (imageUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
-        img.style.display = '';
-        if (placeholder) placeholder.style.display = 'none';
-
-        // Show delete button if not already present
-        if (!document.getElementById('sigDeleteSection')) {
-            var body = document.querySelector('#secSignatureStamp .accordion-body');
-            var div = document.createElement('div');
-            div.className = 'mb-0';
-            div.id = 'sigDeleteSection';
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'btn btn-sm btn-outline-danger';
-            btn.onclick = window.deleteSignature;
-            var icon = document.createElement('i');
-            icon.className = 'fas fa-trash-alt';
-            btn.appendChild(icon);
-            btn.appendChild(document.createTextNode(' ' + _msg.btnDelete));
-            div.appendChild(btn);
-            body.appendChild(div);
-        }
-    }
-
-    // ── XHR helper (CSRFGuard 4.5 auto-injects CSRF token into XMLHttpRequest) ──
-    // Accepts FormData (multipart, for file uploads) or a plain params string (url-encoded).
-    function sigXhr(body, onSuccess, onError) {
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', sigStampUrl, true);
-        if (typeof body === 'string') {
-            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-        }
-        xhr.onload = function() {
-            if (xhr.status === 200) {
-                try {
-                    var data = JSON.parse(xhr.responseText);
-                    onSuccess(data);
-                } catch (e) {
-                    onError();
-                }
-            } else {
-                onError();
-            }
-        };
-        xhr.onerror = onError;
-        xhr.send(body);
-    }
-
-    // ── Upload file ──
-    window.uploadSignatureFile = function() {
-        var fileInput = document.getElementById('sigFileInput');
-        if (!fileInput.files || fileInput.files.length === 0) {
-            showStatus(_msg.selectFirst, 'warning');
-            return;
-        }
-        var formData = new FormData();
-        formData.append('image', fileInput.files[0]);
-        formData.append('method', 'upload');
-
-        sigXhr(formData, function(data) {
-            if (data.success) {
-                updatePreview(data.imageUrl);
-                showStatus(_msg.uploadSuccess, 'success');
-                fileInput.value = '';
-            } else {
-                showStatus(data.error || _msg.uploadFailed, 'danger');
-            }
-        }, function() { showStatus(_msg.uploadError, 'danger'); });
-    };
-
-    // ── Save drawn signature ──
-    window.saveDrawnSignature = function() {
-        if (!hasDrawn) {
-            showStatus(_msg.drawFirst, 'warning');
-            return;
-        }
-        var dataUrl = canvas.toDataURL('image/png');
-        var params = 'method=saveDrawn&signatureData=' + encodeURIComponent(dataUrl);
-
-        sigXhr(params, function(data) {
-            if (data.success) {
-                updatePreview(data.imageUrl);
-                showStatus(_msg.saveSuccess, 'success');
-                clearCanvas();
-                hasDrawn = false;
-            } else {
-                showStatus(data.error || _msg.saveFailed, 'danger');
-            }
-        }, function() { showStatus(_msg.saveError, 'danger'); });
-    };
-
-    // ── Clear canvas ──
-    window.clearCanvas = function() {
-        if (canvas) {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            hasDrawn = false;
-        }
-    };
-
-    // ── Delete signature ──
-    window.deleteSignature = function() {
-        if (!confirm(_msg.deleteConfirm)) return;
-
-        var params = 'method=delete';
-
-        sigXhr(params, function(data) {
-            if (data.success) {
-                var img = document.getElementById('sigPreviewImg');
-                img.style.display = 'none';
-                img.src = '';
-                var placeholder = document.getElementById('sigPlaceholder');
-                if (!placeholder) {
-                    placeholder = document.createElement('span');
-                    placeholder.id = 'sigPlaceholder';
-                    placeholder.style.cssText = 'color:#999;font-style:italic;';
-                    placeholder.textContent = _msg.noSigUploaded;
-                    document.getElementById('sigPreviewArea').appendChild(placeholder);
-                }
-                placeholder.style.display = '';
-                var delSection = document.getElementById('sigDeleteSection');
-                if (delSection) delSection.remove();
-                showStatus(_msg.deleteSuccess, 'success');
-            } else {
-                showStatus(data.error || _msg.deleteFailed, 'danger');
-            }
-        }, function() { showStatus(_msg.deleteError, 'danger'); });
-    };
-})();
-</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-Oebe8I/+++xDe9Quf9y9eicf9rhdoL4if4k7c3unqJm190oTnpmF9BMcphte+8my"
+        data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+        data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
+        data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"
+        data-upload-failed="${carlos:forHtmlAttribute(_sigUploadFailed)}"
+        data-upload-error="${carlos:forHtmlAttribute(_sigUploadError)}"
+        data-draw-first="${carlos:forHtmlAttribute(_sigDrawFirst)}"
+        data-save-success="${carlos:forHtmlAttribute(_sigSaveSuccess)}"
+        data-save-failed="${carlos:forHtmlAttribute(_sigSaveFailed)}"
+        data-save-error="${carlos:forHtmlAttribute(_sigSaveError)}"
+        data-delete-confirm="${carlos:forHtmlAttribute(_sigDeleteConfirm)}"
+        data-delete-success="${carlos:forHtmlAttribute(_sigDeleteSuccess)}"
+        data-delete-failed="${carlos:forHtmlAttribute(_sigDeleteFailed)}"
+        data-delete-error="${carlos:forHtmlAttribute(_sigDeleteError)}"
+        data-no-sig-uploaded="${carlos:forHtmlAttribute(_sigNoSigUploaded)}"
+        data-btn-delete="${carlos:forHtmlAttribute(_sigBtnDelete)}"></script>
 </body>
 
 </html>

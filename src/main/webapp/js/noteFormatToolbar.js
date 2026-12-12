@@ -31,11 +31,12 @@
  * The bar is added in front of any note text box (textarea name="caseNote_note") the first time
  * it gets the focus, so every way the legacy editor opens a note gets one. After a change the box
  * gets the same input, keyup and change events typing gives, so the editor's change tracking and
- * autosave see it. Labels come from window.noteFormatLabels (newEncounterLayout.jsp).
+ * autosave see it. Labels come from the script element in newEncounterLayout.jsp.
  */
 (function (root) {
   'use strict';
 
+  var labels = root.document?.currentScript?.dataset || {};
   var BAR_CLASS = 'note-format-bar';
 
   /** Wraps the selection in a mark (or puts the marks at the caret): {value, start, end}. */
@@ -103,7 +104,6 @@
   };
 
   function apply(box, action) {
-    var labels = root.noteFormatLabels || {};
     var result = ACTIONS[action](box.value, box.selectionStart, box.selectionEnd, labels);
     box.focus();
     // A native editing command keeps the undo stack. Replacing textarea.value
@@ -124,7 +124,6 @@
   }
 
   function bar(doc, box) {
-    var labels = root.noteFormatLabels || {};
     var div = doc.createElement('div');
     div.className = BAR_CLASS;
     div.setAttribute('role', 'toolbar');

@@ -81,10 +81,10 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.echartDisplaySettings.title"/></title>
         <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
     </head>
 
     <body class="BodyStyle">
@@ -92,7 +92,7 @@
     <h4><fmt:message key="admin.echartDisplaySettings.heading"/></h4>
 
     <form name="echartDisplaySettingsForm" method="post" action="${pageContext.request.contextPath}/admin/EchartDisplaySettings">
-        <input type="hidden" name="dboperation" value="">
+        <input type="hidden" name="dboperation" value="Save">
 
         <div class="card" style="max-width: 640px;">
             <div class="card-body">
@@ -159,8 +159,7 @@
         </div>
 
         <p></p>
-        <input type="button"
-               onclick="document.forms['echartDisplaySettingsForm'].dboperation.value='Save'; document.forms['echartDisplaySettingsForm'].submit();"
+        <input type="submit"
                name="saveEchartDisplaySettings" value="<fmt:message key='global.save'/>"/>
         <c:if test="${saved}">
             <span style="color:green;"><fmt:message key="admin.echartDisplaySettings.saved"/></span>
