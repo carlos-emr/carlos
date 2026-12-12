@@ -28,6 +28,15 @@ widen: BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
 
+    -- MariaDB drops an inline CHECK on MODIFY. Refuse a custom definition
+    -- before removing its validation. A table-level CHECK survives the change.
+    IF EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = tbl
+                 AND CONSTRAINT_TYPE = 'CHECK' AND CONSTRAINT_NAME = col) THEN
+        SET problem = CONCAT('Review the column CHECK before widening ', tbl, '.', col);
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
+    END IF;
+
     SET @form_ddl = CONCAT('ALTER TABLE `', REPLACE(tbl, '`', '``'), '` MODIFY COLUMN `',
         REPLACE(col, '`', '``'), '` VARCHAR(', capacity, ') CHARACTER SET ', cs,
         ' COLLATE ', coll, ' NULL DEFAULT NULL');

@@ -130,6 +130,13 @@ class TestLegacyFormPatientDetails(DatabaseTest):
         self.assertIn("formAnnual.age", failed.stderr)
         self.assertIn("clinic field", self.sql("SHOW CREATE TABLE formAnnual").stdout)
 
+    def test_refuses_to_remove_an_inline_age_check(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) CHECK (CHAR_LENGTH(age) > 0)")
+        failed = self.sql(FORM_DETAILS, check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("column CHECK before widening formAnnual.age", failed.stderr)
+        self.assertNotEqual(self.sql("INSERT INTO formAnnual(age) VALUES ('')", check=False).returncode, 0)
+
 
 class TestHistoricalRosterIndex(DatabaseTest):
     name = "idx_demographicArchive_provider_roster_date"
