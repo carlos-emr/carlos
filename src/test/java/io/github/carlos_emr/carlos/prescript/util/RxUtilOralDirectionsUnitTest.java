@@ -177,6 +177,7 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"7 tablets (1 PO OD) x 7 days", "7 tablets (1 OD) x 7 days",
             "7 tablets (one PO O.D.) x 7 days", "7 tablets (1 daily) x 7 days",
+            "7 tablets (daily dose: 1 tablet) x 7 days", "7 tablets (daily one tablet) × 7 days",
             "7 tablets (1 PO OD) daily x 7 days"})
     void shouldKeepSupplyOutOfDoseFields_whenParenthesesContainAnotherDose(String text) {
         var rx = prescription(text, "100 mg", "TABLET");
@@ -205,6 +206,11 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day. | 28",
             "Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period. | 0",

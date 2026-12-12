@@ -879,6 +879,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet PO (twice daily) x 7 days | PO | BID | 14",
                 "Take 1 tablet PO (2 times daily) x 7 days | PO | BID | 14",
                 "Take 1 tablet PO (BID) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (daily for 7 days) | PO | OD | 7",
+                "Take 1 tablet PO (BID x 7/7) | PO | BID | 14",
                 "Take 1 tablet PO (in the morning daily) x 7 days | PO | OD | 7",
                 "(Take 1 tablet PO twice daily) x 7 days | PO | BID | 14",
                 "1 drop OD QID x 7 days | OD | QID | 28",
