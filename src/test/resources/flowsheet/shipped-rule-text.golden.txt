@@ -1773,8 +1773,17 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementD
 rule "DD0"
     when
         m : MeasurementDSHelper()
-        eval( m.getNumberFromSplit("/",0) > 140 )
-        eval( m.getNumberFromSplit("/",1) > 90 )
+        eval( m.numericComponent("/",0) > 140 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml BP target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.numericComponent("/",1) > 90 )
         eval( !m.hasProblem() )
     then
         m.setIndicationColor("HIGH");

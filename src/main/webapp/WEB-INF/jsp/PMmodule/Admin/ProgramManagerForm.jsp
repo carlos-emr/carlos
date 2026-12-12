@@ -68,9 +68,6 @@
                 <td <c:if test="${selectedTab == 'Teams'}">style="background-color: #555;"</c:if>>
                     <a href="${pageContext.request.contextPath}/PMmodule/ProgramManager?method=edit&amp;id=${carlos:forUriComponent(requestScope.id)}&amp;view.tab=Teams">Teams</a>
                 </td>
-                <td <c:if test="${selectedTab == 'Clients'}">style="background-color: #555;"</c:if>>
-                    <a href="${pageContext.request.contextPath}/PMmodule/ProgramManager?method=edit&amp;id=${carlos:forUriComponent(requestScope.id)}&amp;view.tab=Clients">Clients</a>
-                </td>
                 <td <c:if test="${selectedTab == 'vacancies' or selectedTab == 'vacancy_add'}">style="background-color: #555;"</c:if>>
                     <a href="${pageContext.request.contextPath}/PMmodule/ProgramManager?method=edit&amp;id=${carlos:forUriComponent(requestScope.id)}&amp;view.tab=vacancies">Vacancies</a>
                 </td>
@@ -112,9 +109,6 @@
         </c:when>
         <c:when test="${selectedTab == 'Teams' && not empty requestScope.id}">
             <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/teams.jsp"/>
-        </c:when>
-        <c:when test="${selectedTab == 'Clients' && not empty requestScope.id}">
-            <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/clients.jsp"/>
         </c:when>
         <c:when test="${selectedTab == 'vacancy_add' && not empty requestScope.id}">
             <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/vacancy_add.jsp"/>

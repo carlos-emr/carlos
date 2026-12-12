@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
@@ -62,7 +61,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -94,7 +92,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
     AppointmentArchiveDao appointmentArchiveDao = (AppointmentArchiveDao) SpringUtils.getBean(AppointmentArchiveDao.class);
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-    AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
 
     public PhsStarHandler() {
         // default
@@ -254,11 +251,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
             OtherIdManager.saveIdDemographic(demographicNo, "TMR", tempMrn.getId());
         }
 
-        Program p = programDao.getProgramByName(CarlosProperties.getInstance().getProperty("phs.default_program", "OSCAR"));
-        if (p != null && admissionDao.getCurrentAdmission(p.getId(), demographicNo) == null) {
-            logger.info("need to do admission");
-            doAdmit(demo, p, "000001");
-        }
         return demographicNo;
     }
 
@@ -428,39 +420,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
             OtherIdManager.saveIdAppointment(appt.getId(), "AN", an.getId());
         }
 
-		/*
-		//admit if necessary
-		if(p != null && p.getId()>0) {
-			//check to see if they are admitted to program already
-			if(admissionDao.getCurrentAdmission(p.getId(), demographicNo) == null) {
-				logger.info("need to do admission");
-				doAdmit(demographic,p,"000001");
-			}
-		}
-		*/
-
-    }
-
-    private void doAdmit(Integer demographicNo, Program p, String providerNo) {
-        Demographic demographic = demographicDao.getClientByDemographicNo(demographicNo);
-        doAdmit(demographic, p, providerNo);
-    }
-
-    private void doAdmit(Demographic demographic, Program p, String providerNo) {
-        Admission admission = new Admission();
-        admission.setAdmissionDate(new Date());
-        admission.setAdmissionNotes("PHS");
-        admission.setAdmissionStatus("current");
-        admission.setClient(demographic);
-        admission.setClientId(demographic.getDemographicNo());
-        admission.setProgram(p);
-        admission.setProgramId(p.getId());
-        admission.setProviderNo(providerNo);
-        admission.setClientStatusId(0);
-        admission.setTeamId(0);
-        admission.setRadioDischargeReason("0");
-        admissionDao.saveAdmission(admission);
-        logger.info("admission made to program");
     }
 
     /**
@@ -542,14 +501,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         appointmentDao.merge(appt);
 
-        //admit if necessary
-        if (p != null && p.getId() > 0) {
-            //check to see if they are admitted to program already
-            if (admissionDao.getCurrentAdmission(p.getId(), demographic.getDemographicNo()) == null) {
-                logger.info("need to do admission");
-                doAdmit(demographic, p, "000001");
-            }
-        }
 
     }
 
@@ -877,18 +828,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
             updateAppointmentAccountNumber();
             updateAppointmentStatus("H");
             //updatePrimaryPhysician(demographicNo);
-            String programId = findProgram2();
-            Program pp = null;
-            if (programId != null) {
-                pp = programDao.getProgram(Integer.parseInt(programId));
-                if (pp != null) {
-                    if (admissionDao.getCurrentAdmission(pp.getId(), demographicNo) == null) {
-                        logger.info("need to do admission");
-                        doAdmit(demographicNo, pp, "000001");
-                    }
-                }
-            }
-
             logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 

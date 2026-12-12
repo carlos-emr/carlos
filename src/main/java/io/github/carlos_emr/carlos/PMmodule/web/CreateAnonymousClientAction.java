@@ -30,10 +30,7 @@ package io.github.carlos_emr.carlos.PMmodule.web;
 import java.util.Date;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -43,7 +40,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * # the first name for this client is "Anonymous[datetimestamp]" where date time stamp is the datetime that the button was clicked, the last name is ".Anonymous" (note the period before the name so that client appears at the top of the list).
  * # the client anonymous value is "one time unique anonymous"
  * # the client DOB is 1800-01-01
- * # the client is admitted into program A at the time that the button was clicked
  *
  * @author marc
  */
@@ -52,24 +48,12 @@ public class CreateAnonymousClientAction {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    public static Demographic generateAnonymousClient(String creatorProviderNo, int programId) {
+    public static Demographic generateAnonymousClient(String creatorProviderNo) {
         logger.info("Create Anonymous Client!");
         ClientManager clientManager = (ClientManager) SpringUtils.getBean(ClientManager.class);
-        AdmissionManager admissionManager = (AdmissionManager) SpringUtils.getBean(AdmissionManager.class);
-        ProgramManager programManager = (ProgramManager) SpringUtils.getBean(ProgramManager.class);
         //create and save client record.
         Demographic d = createDemographic(creatorProviderNo);
         clientManager.saveClient(d);
-
-        //admit client to program
-        Program externalProgram = programManager.getProgram(programId);
-        try {
-            admissionManager.processAdmission(d.getDemographicNo(), creatorProviderNo, externalProgram, "anonymous discharge", "anonymous admission");
-        } catch (Exception e) {
-            // A caller must never link a client whose admission failed. The group
-            // save transaction also rolls back the newly created demographic.
-            throw new IllegalStateException("Anonymous group client admission failed", e);
-        }
 
         return d;
     }

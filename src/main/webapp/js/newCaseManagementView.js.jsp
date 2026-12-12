@@ -53,8 +53,11 @@
 <fmt:message var="noteLoadErrorLabel" key="tickler.ticklerMain.errorNoteLoadFailed"/>
 <fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
+<fmt:message var="draftUnsavedChangesLabel" key="encounter.draftUnsavedChanges.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
+<fmt:message var="measurementUnconfirmedLabel" key="oscarEncounter.measurements.confirmDraft"/>
+<fmt:message var="measurementRetryLabel" key="encounter.Index.btnRetryLoadNotes"/>
     var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
 
     var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
@@ -2059,14 +2062,12 @@ function updateCPPNote() {
 
     }
 
-    // Text a template or a measurement window adds to the note while Sign & Save waits for the
-    // sign-in check. It is held back so the submission signs only what the user saw when they
-    // chose Sign & Save; it is put into the note once that save is refused, or before the user is
-    // asked to look again (see the Sign & Save preflight below).
+    // Hold insertions while Sign & Save checks the text the clinician chose to sign, or while
+    // a measurement group saves its draft snapshot. Apply them as edits when the hold ends.
     var noteSignPreflightPending = false;
     var heldNoteInsertions = [];
     function holdNoteInsertion(apply, sourceWindow) {
-        if (!noteSignPreflightPending) return false;
+        if (!noteSignPreflightPending && !(typeof measurementDraftPending !== 'undefined' && measurementDraftPending)) return false;
         // A calculator stays open during preflight. Keep its latest explicit Paste at its
         // original position alongside other calculators and template insertions.
         var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
@@ -2413,7 +2414,9 @@ function updateCPPNote() {
 
         //clear auto save
         clearTimeout(autoSaveTimer);
-        deleteAutoSave();
+        if (!saving) deleteAutoSave();
+        var draftField = document.forms?.caseManagementEntryForm?.elements?.encounterDraftId;
+        if (draftField) draftField.value = '';
 
     jQuery('#' + id).off('keyup', monitorCaseNote);
     jQuery('#' + caseNote).off('paste');
@@ -4455,7 +4458,11 @@ function updateCPPNote() {
                     // The updater calls onSuccess before replacing the fragment. Capture
                     // the latest unsaved choices by patient-issue id, since edit rebuilds
                     // the checklist from the persisted note and may reorder its indexes.
-                    onSuccess: function () {
+                    onSuccess: function (request) {
+                        if (method === 'edit' && !preserveSelections && frm.elements?.encounterDraftId) {
+                            var draftId = request?.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
+                            frm.elements.encounterDraftId.value = /^[1-9]\d*$/.test(draftId || '') ? draftId : '';
+                        }
                         if (!preserveSelections) return;
                         try {
                             originalDate = origObservationDate;
@@ -4802,6 +4809,7 @@ var autoSaveOperation = null;
 // to its original (including empty) text also replaces an earlier nonempty draft.
 var acknowledgedDrafts = new WeakMap();
 var draftSavingMessage = "${carlos:forJavaScriptBlock(draftSavingLabel)}";
+var draftUnsavedChangesMessage = "${carlos:forJavaScriptBlock(draftUnsavedChangesLabel)}";
 var draftSaveFailedMessage = "${carlos:forJavaScriptBlock(draftSaveFailedLabel)}";
 var draftSaveConflictMessage = "${carlos:forJavaScriptBlock(draftSaveConflictLabel)}";
 
@@ -4810,6 +4818,16 @@ function showAutosaveStatus(state, text) {
     if (!statusEl) return;
     statusEl.setAttribute("data-autosave-state", state);
     statusEl.textContent = text;
+}
+
+function showDraftSavedTime() {
+    var d = new Date();
+    var min = d.getMinutes();
+    min = min < 10 ? "0" + min : min;
+    var seconds = d.getSeconds();
+    seconds = seconds < 10 ? "0" + seconds : seconds;
+    var fmtDate = msgDraftSaved + " " + d.getDate() + "-" + month[d.getMonth()] + "-" + d.getFullYear() + " " + d.getHours() + ":" + min + ":" + seconds;
+    showAutosaveStatus("saved", fmtDate);
 }
 
 function autosaveAcknowledged(response, requestUrl) {
@@ -4828,7 +4846,7 @@ function autosaveAcknowledged(response, requestUrl) {
 function autoSave() {
     // While a late release of the note's lock settles, a draft save could be refused as a lost lock: wait for the
     // next turn. The draft stays unsaved, so that turn sends it.
-    if (autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
+    if ((typeof measurementDraftPending !== 'undefined' && measurementDraftPending) || autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
     var lateWhenSent = noteLockReleaseLate(editorNoteId());
     sanitizeElementByPattern(document.getElementById(caseNote), CONTROL_CHAR_PATTERN_2);
     var url = chartActionUrl("/CaseManagementEntry");
@@ -4838,6 +4856,7 @@ function autoSave() {
     var nId = cmeFrm.noteId.value < 0 ? 0 : cmeFrm.noteId.value;
     var submittedText = $F(caseNote);
     var params = "method=autosave&demographicNo=" + demoNo + "&programId=" + programId + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
+    params += "&encounterDraftId=" + encodeURIComponent(cmeFrm.elements?.encounterDraftId?.value || '');
     var editor = document.getElementById(caseNote);
     // Whether this draft save is the one sent again after a refusal taken for a late release's
     // (autosaveRefusalMayBeLateRelease). Kept with the draft, not with the late release, which is forgotten once it
@@ -4903,16 +4922,12 @@ function autoSave() {
                         autosaveFailed(req, true);
                         return;
                     }
+                    var draftId = req.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
+                    if (cmeFrm.elements?.encounterDraftId && /^[1-9]\d*$/.test(draftId || '')) {
+                        cmeFrm.elements.encounterDraftId.value = draftId;
+                    }
                     acknowledgedDrafts.set(editor, { noteId: String(nId), text: submittedText, needsRetry: false });
-                    var d = new Date();
-                    var min = d.getMinutes();
-                    min = min < 10 ? "0" + min : min;
-
-                    var seconds = d.getSeconds();
-                    seconds = seconds < 10 ? "0" + seconds : seconds;
-
-                    var fmtDate = msgDraftSaved + " " + d.getDate() + "-" + month[d.getMonth()] + "-" + d.getFullYear() + " " + d.getHours() + ":" + min + ":" + seconds;
-                    showAutosaveStatus("saved", fmtDate);
+                    showDraftSavedTime();
                 },
                 onFailure: function (req) {
                     autosaveFailed(req, false);
@@ -4995,9 +5010,11 @@ function autoSave() {
         var form = document.forms["caseManagementEntryForm"];
         var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
         var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
         var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            && (acknowledged.needsRetry || acknowledged.text !== editor.value);
-        if (draftChanged || origCaseNote != editor.value || origObservationDate != $("observationDate").value) {
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+        if (draftChanged || origObservationDate != $("observationDate").value) {
             autoSave();
         }
 
@@ -5578,7 +5595,7 @@ function autoSave() {
                 return;
             }
             clearAutoSaveTimer();
-            deleteAutoSave();
+            if (form.elements?.encounterDraftId) form.elements.encounterDraftId.value = '';
 
             jQuery('#' + caseNote).off('keyup', monitorCaseNote).off('paste');
             Element.stopObserving(caseNote, 'click', getActiveText);
@@ -5669,6 +5686,164 @@ function autoSave() {
         return false;
     }
 
+    // Save into the same recoverable draft the clinician is editing, leaving the standalone
+    // note path for windows without an active chart editor. Hold the editor until the group
+    // transaction completes so signing or an autosave cannot race the captured text.
+    var measurementDraftPending = null;
+    var confirmedMeasurementForms = new WeakMap();
+    var measurementUnconfirmedMessage = "${carlos:forJavaScriptBlock(measurementUnconfirmedLabel)}";
+    function beginMeasurementDraft(source, params) {
+        if (!isExpectedMeasurementSource(source) || String(params.get('demographicNo')) !== String(demographicNo)) {
+            return null;
+        }
+        var form = params.toString();
+        var saved = confirmedMeasurementForms.get(source);
+        if (saved && saved.form === form) return function () { return Promise.resolve(saved.response.clone()); };
+        if (measurementDraftPending) {
+            if (measurementDraftPending.source === source && measurementDraftPending.form === form && measurementDraftPending.retry) {
+                return measurementDraftPending.retry;
+            }
+            throw new Error(measurementDraftPending.retry ? measurementUnconfirmedMessage : noteSavingMessage);
+        }
+        var editor = document.getElementById(caseNote);
+        if (!editor || editor.readOnly) return null;
+        var reference = heldNoteReference();
+        if (reference === null) throw new Error(draftSaveConflictMessage);
+        if (editor.disabled || autoSaveOperation || noteSwitchSavePending
+                || noteSignPreflightPending || issueUpdatesPending || noteLockIsSettling(reference)) {
+            throw new Error(noteSavingMessage);
+        }
+        var original = editor.value;
+        var token = params.get('carlosFormSubmission');
+        if (!token) throw new Error(draftSaveFailedMessage);
+        params.set('note', original);
+        params.set('note_id', reference);
+        params.set('encounterDraftId', document.forms.caseManagementEntryForm?.elements?.encounterDraftId?.value || '');
+        if (chartContext) params.set('chartContext', chartContext);
+        var release = beginNoteSwitchSave(true);
+        var pending = {source: source, form: form, retry: null};
+        measurementDraftPending = pending;
+        function releaseEditor() {
+            measurementDraftPending = null;
+            release();
+            releaseHeldNoteInsertions();
+            if (editor.isConnected) adjustCaseNote();
+        }
+        // The chart owns the original request and editor lease even if the popup closes.
+        return async function postGroup(url, options) {
+            var target;
+            try { target = new URL(url, window.location.href); } catch (invalid) { /* Refuse before posting. */ }
+            if (!target || target.origin !== window.location.origin
+                    || (target.pathname !== ctx + '/encounter/Measurements' && target.pathname !== ctx + '/encounter/Measurements2')) {
+                releaseEditor();
+                throw new Error(draftSaveFailedMessage);
+            }
+            var request = Object.assign({}, options, {headers: Object.assign({}, options.headers), body: params.toString()});
+            async function receipt(sender) {
+                var controller = typeof AbortController === 'function' ? new AbortController() : null;
+                var timer;
+                var deadline = new Promise(function (resolve, reject) {
+                    timer = setTimeout(function () {
+                        if (controller) controller.abort();
+                        reject(new Error(measurementUnconfirmedMessage));
+                    }, 30000);
+                });
+                try {
+                    var response = await Promise.race([sender.fetch(target.href,
+                        Object.assign({}, request, {signal: controller ? controller.signal : undefined})), deadline]);
+                    if (!response.ok) {
+                        // The popup reads this body to display validation errors. Keep that read
+                        // within the deadline, while preserving a refusal whose body never arrives.
+                        try {
+                            await Promise.race([response.clone().text(), deadline]);
+                        } catch (unreadableBody) {
+                            response = new Response(null, {status: response.status, statusText: response.statusText});
+                        }
+                        return {response: response, uncertain: response.status === 408 || response.status >= 500};
+                    }
+                    var data = await Promise.race([response.clone().json(), deadline]);
+                    if (Array.isArray(data.errors) && data.errors.length) {
+                        var replacement = data.replacementSubmission;
+                        return {response: response, replacement: data.submission === token
+                            && String(data.demographicNo) === String(demographicNo)
+                            && typeof replacement === 'string' && /^[0-9a-f-]{36}$/.test(replacement)
+                            ? replacement : null};
+                    }
+                    if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
+                            || typeof data.encounterText !== 'string') throw new Error(measurementUnconfirmedMessage);
+                    return {response: response, text: data.encounterText};
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+            function apply(answer) {
+                var savedText;
+                if (answer.replacement) {
+                    try {
+                        var field = source.document.querySelector('input[name="carlosFormSubmission"]');
+                        if (field && field.value === token) field.value = answer.replacement;
+                    } catch (closedOrNavigated) { /* The old token has already been retired by the server. */ }
+                }
+                if (answer.text !== undefined) {
+                    var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
+                    var returnedId = answer.response.headers?.get('X-Carlos-Encounter-Draft-Id');
+                    if (draftField && /^[1-9]\d*$/.test(returnedId || '')) draftField.value = returnedId;
+                    savedText = original + answer.text;
+                    editor.value += answer.text;
+                    acknowledgedDrafts.set(editor, {noteId: String(reference), text: savedText, needsRetry: false});
+                    confirmedMeasurementForms.set(source, {form: form, response: answer.response.clone()});
+                }
+                releaseEditor();
+                if (savedText !== undefined && document.getElementById(caseNote) === editor
+                        && String(heldNoteReference()) === String(reference) && !autoSaveOperation) {
+                    if (editor.value === savedText) showDraftSavedTime();
+                    else showAutosaveStatus('unsaved', draftUnsavedChangesMessage);
+                }
+                return answer.response;
+            }
+            function offerRetry() {
+                pending.retry = retry;
+                var status = document.getElementById('autosaveTime');
+                if (!status) return;
+                status.textContent = measurementUnconfirmedMessage + ' ';
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = "${carlos:forJavaScriptBlock(measurementRetryLabel)}";
+                button.onclick = function () {
+                    button.disabled = true;
+                    retry().catch(function () { /* offerRetry displays the failure and restores Retry. */ });
+                };
+                status.appendChild(button);
+            }
+            var retrying;
+            function retry() {
+                if (!retrying) {
+                    retrying = receipt(window).then(function (answer) {
+                        if (answer.text !== undefined || answer.replacement) return apply(answer);
+                        // A refusal now cannot rule out an earlier commit with a lost response.
+                        offerRetry();
+                        return answer.response;
+                    }, function (error) {
+                        offerRetry();
+                        throw error;
+                    }).finally(function () { if (measurementDraftPending === pending) retrying = null; });
+                }
+                return retrying;
+            }
+            var first;
+            try {
+                first = await receipt(source);
+            } catch (uncertain) {
+                return retry();
+            }
+            if (first.uncertain) {
+                offerRetry();
+                return first.response;
+            }
+            return apply(first);
+        };
+    }
+
     function receiveMessage(event) {
         if (event.origin !== window.location.origin) {
             return;
@@ -5689,6 +5864,9 @@ function autoSave() {
                 || String(data.demographicNo) !== String(demographicNo)) {
             return;
         }
+        // Guarded forms have already stored their text in a standalone note or confirmed
+        // it against the held editor. Legacy popups still deliver text through this message.
+        if (typeof data.draftSaved === 'boolean') return;
         if (data.encounterText.length > 0) {
             var x = {};
             x.responseText = data.encounterText;

@@ -315,6 +315,28 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     @Test
+    void shouldKeepSpooledPartsAvailable_whenTheServletStartsAsyncProcessing() throws Exception {
+        RecordingRequest request = spooledUpload();
+        request.setAsyncSupported(true);
+        AtomicReference<Part> holder = new AtomicReference<>();
+        try {
+            Outcome outcome = run(request, req -> {
+                holder.set(spooledPartOf(req));
+                req.startAsync();
+            });
+
+            assertThat(outcome.reached()).isTrue();
+            assertThat(request.isAsyncStarted()).isTrue();
+            try (var stream = holder.get().getInputStream()) {
+                assertThat(stream.read()).isZero();
+            }
+        } finally {
+            if (request.isAsyncStarted()) request.getAsyncContext().complete();
+            if (holder.get() != null) holder.get().delete();
+        }
+    }
+
+    @Test
     @DisplayName("should delete the spooled parts when the downstream servlet throws")
     void shouldDeleteSpooledParts_whenDownstreamThrows() throws Exception {
         AtomicReference<Part> holder = new AtomicReference<>();

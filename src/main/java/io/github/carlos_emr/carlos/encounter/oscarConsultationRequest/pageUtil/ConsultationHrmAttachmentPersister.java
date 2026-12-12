@@ -11,10 +11,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Explicitly removes a stored HRM relationship, including when the report itself is gone. */
 @Service
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class ConsultationHrmAttachmentPersister {
     private final ConsultationRequestDao requests;
     private final ConsultDocsDao attachments;
@@ -40,8 +42,27 @@ public class ConsultationHrmAttachmentPersister {
      * @throws NoSuchElementException if the consultation or active HRM association cannot be found
      * @throws SecurityException if consultation-write, patient-record or HRM-read access is denied
      */
-    @Transactional
     public void detach(LoggedInInfo info, int requestId, int associationId) {
+        detachUnderLock(info, requestId, associationId, null);
+    }
+
+    /**
+     * Detaches the requested HRM relationship and its duplicates under the owning consultation's lock.
+     *
+     * @param info LoggedInInfo the current user
+     * @param requestId int the owning consultation ID
+     * @param associationId int the stored HRM association ID
+     * @param editVersion String the version shown by the calling form, or null if it supplied none
+     * @return String the resulting version if the form was current before the detach, otherwise null.
+     *         A stale or absent version still permits the detach and a null result can indicate success.
+     * @throws NoSuchElementException if the consultation or the selected HRM relationship cannot be found
+     * @throws SecurityException if consultation-write, patient-record or HRM-read access is denied
+     */
+    public String detach(LoggedInInfo info, int requestId, int associationId, String editVersion) {
+        return detachUnderLock(info, requestId, associationId, editVersion);
+    }
+
+    private String detachUnderLock(LoggedInInfo info, int requestId, int associationId, String editVersion) {
         Integer patient = requests.findAttachmentPatient(requestId);
         if (patient == null) throw new NoSuchElementException();
         if (!security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, patient.intValue())) {
@@ -53,14 +74,15 @@ public class ConsultationHrmAttachmentPersister {
         if (!security.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, (String) null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
-        var owner = requests.lockForAttachmentSync(requestId);
+        var owner = editVersion == null ? requests.lockForAttachmentSync(requestId) : requests.lockForEdit(requestId);
         if (owner == null || !patient.equals(owner.getDemographicId())) throw new NoSuchElementException();
         // Like the existing detach-only contract, this discloses no report and adds no records.
         // Do not require a live HRM ownership link: deleting the report removes that very link.
         ConsultDocs selected = attachments.find(associationId);
         if (selected == null || selected.getRequestId() != requestId
                 || !ConsultDocs.DOCTYPE_HRM.equals(selected.getDocType())) throw new NoSuchElementException();
-        if ("Y".equals(selected.getDeleted())) return;
+        boolean formIsCurrent = editVersion != null && ConsultationEditVersion.current(owner, extensions, attachments).equals(editVersion);
+        if ("Y".equals(selected.getDeleted())) return formIsCurrent ? editVersion : null;
         if (selected.getDeleted() != null) throw new NoSuchElementException();
         var active = attachments.findByRequestIdDocTypeForUpdate(requestId, ConsultDocs.DOCTYPE_HRM);
         for (ConsultDocs row : active) {
@@ -76,5 +98,6 @@ public class ConsultationHrmAttachmentPersister {
         }
         LogAction.addLogStrict(info, "delete", "consultation HRM attachment", Integer.toString(associationId),
                 Integer.toString(patient), "explicit detach");
+        return formIsCurrent ? ConsultationEditVersion.current(owner, extensions, attachments) : null;
     }
 }

@@ -77,9 +77,7 @@ public class PrescriptionWs extends AbstractWs {
     /**
      * Bulk sync, filtered per patient.
      *
-     * <p>The manager applies consent filtering only, and {@code getTransfers} then returns every
-     * prescription's drug detail, so without this a {@code _rx$<id>} denial was bypassed for the
-     * restricted patient.</p>
+     * Each prescription must pass patient access checks before its drug details are loaded.
      */
     public PrescriptionTransfer[] getPrescriptionUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(RX_OBJECT, "r");
