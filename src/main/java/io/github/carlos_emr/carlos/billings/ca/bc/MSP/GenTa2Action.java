@@ -35,7 +35,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -106,6 +108,9 @@ public class GenTa2Action extends ActionSupport {
 
 
         var summaries = new TeleplanRemittanceFields.Summaries();
+        // C12 has a payee but no payment date. Remember the most recent header for each
+        // payee independently of the S21 detail replay flag.
+        Map<String, Integer> refusalHeaders = new HashMap<>();
         int recFlag = 0;
         String raNo = "";
         String filename = (String) request.getAttribute("filename"); // documentBean.getFilename();
@@ -152,6 +157,7 @@ public class GenTa2Action extends ActionSupport {
                     s21Dao.persist(t);
                     raNo = t.getId().toString();
                 }
+                refusalHeaders.put(s21.getT_payeeno(), Integer.valueOf(raNo));
             } else if (header.equals("S01")) {
                 S01 s01 = new S01(nextline);
                 if (recFlag > 0) {
@@ -421,69 +427,26 @@ public class GenTa2Action extends ActionSupport {
                     s22Dao.persist(t);
                 }
 
-                /*
-                 *C12 records are error records. There are three ways that the program will come to here
-                 *1.File with just C12 records (besides all the VCR ones at the top)
-                 *     one record is added to teleplanS21
-                 *2.File with C12 records at the top before it gets to a S21 record
-                 *     two records are added to teleplanS21, one with a status of D ( the one from the C12 records ) and the other with N
-                 *3.File with C12 records at the bottom.
-                 *     one record with a status of N
-                 *
-                 */
             } else if (header.equals("C12")) {
                 C12 c12 = new C12(nextline);
-                if (raNo.equals("")) {
-
-                    List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, "", c12.getT_payeeno());
-                    for (TeleplanS21 r : rs) {
-                        raNo = String.valueOf(r.getId());
-                    }
-
-                    if (rs.isEmpty()) {
-                        recFlag = 1;
-
-                        TeleplanS21 t = new TeleplanS21();
-                        t.setFileName(filename);
-                        t.setDataCentre(c12.getT_datacenter());
-                        t.setDataSeq(c12.getT_dataseq());
-                        t.setPayment("");
-                        t.setPayeeNo(c12.getT_payeeno());
-                        t.setMspCtlNo("");
-                        t.setPayeeName("");
-                        t.setAmountBilled("");
-                        t.setAmountPaid("");
-                        t.setBalanceForward("");
-                        t.setCheque("");
-                        t.setNewBalance("");
-                        t.setFiller("");
-                        t.setStatus('D');
-                        s21Dao.persist(t);
-                        raNo = t.getId().toString();
-                    }
-                }  // This will be +1 if the records are at the bottom
-                if (recFlag > 0) {
-                    TeleplanC12 t = new TeleplanC12();
-                    t.setS21Id(Integer.parseInt(raNo));
-                    t.setFileName(filename);
-                    t.setDataCentre(c12.getT_datacenter());
-                    t.setDataSeq(c12.getT_dataseq());
-                    t.setPayeeNo(c12.getT_payeeno());
-                    t.setPractitionerNo(c12.getT_practitionerno());
-                    t.setExp1(c12.getT_exp1());
-                    t.setExp2(c12.getT_exp2());
-                    t.setExp3(c12.getT_exp3());
-                    t.setExp4(c12.getT_exp4());
-                    t.setExp5(c12.getT_exp5());
-                    t.setExp6(c12.getT_exp6());
-                    t.setExp7(c12.getT_exp7());
-                    t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
-                    t.setFiller(c12.getT_filler());
-
-                    c12Dao.persist(t);
-
-                    mspReconcile.updateStat(MSPReconcile.REJECTED, c12.getBillingMasterNo());
-                }
+                TeleplanC12 t = new TeleplanC12();
+                t.setS21Id(refusalHeaders.computeIfAbsent(c12.getT_payeeno(),
+                        payee -> refusalHeader(filename, c12)));
+                t.setFileName(filename);
+                t.setDataCentre(c12.getT_datacenter());
+                t.setDataSeq(c12.getT_dataseq());
+                t.setPayeeNo(c12.getT_payeeno());
+                t.setPractitionerNo(c12.getT_practitionerno());
+                t.setExp1(c12.getT_exp1());
+                t.setExp2(c12.getT_exp2());
+                t.setExp3(c12.getT_exp3());
+                t.setExp4(c12.getT_exp4());
+                t.setExp5(c12.getT_exp5());
+                t.setExp6(c12.getT_exp6());
+                t.setExp7(c12.getT_exp7());
+                t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
+                t.setFiller(c12.getT_filler());
+                c12Dao.applyRefusal(t);
                 forwardPage = "C12";
 
             } else if (header.equals("M01")) {
@@ -492,6 +455,30 @@ public class GenTa2Action extends ActionSupport {
         }
         } // end try-with-resources
         return forwardPage;
+    }
+    /** A leading or standalone C12 has neither a payment date nor an S21 line code. */
+    private int refusalHeader(String filename, C12 c12) {
+        List<TeleplanS21> stored = s21Dao.findByFilenamePaymentPayeeNo(filename, "", c12.getT_payeeno());
+        if (!stored.isEmpty()) {
+            return stored.getFirst().getId();
+        }
+        TeleplanS21 header = new TeleplanS21();
+        header.setFileName(filename);
+        header.setDataCentre(c12.getT_datacenter());
+        header.setDataSeq(c12.getT_dataseq());
+        header.setPayment("");
+        header.setPayeeNo(c12.getT_payeeno());
+        header.setMspCtlNo("");
+        header.setPayeeName("");
+        header.setAmountBilled("");
+        header.setAmountPaid("");
+        header.setBalanceForward("");
+        header.setCheque("");
+        header.setNewBalance("");
+        header.setFiller("");
+        header.setStatus('D');
+        s21Dao.persist(header);
+        return header.getId();
     }
 }
 

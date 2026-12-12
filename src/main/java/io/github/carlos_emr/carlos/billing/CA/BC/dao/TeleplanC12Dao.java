@@ -31,10 +31,15 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -42,6 +47,37 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
 
     public TeleplanC12Dao() {
         super(TeleplanC12.class);
+    }
+
+    /**
+     * A header is not a receipt for a C12. Serialize on the claim, then commit the refusal,
+     * rejection and history together. A replay must not reject a subsequently corrected claim.
+     * Orphan and settled refusals remain available for manual review.
+     */
+    @Transactional
+    public void applyRefusal(TeleplanC12 refusal) {
+        int folio = Integer.parseInt(refusal.getOfficeFolioClaimNo());
+        Billingmaster claim = entityManager.find(Billingmaster.class, folio, LockModeType.PESSIMISTIC_WRITE);
+        List<Integer> existing = entityManager.createQuery("""
+                SELECT t.id FROM TeleplanC12 t
+                 WHERE t.fileName = :file AND t.dataCentre = :centre AND t.dataSeq = :seq
+                   AND t.payeeNo = :payee AND t.officeFolioClaimNo = :folio
+                """, Integer.class)
+                .setParameter("file", refusal.getFileName())
+                .setParameter("centre", refusal.getDataCentre())
+                .setParameter("seq", refusal.getDataSeq())
+                .setParameter("payee", refusal.getPayeeNo())
+                .setParameter("folio", refusal.getOfficeFolioClaimNo())
+                .setMaxResults(1).getResultList();
+        if (!existing.isEmpty()) {
+            return;
+        }
+        persist(refusal);
+        if (claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())) {
+            claim.setBillingstatus(MSPReconcile.REJECTED);
+            entityManager.flush();
+            new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
+        }
     }
 
     @SuppressWarnings("unchecked")
