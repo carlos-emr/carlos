@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -237,7 +238,13 @@ public class ConfigureFax2Action extends ActionSupport {
                         throw new ConfigurationValidationException(
                                 "Re-enter the passwords for the selected fax account and relay before saving.");
                     }
-                    edits.add(new AccountEdit(idx, stored, providerType, resolvedFaxUrl, normalizeFaxNumber(faxNumbers[idx])));
+                    // An unrelated edit may keep an exact legacy protocol line on the same
+                    // account. A new or rebound line must satisfy the current NANP rules.
+                    String entered = faxNumbers[idx];
+                    boolean unchangedLine = !bindingChanged && entered.equals(stored.getFaxNumber())
+                            && entered.matches("[0-9]{10}");
+                    edits.add(new AccountEdit(idx, stored, providerType, resolvedFaxUrl,
+                            unchangedLine ? entered : normalizeFaxNumber(entered)));
                 }
                 if (edits.isEmpty()) {
                     // Only blank ids were posted: nothing would be saved, so do not report a save.
@@ -538,26 +545,17 @@ public class ConfigureFax2Action extends ActionSupport {
     /**
      * Normalizes an admin-entered fax number to the 10-digit form stored in fax_config.
      *
-     * <p>Strips formatting characters and drops a leading North American country code from an
-     * 11-digit entry. Rejects anything that does not normalize to exactly 10 digits — the
-     * column is varchar(10), so an unvalidated longer value would be silently truncated and
-     * then fail to match {@code faxes.faxline} in the sender/status-updater joins.</p>
-     *
-     * @param rawFaxNumber admin-entered fax number (may carry punctuation/spaces)
-     * @return exactly 10 digits
-     * @throws IllegalArgumentException when the value cannot be normalized to 10 digits
+     * @param rawFaxNumber admin-entered fax number
+     * @return ten North American digits with no extension
      */
     static String normalizeFaxNumber(String rawFaxNumber) {
-        String digits = rawFaxNumber == null ? "" : rawFaxNumber.trim().replaceAll("\\D", "");
-        if (digits.length() == 11 && digits.startsWith("1")) {
-            digits = digits.substring(1);
+        try {
+            var number = FaxDestination.readTyped(rawFaxNumber);
+            if (!number.areaCode().isEmpty() && number.extension().isEmpty()) return number.dialDigits();
+        } catch (io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException refused) {
+            // Use the same provider-neutral validation message for every invalid line.
         }
-        if (digits.length() != 10) {
-            // Provider-neutral (a legacy MIDDLEWARE row goes through here too) and without a
-            // row number: the page renders a single account.
-            throw new ConfigurationValidationException("Fax number must be a 10-digit North American number.");
-        }
-        return digits;
+        throw new ConfigurationValidationException("Fax number must be a 10-digit North American number.");
     }
 
     /**

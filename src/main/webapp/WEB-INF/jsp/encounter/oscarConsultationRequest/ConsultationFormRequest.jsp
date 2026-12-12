@@ -2058,8 +2058,8 @@
                 : List.of();
         java.util.Set<String> faxAccountNumbers = faxConfigs.stream().map(FaxConfig::getFaxNumber)
                 .collect(java.util.stream.Collectors.toSet());
-        String clinicFaxAccount = FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, clinic.getClinicFax());
-        String letterheadFaxAccount = FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers,
+        String clinicFaxAccount = FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, clinic.getClinicFax());
+        String letterheadFaxAccount = FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers,
                 consultUtil.letterheadFax == null ? clinic.getClinicFax() : consultUtil.letterheadFax);
     %>
 
@@ -2108,7 +2108,7 @@ for (Provider providerItem: prList) {
         providerData['<%=prov_no%>'].phone = "<carlos:encode value='<%= providerItem.getClinicPhone() %>' context="javaScriptBlock"/>";
         providerData['<%=prov_no%>'].fax = "<carlos:encode value='<%= providerItem.getClinicFax() %>' context="javaScriptBlock"/>";
         providerData['<carlos:encode value='<%= prov_no %>' context="javaScriptBlock"/>'].faxAccount =
-            '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, providerItem.getClinicFax()) %>' context="javaScriptBlock"/>';
+            '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, providerItem.getClinicFax()) %>' context="javaScriptBlock"/>';
 
         <%	}
 }
@@ -2127,7 +2127,7 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
         providerData['<%=progNo %>'].phone = '<%=(program.getPhone() != null && !program.getPhone().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getPhone()) : SafeEncode.forJavaScript(clinic.getClinicPhone()) %>';
         providerData['<%=progNo %>'].fax = '<carlos:encode value='<%= programFax %>' context="javaScriptBlock"/>';
         providerData['<carlos:encode value='<%= progNo %>' context="javaScriptBlock"/>'].faxAccount =
-            '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
+            '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
         <%
 		}
 	}

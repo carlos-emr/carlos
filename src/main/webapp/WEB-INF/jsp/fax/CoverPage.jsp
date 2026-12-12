@@ -118,7 +118,7 @@
 
         // Action to remove additional recipients from the form.
         function removeRecipient(element) {
-            $(element).parent().parent().parent().remove();
+            $(element).closest('.row').remove();
         }
 
         // Show loading screen after submiting and validating the form.
@@ -300,11 +300,16 @@
 							       matched, so the cover page fell back to the letterhead's fax or the first
 							       account and sent from a sender nobody chose (issue #5278). With no choice
 							       posted (the other fax entry points) the letterhead fax picks, as before. --%>
-							  <c:set var="chosenSenderFax" value="${ not empty requestScope.faxAccount ? requestScope.faxAccount : param.letterheadFax }"/>
-							  <c:set var="chosenSenderOffered" value="${ false }"/>
-							  <c:forEach items="${ requestScope.accounts }" var="account">
-								  <c:if test="${ account.faxNumber eq chosenSenderFax }"><c:set var="chosenSenderOffered" value="${ true }"/></c:if>
-							  </c:forEach>
+                              <%
+                                  @SuppressWarnings("unchecked")
+                                  var coverAccounts = (java.util.List<io.github.carlos_emr.carlos.commn.model.FaxConfig>) request.getAttribute("accounts");
+                                  String coverLetterhead = (String) request.getAttribute("letterheadFax");
+                                  pageContext.setAttribute("chosenSenderFax",
+                                          io.github.carlos_emr.carlos.fax.provider.FaxDestination.coverSender(
+                                                  coverAccounts, (String) request.getAttribute("faxAccount"),
+                                                  coverLetterhead == null ? request.getParameter("letterheadFax") : coverLetterhead));
+                              %>
+                              <c:set var="chosenSenderOffered" value="${not empty chosenSenderFax}"/>
 							  <select class="form-select" name="senderFaxNumber"  id="senderFaxAccount">
 									<%-- A chosen account that is no longer active is not replaced by another:
 									     the empty value makes Send refuse until the clinician picks one. --%>
@@ -419,7 +424,7 @@
 								  			<div class="col-sm-12 input-group recipientGroup">
                                         <label for="existingCopyRecipient${recipientStatus.index}" class="visually-hidden"><fmt:message key="coverPage.card.copies"/></label>
 											      <input type="text" id="existingCopyRecipient${recipientStatus.index}" class="form-control" value="<carlos:encode value='${ recipient.name }' context="htmlAttribute"/> <carlos:encode value='${ recipient.rawFax }' context="htmlAttribute"/>" disabled/>
-											      <button class="btn btn-danger" type="button">
+											      <button class="btn btn-danger" type="button" onclick="removeRecipient(this)">
 											        <i class="fa-solid fa-xmark"></i>
 											      </button>
 	                                    </div>

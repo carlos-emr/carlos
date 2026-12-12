@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.util.Date;
 
@@ -101,12 +102,11 @@ public class FaxRecipient {
     public void setFax(String fax) {
         typedNumber = null;
         rawFax = fax;
-        // Normalize then assign consistently. Previously a blank/null input was a silent no-op (it kept
-        // a stale previous value) while a non-blank input with no digits stored "" — two trap states on
-        // a mutable, reusable bean that could send a fax to a stale or empty destination. Now: strip to
-        // digits; an absent or digit-less input clears the field to null.
-        String digits = (fax == null) ? null : fax.replaceAll("\\D", "");
-        this.fax = (digits == null || digits.isEmpty()) ? null : digits;
+        // Keep the submitted spelling for validation. A legacy digits-only caller
+        // receives the base alone when this is a recognized contact.
+        var number = FaxDestination.storedContact(fax);
+        String digits = number.isNumber() ? number.dialDigits() : number.digits();
+        this.fax = digits.isEmpty() ? null : digits;
     }
 
     /** Original destination, preserving '+' for provider-aware international validation. */

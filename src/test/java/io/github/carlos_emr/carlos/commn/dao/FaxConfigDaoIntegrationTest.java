@@ -51,6 +51,14 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
     private FaxConfigDao faxConfigDao;
 
     @Test
+    void shouldResolveOnlyTheSelectedLine_whenThePostedAccountHasAnExtension() {
+        var account = persistFaxConfig("6045550123", true);
+        assertThat(faxConfigDao.getActiveConfigByNumber("+16045550123;ext=22").getId()).isEqualTo(account.getId());
+        assertThat(faxConfigDao.getConfigByNumber("604.555.0123").getId()).isEqualTo(account.getId());
+        assertThat(faxConfigDao.getActiveConfigByNumber("+6045550123")).isNull();
+    }
+
+    @Test
     @Tag("read")
     @DisplayName("should return the config matching a fax number")
     void shouldReturnConfig_byNumber() {

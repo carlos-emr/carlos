@@ -113,6 +113,24 @@ class FaxCoverPageJspIntegrationTest {
     }
 
     @Test
+    void shouldMatchAFormattedLetterhead_withoutReplacingAnUnavailableExplicitChoice() throws Exception {
+        for (boolean explicit : List.of(false, true)) {
+            var page = server.render(PAGE, request -> {
+                prepareFax(request, "EFORM");
+                var first = new FaxConfig();
+                first.setFaxNumber("6045550101");
+                var second = new FaxConfig();
+                second.setFaxNumber("6045550102");
+                request.setAttribute("accounts", List.of(first, second));
+                request.setAttribute("letterheadFax", "604-555-0102 ext. 2");
+                if (explicit) request.setAttribute("faxAccount", "6045550199");
+            }).assertOk().document();
+            assertThat(page.selectFirst("#senderFaxAccount option[selected]").val())
+                    .isEqualTo(explicit ? "" : "6045550102");
+        }
+    }
+
+    @Test
     void shouldRenderEscapedEditableValues_forACorrectableRefusal() throws Exception {
         String name = "Clinic \"West\" & North";
         String invalid = "555-0102";

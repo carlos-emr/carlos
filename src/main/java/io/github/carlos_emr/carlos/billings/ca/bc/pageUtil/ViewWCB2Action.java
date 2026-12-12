@@ -96,9 +96,12 @@ public class ViewWCB2Action extends ActionSupport {
                 form.setW_fname(demographic.getFirstName());
                 form.setW_lname(demographic.getLastName());
                 form.setW_gender(demographic.getSex());
-                var phone = WcbContactPhone.read(demographic.getPhone());
-                form.setW_phone(phone.number());
-                form.setW_area(phone.area());
+                String homePhone = demographic.getPhone();
+                if (homePhone != null && !homePhone.isEmpty()) {
+                    var phone = WcbContactPhone.home(homePhone);
+                    form.setW_phone(phone.number());
+                    form.setW_area(phone.area());
+                }
 
                 // The WCB postal code is stored without spaces; a patient may have none.
                 String postal = demographic.getPostal() == null ? "" : demographic.getPostal().replace(" ", "");

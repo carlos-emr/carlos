@@ -23,24 +23,104 @@ public final class FaxDestination {
         return reading.number();
     }
 
-    /** The canonical base for comparing typed or queued numbers without a fax extension. */
-    public static String baseComparisonKey(String text) {
-        String canonical = PhoneNumberParser.read(text, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.FORM))
-                .number().e164();
-        if (!canonical.isEmpty() || text == null) return canonical;
-        // Historical middleware jobs accepted shorter digits and punctuation-only spellings.
-        return text.strip().matches("[+0-9() .-]+") ? text.replaceAll("[^0-9]", "") : "";
+    /**
+     * A stored value has already been reviewed or retained. Never apply interactive
+     * typo repairs to it again. Older databases may still hold a formatted number.
+     */
+    public static PhoneNumber storedContact(String text) {
+        var stored = PhoneNumber.fromStored(text);
+        if (!stored.isUnreadable()) return stored;
+        var parsed = PhoneNumberParser.read(text, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.SETTER)).number();
+        return parsed.isNumber() ? parsed : stored;
     }
 
-    /** Apply the selected provider's queue rules to dial digits, excluding the extension. */
+    /** Keep explicit international intent when comparing a contact with a log destination. */
+    public static String baseComparisonKey(String text) {
+        var phone = storedContact(text);
+        if (phone.isNumber()) return phone.e164();
+        if (text == null || text.contains("+")) return "";
+        String digits = phone.digits();
+        if (digits.startsWith("011") || digits.startsWith("00")) return "";
+        // Unconverted contacts can still contain a label or a note.
+        return digits.length() == 10 ? "+1" + digits
+                : digits.length() == 11 && digits.startsWith("1") ? "+" + digits : "";
+    }
+
+    /**
+     * Configured and posted account identifiers are domestic protocol fields. An
+     * existing ten-digit line beginning 011 must never become a foreign contact.
+     */
+    public static String accountNumber(String text) {
+        if (text == null) return null;
+        if (text.matches("[0-9]{10}")) return text;
+        var phone = storedContact(text);
+        if (phone.isNumber()) return phone.areaCode().isEmpty() ? null : phone.dialDigits();
+        // A legacy provider may return an eleven-digit caller ID for a grandfathered line.
+        if (!text.matches("[+0-9() .-]+")) return null;
+        String digits = phone.digits();
+        return digits.length() == 11 && digits.startsWith("1") ? digits.substring(1) : null;
+    }
+
+    /** Preserve exact identifiers for posted accounts, including legacy configured rows. */
+    public static boolean sameAccount(String configured, String posted) {
+        String line = accountNumber(configured);
+        return line != null && line.equals(accountNumber(posted));
+    }
+
+    /** Parse compact queued destinations without changing the international signal. */
+    public static PhoneNumber fromQueue(String raw) {
+        return storedContact(raw);
+    }
+
+    /** Derive the provider's stored destination. The extension stays on the cover only. */
     public static String forQueue(PhoneNumber number, FaxConfig.ProviderType providerType) throws FaxProviderException {
-        String dial = number.dialDigits();
-        // SRFax stores international numbers compactly and expands them on transmission. Its
-        // 15-digit limit applies to the E.164 base, before the 011 access prefix is added.
-        if (providerType == FaxConfig.ProviderType.SRFAX && dial.startsWith("011")) {
-            return forQueue(number.e164(), providerType);
+        if (number == null) throw new FaxProviderException("Missing fax destination.");
+        if (number.isUnreadable()) number = storedContact(number.stored());
+        if (providerType == FaxConfig.ProviderType.SRFAX) {
+            String dial = SRFaxProviderClient.dialDestination(number);
+            // Use the compact international form in storage, including when the
+            // expanded wire value would exceed the destination column width.
+            return dial.startsWith("011") ? "+" + dial.substring(3) : dial;
         }
-        return forQueue(dial, providerType);
+        return middlewareQueue(number.isNumber() ? number.dialDigits() : number.digits());
+    }
+
+    /** A job already queued with a leading domestic 1 keeps it when sent or retried. */
+    static String middlewareDestination(String queued, PhoneNumber number) throws FaxProviderException {
+        String dial = forQueue(number, FaxConfig.ProviderType.MIDDLEWARE);
+        if (queued != null && queued.matches("1[0-9]{10}") && queued.equals("1" + dial)) return queued;
+        return dial;
+    }
+
+    /**
+     * Select a sender suggested by a contact, never by comparing an international
+     * access prefix with the literal characters of a legacy configured line.
+     */
+    public static String selectContactSender(java.util.List<FaxConfig> accounts,
+                                              java.util.Set<String> usableNumbers, String preferredNumber) {
+        String base = baseComparisonKey(preferredNumber);
+        String fallback = null;
+        for (FaxConfig account : accounts) {
+            String number = account.getFaxNumber();
+            if (number == null || !usableNumbers.contains(number)) continue;
+            if (fallback == null) fallback = number;
+            String line = accountNumber(number);
+            if (line != null && base.equals("+1" + line)) return number;
+        }
+        return fallback;
+    }
+
+    /** A removed explicit account must remain unavailable until the user chooses another. */
+    public static String coverSender(java.util.List<FaxConfig> accounts, String posted, String letterhead) {
+        if (accounts == null) return null;
+        if (posted != null && !posted.isBlank()) {
+            for (FaxConfig account : accounts) {
+                if (sameAccount(account.getFaxNumber(), posted)) return account.getFaxNumber();
+            }
+            return null;
+        }
+        var offered = accounts.stream().map(FaxConfig::getFaxNumber).collect(java.util.stream.Collectors.toSet());
+        return selectContactSender(accounts, offered, letterhead);
     }
 
     /**
@@ -54,19 +134,7 @@ public final class FaxDestination {
     public static String selectSenderNumber(java.util.List<FaxConfig> accounts,
                                             java.util.Set<String> usableNumbers, String preferredNumber) {
         if (preferredNumber != null && usableNumbers.contains(preferredNumber)) return preferredNumber;
-        String preferredBase = baseComparisonKey(preferredNumber);
-        if (!preferredBase.isEmpty()) {
-            for (FaxConfig account : accounts) {
-                String number = account.getFaxNumber();
-                if (number != null && usableNumbers.contains(number)
-                        && preferredBase.equals(baseComparisonKey(number))) return number;
-            }
-        }
-        for (FaxConfig account : accounts) {
-            String number = account.getFaxNumber();
-            if (number != null && usableNumbers.contains(number)) return number;
-        }
-        return null;
+        return selectContactSender(accounts, usableNumbers, preferredNumber);
     }
 
     /**
@@ -79,14 +147,20 @@ public final class FaxDestination {
      * @throws FaxProviderException if the destination fails the selected provider's rules
      */
     public static String forQueue(String rawNumber, FaxConfig.ProviderType providerType) throws FaxProviderException {
-        String raw = rawNumber == null ? "" : rawNumber.trim();
-        String digits = raw.replaceAll("\\D", "");
-        if (providerType == FaxConfig.ProviderType.SRFAX) {
-            String dialable = SRFaxProviderClient.normalizeDestinationNumber(raw);
-            // Canonical queue values also deduplicate 10-digit/+1 NANP numbers and
-            // equivalent +CC/011CC international recipients before any job is persisted.
-            return dialable.startsWith("011") ? "+" + dialable.substring(3) : dialable;
+        var number = storedContact(rawNumber);
+        // The old middleware string API also accepted a leading '+' on local
+        // seven-digit strings. Only retain that behavior for non-numbers.
+        if (providerType != FaxConfig.ProviderType.SRFAX && number.isNumber()
+                && number.e164().length() == 8 && number.extension().isEmpty()
+                && !PhoneNumberParser.read(rawNumber, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.FORM))
+                        .number().isNumber()) {
+            return middlewareQueue(number.digits());
         }
+        return providerType == FaxConfig.ProviderType.SRFAX
+                ? forQueue(number, providerType) : middlewareDestination(rawNumber, number);
+    }
+
+    private static String middlewareQueue(String digits) throws FaxProviderException {
         if (digits.length() < 7 || digits.length() > 11) {
             throw new FaxProviderException("The legacy destination must contain seven to eleven digits.");
         }
