@@ -114,8 +114,8 @@ class CdsDemographicRelationsServiceUnitTest {
         assertThat(pharmacy.name()).isEqualTo("  Unicode 藥局 ");
         assertThat(pharmacy.address()).isEqualTo("10 Main\nSuite 2");
         assertThat(pharmacy.province()).isEqualTo("ON");
-        assertThat(pharmacy.phone()).isEqualTo("613-555-0101 ext 12");
-        assertThat(pharmacy.fax()).isEqualTo("+1-613-555-0102");
+        assertThat(pharmacy.phone()).isEqualTo("+16135550101;ext=12");
+        assertThat(pharmacy.fax()).isEqualTo("+16135550102");
         assertThat(pharmacy.postal()).isEqualTo("M1M1M1");
         assertThat(pharmacy.email()).isEqualTo("fixture@example.invalid");
         assertThat(dto.diagnostics())
@@ -208,7 +208,7 @@ class CdsDemographicRelationsServiceUnitTest {
     }
 
     @Test
-    void shouldKeepPharmacyNumbers_upToTheWidenedColumnWidth() throws Exception {
+    void shouldKeepValidFaxAndMoveInvalidPhoneText_toPharmacyNotes() throws Exception {
         // The CDS schema allows a 25-character number; pharmacyInfo.phone1 and fax hold 32.
         String longest = "1234567890123456789012345";
         var dto =
@@ -223,8 +223,9 @@ class CdsDemographicRelationsServiceUnitTest {
                                                 "PreferredPharmacy/FaxNumber/phoneNumber", "613-555-0104",
                                                 "PreferredPharmacy/FaxNumber/extension", "12345")),
                                 command());
-        assertThat(dto.preferredPharmacy().phone()).isEqualTo(longest);
-        assertThat(dto.preferredPharmacy().fax()).isEqualTo("613-555-0104 ext 12345");
+        assertThat(dto.preferredPharmacy().phone()).isNull();
+        assertThat(dto.pharmacyCarried()).containsEntry("notes", "Phone 1: " + longest);
+        assertThat(dto.preferredPharmacy().fax()).isEqualTo("+16135550104;ext=12345");
         assertThat(dto.diagnostics())
                 .extracting(d -> d.code())
                 .doesNotContain("CDS_CONTEXT_PHONE_SOURCE_ONLY");

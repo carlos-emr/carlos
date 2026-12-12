@@ -43,7 +43,23 @@ public record CdsDemographicRelationsDto(
         // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
         @com.fasterxml.jackson.annotation.JsonInclude(
                         com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                java.util.Map<String, String> pharmacyCarried,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                List<CdsPhoneChangeDto> phoneChanges) {
+    public CdsDemographicRelationsDto(
+        Person familyPhysician,
+        Person referringPhysician,
+        Pharmacy preferredPharmacy,
+        int facilityId,
+        List<CdsClinicalDiagnosticDto> diagnostics,
+        // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
                 java.util.Map<String, String> pharmacyCarried) {
+        this(familyPhysician, referringPhysician, preferredPharmacy, facilityId, diagnostics, pharmacyCarried, List.of());
+    }
+
     /** The {@code pharmacyInfo} columns a carried value can be restored to, with their capacity. */
     public static final java.util.Map<String, Integer> PHARMACY_COLUMNS =
             java.util.Map.ofEntries(
@@ -61,6 +77,7 @@ public record CdsDemographicRelationsDto(
                     java.util.Map.entry("serviceLocationIdentifier", 255));
 
     public CdsDemographicRelationsDto {
+        phoneChanges = List.copyOf(phoneChanges);
         diagnostics = List.copyOf(diagnostics);
         // A restored value can be SQL NULL, which Map.copyOf refuses.
         pharmacyCarried =

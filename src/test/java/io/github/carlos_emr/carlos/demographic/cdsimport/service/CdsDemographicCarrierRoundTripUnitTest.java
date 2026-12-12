@@ -107,6 +107,7 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
                         customDao,
                         extensionsDao,
                         mock(AdmissionDao.class));
+        persister.usePhoneOriginals(mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class));
         command =
                 new CdsImportCommand(
                         directory,
@@ -385,6 +386,9 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
 
         var conflicting = transfer(structured.replace(">416<", ">905<").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThat(conflicting.patient().getPhone()).isEmpty();
+        assertThat(conflicting.properties())
+                .extracting(DemographicExt::getKey, DemographicExt::getValue)
+                .contains(org.assertj.core.groups.Tuple.tuple("phoneComment", "Home phone as received: 905-4165550100"));
         assertThat(conflicting.notices()).extracting(CdsClinicalDiagnosticDto::code).contains("CDS_PHONE_COMPONENTS_SOURCE_ONLY");
     }
 
@@ -773,5 +777,45 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(lastNotices)
                 .extracting(CdsClinicalDiagnosticDto::code)
                 .contains(CdsDemographicRelationsService.PHARMACY_NOT_RESTORED);
+    }
+
+    @Test
+    void shouldKeepOriginalAndPreference_whenPatientNumberIncludesANote() throws Exception {
+        var row = CdsExportDemographicDocumentFixture.row();
+        row.put("phone", "416-555-0101 (mom)*");
+        var imported = transfer(row, List.of());
+        assertThat(imported.patient().phoneAsNumber().stored()).isEqualTo("+14165550101");
+        assertThat(imported.properties())
+                .extracting(DemographicExt::getKey, DemographicExt::getValue)
+                .contains(org.assertj.core.groups.Tuple.tuple("phoneComment", "Home phone as received: 416-555-0101 (mom)*"),
+                        org.assertj.core.groups.Tuple.tuple("phone_preference", "home"));
+    }
+
+    @Test
+    void shouldRestoreOversizedMobileExtension_fromTheProvenCarrier() throws Exception {
+        var row = CdsExportDemographicDocumentFixture.row();
+        var mobile = CdsExportDemographicDocumentFixture.property(1, "demo_cell", "+14165550101;ext=12345678");
+        var imported = transfer(row, List.of(mobile));
+        assertThat(imported.properties())
+                .extracting(DemographicExt::getKey, DemographicExt::storedValue)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("demo_cell", "+14165550101;ext=12345678"));
+    }
+
+    @Test
+    void shouldAppendAllPatientPhoneChanges_afterTheTransferredComment() throws Exception {
+        var row = CdsExportDemographicDocumentFixture.row();
+        row.put("phone", "604=875-8223");
+        row.put("phone2", "604-555-1234 (mom)");
+        var mobile = CdsExportDemographicDocumentFixture.property(1, "demo_cell", "unlisted");
+        var note = CdsExportDemographicDocumentFixture.property(2, "phoneComment", "existing");
+        var imported = transfer(row, List.of(mobile, note));
+        assertThat(imported.patient().phoneAsNumber().stored()).isEqualTo("+16048758223");
+        assertThat(imported.patient().phone2AsNumber().stored()).isEqualTo("+16045551234");
+        assertThat(imported.properties())
+                .extracting(DemographicExt::getKey, DemographicExt::getValue)
+                .contains(org.assertj.core.groups.Tuple.tuple("demo_cell", ""),
+                        org.assertj.core.groups.Tuple.tuple("phoneComment", "existing\nHome phone as received: 604=875-8223"
+                                + "\nWork phone as received: 604-555-1234 (mom)\nCell phone as received: unlisted"));
+        assertThat(imported.prepared().phoneChanges()).hasSize(4);
     }
 }

@@ -63,13 +63,45 @@ public record CdsDemographicNativeDto(
         // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
         @com.fasterxml.jackson.annotation.JsonInclude(
                         com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                Map<String, String> careTeam,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                List<CdsPhoneChangeDto> phoneChanges) {
+    public CdsDemographicNativeDto(
+        String sourceId,
+        String firstName,
+        String lastName,
+        String birthDate,
+        String healthNumber,
+        String issuer,
+        String gender,
+        String status,
+        Map<String, String> scalars,
+        Address mailing,
+        Address residential,
+        Phone home,
+        Phone work,
+        Phone cell,
+        String primaryProvider,
+        CdsDemographicDetailsDto details,
+        CdsDemographicRelationsDto relations,
+        List<CdsClinicalDiagnosticDto> diagnostics,
+        Map<String, String> carried,
+        List<Property> properties,
+        // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
                 Map<String, String> careTeam) {
+        this(sourceId, firstName, lastName, birthDate, healthNumber, issuer, gender, status, scalars, mailing, residential, home, work, cell, primaryProvider, details, relations, diagnostics, carried, properties, careTeam, List.of());
+    }
+
     public static final String MIDDLE_NAMES_SCALAR = "Names/LegalName/OtherName/GIV";
 
     /** The care-team columns of {@code demographiccust} a restored provider can fill. */
     public static final java.util.Set<String> CARE_TEAM = java.util.Set.of("cust1", "cust2", "cust4");
 
     public CdsDemographicNativeDto {
+        phoneChanges = List.copyOf(phoneChanges);
         scalars = Map.copyOf(scalars);
         diagnostics = List.copyOf(diagnostics);
         details = details == null ? CdsDemographicDetailsDto.empty() : details;
@@ -262,7 +294,7 @@ public record CdsDemographicNativeDto(
     public record Phone(String number, String extension) {
         public Phone {
             bounded(number, io.github.carlos_emr.carlos.commn.model.Demographic.PHONE_MAX_LENGTH);
-            bounded(extension, 5);
+            bounded(extension, 10);
         }
 
         @Override

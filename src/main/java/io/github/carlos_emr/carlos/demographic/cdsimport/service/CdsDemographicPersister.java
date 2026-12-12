@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsPhoneChangeDto;
+
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
@@ -43,7 +48,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsPatientIdentityD
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsPaths;
-import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsPhoneComponents;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -64,6 +69,13 @@ import java.util.function.Consumer;
 /** Native demographics use only unambiguous full scalar projections prepared outside the clinical transaction. */
 @Service
 public class CdsDemographicPersister {
+    private PhoneOriginalDao originals;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void usePhoneOriginals(PhoneOriginalDao dao) {
+        this.originals = dao;
+    }
+
     private final CdsFieldParser fields;
     private final CdsPatientIdentityResolver identity;
     private final CdsProviderResolver providers;
@@ -353,6 +365,51 @@ public class CdsDemographicPersister {
             Map<String, String> carried,
             List<CdsDemographicNativeDto.Property> properties,
             Map<String, String> careTeam) {
+        var changes = new java.util.ArrayList<CdsPhoneChangeDto>();
+        var extras = new java.util.ArrayList<>(properties);
+        Phone mobile = cell.value();
+        if (mobile != null) {
+            for (var property : properties) {
+                if ("demo_cell".equals(property.key())) {
+                    // The carrier resolver verified this row against the wire number.
+                    mobile = new Phone(property.value(), null);
+                    extras.remove(property);
+                    break;
+                }
+            }
+        }
+        var slots = List.of(home, work, cell);
+        int marks = (int) slots.stream().filter(slot -> !slot.conflict && slot.projection != null
+                && slot.projection.marked()).count();
+        String oldNote = extras.stream().filter(row -> "phoneComment".equals(row.key()))
+                .map(CdsDemographicNativeDto.Property::value).filter(Objects::nonNull).findFirst().orElse(null);
+        String note = oldNote;
+        for (int i = 0; i < slots.size(); i++) {
+            var slot = slots.get(i);
+            var projected = slot.projection;
+            if (slot.conflict || projected == null) continue;
+            String label = List.of("Home", "Work", "Cell").get(i);
+            String column = List.of("phone", "phone2", "demo_cell").get(i);
+            projected.record(column, slot.path, marks > 1, changes,
+                    diagnostic -> warnings.putIfAbsent(diagnostic.code() + "/" + diagnostic.field(), diagnostic));
+            if (projected.moved() != null || projected.fix() != null)
+                note = CdsPhoneProjection.append(note, label + " phone as received", projected.original());
+            if (marks == 1 && projected.marked()) {
+                extras.removeIf(row -> "phone_preference".equals(row.key()));
+                extras.add(new CdsDemographicNativeDto.Property("phone_preference",
+                        label.toLowerCase(java.util.Locale.ROOT), false));
+            }
+            if (slot == cell && projected.number() == null && projected.moved() != null) {
+                extras.removeIf(row -> "demo_cell".equals(row.key()));
+                extras.add(new CdsDemographicNativeDto.Property("demo_cell", "", false));
+            }
+        }
+        if (marks > 1) extras.removeIf(row -> "phone_preference".equals(row.key()));
+        if (!Objects.equals(oldNote, note)) {
+            extras.removeIf(row -> "phoneComment".equals(row.key()));
+            extras.add(new CdsDemographicNativeDto.Property("phoneComment", note, false));
+            CdsPhoneProjection.noteChange(changes, "phoneComment", oldNote, note);
+        }
         return new CdsDemographicNativeDto(
                 source.sourceId(),
                 // An empty name Part a CARLOS sender carries; the exact name is restored on write.
@@ -372,14 +429,15 @@ public class CdsDemographicPersister {
                 residential.value(),
                 home.value(),
                 work.value(),
-                cell.value(),
+                mobile,
                 provider.localProviderNo(),
                 detail,
                 related,
                 List.copyOf(warnings.values()),
                 carried,
-                properties,
-                careTeam);
+                extras,
+                careTeam,
+                changes);
     }
 
     private static boolean present(String value) {
@@ -496,8 +554,10 @@ public class CdsDemographicPersister {
             extension(patient, command, "hPhoneExt", dto.home().extension(), result);
         if (dto.work() != null && PhoneColumn.number(dto.carried().get("phone2")).extension().isEmpty())
             extension(patient, command, "wPhoneExt", dto.work().extension(), result);
+        Map<String, String> propertyIds = new LinkedHashMap<>();
         if (dto.cell() != null) {
-            extension(patient, command, "demo_cell", dto.cell().number(), result);
+            String cellId = extension(patient, command, "demo_cell", dto.cell().number(), result);
+            if (cellId != null) propertyIds.put("demo_cell", cellId);
             if (dto.cell().extension() != null)
                 notices.accept(
                         new CdsClinicalDiagnosticDto(
@@ -517,7 +577,9 @@ public class CdsDemographicPersister {
             if (nativeId == null || nativeId < 1)
                 throw new CdsImportException("DEMOGRAPHIC_EXTENSION_NATIVE_ID_MISSING");
             result.put("demographicExt#" + result.size(), Integer.toString(nativeId));
+            propertyIds.put(row.getKey(), Integer.toString(nativeId));
         }
+        CdsPhoneProjection.archive(originals, dto.phoneChanges(), "demographic", result.get("demographic"), propertyIds);
         if (command.programId() != null) {
             Admission admission = new Admission();
             admission.setClientId(patient.getDemographicNo());
@@ -599,13 +661,13 @@ public class CdsDemographicPersister {
         return value == null ? null : io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto.dateStorageAnchor(LocalDate.parse(value));
     }
 
-    private void extension(
+    private String extension(
             Demographic patient,
             CdsImportCommand command,
             String key,
             String value,
             Map<String, String> references) {
-        if (value == null || value.isEmpty()) return;
+        if (value == null || value.isEmpty()) return null;
         DemographicExt row = new DemographicExt();
         row.setDemographicNo(patient.getDemographicNo());
         row.setProviderNo(command.providerNo());
@@ -617,6 +679,7 @@ public class CdsDemographicPersister {
         Integer nativeId=row.getId();
         if (nativeId==null || nativeId<1) throw new CdsImportException("DEMOGRAPHIC_EXTENSION_NATIVE_ID_MISSING");
         references.put("demographicExt#" + references.size(), Integer.toString(nativeId));
+        return nativeId.toString();
     }
 
     private static void applyAddress(Demographic patient, Address address, boolean residential) {
@@ -799,41 +862,44 @@ public class CdsDemographicPersister {
                 notice.accept(
                         new CdsClinicalDiagnosticDto("CDS_ADDRESS_TYPE_SOURCE_ONLY", "Address"));
         } else {
-            String number = p.values.get("phoneNumber");
-            if (number == null && !p.numberComponentUnavailable) {
-                number =
-                        CdsPhoneComponents.combine(
-                                p.values.get("areaCode"),
-                                p.values.get("exchange"),
-                                p.values.get("number"));
-                if (number == null && p.values.get("exchange") == null && p.values.get("areaCode") != null) {
-                    var typed = io.github.carlos_emr.carlos.phone.adapter.CdsPhoneParser.typedValue(
-                            null, p.values.get("areaCode"), p.values.get("number"), null);
-                    // Keep the existing component rules except for a whole number that repeats its area.
-                    if (!typed.partsDisagree() && typed.value().equals(p.values.get("number"))
-                            && !typed.value().isEmpty()) number = typed.value();
-                }
-                notice.accept(
-                        new CdsClinicalDiagnosticDto(
-                                number == null
-                                        ? "CDS_PHONE_COMPONENTS_SOURCE_ONLY"
-                                        : "CDS_PHONE_COMPONENTS_COMBINED",
-                                "PhoneNumber"));
+            var target = switch (p.kind == null ? "" : p.kind) {
+                case "R" -> home;
+                case "W" -> work;
+                case "C" -> cell;
+                default -> null;
+            };
+            if (target == null) {
+                notice.accept(new CdsClinicalDiagnosticDto("CDS_PHONE_TYPE_SOURCE_ONLY", p.group));
+                return;
             }
-            if (p.numberComponentUnavailable) number = null;
-            number = nativePhoneNumber(number, notice);
-            Phone value = number == null ? null : new Phone(number, p.values.get("extension"));
-            if ("R".equals(p.kind)) offer(home, value, digest, "PhoneNumber", notice);
-            else if ("W".equals(p.kind)) offer(work, value, digest, "PhoneNumber", notice);
-            else if ("C".equals(p.kind)) offer(cell, value, digest, "PhoneNumber", notice);
-            else
-                notice.accept(
-                        new CdsClinicalDiagnosticDto("CDS_PHONE_TYPE_SOURCE_ONLY", "PhoneNumber"));
+            Address address = residential.value() == null ? mailing.value() : residential.value();
+            String region = address == null ? null : address.province();
+            if (region == null || !region.matches("[A-Z]{2}-.+")) region = null;
+            else region = region.substring(0, 2);
+            var projection = p.numberComponentUnavailable ? null :
+                    CdsPhoneProjection.read(p.values, PhoneFieldKind.PATIENT_PHONE, target != cell, region);
+            if (!p.values.containsKey("phoneNumber")) {
+                notice.accept(new CdsClinicalDiagnosticDto(
+                        projection == null || projection.number() == null
+                                ? "CDS_PHONE_COMPONENTS_SOURCE_ONLY" : "CDS_PHONE_COMPONENTS_COMBINED",
+                        "PhoneNumber"));
+            }
+            Phone value = projection == null || projection.number() == null ? null
+                    : new Phone(projection.number(), projection.extension());
+            if (target.digest == null) {
+                target.projection = projection;
+                target.path = p.group;
+            }
+            // An equivalent text/parts representation does not compete for the same slot.
+            if (value != null && value.equals(target.value)) digest = target.digest;
+            offer(target, value, digest, "PhoneNumber", notice);
         }
     }
 
     private static final class Candidate<T> {
         T value;
+        CdsPhoneProjection projection;
+        String path;
         String digest;
         boolean repeated, conflict;
 
@@ -890,8 +956,9 @@ public class CdsDemographicPersister {
                         case "Structured/PostalZipCode/PostalCode",
                                 "Structured/PostalZipCode/ZipCode" ->
                                 Demographic.POSTAL_MAX_LENGTH;
-                        case "extension" -> 5;
-                        case "phoneNumber", "areaCode", "number", "exchange" -> 25;
+                        case "extension" -> CdsPhoneComposer.MAX_EXTENSION;
+                        case "phoneNumber" -> CdsPhoneComposer.MAX_TEXT;
+                        case "areaCode", "number", "exchange" -> CdsPhoneProjection.MAX_COMPONENT;
                         default -> 0;
                     };
             if (maximum == 0) {
