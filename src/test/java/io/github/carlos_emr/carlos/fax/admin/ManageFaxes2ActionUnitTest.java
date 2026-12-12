@@ -318,9 +318,10 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should cancel locally without a provider call when the job never reached the provider")
-    void shouldCancelLocally_whenJobIdNullAndStatusWaiting() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should confirm cancellation only if the waiting fax was still available under lock")
+    void shouldConfirmOnlyLocalCancellation_whenJobWasWaitingAtLookup(boolean cancelled) throws Exception {
         setUpCommonMocks();
         grantAdminFaxWrite(true);
 
@@ -328,6 +329,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         FaxConfig faxConfig = activeSrfaxConfig();
         // CancelFax passes an Integer, binding the find(Object) overload.
         when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(faxJob);
+        when(faxJobDao.cancelWaiting(7, "4165550100")).thenReturn(cancelled);
         when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(faxConfig);
 
         request.setMethod("POST");
@@ -340,12 +342,11 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
 
             new ManageFaxes2Action().execute();
 
-            // A WAITING job with no provider job id must never reach the provider.
+            // A local cancellation that lost to the sender must never merge the stale row.
             verifyNoInteractions(faxProviderClientFactory);
-            ArgumentCaptor<FaxJob> mergedCaptor = ArgumentCaptor.forClass(FaxJob.class);
-            verify(faxJobDao).merge(mergedCaptor.capture());
-            assertThat(mergedCaptor.getValue().getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
-            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxJobDao).cancelWaiting(7, "4165550100");
+            verify(faxJobDao, never()).merge(any());
+            assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
         }
     }
 

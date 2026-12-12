@@ -139,6 +139,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         job.setFax_line("5551234567");
         job.setDestination("5559876543");
         job.setStatus(FaxJob.STATUS.WAITING);
+        when(faxJobDao.claimForSending(eq(id), any(String.class))).thenReturn(job);
         return job;
     }
 
@@ -231,6 +232,36 @@ class FaxSenderTest extends CarlosUnitTestBase {
             verify(faxClientLogDao).merge(clientLog);
             assertThat(clientLog.getResult()).isEqualTo("SENT");
             assertThat(clientLog.getEndTime()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("should skip a queued fax cancelled while the previous fax was being sent")
+        void shouldSkipCancelledFax_whenQueueSnapshotIsStale() throws Exception {
+            String line = "5551112222";
+            FaxConfig config = createActiveFaxConfig(line);
+            FaxJob first = createWaitingFaxJob(1, "first.pdf");
+            FaxJob second = createWaitingFaxJob(2, "second.pdf");
+            FaxClientLog secondLog = createFaxClientLog(2);
+            when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
+            when(faxJobDao.getReadyToSendFaxes(line)).thenReturn(Arrays.asList(first, second));
+            when(faxClientLogDao.findClientLogbyFaxId(2)).thenReturn(secondLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), eq(first), any(Path.class))).thenAnswer(call -> {
+                // Local cancellation commits after the scan. The scanned object is still WAITING.
+                when(faxJobDao.claimForSending(2, line)).thenReturn(null);
+                FaxJob sent = new FaxJob();
+                sent.setStatus(FaxJob.STATUS.SENT);
+                sent.setJobId(123L);
+                return sent;
+            });
+
+            faxSender.send();
+
+            assertThat(first.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+            verify(faxJobDao).claimForSending(2, line);
+            verify(faxProviderClient, never()).sendFax(eq(config), eq(second), any(Path.class));
+            verify(faxJobDao, never()).merge(second);
+            verify(faxClientLogDao, never()).merge(secondLog);
         }
 
         @Test

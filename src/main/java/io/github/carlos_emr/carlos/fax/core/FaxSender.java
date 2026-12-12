@@ -104,6 +104,10 @@ public class FaxSender {
      * {@link #resolveFilePath}, sends through the appropriate {@link FaxProviderClient},
      * and updates both FaxJob status and FaxClientLog audit trail.</p>
      *
+     * <p>The sender claims one waiting row at a time. The database records UNKNOWN
+     * until the provider outcome is persisted, preventing a concurrent send or local
+     * cancellation. An interrupted handoff requires checking delivery manually.</p>
+     *
      * <p><strong>Status Transitions:</strong></p>
      * <ul>
      *   <li><strong>WAITING → SENT (typical):</strong> Provider accepted fax for transmission.
@@ -150,8 +154,10 @@ public class FaxSender {
                 List<FaxJob> faxJobList = faxJobDao.getReadyToSendFaxes(faxConfig.getFaxNumber());
                 log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getSiteUser());
 
-                for (FaxJob faxJob : faxJobList) {
-                    FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(faxJob.getId());
+                for (FaxJob candidate : faxJobList) {
+                    FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(candidate.getId());
+                    FaxJob faxJob = faxJobDao.claimForSending(candidate.getId(), faxConfig.getFaxNumber());
+                    if (faxJob == null) continue;
                     STATUS faxStatus = STATUS.ERROR;
                     faxJob.setSenderEmail(faxConfig.getSenderEmail());
 

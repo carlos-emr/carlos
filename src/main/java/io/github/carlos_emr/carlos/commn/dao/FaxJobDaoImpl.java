@@ -40,6 +40,8 @@ import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao {
@@ -49,7 +51,7 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
     }
 
     @Override
-    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public FaxJob findForUpdate(int id) {
         FaxJob job = entityManager.find(FaxJob.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (job != null) entityManager.refresh(job, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
@@ -142,6 +144,44 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         query.setParameter(2, number);
 
         return query.getResultList();
+    }
+
+    // The queue scan and the admin page can both hold stale snapshots. Serialize the
+    // two decisions on the same row and release the lock before calling the provider.
+    private FaxJob lockWaiting(int id, String faxLine) {
+        FaxJob job = findForUpdate(id);
+        if (job == null || job.getStatus() != FaxJob.STATUS.WAITING || job.getJobId() != null
+                || job.getDirection() == FaxJob.Direction.IN || faxLine == null || !faxLine.equals(job.getFax_line())) {
+            return null;
+        }
+        return job;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public FaxJob claimForSending(int id, String faxLine) {
+        FaxJob job = lockWaiting(id, faxLine);
+        if (job == null) return null;
+
+        // Keep the middleware's original WAITING payload. Until the provider responds
+        // the outcome is unknown. If the process stops here, a later poll must never
+        // send this document a second time or report a successful local cancellation.
+        FaxJob outbound = new FaxJob(job);
+        outbound.setId(job.getId());
+        job.setStatus(FaxJob.STATUS.UNKNOWN);
+        job.setStatusString("Awaiting fax service confirmation. If interrupted, check delivery before sending again.");
+        return outbound;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean cancelWaiting(int id, String faxLine) {
+        FaxJob job = lockWaiting(id, faxLine);
+        if (job == null) return false;
+
+        job.setStatus(FaxJob.STATUS.CANCELLED);
+        job.setStatusString("Cancelled before transmission");
+        return true;
     }
 
     @SuppressWarnings("unchecked")

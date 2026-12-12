@@ -32,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -77,6 +78,43 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         assertThat(result.get(0).getId()).isEqualTo(ready.getId());
         assertThat(result.get(0).getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
         assertThat(result.get(0).getJobId()).isNull();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should commit only one of cancellation and dispatch despite stale queue snapshots")
+    void shouldSerializeCancellationAndDispatch_whenBothReadWaiting() {
+        // Independent transactions exercise both orders of the race and any subsequent poll.
+        FaxJob first = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        FaxJob second = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        FaxJob remote = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 444L);
+        try {
+            assertThat(faxJobDao.getReadyToSendFaxes(FAX_LINE)).extracting(FaxJob::getId)
+                    .containsExactlyInAnyOrder(first.getId(), second.getId());
+            assertThat(faxJobDao.claimForSending(first.getId(), "9055550111")).isNull();
+            FaxJob payload = faxJobDao.claimForSending(first.getId(), FAX_LINE);
+            assertThat(payload.getId()).isEqualTo(first.getId());
+            assertThat(payload.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+            assertThat(payload.getFile_name()).isEqualTo(first.getFile_name());
+
+            // While one handoff is in flight another sender cannot claim it, and
+            // a cancellation can succeed only for the other, still waiting job.
+            assertThat(faxJobDao.claimForSending(first.getId(), FAX_LINE)).isNull();
+            assertThat(faxJobDao.cancelWaiting(first.getId(), FAX_LINE)).isFalse();
+            assertThat(faxJobDao.cancelWaiting(second.getId(), FAX_LINE)).isTrue();
+            assertThat(faxJobDao.claimForSending(second.getId(), FAX_LINE)).isNull();
+            assertThat(faxJobDao.find(first.getId()).getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(faxJobDao.find(second.getId()).getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+            assertThat(faxJobDao.getReadyToSendFaxes(FAX_LINE)).isEmpty();
+
+            // Even a WAITING row with a provider id requires provider-side cancellation.
+            assertThat(faxJobDao.cancelWaiting(remote.getId(), FAX_LINE)).isFalse();
+            assertThat(faxJobDao.claimForSending(remote.getId(), FAX_LINE)).isNull();
+        } finally {
+            faxJobDao.remove(first);
+            faxJobDao.remove(second);
+            faxJobDao.remove(remote);
+        }
     }
 
     @Test

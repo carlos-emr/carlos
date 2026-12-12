@@ -163,11 +163,8 @@ public class ManageFaxes2Action extends Fax2Action {
                     || FaxJob.STATUS.SENT.equals(faxJob.getStatus());
 
             if (faxJob.getJobId() == null && FaxJob.STATUS.WAITING.equals(faxJob.getStatus())) {
-                // Never reached the provider: safe to cancel locally.
-                faxJob.setStatus(FaxJob.STATUS.CANCELLED);
-                faxJob.setStatusString("Cancelled before transmission");
-                faxJobDao.merge(faxJob);
-                result.put("success", true);
+                // The sender may already have claimed this job since the initial lookup.
+                result.put("success", faxJobDao.cancelWaiting(faxJobRowId, faxJob.getFax_line()));
             } else if (faxJob.getJobId() != null && cancellableStatus) {
                 try {
                     FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
