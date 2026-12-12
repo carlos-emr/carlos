@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelope.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.1651376146789,
-    "branches": 71.55172413793103,
-    "instructions": 94.75,
-    "sourceBlob": "95304f54aab54ecfea63ee6b680004b04bbd50c8"
+    "lines": 98.1981981981982,
+    "instructions": 94.97607655502392,
+    "branches": 73.4375,
+    "sourceBlob": "6d972080977007f45e1d9a05007853241bef2d53"
   },
-  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+  "evidenceSha256": "496f77ad31b972d06022d381d32ef8dcacc17ab472661195c92f2686cf0471a9"
 }
