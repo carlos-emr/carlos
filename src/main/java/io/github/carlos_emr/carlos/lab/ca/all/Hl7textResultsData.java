@@ -592,6 +592,12 @@ public class Hl7textResultsData {
         String shadow = trimmed.toLowerCase(locale);
         Matcher match = measurementFilter(shadow);
         if (!match.find()) return null;
+        if (match.start() == match.end()) {
+            if (context != null) {
+                logger.warn("Empty lab result filter match. No measurement filed ({})", context);
+            }
+            return null;
+        }
         int start = originalBoundary(trimmed, shadow, match.start(), locale);
         int end = originalBoundary(trimmed, shadow, match.end(), locale);
         if (start < 0 || end < 0) {

@@ -1080,7 +1080,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn("i");
             assertThat(value.invoke(null, "İ", null)).isNull();
             when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn(".*");
-            for (String missing : new String[]{null, "", "DNR"}) assertThat(value.invoke(null, missing, null)).isNull();
+            for (String missing : new String[]{null, "", "DNR", "<br />"}) assertThat(value.invoke(null, missing, null)).isNull();
             assertThat(value.invoke(null, "1".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1), null)).isNull();
             assertThat(logs.messages()).isEmpty();
         }
@@ -1467,6 +1467,18 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 " F ", "F ", " c", "Final "})
         void shouldLeaveTheResultUnfiled_whenItIsNotFinal(String status) throws IOException {
             assertThat(fileResult("Culture pending", shippedFilter(), OBSERVED, ENTERED, status)).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"FAKE-ZERO-WIDTH | ^", "FAKE-ZERO-WIDTH | [0-9]*", "<br /> | ''"})
+        void shouldWarnWithoutFilingAnEmptyMeasurement_whenAFilterMatchesNoCharacters(String result, String filter) {
+            textResultsSwitch = "true";
+            try (var logs = LogCapture.forLogger(Hl7textResultsData.class)) {
+                assertThat(fileResult(result, filter, OBSERVED, ENTERED, "F")).isNull();
+                assertThat(logs.messages()).anyMatch(message -> message.contains("Empty lab result filter match"));
+                assertThat(logs.messages()).noneMatch(message -> message.contains("FAKE-ZERO-WIDTH"));
+            }
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
