@@ -38,7 +38,9 @@ class PortalBookingPromptJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        if (province != null) properties.setProperty("billregion", province);
+        if (province != null) {
+            properties.setProperty("billregion", province);
+        }
         try (var server = JspRenderServer.builder(directory).jsp(JSP).bean(SecurityInfoManager.class, security).start()) {
             properties.remove(key);
             var off = render(server, province);
@@ -61,16 +63,26 @@ class PortalBookingPromptJspIntegrationTest {
                 Files.writeString(output.resolve("portal-enabled.html"), marker.isEmpty() ? enabled.body() : marker + "enabled -->\n" + enabled.body());
             }
         } finally {
-            if (prior == null) properties.remove(key); else properties.put(key, prior);
+            if (prior == null) {
+                properties.remove(key);
+            } else {
+                properties.put(key, prior);
+            }
             if (province != null) {
-                if (priorRegion == null) properties.remove("billregion"); else properties.put("billregion", priorRegion);
+                if (priorRegion == null) {
+                    properties.remove("billregion");
+                } else {
+                    properties.put("billregion", priorRegion);
+                }
             }
         }
     }
 
     private static JspRenderServer.RenderedPage render(JspRenderServer server, String province) throws Exception {
         return server.request(JSP).parameter("portalBookingPatient", "42").render(request -> {
-            if (province != null) assertThat(CarlosProperties.getInstance().getProperty("billregion")).isEqualTo(province);
+            if (province != null) {
+                assertThat(CarlosProperties.getInstance().getProperty("billregion")).isEqualTo(province);
+            }
             var login = new LoggedInInfo();
             login.setLoggedInProvider(new Provider("FAKE"));
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
