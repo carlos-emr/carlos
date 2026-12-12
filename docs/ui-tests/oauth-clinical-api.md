@@ -33,8 +33,11 @@ together.
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
   The check rejects a disabled option, then removes IV from the template and verifies that
   an unchanged PUT returns 409. The original still shows IV in the provider’s browser.
-  Two concurrent PUTs send the GET response back with an explicit change to PO. One creates a
-  revision and the other receives HTTP 409. Revising or deleting a retired row
+  With an active consultation response linked to the form, a revision with only
+  `eform.write` returns HTTP 403 and leaves the form and attachment unchanged.
+  With both `eform.write` and `consultation.write`, two concurrent PUTs send the
+  GET response back with an explicit change to PO. One creates a revision and the
+  attachment follows it. The other receives HTTP 409. Revising or deleting a retired row
   returns 409, and an unknown `fdid` returns 404. Before an `fdid` is looked for in or
   missing from the patient's eForm list, the page is confirmed to be that
   patient's active list. The same instances are then checked as the

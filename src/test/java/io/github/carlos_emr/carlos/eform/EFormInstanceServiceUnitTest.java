@@ -147,6 +147,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     private EFormInstanceService service;
 
     @Test
+    void shouldRequirePatientScopedLookups_whenAttachmentDaosAreExtended() {
+        var requests = mock(ConsultDocsDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        var responses = mock(ConsultResponseDocDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        var forms = mock(EFormDocsDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThatThrownBy(() -> requests.findActiveEFormLinksForUpdate(5, 42))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> responses.findActiveEFormLinksForUpdate(5, 42))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> forms.findActiveEFormLinksForUpdate(5, 42))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     void shouldUseSuccessfulControls_whenFilingChartEntries() {
         EForm template = template(true, null);
         template.setFormHtml("<form><fieldset disabled><legend><input name='legend' value='shown'></legend>"
@@ -1539,9 +1552,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
             var packet = new io.github.carlos_emr.carlos.commn.model.ConsultDocs(40, 5, "E", "111");
             if (responseLink) {
-                when(consultResponseDocDao.findActiveEFormLinksForUpdate(5)).thenReturn(List.of(response));
+                when(consultResponseDocDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(response));
             } else {
-                when(consultDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(packet));
+                when(consultDocsDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(packet));
             }
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, "42")).thenReturn(true);
 
@@ -1556,7 +1569,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         void shouldRefuseBeforeWriting_whenConsultationResponseAccessIsMissing() {
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
             var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
-            when(consultResponseDocDao.findActiveEFormLinksForUpdate(5)).thenReturn(List.of(response));
+            when(consultResponseDocDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(response));
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, "42")).thenReturn(false);
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
                     .isInstanceOf(SecurityException.class);
@@ -1574,10 +1587,10 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormDocsDao.findByFdidForUpdate(5)).thenReturn(List.of(ownLab));
             io.github.carlos_emr.carlos.commn.model.ConsultDocs packet =
                     new io.github.carlos_emr.carlos.commn.model.ConsultDocs(40, 5, "E", "111");
-            when(consultDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(packet));
+            when(consultDocsDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(packet));
             io.github.carlos_emr.carlos.commn.model.EFormDocs otherEForm =
                     new io.github.carlos_emr.carlos.commn.model.EFormDocs(88, 5, "E", "111");
-            when(eFormDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(otherEForm));
+            when(eFormDocsDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(otherEForm));
 
             service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
 

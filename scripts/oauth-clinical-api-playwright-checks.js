@@ -2065,6 +2065,36 @@ async function checkRemovedRoute(run, { firstFdid, readInstance, createdValues }
     { ais_route: 'IV' }, 'original still shows IV after template change and refused revision');
 }
 
+/** A revision may move a consultation attachment only with delegated consultation write authority. */
+async function reviseWithConsultationLink(run, firstFdid, submitRevision) {
+  const { sql, providerNo, patientNo, fullToken, authorize, recordEndpoint, patientInstanceCount, instanceRow } = run;
+  const responseId = insertId(sql,
+    'INSERT INTO consultationResponse (responseDate, providerNo, demographicNo) VALUES (CURRENT_DATE,?,?)',
+    'consultation response', [providerNo, patientNo]);
+  try {
+    const linkId = insertId(sql,
+      "INSERT INTO consultResponseDoc (responseId,documentNo,docType,providerNo) VALUES (?,?,'E',?)",
+      'consultation response eForm', [responseId, firstFdid, providerNo]);
+    const linkedFdid = () => sql.value(
+      "SELECT documentNo FROM consultResponseDoc WHERE id=? AND responseId=? AND docType='E' AND deleted IS NULL",
+      [linkId, responseId]);
+    const denied = await submitRevision(fullToken);
+    await expectInsufficientScope(denied, 'Revising a consultation attachment without consultation.write');
+    assert(patientInstanceCount() === '1' && instanceRow(firstFdid).status === '1' && linkedFdid() === firstFdid,
+      'Refused revision changed the current form or its consultation response attachment');
+    recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', denied,
+      'eform.write alone cannot move the linked consultation response');
+
+    const delegated = await authorize('eform.read eform.write consultation.write');
+    const responses = await concurrentWrites(() => submitRevision(delegated));
+    return { responses, attachment: linkedFdid() };
+  } finally {
+    sql.execute('DELETE FROM consultResponseDoc WHERE responseId=? AND providerNo=?', [responseId, providerNo]);
+    sql.execute('DELETE FROM consultationResponse WHERE responseId=? AND demographicNo=? AND providerNo=?',
+      [responseId, patientNo, providerNo]);
+  }
+}
+
 /** The GET response sent back with new values, as the API doc allows. */
 async function checkInstanceRevise(run, { summary, firstFdid, createdValues, readInstance }) {
   const {
@@ -2083,12 +2113,12 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
 
   const revisedSummary = `OAuth clinical API revised ${runMarker}`;
   const revisedSubject = `OAuth clinical API instance revised ${runMarker}`;
-  const submitRevision = () => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
+  const submitRevision = (token) => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, token, {
     ...readInstance,
     subject: revisedSubject,
     values: { ...readInstance.values, ais_summary: revisedSummary, ais_plan: '', ais_route: 'PO' },
   });
-  const responses = await concurrentWrites(submitRevision);
+  const { responses, attachment } = await reviseWithConsultationLink(run, firstFdid, submitRevision);
   const reviseResponse = responses.find(response => response.status() === 200);
   const conflict = responses.find(response => response.status() === 409);
   assert(reviseResponse && conflict,
@@ -2098,6 +2128,7 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     'two simultaneous saves of the same revision accept one write and return a conflict for the other');
   const revised = await expectSuccessJson(reviseResponse, 'OAuth eForm instance revise');
   const revisedFdid = sqlId(revised.fdid, 'revised eForm instance fdid');
+  assert(attachment === revisedFdid, 'The authorized revision lost the consultation response link');
   assert(revisedFdid !== firstFdid && revised.current === true
     && String(revised.demographicNo) === patientNo && String(revised.fid) === instanceFid
     && revised.subject === revisedSubject,

@@ -297,6 +297,16 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        void shouldReturn403_whenTheTemplateNeedsConsultationWrite() {
+            when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))
+                    .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
+            Response response = request().path("/eform/instance")
+                    .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
+        }
+
+        @Test
         @DisplayName("should report the reason when the template cannot be used")
         void shouldReportReason_whenTemplateUnavailable() {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), eq(true)))

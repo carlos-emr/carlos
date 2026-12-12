@@ -111,8 +111,9 @@ A save through the API does what the browser save does, apart from the handoffs 
   consultation directives also abort the save, as do messages with unresolved recipients.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
-  consultation packets and other current eForms that attached the old row attach the revision
-  instead (retired eForms keep their historical links unchanged). The old row keeps its own
+  patient's consultation packets and other current eForms that attached the old row
+  follow the revision. Links from retired forms, missing owners or other patients
+  keep their existing document IDs. The old row keeps its own
   attachments as history. Without this, a consultation packet would list the
   retired eForm as unavailable and leave it out. Lab attachments are validated by `EFormDocsDao`
   against `patientLabRouting` for the owning patient, matching the browser save: if a lab attached

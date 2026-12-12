@@ -94,19 +94,24 @@ public class ConsultResponseDocDaoImpl extends AbstractDaoImpl<ConsultResponseDo
         return results;
     }
 
-    @Override
-    public List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid) {
-        return entityManager.createQuery("select x from ConsultResponseDoc x where x.docType = :docType"
-                        + " and x.documentNo = :fdid and x.deleted is null order by x.id", ConsultResponseDoc.class)
-                .setParameter("docType", ConsultResponseDoc.DOCTYPE_EFORM)
-                .setParameter("fdid", fdid)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
-    }
-
     public List<Object[]> findLabs(Integer consultResponseId) {
         Query q = entityManager.createQuery("SELECT crd, plr FROM ConsultResponseDoc crd, PatientLabRouting plr WHERE plr.labNo = crd.documentNo AND plr.labType = crd.labType AND EXISTS (select owner.id from ConsultationResponse owner where owner.id = crd.responseId and owner.demographicNo = plr.demographicNo) AND crd.responseId = ?1 AND crd.docType = ?2 AND crd.deleted IS NULL ORDER BY crd.documentNo");
         q.setParameter(1, consultResponseId);
         q.setParameter(2, ConsultResponseDoc.DOCTYPE_LAB);
         return q.getResultList();
+    }
+
+    @Override
+    public List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        // Legacy packets can contain dangling document numbers. Only the owning
+        // patient's active attachments may follow a revision of this form.
+        return entityManager.createQuery("select x from ConsultResponseDoc x where x.docType = :docType"
+                        + " and x.documentNo = :fdid and x.deleted is null"
+                        + " and exists (select owner.id from ConsultationResponse owner"
+                        + " where owner.id = x.responseId and owner.demographicNo = :patient)"
+                        + " order by x.id", ConsultResponseDoc.class)
+                .setParameter("docType", ConsultResponseDoc.DOCTYPE_EFORM)
+                .setParameter("fdid", fdid).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 }

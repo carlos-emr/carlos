@@ -364,7 +364,7 @@ public class EFormInstanceService {
 
         previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
-        moveAttachments(links, fdid, revision.getId());
+        moveAttachments(links, previous.getDemographicId(), fdid, revision.getId());
 
         LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
                 String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
@@ -389,8 +389,8 @@ public class EFormInstanceService {
 
     private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid,
                                                      boolean consultationWriteGranted) {
-        var requests = consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid);
-        var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid);
+        var requests = consultDocsDao.findActiveEFormLinksForUpdate(oldFdid, patient);
+        var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid, patient);
         if (!requests.isEmpty() || !responses.isEmpty()) {
             if (!consultationWriteGranted) throw new ConsultationScopeRequiredException();
             if (!securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
@@ -411,7 +411,7 @@ public class EFormInstanceService {
      * an unresolved source, the revision is refused cleanly with
      * {@link EFormInstanceException.Reason#ATTACHMENT_UNAVAILABLE} and rolled back.</p>
      */
-    private void moveAttachments(ConsultationLinks links, int oldFdid, int newFdid) {
+    private void moveAttachments(ConsultationLinks links, int patient, int oldFdid, int newFdid) {
         for (EFormDocs attached : eFormDocsDao.findByFdidForUpdate(oldFdid)) {
             EFormDocs copy = new EFormDocs(newFdid, attached.getDocumentNo(), attached.getDocType(),
                     attached.getProviderNo());
@@ -434,7 +434,7 @@ public class EFormInstanceService {
             response.setDocumentNo(newFdid);
             consultResponseDocDao.merge(response);
         }
-        for (EFormDocs attaching : eFormDocsDao.findActiveByAttachedDocumentForUpdate(EFormDocs.DOCTYPE_EFORM, oldFdid)) {
+        for (EFormDocs attaching : eFormDocsDao.findActiveEFormLinksForUpdate(oldFdid, patient)) {
             attaching.setDocumentNo(newFdid);
             eFormDocsDao.merge(attaching);
         }

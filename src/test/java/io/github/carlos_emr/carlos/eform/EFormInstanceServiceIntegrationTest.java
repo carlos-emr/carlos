@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.ConsultationResponse;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -297,6 +298,41 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldLeaveUnrelatedLinksIntact_whenAnOldDocumentNumberMatchesAnotherPatient() {
+            var child = service.create(caller, activeTemplateId, patient, "Child", Map.of(), CONTEXT);
+            var parent = service.create(caller, activeTemplateId, otherPatient, "Other", Map.of(), CONTEXT);
+            var foreignRequest = new ConsultationRequest();
+            foreignRequest.setDemographicId(otherPatient);
+            foreignRequest.setProviderNo(PROVIDER_NO);
+            foreignRequest.setReferralDate(new Date());
+            foreignRequest.setServiceId(1);
+            foreignRequest.setStatus("1");
+            entityManager.persist(foreignRequest);
+            var foreignResponse = new ConsultationResponse();
+            foreignResponse.setDemographicNo(otherPatient);
+            foreignResponse.setProviderNo(PROVIDER_NO);
+            entityManager.persist(foreignResponse);
+            entityManager.flush();
+            var request = new ConsultDocs(foreignRequest.getId(), child.getId(), "E", PROVIDER_NO);
+            var response = new ConsultResponseDoc(foreignResponse.getId(), child.getId(), "E", PROVIDER_NO);
+            var form = new EFormDocs(parent.getId(), child.getId(), "E", PROVIDER_NO);
+            entityManager.persist(request);
+            entityManager.persist(response);
+            entityManager.persist(form);
+            entityManager.flush();
+            entityManager.clear();
+
+            // No consultation belongs to this patient, so this revision only needs eForm authority.
+            var revised = service.revise(caller, child.getId(), null, Map.of("bp", "120/80"), CONTEXT, false);
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(revised.getId()).isNotEqualTo(child.getId());
+            assertThat(consultDocsDao.find(request.getId()).getDocumentNo()).isEqualTo(child.getId());
+            assertThat(consultResponseDocDao.find(response.getId()).getDocumentNo()).isEqualTo(child.getId());
+            assertThat(eFormDocsDao.find(form.getId()).getDocumentNo()).isEqualTo(child.getId());
+        }
+
+        @Test
         @DisplayName("should copy routed lab attachments and repoint only current owning eForm and consultation links on revision")
         void shouldCarryAttachmentsAndRepointLinks_whenRevisingInstance() {
             EFormData created = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
@@ -320,10 +356,15 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
             ConsultDocs consultLink = new ConsultDocs(consult.getId(), created.getId(), ConsultDocs.DOCTYPE_EFORM, PROVIDER_NO);
             consultDocsDao.persist(consultLink);
-            var active = new ConsultResponseDoc(108, created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
-            var removed = new ConsultResponseDoc(109, created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            var response = new ConsultationResponse();
+            response.setDemographicNo(patient);
+            response.setProviderNo(PROVIDER_NO);
+            entityManager.persist(response);
+            entityManager.flush();
+            var active = new ConsultResponseDoc(response.getId(), created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            var removed = new ConsultResponseDoc(response.getId(), created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
             removed.setDeleted(ConsultResponseDoc.DELETED);
-            var document = new ConsultResponseDoc(108, created.getId(), "D", PROVIDER_NO);
+            var document = new ConsultResponseDoc(response.getId(), created.getId(), "D", PROVIDER_NO);
             consultResponseDocDao.persist(active);
             consultResponseDocDao.persist(removed);
             consultResponseDocDao.persist(document);
