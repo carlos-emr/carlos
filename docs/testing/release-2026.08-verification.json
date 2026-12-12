@@ -1915,6 +1915,14 @@
               "container": ""
             },
             {
+              "name": "shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments",
+              "container": ""
+            },
+            {
               "name": "shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim",
               "container": ""
             },
@@ -5759,7 +5767,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 38,
+        "BcBillingNativeMariaDbIntegrationTest": 40,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -11009,6 +11017,20 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS21Dao.java": {
+      "reason": "Serialize imports of one staged file through commit and preserve distinct split summaries and their adjustments.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS21DaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [

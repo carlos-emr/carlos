@@ -438,6 +438,69 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence() throws Exception {
+        // The transmission ID, not the seven-digit sequence, orders claims across rollover.
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,?,?)";
+        jdbc.update(insert, MASTER, 9999999, "C02T999999999998123491234");
+        jdbc.update(insert, MASTER, 1, "C02T999900000018123491234");
+        jdbc.update(insert, MASTER, 2, "N01T999900000028123491234");
+        String old = "C12T999999999998123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        var response = processFile("late-first.txt", old);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("Review the claim history");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?",
+                Integer.class, MASTER)).isZero();
+        // The note following the current C02 must not prevent a genuine refusal.
+        upload(old.substring(0, 8) + "0000001" + old.substring(15));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+    }
+
+    @Test
+    void shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments() throws Exception {
+        TestTransaction.end();
+        String filename = "parallel-summary.txt";
+        String first = summary("81234");
+        String second = first.substring(0, 8) + "0000002" + first.substring(15);
+        String amounts = "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
+                + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
+        String[] records = {first, "S23T9999000000320261016A8123412345605123456789012" + amounts,
+                second, "S24T9999000000420261016S8123412345606999999999999" + amounts};
+        var writer = new TransactionTemplate(transactions);
+        writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        try {
+            var competing = writer.execute(firstTx -> {
+                try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
+                    // The first action finished reading but its two summaries are not committed yet.
+                    return workers.submit(() -> processFile(filename, records))
+                            .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename=?",
+                    Integer.class, filename)).isEqualTo(2);
+            assertThat(competing.getStatus()).isEqualTo(409);
+            assertThat(competing.getErrorMessage()).contains("Another import");
+            assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename=?",
+                    Integer.class, filename)).isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT t_s23type FROM teleplanS23 WHERE filename=? ORDER BY s21_id",
+                    String.class, filename)).containsExactly("S23", "S24");
+        } finally {
+            writer.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE FROM teleplanS23 WHERE filename=?", filename);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename=?", filename);
+            });
+            TestTransaction.start();
+        }
+    }
+
+    @Test
     void shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim() throws Exception {
         verifyOverlappingUploads(false);
     }

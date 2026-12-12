@@ -109,6 +109,18 @@ must leave a corrected claim alone. Separate pre-edit explanations on one
 submission remain available. A reused sequence at a different originating
 centre still identifies a distinct claim.
 
+The staged filename is locked before the first header lookup. A second
+processor of the same file gets HTTP 409 while the first transaction is
+open, even for a file containing only S21 summaries and S23/S24 adjustments.
+Reprocessing it after commit preserves the original split summaries once.
+
+Before a new rejection, the importer compares the matching C02 with the
+latest C02 logged for the local claim. Log IDs order the transmissions
+even across sequence rollover. A later N01 note does not supersede a C02.
+A delayed first refusal for an older transmission stops for review and
+leaves the newer submission unchanged. When no C02 was archived, the
+legacy receipt rules below still apply.
+
 One two-connection test starts an S21 read before a competing upload
 commits a refusal on a settled claim. At `READ COMMITTED`, the waiting
 upload sees the current receipts after locking the claim, suppresses the

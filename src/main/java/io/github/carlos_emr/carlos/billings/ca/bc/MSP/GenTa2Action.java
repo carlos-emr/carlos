@@ -160,6 +160,8 @@ public class GenTa2Action extends ActionSupport {
         File validatedFile = PathValidationUtils.validatePath(filename, docDir);
 
         try (BufferedReader input = new BufferedReader(new InputStreamReader(new FileInputStream(validatedFile)))) {
+        // A summary-only file has no claim folio to serialize its S21 and adjustments.
+        s21Dao.lockForImport(filename);
         String nextline;
 
         while ((nextline = input.readLine()) != null) {

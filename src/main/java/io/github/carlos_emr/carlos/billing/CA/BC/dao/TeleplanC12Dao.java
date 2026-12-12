@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 import javax.sql.DataSource;
 import jakarta.annotation.Resource;
@@ -79,7 +80,6 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         boolean eligible = claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())
                 && claim.getPayeeNo().strip().equals(refusal.getPayeeNo().strip())
                 && claim.getPractitionerNo().strip().equals(refusal.getPractitionerNo().strip());
-        String submission = submissionFor(refusal, folio);
         List<Object[]> existing = entityManager.createQuery("""
                 SELECT t, r.msgs FROM TeleplanC12 t
                  LEFT JOIN TeleplanResponseLog r ON r.transactionNo = concat('C12:', cast(t.id as string))
@@ -94,6 +94,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 .setParameter("practitioner", refusal.getPractitionerNo())
                 .setParameter("folio", refusal.getOfficeFolioClaimNo())
                 .getResultList();
+        boolean rejectClaim = existing.isEmpty() && eligible;
+        String submission = submissionFor(refusal, folio, rejectClaim);
         // §1.12 vendor testing can return one C12 per error on the same claim sequence.
         // Keep each explanation set, but reject the original claim only once.
         List<String> codes = explanationCodes(refusal);
@@ -119,29 +121,45 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         recordReceipt(refusal, submission);
         // §3.2.5 C12 follows the payee to its current data centre, even if the local
         // folio belongs to another payee or practitioner.
-        if (existing.isEmpty() && eligible) {
+        if (rejectClaim) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
         }
     }
 
-    /** P04 rolls over and C12 does not carry a log ID. Require an unambiguous C02. */
-    private String submissionFor(TeleplanC12 row, int folio) {
+    /**
+     * P04 rolls over. Order submissions by log ID, excluding notes. The first
+     * refusal for an older transmission must not reject a newer local claim.
+     * A known replay can still be recognized after a later C02 was generated.
+     */
+    private String submissionFor(TeleplanC12 row, int folio, boolean rejectClaim) {
         String prefix = "C02" + row.getDataCentre() + row.getDataSeq() + row.getPayeeNo() + row.getPractitionerNo();
-        List<?> logs = entityManager.createNativeQuery("""
-                SELECT log_no FROM log_teleplantx
-                WHERE billingmaster_no = :folio AND sequence_no = :seq AND substring(claim, 1, 25) = :prefix
-                """, Integer.class)
+        // Get the newest C02 and the range of matching IDs in one read. A nonempty
+        // range with different endpoints means several C02s match this refusal.
+        Object[] logs = (Object[]) entityManager.createNativeQuery("""
+                SELECT MAX(log_no), MIN(matching_id), MAX(matching_id)
+                FROM (SELECT log_no, CASE WHEN sequence_no = :seq AND substring(claim, 1, 25) = :prefix
+                                         THEN log_no END AS matching_id
+                      FROM log_teleplantx
+                      WHERE billingmaster_no = :folio AND substring(claim, 1, 3) = 'C02') transmissions
+                """)
                 .setParameter("folio", folio)
                 .setParameter("seq", Integer.parseInt(row.getDataSeq()))
                 .setParameter("prefix", prefix)
-                .setMaxResults(2).getResultList();
-        if (logs.size() > 1) {
+                .getSingleResult();
+        Long newest = logId(logs[0]);
+        Long match = logId(logs[1]);
+        if (!Objects.equals(match, logId(logs[2])) || (rejectClaim && !Objects.equals(match, newest))) {
             throw new UnconfirmedRefusalException();
         }
-        // Purging old logs does not establish a new submission.
-        return logs.isEmpty() ? "unlogged" : "log_teleplantx:" + logs.getFirst();
+        // With no archived C02, retain the existing legacy receipt policy.
+        return match == null ? "unlogged" : "log_teleplantx:" + match;
+    }
+
+    // MariaDB can widen the CASE result relative to the underlying integer column.
+    private static Long logId(Object value) {
+        return value == null ? null : ((Number) value).longValue();
     }
 
     /** Link the detail to its transmission in the same transaction, without copying claim data. */

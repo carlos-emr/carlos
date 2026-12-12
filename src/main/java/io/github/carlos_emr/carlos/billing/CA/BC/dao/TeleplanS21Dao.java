@@ -32,7 +32,11 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
+import javax.sql.DataSource;
+import jakarta.annotation.Resource;
 import jakarta.persistence.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -41,8 +45,20 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class TeleplanS21Dao extends AbstractDaoImpl<TeleplanS21> {
 
+    @Resource(name = "dataSource")
+    private DataSource dataSource;
+
     public TeleplanS21Dao() {
         super(TeleplanS21.class);
+    }
+
+    /**
+     * Reserve the entire staged file before checking any S21 occurrence, including
+     * standalone C12 headers. A unique payment/payee key would lose split totals.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForImport(String filename) {
+        TeleplanRemittanceLocks.acquire(entityManager, dataSource, "file:" + filename);
     }
 
     public List<TeleplanS21> findByFilenamePaymentPayeeNo(String filename, String payment, String payeeNo) {
