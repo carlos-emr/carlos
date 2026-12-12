@@ -400,6 +400,20 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepOneUnit_whenALegacyWorkSafeFormHasNoClaimQuantity() {
+        Wcb form = new Wcb();
+        form.setBillingNo(INVOICE);
+        form.setFeeItem("19937");
+        form.setBillAmount("12.34");
+        form.setPhn("9012372173");
+        when(services.findOpenWcbFormsByBillingId(INVOICE)).thenReturn(List.of(form));
+
+        WcbSb formOnly = new WcbSb(String.valueOf(INVOICE));
+        assertThat(formOnly.Line1("1").substring(41, 44)).isEqualTo("001");
+        assertThat(formOnly.Line9("2").substring(41, 44)).isEqualTo("001");
+    }
+
+    @Test
     void shouldUseTheSavedUnits_whenNoWorkSafeNotesAreRequired() {
         String record = workSafePreview(7654321, "3", 0).getValue().stripLeading();
         assertThat(record).startsWith("C02").doesNotContain("N01");
