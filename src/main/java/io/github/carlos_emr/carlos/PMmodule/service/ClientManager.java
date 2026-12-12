@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.PMmodule.service;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
@@ -83,7 +82,6 @@ public interface ClientManager {
 
     List<ClientReferral> searchReferrals(ClientReferral referral);
 
-    void saveJointAdmission(JointAdmission admission);
 
     List<JointAdmission> getDependents(Integer clientId);
 
@@ -95,13 +93,11 @@ public interface ClientManager {
 
     boolean isClientFamilyHead(Integer clientId);
 
-    void removeJointAdmission(Integer clientId, String providerNo);
 
-    void removeJointAdmission(JointAdmission admission);
 
-    void processReferral(ClientReferral referral) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException;
+    void processReferral(ClientReferral referral) throws AlreadyQueuedException, ServiceRestrictionException;
 
-    void processReferral(ClientReferral referral, boolean override) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException;
+    void processReferral(ClientReferral referral, boolean override) throws AlreadyQueuedException, ServiceRestrictionException;
 
     void saveClient(Demographic client);
 

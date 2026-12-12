@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "638eb96f32a57db190039837dfebb9ebedb418d9",
+  "comparisonSha256": "ae46f98e9ff6f1f5b738dc6a5d9326d8792b230c8f5f94263983ea6999bbc7c6",
+  "baselineCommit": "42f94f1ef8a2f4bdbf0b7c706378268ca6ebe9dc",
+  "baselineSourceTree": "638eb96f32a57db190039837dfebb9ebedb418d9",
+  "baselineTestSourceTree": "af290671e55d89f72d26964a6e9242d22664a29b",
+  "baselineReportSha256": "ce6a054d74cc3ffe31ff8d03ed5d272b962193b0642ba0b0bbe7bba79ded0a5a",
+  "baselineLane": "Focused contact and phone tests with Eclipse Temurin 25.0.5.1, Maven 3.9.11 and JaCoCo 0.8.16. Per-source freshness evidence only. Full release qualification remains separate.",
+  "baselineTestCounts": {
+    "tests": 208,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.DemographicContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest",
+    "io.github.carlos_emr.carlos.phone.WholeRecordPhoneWritesUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.DirectoryPhoneCreationIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.writers.ProgramManager2ActionPhoneUnitTest"
+  ],
+  "baselineTestReportsSha256": "0d1e544d9cc55ce48364398d682875b7d76f22610ffc0dbac653bc43b92a3bfc",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineMavenLogSha256": "d0e1f215f414251f380c9c34ed48e7b71fb503b57eb82c05ec33687d355422e0",
+  "baselineTestCountMethod": "Individual Surefire testcase elements, checked against the successful Maven summary",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 99.54954954954955,
+      "instructions": 99.76133651551312,
+      "branches": 100.0,
+      "missedLines": [
+        1313
+      ],
+      "missedBranchLines": [],
+      "executableLines": 222,
+      "sourceBlob": "2ba5cac6dfe04b7c74085996199f61a36fae7dc6"
+    }
+  }
+}

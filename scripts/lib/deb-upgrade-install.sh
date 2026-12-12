@@ -17,6 +17,9 @@ dpkg-deb --fsys-tarfile "${emrs[0]}" | tar -x -C identity \
   ./usr/share/carlos-emr/webapp/carlos/WEB-INF/classes/carlos-build.properties
 export TARGET_BUILD_PROPERTIES=/root/upgrade-target/identity/usr/share/carlos-emr/webapp/carlos/WEB-INF/classes/carlos-build.properties
 export PRE=/root/upgrade-before.txt POST=/root/upgrade-after.txt UPGRADE_LOG=/root/upgrade.log
+if [[ ${VERIFY_CHART_FILTER_UPGRADE:-0} == 1 ]]; then
+  printf '\nprogram=on\nFILTER_ON_FACILITY=true\n' >> /etc/carlos-emr/carlos.properties
+fi
 /root/carlos/scripts/deb-upgrade-baseline.sh > "$PRE"
 set +e
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove ./*.deb > "$UPGRADE_LOG" 2>&1
