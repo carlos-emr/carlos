@@ -127,8 +127,12 @@ async function workflow(s) {
     ['20units SC BID x 7 days', 20, 20, '280', 'BID'],
     ['Take 0.5mL po OD x 7 days', 0.5, 0.5, '4', 'OD'],
     ['Take 1 tablet PO OD once daily x 7 days', 1, 1, '7', 'OD'],
-    ['7 tablets (1 daily) x 7 days', 7, 7, '0', ''],
+    // A supply followed by another dose must clear both dose fields and leave the card quantity alone.
+    ['7 tablets (1 daily) x 7 days', 0, 0, '0', ''],
+    ['7 tablets (1 PO OD) x 7 days', 0, 0, '0', ''],
     ['Take 1 tablet PO (twice daily) x 7 days', 1, 1, '14', 'BID'],
+    ['Take 1 tablet PO (2 times daily) x 7 days', 1, 1, '14', 'BID'],
+    ['Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours.', 1, 1, '0', 'Q6H'],
     ['0.5IU SC OD x 7 days', 0.5, 0.5, '4', 'OD'],
     ['5/6 tab PO daily x 6 days', 5 / 6, 5 / 6, '5', 'OD', '6'],
     ['5/3 tab PO TID x 1 days', 5 / 3, 5 / 3, '5', 'TID', '1'],
