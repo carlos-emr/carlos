@@ -87,6 +87,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class DemographicUpdate2Action extends ActionSupport {
 
+    // Omitted controls belong to another clinic configuration. Only an explicit blank clears a value.
+    private static final Set<String> OPTIONAL_IDENTITY_FIELDS = Set.of(
+            "aboriginal", "ethnicity", "statusNum", "fNationCom", "labelfNationCom",
+            "fNationFamilyNumber", "fNationFamilyPosition");
+
     private static final Logger logger = MiscUtils.getLogger();
     /** The form's waiting-list note field. */
     private static final String WAITING_LIST_NOTE = "waiting_list_note";
@@ -227,6 +232,9 @@ public class DemographicUpdate2Action extends ActionSupport {
         List<DemographicExt> extensions = new ArrayList<>();
         for (String key : DemographicEditVersion.editedExtensionKeys()) {
             String value = request.getParameter(key);
+            if (value == null && OPTIONAL_IDENTITY_FIELDS.contains(key)) {
+                continue;
+            }
             // Browsers omit a select whose current choice is disabled. An empty submitted value
             // still means the clinician deliberately cleared the field.
             if (value == null && Set.of("usSigned", "privacyConsent", "informedConsent").contains(key)

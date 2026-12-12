@@ -417,6 +417,20 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void omittedIdentityFieldsSurviveButAnExplicitBlankClearsTheValue() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("ethnicity", "");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey).doesNotContain("aboriginal");
+        assertThat(saved.getAllValues()).filteredOn(row -> "ethnicity".equals(row.getKey()))
+                .singleElement().extracting(DemographicExt::getValue).isEqualTo("");
+    }
+
+    @Test
     void shouldMatchExtensionRowsByKey_neverByThePostedId() throws Exception {
         databaseAfterAnotherSave();
 

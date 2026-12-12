@@ -37,7 +37,7 @@ function element(props = {}) {
  * Renders the module as the JSP would for a record with {@code savedStatusNumber} and
  * {@code savedCommunity}, runs its DOMContentLoaded handler, and returns the controls.
  */
-function render({ savedStatusNumber = '', savedCommunity = '' } = {}) {
+function render({ savedStatusNumber = '', savedCommunity = '', bandOnly = false } = {}) {
   const options = [{ value: '', text: '--' }, { value: '123', text: 'Band 123 ' }];
   const community = element({ options, selectedIndex: 0 });
   Object.defineProperty(community, 'value', {
@@ -52,6 +52,12 @@ function render({ savedStatusNumber = '', savedCommunity = '' } = {}) {
     fNationFamilyNumber: element(),
     fNationFamilyPosition: element(),
   };
+  if (bandOnly) {
+    delete byId.fNationCom;
+    delete byId.labelfNationCom;
+    delete byId.fNationFamilyNumber;
+    delete byId.fNationFamilyPosition;
+  }
   const byName = { statusNumOrig: element({ value: savedStatusNumber }), aboriginal: element() };
   let ready;
   const document = {
@@ -74,6 +80,7 @@ test('shouldFillCommunityFromBand_whenCommunityWasNeverSet', () => {
   const controls = render();
   blurWith(controls, '1230000101');
   assert.equal(controls.fNationCom.value, '123');
+  assert.equal(controls.labelfNationCom.value, 'Band 123');
   assert.equal(controls.fNationFamilyNumber.value, '00001');
   assert.equal(controls.fNationFamilyPosition.value, '01');
 });
@@ -103,4 +110,19 @@ test('shouldFillAgain_whenUserPicksACommunityAfterReload', () => {
   blurWith(controls, '1230000101');
   // Choosing a community and then emptying it without a change event is not a clear.
   assert.equal(controls.fNationCom.value, '123');
+});
+
+test('band-only mode accepts the status number without the community and family controls', () => {
+  const controls = render({ bandOnly: true });
+  blurWith(controls, '1230000101');
+  assert.equal(controls.statusNum.value, '1230000101');
+});
+
+test('an explicit community clear also clears its stored label', () => {
+  const controls = render({ savedCommunity: '123' });
+  controls.fNationCom.fire('change');
+  assert.equal(controls.labelfNationCom.value, 'Band 123');
+  controls.fNationCom.value = '';
+  controls.fNationCom.fire('change');
+  assert.equal(controls.labelfNationCom.value, '');
 });
