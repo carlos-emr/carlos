@@ -21,6 +21,8 @@ test('script checks accept whitespace in end tags and reject inline or incomplet
   assert.equal(refresh('example.jsp', pinned), pinned);
   assert.throws(() => refresh('example.jsp', '<script>work()</script >'), /inline script/);
   assert.throws(() => refresh('example.jsp', tag.replace('></SCRIPT', '>work()</SCRIPT')), /inline script/);
+  const malformed = tag.replace('</SCRIPT  >', '</script\t\n extra>');
+  assert.throws(() => refresh('example.jsp', malformed + tag), /invalid closing tag/);
   assert.throws(() => refresh('example.jsp', '<script src="/js/global.js">'), /unrecognized script tag/);
 });
 

@@ -58,14 +58,20 @@ function asset(view, src) {
 }
 
 function refresh(view, markup) {
-  // A quoted JSP expression may contain '>'. Check the complete tag, including
-  // the body, and report opening tags that did not have a matching end tag.
-  const scripts = /<script\b(?:[^<>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/script\s*>/gi;
+  // Only rewrite opening tags. Quoted JSP expressions in attributes may contain '>'.
+  const scripts = /<script\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
   let remaining = (markup.match(/<script\b/gi) || []).length;
-  const linked = markup.replace(scripts, (tag, body) => {
+  const linked = markup.replace(scripts, (tag, offset) => {
     remaining--;
+    // Require the next token to be the exact closing tag, even for dynamic sources.
+    // Reject malformed markup instead of trying to repair it as a browser would.
+    const start = offset + tag.length;
+    const end = markup.indexOf('>', start);
+    if (end < 0) throw Error(view + ' contains an unrecognized script tag');
     const match = tag.match(/\ssrc="([^"]+)"/);
-    if (!match || body.trim()) throw Error(view + ' contains an inline script');
+    if (!match || markup.slice(start, end).trim().toLowerCase() !== '</script') {
+      throw Error(view + ' contains an inline script or an invalid closing tag');
+    }
     const file = asset(view, match[1]);
     if (!file) return tag;
     return tag.replace(/\s+integrity="[^"]*"/, '')
