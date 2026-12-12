@@ -58,4 +58,3 @@
   `docs/architecture/layer-names.md`; Conventional Commits; never `--amend`, rebase,
   force-push or `--no-verify`; use "CARLOS" in user-facing text.
 - **Tests are never skipped, disabled or quarantined to get green.**
-

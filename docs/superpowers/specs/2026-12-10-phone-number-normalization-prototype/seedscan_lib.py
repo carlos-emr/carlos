@@ -35,4 +35,3 @@ def statements(sql, table):
         for t in tuples(sql[m.end():]):
             if len(t) == len(cols): yield dict(zip(cols, t))
             else: yield {'__bad__': t}
-

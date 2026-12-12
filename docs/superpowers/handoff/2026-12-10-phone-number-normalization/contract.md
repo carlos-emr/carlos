@@ -101,4 +101,3 @@ its own that changes nothing, and a database receives one import.
 
 Within one `run_id` there is exactly one row per (`table_name`, `field_name`, `row_key`)
 among the value kinds, and one `note-added` row per notes field.
-

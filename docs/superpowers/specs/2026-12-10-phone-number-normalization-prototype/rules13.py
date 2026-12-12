@@ -44,7 +44,7 @@ def convert_t(raw, kind="phone", area=None):
     for name, fixed in typo_candidates(raw, kind):
         if fixed is None: return ("EMPTY", "", None, name)
         s2, o2, n2 = convert(fixed, kind, area)
-        if s2 in ("NUMBER",): 
+        if s2 in ("NUMBER",):
             d0 = re.sub(r"[^0-9]", "", fold(raw)); d1 = re.sub(r"[^0-9]", "", fixed)
             if name.startswith(("A", "B", "C", "G")) and d0 != d1: continue
             return ("NUMBER", o2, None, name)
