@@ -88,7 +88,7 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("success");
             assertThat(handler.getLastLabNo()).isEqualTo(23);
-            recheck.verify(() -> HL7Handler.updateLabStatus(Set.of(17, 23)), times(1));
+            recheck.verify(() -> HL7Handler.updateLabStatus(Set.of(17, 23), true), times(1));
             verify(labIndex, never()).findAll();
             uploader.verify(() -> MessageUploader.clean(anyInt()), never());
         }
@@ -128,6 +128,23 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
             verify(labIndex).updateResultStatusLowPriority(17, "A");
             factory.verify(() -> Factory.getHandler("1"), never());
             uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+        }
+    }
+
+    @Test
+    void shouldClearAnInitialAbnormalFlag_whenTheRoutedHistoryHasNoCurrentAbnormalReading() {
+        var row = new Hl7TextInfo();
+        row.setResultStatus("A");
+        when(labIndex.findByLabId(17)).thenReturn(List.of(row));
+        var messages = mock(Hl7TextMessageDao.class);
+        registerMock(Hl7TextMessageDao.class, messages);
+        var stored = new Hl7TextMessage();
+        when(messages.find(17)).thenReturn(stored);
+        try (var factory = mockStatic(Factory.class)) {
+            var parsed = mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class);
+            factory.when(() -> Factory.getHandler(stored)).thenReturn(parsed);
+            HL7Handler.updateLabStatus(Set.of(17), true);
+            verify(labIndex).updateResultStatusLowPriority(17, null);
         }
     }
 

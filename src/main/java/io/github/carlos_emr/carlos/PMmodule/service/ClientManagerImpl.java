@@ -36,7 +36,6 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
@@ -49,7 +48,6 @@ import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.JointAdmissionDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.JointAdmission;
@@ -65,7 +63,6 @@ public class ClientManagerImpl implements ClientManager {
     private ClientReferralDAO referralDAO;
     private JointAdmissionDao jointAdmissionDao;
     private ProgramQueueManager queueManager;
-    private AdmissionManager admissionManager;
     private ClientRestrictionManager clientRestrictionManager;
 
     private boolean outsideOfDomainEnabled;
@@ -155,14 +152,6 @@ public class ClientManagerImpl implements ClientManager {
         return referralDAO.search(referral);
     }
 
-    public void saveJointAdmission(JointAdmission admission) {
-        if (admission == null) {
-            throw new IllegalArgumentException();
-        }
-
-        jointAdmissionDao.persist(admission);
-    }
-
     public List<JointAdmission> getDependents(Integer clientId) {
         return jointAdmissionDao.getSpouseAndDependents(clientId);
     }
@@ -202,35 +191,17 @@ public class ClientManagerImpl implements ClientManager {
         return false;
     }
 
-    public void removeJointAdmission(Integer clientId, String providerNo) {
-        jointAdmissionDao.removeJointAdmission(clientId, providerNo);
-    }
-
-    public void removeJointAdmission(JointAdmission admission) {
-        jointAdmissionDao.removeJointAdmission(admission);
-    }
-
-    public void processReferral(ClientReferral referral) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException {
+    public void processReferral(ClientReferral referral) throws AlreadyQueuedException, ServiceRestrictionException {
         processReferral(referral, false);
     }
 
-    public void processReferral(ClientReferral referral, boolean override) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException {
+    public void processReferral(ClientReferral referral, boolean override) throws AlreadyQueuedException, ServiceRestrictionException {
         if (!override) {
             // check if there's a service restriction in place on this individual for this program
             ProgramClientRestriction restrInPlace = clientRestrictionManager.checkClientRestriction(referral.getProgramId().intValue(), referral.getClientId().intValue(), new Date());
             if (restrInPlace != null) {
                 throw new ServiceRestrictionException("service restriction in place", restrInPlace);
             }
-        }
-
-        Admission currentAdmission = admissionManager.getCurrentAdmission(String.valueOf(referral.getProgramId()), referral.getClientId().intValue());
-        if (currentAdmission != null) {
-            referral.setStatus(ClientReferral.STATUS_REJECTED);
-            referral.setCompletionNotes("Client currently admitted");
-            referral.setCompletionDate(new Date());
-
-            //saveClientReferral(referral); //???what's the point to save it if it's already admitted
-            throw new AlreadyAdmittedException();
         }
 
         ProgramQueue queue = queueManager.getActiveProgramQueue(String.valueOf(referral.getProgramId()), String.valueOf(referral.getClientId()));
@@ -244,12 +215,6 @@ public class ClientManagerImpl implements ClientManager {
         }
 
         saveClientReferral(referral);
-        List<JointAdmission> dependents = getDependents(Long.valueOf(referral.getClientId()).intValue());
-        for (JointAdmission jadm : dependents) {
-            referral.setClientId(Long.valueOf(jadm.getClientId()));
-            saveClientReferral(referral);
-        }
-
     }
 
     public void saveClient(Demographic client) {
@@ -351,11 +316,6 @@ public class ClientManagerImpl implements ClientManager {
     @Autowired
     public void setProgramQueueManager(ProgramQueueManager mgr) {
         this.queueManager = mgr;
-    }
-
-    @Autowired
-    public void setAdmissionManager(AdmissionManager mgr) {
-        this.admissionManager = mgr;
     }
 
     @Autowired

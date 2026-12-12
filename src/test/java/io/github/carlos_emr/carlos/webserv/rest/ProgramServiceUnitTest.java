@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,7 +38,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
-import java.util.Date;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,15 +51,12 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
-import io.github.carlos_emr.carlos.webserv.rest.to.model.AdmissionTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProgramTo1;
 
 /**
@@ -88,9 +83,6 @@ class ProgramServiceUnitTest extends CarlosUnitTestBase {
     private ProgramManager2 mockProgramManager;
 
     @Mock
-    private AdmissionManager mockAdmissionManager;
-
-    @Mock
     private SecurityInfoManager mockSecurityInfoManager;
 
     private ProgramService service;
@@ -100,7 +92,7 @@ class ProgramServiceUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         loggedInInfo.setIp("127.0.0.1");
 
-        service = new ProgramService(mockProgramManager, mockAdmissionManager, mockSecurityInfoManager) {
+        service = new ProgramService(mockProgramManager, mockSecurityInfoManager) {
             @Override
             protected LoggedInInfo getLoggedInInfo() {
                 return loggedInInfo;
@@ -150,34 +142,11 @@ class ProgramServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Nested
-    @DisplayName("getPatientList")
-    @Tag("read")
-    class GetPatientList {
+    @Test
+    void retiredPatientListStillRequiresReadPrivilege() {
+        grantOnly("w");
 
-        @Test
-        @DisplayName("should return admission response when caller has _pmm_management read privilege")
-        void shouldReturnAdmissionResponse_whenGrantedReadOnly() throws Exception {
-            grantOnly("r");
-            when(mockAdmissionManager.findAdmissionsByProgramAndDate(any(), any(), any(Date.class), anyInt(), anyInt()))
-                    .thenReturn(new ArrayList<Admission>());
-
-            AbstractSearchResponse<AdmissionTo1> response = service.getPatientList("1", null, 0, 10);
-
-            assertThat(response).isNotNull();
-            assertThat(response.getContent()).isEmpty();
-            assertThat(response.getTotal()).isZero();
-        }
-
-        @Test
-        @DisplayName("should throw AccessDeniedException for getPatientList when only write is granted")
-        void shouldThrowAccessDenied_forGetPatientListWhenOnlyWriteGranted() {
-            grantOnly("w");
-
-            assertThatThrownBy(() -> service.getPatientList("1", null, 0, 10))
-                    .isInstanceOf(AccessDeniedException.class);
-
-            verifyNoInteractions(mockAdmissionManager);
-        }
+        assertThatThrownBy(service::retiredPatientList).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(mockProgramManager);
     }
 }

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      319,
+      321,
+      476,
+      483,
+      496
+    ],
+    "executableLines": 26,
+    "sourceBlob": "35e73bd4c8d1a17648c827593636b8bcaab6b52b"
+  },
+  "evidenceSha256": "48aff4d55d606439f7bedc483c06a12ba480356a9435f165211aed60c6d3dcd6"
+}

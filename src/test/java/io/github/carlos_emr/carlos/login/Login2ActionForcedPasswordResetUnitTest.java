@@ -1593,7 +1593,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try {
             CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            try (var enabled = simulateFuturePrograms();
+                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, "123456");
 
@@ -1631,7 +1632,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try {
             CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
+            try (var enabled = simulateFuturePrograms();
+                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
                  LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, "123456");
@@ -1677,7 +1679,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try {
             CarlosProperties.getInstance().setProperty("caisi", "yes");
-            try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
+            try (var enabled = simulateFuturePrograms();
+                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
                  LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, "123456");
@@ -2087,9 +2090,17 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private static MockedStatic<CarlosProperties> simulateFuturePrograms() {
+        CarlosProperties properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.doReturn(true).when(properties).isProgramsEnabled();
+        MockedStatic<CarlosProperties> config = mockStatic(CarlosProperties.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        config.when(CarlosProperties::getInstance).thenReturn(properties);
+        return config;
+    }
+
     @Test
-    @DisplayName("should persist oauth token provider when program location login completes")
-    void shouldPersistOauthTokenProvider_whenProgramLocationLoginCompletes() throws Exception {
+    @DisplayName("should persist oauth token provider during ordinary login with Programs off")
+    void shouldPersistOauthTokenProvider_whenProgramsAreDisabled() throws Exception {
         String originalUseProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
@@ -2108,7 +2119,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo("programLocation");
+                assertThat(result).isEqualTo("none");
                 assertThat(token.getProviderNo()).isEqualTo("999998");
                 verify(serviceRequestTokenDao).merge(token);
             }
@@ -2136,7 +2147,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo("programLocation");
+                assertThat(result).isEqualTo("provider");
                 verify(serviceRequestTokenDao, never()).findByTokenId(anyString());
                 verify(serviceRequestTokenDao, never()).merge(any());
                 logActionMock.verify(() -> LogAction.addLog("999998", "log in", "login",

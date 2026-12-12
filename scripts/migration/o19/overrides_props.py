@@ -269,7 +269,7 @@ KEYS = {
     "COMMUNITY_ISSUE_CODETYPE": {"d": "carry"},
     "CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP": {"d": "carry"},
     "ENABLE_CONFORMANCE_ONLY_FEATURES": {"d": "carry"},
-    "FILTER_ON_FACILITY": {"d": "carry"},
+    "FILTER_ON_FACILITY": {"d": "deploy-owned"},
     "FIRST_NATIONS_MODULE": {"d": "carry"},
     "NEW_BC_TELEPLAN": {"d": "carry"},
     "NEW_USER_PIN_CONTROL": {"d": "carry"},
@@ -290,7 +290,7 @@ KEYS = {
     "rma_enabled": {"d": "carry"},
     "save_as_xml": {"d": "carry"},
     # the CAISI program-module switch (isPropertyActive("program"))
-    "program": {"d": "carry"},
+    "program": {"d": "deploy-owned"},
     # HL7 A04 (ADT) generation: only the switch has a CARLOS reader; the
     # transport address and port are not consulted, so a clinic that set
     # them is told rather than shown them as carried

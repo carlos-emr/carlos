@@ -157,6 +157,8 @@ public class PreventionReport2Action extends ActionSupport {
             request.setAttribute("preventionDateReview", true);
             return SUCCESS;
         }
+        request.setAttribute("preventionEligibilityReview",
+                parseCount(h.get(PreventionReport.ELIGIBILITY_REVIEW_COUNT)) > 0);
         request.setAttribute("up2date", h.get("up2date"));
         request.setAttribute("percent", h.get("percent"));
         request.setAttribute("percentWithGrace", h.get("percentWithGrace"));

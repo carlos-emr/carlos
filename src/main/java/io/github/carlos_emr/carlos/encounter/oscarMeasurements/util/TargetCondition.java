@@ -112,7 +112,7 @@ public class TargetCondition {
         }
         for (int index = 0; index < parts.length; index++) {
             if (!parts[index].isBlank()) {
-                RuleThreshold.addConditions(list, type, List.of("/", index), parts[index], true, true, false);
+                RuleThreshold.addConditions(list, "numericComponent", List.of("/", index), parts[index], true, true, false);
             }
         }
     }

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/SubmitLabByForm2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.15686274509804,
+    "instructions": 94.20289855072464,
+    "branches": 75.0,
+    "missedLines": [
+      176,
+      177,
+      181,
+      182
+    ],
+    "missedBranchLines": [
+      175,
+      180,
+      186
+    ],
+    "executableLines": 51,
+    "sourceBlob": "cbc268b20115729213a2cafd89d2b5227f1ea58a"
+  },
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+}

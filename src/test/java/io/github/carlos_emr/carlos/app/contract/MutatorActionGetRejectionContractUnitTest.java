@@ -2269,6 +2269,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
                     (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
         }
+        if (actionClass.equals(io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action.class)) {
+            var type = io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService.class;
+            return new io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action(
+                    securityInfoManager, type.cast(autoMocks.computeIfAbsent(type, Mockito::mock)));
+        }
         if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
             // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch
             // falls back to view.

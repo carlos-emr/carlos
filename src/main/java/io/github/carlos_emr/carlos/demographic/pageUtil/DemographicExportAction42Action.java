@@ -1652,11 +1652,18 @@ public class DemographicExportAction42Action extends ActionSupport {
                         int cnt = 0;
 
                         for (Map<String, Object> prevMap : prevList) {
-                            HashMap<String, Object> extraData = new HashMap<String, Object>();
-                            extraData.putAll(PreventionData.getPreventionById((String) prevMap.get("id")));
-
                             String prevType = (String) prevMap.get("type");
-                            if (Util.isNonImmunizationPrevention(prevType)) {
+                            boolean isPastHealth = Util.isNonImmunizationPrevention(prevType);
+                            // CMS4 has a boolean RefusedFlag. Neither value represents an ineligible
+                            // vaccination. Identify the withheld event and retain the rest of the history.
+                            if (!isPastHealth && exImmunizations && "2".equals(prevMap.get("refused"))) {
+                                exportError.add("Warning! Ineligible immunization withheld for Patient " + demoNo
+                                        + " (prevention " + prevMap.get("id") + "). Review the source chart.");
+                                markIncomplete(demoNo);
+                                continue;
+                            }
+                            Map<String, Object> extraData = PreventionData.getPreventionById((String) prevMap.get("id"));
+                            if (isPastHealth) {
                                 if (exPastHealth) {
                                     phSummary = null;
                                     PastHealth pHealth = patientRec.addNewPastHealth();

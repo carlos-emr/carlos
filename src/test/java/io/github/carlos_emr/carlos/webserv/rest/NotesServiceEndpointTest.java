@@ -112,6 +112,21 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void grantFixturePatients() {
+        var provider = new Provider();
+        provider.setProviderNo("100");
+        org.mockito.Mockito.lenient().when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(provider);
+        for (String patient : java.util.List.of("123", "456")) {
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.hasPrivilege(
+                    mockLoggedInInfo, "_eChart", "r", patient)).thenReturn(true);
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.hasPrivilege(
+                    mockLoggedInInfo, "_casemgmt.notes", "r", patient)).thenReturn(true);
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                    mockLoggedInInfo, Integer.valueOf(patient))).thenReturn(true);
+        }
+    }
+
     /** Tests for POST /notes/{demographicNo}/all endpoint. */
     @Nested
     @DisplayName("POST /notes/{demographicNo}/all")

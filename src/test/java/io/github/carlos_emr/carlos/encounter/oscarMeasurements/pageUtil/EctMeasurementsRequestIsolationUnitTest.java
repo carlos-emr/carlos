@@ -2,7 +2,8 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -39,6 +40,7 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
+        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
         measurements = createAndRegisterMock(MeasurementDao.class);
         types = createAndRegisterMock(MeasurementTypeDao.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
@@ -54,7 +56,7 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldScopeDuplicateChecksWritesAndAjaxIdentityToEachExplicitPatient() throws Exception {
+    void shouldScopeWritesAndAjaxIdentityToEachExplicitPatient() throws Exception {
         when(security.hasPrivilege(eq(login), eq("_measurement"), eq("w"), anyString())).thenReturn(true);
         for (String patient : new String[]{"000101", "202", "101"}) {
             MockHttpServletRequest request = request();
@@ -64,9 +66,6 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).contains("\"demographicNo\":\"" + Integer.parseInt(patient) + "\"");
         }
-        ArgumentCaptor<SearchCriteria> searches = ArgumentCaptor.forClass(SearchCriteria.class);
-        verify(measurements, times(3)).find(searches.capture());
-        assertThat(searches.getAllValues()).extracting(SearchCriteria::getDemographicNo).containsExactly(101, 202, 101);
         ArgumentCaptor<Measurement> writes = ArgumentCaptor.forClass(Measurement.class);
         verify(measurements, times(3)).persist(writes.capture());
         assertThat(writes.getAllValues()).extracting(Measurement::getDemographicId).containsExactly(101, 202, 101);

@@ -115,6 +115,16 @@ class ConsultationHrmDetach2ActionUnitTest extends CarlosUnitTestBase {
         verify(persister).detach(any(), eq(77), eq(5));
     }
 
+    @Test
+    void returnsTheUpdatedEditVersionForTheDisplayedForm() throws Exception {
+        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
+        request.setParameter(ConsultationEditVersion.PARAMETER, "opened");
+        when(persister.detach(any(), eq(77), eq(5), eq("opened"))).thenReturn("current");
+        new ConsultationHrmDetach2Action().execute();
+        assertThat(response.getStatus()).isEqualTo(204);
+        assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("current");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveSameResponse_whenConsultationIsMissingOrInaccessible(boolean missing) throws Exception {

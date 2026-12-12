@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -70,6 +72,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -96,9 +99,15 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
     private VacancyDao vacancyDao;
     private LookupManager lookupManager;
     private EFormDao eFormDao;
+    private CarlosProperties configuration;
+    private org.mockito.MockedStatic<CarlosProperties> programProperties;
 
     @BeforeEach
     void setUpPmmoduleBeans() {
+        configuration = spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.doReturn(true).when(configuration).isProgramsEnabled();
+        programProperties = mockStatic(CarlosProperties.class);
+        programProperties.when(CarlosProperties::getInstance).thenReturn(configuration);
         programManager = mock(ProgramManager.class);
         programQueueManager = mock(ProgramQueueManager.class);
         admissionManager = mock(AdmissionManager.class);
@@ -196,9 +205,27 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         };
     }
 
+    @AfterEach
+    void restoreProgramConfiguration() {
+        if (programProperties != null) {
+            programProperties.close();
+        }
+    }
+
     @Test
-    @DisplayName("ProgramManager should keep the clients tab inside the parent edit result")
-    void shouldRouteProgramManagerClientsTabToConcreteJsp() throws Exception {
+    void shouldReportProgramsUnavailableForBothAdminEntryPoints() throws Exception {
+        org.mockito.Mockito.doReturn(false).when(configuration).isProgramsEnabled();
+
+        assertThat(executeAction(newProgramManagerAction())).isEqualTo("none");
+        assertThat(getMockResponse().getStatus()).isEqualTo(503);
+        assertThat(executeAction(new ProgramManagerView2Action())).isEqualTo("none");
+        assertThat(getMockResponse().getStatus()).isEqualTo(503);
+        verifyNoInteractions(programManager, admissionManager);
+    }
+
+    @Test
+    @DisplayName("ProgramManager should omit admission data for an old clients tab URL")
+    void shouldOmitAdmissionsForAnOldProgramManagerClientsTabUrl() throws Exception {
         Program program = new Program();
         program.setId(17);
         program.setName("Shelter");
@@ -215,7 +242,8 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         assertThat(result).isEqualTo("edit");
-        assertThat(getMockRequest().getAttribute("admissions")).isNotNull();
+        assertThat(getMockRequest().getAttribute("admissions")).isNull();
+        verify(admissionManager, never()).getCurrentAdmissionsByProgramId(anyString());
         verifySecurityCheck("_pmm_management", "w");
     }
 
@@ -362,8 +390,8 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("ProgramManagerView should keep the clients tab inside the parent view result")
-    void shouldRouteProgramManagerViewClientsTabToConcreteJsp() throws Exception {
+    @DisplayName("ProgramManagerView should omit admission data for an old clients tab URL")
+    void shouldOmitAdmissionsForAnOldProgramManagerViewClientsTabUrl() throws Exception {
         Program program = new Program();
         program.setId(11);
         program.setFacilityId(3);
@@ -385,7 +413,8 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         assertThat(result).isEqualTo("view");
-        assertThat(getMockRequest().getAttribute("admissions")).isNotNull();
+        assertThat(getMockRequest().getAttribute("admissions")).isNull();
+        verify(admissionManager, never()).getCurrentAdmissionsByProgramId(anyString());
         verifySecurityCheck("_pmm_management", "r");
     }
 

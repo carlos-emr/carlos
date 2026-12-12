@@ -152,7 +152,7 @@ public class ProgramManagerImpl implements ProgramManager {
      * facilityId can be null, it will return all community programs optionally filtering by facility id if filtering is enabled.
      */
     public List<Program> getCommunityPrograms(Integer facilityId) {
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             return programDao.getCommunityProgramsByFacilityId(facilityId);
         } else {
             return programDao.getPrograms();
@@ -161,7 +161,7 @@ public class ProgramManagerImpl implements ProgramManager {
 
 
     public List<Program> getPrograms(Integer facilityId) {
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             return programDao.getProgramsByFacilityId(facilityId);
         } else {
             return programDao.getAllPrograms();

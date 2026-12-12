@@ -123,6 +123,10 @@ class CaseManagementPrintConcurrencyUnitTest {
             if (beforeFiles != null) beforeFiles.await(20, TimeUnit.SECONDS);
             return note;
         });
+        org.mockito.Mockito.lenient().when(manager.filterNotes(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyCollection(),
+                org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenAnswer(call -> new java.util.ArrayList<CaseManagementNote>(call.getArgument(2)));
         when(manager.getDemoName(Integer.toString(patient))).thenReturn("FAKE Patient " + patient);
         when(manager.getDemoGender(Integer.toString(patient))).thenReturn("U");
         when(manager.getDemoAge(Integer.toString(patient))).thenReturn("26");

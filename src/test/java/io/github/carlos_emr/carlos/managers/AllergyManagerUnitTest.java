@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,21 +46,15 @@ import static org.mockito.Mockito.*;
  *
  * <p>This test class validates the allergy management service layer, covering
  * all five interface methods: single allergy retrieval, active allergy listing,
- * date-filtered queries, consent-gated demographic queries, and
+ * date-filtered queries, patient-scoped demographic queries, and
  * program/provider/demographic/date composite queries.</p>
  *
  * <p><b>Key Patterns Demonstrated:</b></p>
  * <ul>
  *   <li>DAO delegation and result pass-through verification</li>
- *   <li>Patient consent gating (via PatientConsentManager)</li>
- *   <li>Consent-based result filtering for provider-specific access</li>
  *   <li>Audit logging verification (LogAction calls)</li>
  *   <li>Null and empty result edge cases</li>
  * </ul>
- *
- * <p><b>Note:</b> AllergyManagerImpl does not perform SecurityInfoManager
- * privilege checks. Security is enforced at the action/controller layer
- * for this manager. Therefore, no security failure tests are included.</p>
  *
  * @since 2026-02-09
  * @see AllergyManagerImpl
@@ -78,7 +71,7 @@ import static org.mockito.Mockito.*;
 public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
     @Test
-    void shouldApplyConsent_beforeSelectingVisibleSyncRecords() {
+    void shouldApplyPatientVisibility_beforeReturningSyncRecords() {
         Date after = new Date(1000);
         Allergy first = mock(Allergy.class);
         Allergy second = mock(Allergy.class);
@@ -87,17 +80,11 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
         when(first.getLastUpdateDate()).thenReturn(new Date(2000));
         when(second.getLastUpdateDate()).thenReturn(new Date(2000));
         when(mockAllergyDao.findByUpdateDateAndId(after, 0, 3)).thenReturn(List.of(first, second));
-        when(mockPatientConsentManager.filterProviderSpecificConsent(eq(mockLoggedInInfo), anyList()))
-                .thenAnswer(call -> {
-                    var rows = call.<List<Allergy>>getArgument(1);
-                    rows.removeFirst();
-                    return rows;
-                });
 
         List<Allergy> visible = allergyManager.getUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
                 rows -> {
-                    assertThat(rows).containsExactly(second);
-                    return rows;
+                    assertThat(rows).containsExactly(first, second);
+                    return List.of(second);
                 });
 
         assertThat(visible).containsExactly(second);
@@ -106,8 +93,6 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
     @Mock
     private AllergyDao mockAllergyDao;
 
-    @Mock
-    private PatientConsentManager mockPatientConsentManager;
 
     private AllergyManagerImpl allergyManager;
 
@@ -115,19 +100,19 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
      * Initializes the test environment before each test method.
      *
      * <p>Registers mock DAOs with SpringUtils, creates a fresh {@link AllergyManagerImpl}
-     * instance, and injects mock dependencies (AllergyDao, PatientConsentManager) via
+     * instance, and injects mock dependencies (AllergyDao, SecurityInfoManager) via
      * reflection to isolate the manager from Spring context.</p>
      */
     @BeforeEach
     void setUp() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), eq("_allergy"), eq("r"), anyString())).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         // Register mocks for SpringUtils
         registerMock(AllergyDao.class, mockAllergyDao);
-        registerMock(PatientConsentManager.class, mockPatientConsentManager);
 
         // Create manager instance and inject dependencies via reflection
         allergyManager = new AllergyManagerImpl();
         injectDependency(allergyManager, "allergyDao", mockAllergyDao);
-        injectDependency(allergyManager, "patientConsentManager", mockPatientConsentManager);
         injectDependency(allergyManager, "securityInfoManager", mockSecurityInfoManager);
 
         // Default: caller is authorized for _allergy read on the requested demographic. Denial is
@@ -330,8 +315,7 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
     /**
      * Tests for {@link AllergyManager#getUpdatedAfterDate(io.github.carlos_emr.carlos.utility.LoggedInInfo, Date, int)}.
      *
-     * <p>Verifies date-filtered allergy retrieval with provider consent filtering.
-     * This method always applies consent filtering and always logs.</p>
+     * Verifies date-filtered allergy retrieval and its audit.
      */
     @Nested
     @DisplayName("getUpdatedAfterDate")
@@ -357,37 +341,6 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
             verify(mockAllergyDao).findByUpdateDate(cutoffDate, itemsToReturn);
         }
 
-        @Test
-        @DisplayName("should apply provider-specific consent filtering")
-        void shouldApplyConsentFiltering_whenResultsReturned() {
-            // Given
-            Date cutoffDate = new Date();
-            int itemsToReturn = 5;
-            List<Allergy> daoResults = new ArrayList<>(List.of(createTestAllergyWithId(1)));
-            when(mockAllergyDao.findByUpdateDate(cutoffDate, itemsToReturn)).thenReturn(daoResults);
-
-            // When
-            allergyManager.getUpdatedAfterDate(mockLoggedInInfo, cutoffDate, itemsToReturn);
-
-            // Then
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(mockLoggedInInfo, daoResults);
-        }
-
-        @Test
-        @DisplayName("should apply consent filtering even when DAO returns empty list")
-        void shouldApplyConsentFiltering_whenDaoReturnsEmptyList() {
-            // Given
-            Date cutoffDate = new Date();
-            int itemsToReturn = 10;
-            List<Allergy> emptyResults = new ArrayList<>();
-            when(mockAllergyDao.findByUpdateDate(cutoffDate, itemsToReturn)).thenReturn(emptyResults);
-
-            // When
-            allergyManager.getUpdatedAfterDate(mockLoggedInInfo, cutoffDate, itemsToReturn);
-
-            // Then
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(mockLoggedInInfo, emptyResults);
-        }
 
         @Test
         @DisplayName("should pass exact parameters to DAO")
@@ -405,39 +358,13 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
             verify(mockAllergyDao).findByUpdateDate(eq(specificDate), eq(25));
         }
 
-        @Test
-        @DisplayName("should return filtered results after consent processing")
-        void shouldReturnFilteredResults_whenConsentFilteringRemovesEntries() {
-            // Given
-            Date cutoffDate = new Date();
-            int itemsToReturn = 10;
-            List<Allergy> mutableList = new ArrayList<>();
-            mutableList.add(createTestAllergyWithId(1));
-            mutableList.add(createTestAllergyWithId(2));
-            when(mockAllergyDao.findByUpdateDate(cutoffDate, itemsToReturn)).thenReturn(mutableList);
-
-            // Simulate consent filter removing one entry
-            doAnswer(invocation -> {
-                List<?> list = invocation.getArgument(1);
-                list.remove(0);
-                return null;
-            }).when(mockPatientConsentManager).filterProviderSpecificConsent(eq(mockLoggedInInfo), anyList());
-
-            // When
-            List<Allergy> result = allergyManager.getUpdatedAfterDate(mockLoggedInInfo, cutoffDate, itemsToReturn);
-
-            // Then
-            assertThat(result).hasSize(1);
-        }
     }
 
     /**
      * Tests for {@link AllergyManager#getByDemographicIdUpdatedAfterDate(
      * io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer, Date)}.
      *
-     * <p>Verifies consent-gated allergy retrieval by demographic and date.
-     * The method only queries the DAO if the patient has consented; otherwise
-     * it returns an empty list without contacting the database.</p>
+     * Checks retrieval for the requested patient and date.
      */
     @Nested
     @DisplayName("getByDemographicIdUpdatedAfterDate")
@@ -445,21 +372,15 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
     @Tag("filter")
     class GetByDemographicIdUpdatedAfterDate {
 
-        private ConsentType mockConsentType;
 
-        @BeforeEach
-        void setUpConsent() {
-            mockConsentType = mock(ConsentType.class);
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo))
-                    .thenReturn(mockConsentType);
-        }
+
 
         @Test
-        @DisplayName("should return allergies when patient has consented")
-        void shouldReturnAllergies_whenPatientHasConsented() {
+        @DisplayName("should return allergies when the chart is readable")
+        void shouldReturnAllergies_whenChartIsReadable() {
             // Given
             Date afterDate = new Date();
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, mockConsentType)).thenReturn(true);
+
             List<Allergy> expected = List.of(createTestAllergyWithId(1));
             when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate)).thenReturn(expected);
 
@@ -473,55 +394,13 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
             verify(mockAllergyDao).findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate);
         }
 
+
         @Test
-        @DisplayName("should return empty list when patient has not consented")
-        void shouldReturnEmptyList_whenPatientHasNotConsented() {
+        @DisplayName("should return empty list when readable but DAO returns empty")
+        void shouldReturnEmptyList_whenReadableButNoResults() {
             // Given
             Date afterDate = new Date();
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, mockConsentType)).thenReturn(false);
 
-            // When
-            List<Allergy> result = allergyManager.getByDemographicIdUpdatedAfterDate(
-                    mockLoggedInInfo, TEST_DEMO_NO, afterDate);
-
-            // Then
-            assertThat(result).isEmpty();
-            verify(mockAllergyDao, never()).findByDemographicIdUpdatedAfterDate(anyInt(), any(Date.class));
-        }
-
-        @Test
-        @DisplayName("should not query DAO when consent check fails")
-        void shouldNotQueryDao_whenConsentCheckFails() {
-            // Given
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, mockConsentType)).thenReturn(false);
-
-            // When
-            allergyManager.getByDemographicIdUpdatedAfterDate(mockLoggedInInfo, TEST_DEMO_NO, new Date());
-
-            // Then
-            verifyNoInteractions(mockAllergyDao);
-        }
-
-        @Test
-        @DisplayName("should check provider-specific consent type")
-        void shouldCheckProviderSpecificConsentType_whenCalled() {
-            // Given
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, mockConsentType)).thenReturn(false);
-
-            // When
-            allergyManager.getByDemographicIdUpdatedAfterDate(mockLoggedInInfo, TEST_DEMO_NO, new Date());
-
-            // Then
-            verify(mockPatientConsentManager).getProviderSpecificConsent(mockLoggedInInfo);
-            verify(mockPatientConsentManager).hasPatientConsented(TEST_DEMO_NO, mockConsentType);
-        }
-
-        @Test
-        @DisplayName("should return empty list when consented but DAO returns empty")
-        void shouldReturnEmptyList_whenConsentedButNoResults() {
-            // Given
-            Date afterDate = new Date();
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, mockConsentType)).thenReturn(true);
             when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate))
                     .thenReturn(Collections.emptyList());
 
@@ -535,11 +414,11 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
         @Test
         @DisplayName("should pass exact demographic ID and date to DAO")
-        void shouldPassExactParameters_whenPatientConsented() {
+        void shouldPassExactParameters_whenChartIsReadable() {
             // Given
             int specificDemo = 54321;
             Date specificDate = new Date(5000000L);
-            when(mockPatientConsentManager.hasPatientConsented(specificDemo, mockConsentType)).thenReturn(true);
+
             when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(specificDemo, specificDate))
                     .thenReturn(Collections.emptyList());
 
@@ -752,20 +631,6 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
             verify(mockAllergyDao).findByUpdateDate(isNull(), eq(10));
         }
 
-        @Test
-        @DisplayName("getByDemographicIdUpdatedAfterDate should handle null consent type")
-        void shouldHandleNullConsentType_whenCheckingConsent() {
-            // Given - getProviderSpecificConsent returns null
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo)).thenReturn(null);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, null)).thenReturn(false);
-
-            // When
-            List<Allergy> result = allergyManager.getByDemographicIdUpdatedAfterDate(
-                    mockLoggedInInfo, TEST_DEMO_NO, new Date());
-
-            // Then
-            assertThat(result).isEmpty();
-        }
 
         @Test
         @DisplayName("getAllergiesByProgramProviderDemographicDate should handle null provider")
@@ -857,110 +722,6 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
             verifyNoMoreInteractions(mockAllergyDao);
         }
 
-        @Test
-        @DisplayName("getByDemographicIdUpdatedAfterDate should not interact with DAO when consent denied")
-        void shouldNotInteractWithDao_whenConsentDenied() {
-            // Given
-            ConsentType consentType = mock(ConsentType.class);
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo)).thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType)).thenReturn(false);
-
-            // When
-            allergyManager.getByDemographicIdUpdatedAfterDate(mockLoggedInInfo, TEST_DEMO_NO, new Date());
-
-            // Then
-            verifyNoInteractions(mockAllergyDao);
-        }
     }
 
-    /**
-     * Tests verifying the consent manager interactions.
-     *
-     * <p>Ensures the manager properly consults the PatientConsentManager
-     * for methods that require consent-based data filtering.</p>
-     */
-    @Nested
-    @DisplayName("Consent Manager Interaction")
-    @Tag("read")
-    class ConsentManagerInteraction {
-
-        @Test
-        @DisplayName("getUpdatedAfterDate should always invoke consent filtering")
-        void shouldAlwaysInvokeConsentFiltering_whenGettingUpdatedAfterDate() {
-            // Given
-            Date date = new Date();
-            List<Allergy> results = new ArrayList<>();
-            when(mockAllergyDao.findByUpdateDate(date, 10)).thenReturn(results);
-
-            // When
-            allergyManager.getUpdatedAfterDate(mockLoggedInInfo, date, 10);
-
-            // Then
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(mockLoggedInInfo, results);
-        }
-
-        @Test
-        @DisplayName("getAllergy should not consult consent manager")
-        void shouldNotConsultConsentManager_whenGettingAllergyById() {
-            // Given
-            when(mockAllergyDao.find(TEST_ALLERGY_ID)).thenReturn(createTestAllergyWithId(TEST_ALLERGY_ID));
-
-            // When
-            allergyManager.getAllergy(mockLoggedInInfo, TEST_ALLERGY_ID);
-
-            // Then
-            verifyNoInteractions(mockPatientConsentManager);
-        }
-
-        @Test
-        @DisplayName("getActiveAllergies should not consult consent manager")
-        void shouldNotConsultConsentManager_whenGettingActiveAllergies() {
-            // Given
-            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO))
-                    .thenReturn(Collections.emptyList());
-
-            // When
-            allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
-
-            // Then
-            verifyNoInteractions(mockPatientConsentManager);
-        }
-
-        @Test
-        @DisplayName("getByDemographicIdUpdatedAfterDate should check consent before querying DAO")
-        void shouldCheckConsentBeforeQueryingDao_whenGettingByDemographicDate() {
-            // Given
-            ConsentType consentType = mock(ConsentType.class);
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo)).thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType)).thenReturn(true);
-            when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(eq(TEST_DEMO_NO), any(Date.class)))
-                    .thenReturn(Collections.emptyList());
-
-            // When
-            allergyManager.getByDemographicIdUpdatedAfterDate(mockLoggedInInfo, TEST_DEMO_NO, new Date());
-
-            // Then - verify the consent calls happened in order before DAO
-            var inOrder = inOrder(mockPatientConsentManager, mockAllergyDao);
-            inOrder.verify(mockPatientConsentManager).getProviderSpecificConsent(mockLoggedInInfo);
-            inOrder.verify(mockPatientConsentManager).hasPatientConsented(TEST_DEMO_NO, consentType);
-            inOrder.verify(mockAllergyDao).findByDemographicIdUpdatedAfterDate(eq(TEST_DEMO_NO), any(Date.class));
-        }
-
-        @Test
-        @DisplayName("getAllergiesByProgramProviderDemographicDate should not consult consent manager")
-        void shouldNotConsultConsentManager_whenGettingByCompositeQuery() {
-            // Given
-            Calendar cal = Calendar.getInstance();
-            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
-                    eq(TEST_PROVIDER), eq(TEST_DEMO_NO), any(Date.class), eq(10)))
-                    .thenReturn(Collections.emptyList());
-
-            // When
-            allergyManager.getAllergiesByProgramProviderDemographicDate(
-                    mockLoggedInInfo, 100, TEST_PROVIDER, TEST_DEMO_NO, cal, 10);
-
-            // Then
-            verifyNoInteractions(mockPatientConsentManager);
-        }
-    }
 }

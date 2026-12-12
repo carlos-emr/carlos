@@ -404,18 +404,12 @@ public class LabMeasurementFilingService {
         // Locks BEFORE any plain read: under REPEATABLE READ a locking read does not open the
         // consistent-read snapshot, so the reads that follow see what the thread that held these
         // rows committed. Always the same order: accession, filler order number, the report's own row.
-        var routingVersions = new java.util.TreeSet<Integer>();
-        locks.lockByAccession(dto.accession()).forEach(row -> routingVersions.add(row.getLabNumber()));
-        locks.lockByFillerOrderNumber(dto.fillerOrderNumber()).forEach(row -> routingVersions.add(row.getLabNumber()));
-        Hl7TextInfo own = locks.lockByLabNumber(report);
+        Map<Integer, Hl7TextInfo> lockedReports = lockReports(report, dto.accession(), dto.fillerOrderNumber());
+        Hl7TextInfo own = lockedReports.get(report);
         if (own == null) {
             if (pending) filingQueue.complete(report, dto.patient());
             return Result.LAB_REMOVED;
         }
-        // The accession and filler-order rows cover the chain before a snapshot is opened.
-        // Matchers take routing locks in this same numeric order.
-        routingVersions.add(report);
-        routingVersions.forEach(routingLocks::lockRoutingReport);
         if (pending && !filingQueue.complete(report, dto.patient())) {
             return Result.NO_PENDING_FILING;
         }
@@ -426,7 +420,7 @@ public class LabMeasurementFilingService {
 
         // Reused accessions can span patients. Select this chart's reports before ranking revisions.
         String[] patientChain = matchingLabs.apply(labNo, version -> {
-            if (!routingVersions.contains(version)) {
+            if (!lockedReports.containsKey(version)) {
                 throw new IllegalStateException("The resolved lab chain extends beyond the locked reports");
             }
             return version == report || belongsToPatientChart(version, dto.patient());
@@ -434,12 +428,15 @@ public class LabMeasurementFilingService {
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
-        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()).trim();
+        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario() || dto.gdml()).trim();
         if (!labNo.equals(current)) {
-            if (!dto.ontario() || dto.patient() == null || hasReadings(current, dto.patient())) {
+            // An older-numbered GDML upload may commit after the newest one filed its partial
+            // history. Its pending obligation completes the current report with that earlier part.
+            boolean pendingGdml = pending && dto.gdml();
+            if (dto.patient() == null || !pendingGdml && (!dto.ontario() || hasReadings(current, dto.patient()))) {
                 return Result.NOT_CURRENT;
             }
-            // ExcellerisON keeps the FIRST delivery of each distinct report, so which version is
+            // Dynacare and ExcellerisON keep the first delivery of each distinct report, so which version is
             // current depends on the deliveries visible when the filing runs, not only on the
             // highest lab number. Overlapping uploads can each see an incomplete chain and each
             // decide that another version is current: the correction's own filing saw a
@@ -447,11 +444,7 @@ public class LabMeasurementFilingService {
             // copy's filing later saw the full chain. Neither filed the correction, and both
             // filing obligations were spent. The filing that sees the current version without its
             // readings on this chart therefore files it, under the same chain locks.
-            LabMeasurementFilingDto currentFiling = filingReader.apply(current, dto.patient().toString());
-            if (currentFiling == null || !current.equals(currentFiling.labNo().trim())
-                    || !dto.patient().equals(currentFiling.patient())) {
-                throw new IllegalStateException("The current Ontario version could not be read for filing");
-            }
+            LabMeasurementFilingDto currentFiling = rebuildLockedFiling(current, dto.patient(), lockedReports.get(reportNumber(current)));
             archive(current, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
             store(currentFiling.measurements());
             // Its own pending filing, if still queued, now has nothing left to do.
@@ -459,17 +452,90 @@ public class LabMeasurementFilingService {
             return Result.FILED_CURRENT_VERSION;
         }
 
+        // A GDML projection can contain prior messages. Recheck its source and routed chart under
+        // the same locks that protect the archive, since a prior message may have been rematched.
+        var currentFiling = dto.gdml() && dto.patient() != null ? rebuildLockedFiling(labNo, dto.patient(), own) : dto;
         archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
-        store(dto.measurements());
+        store(currentFiling.measurements());
         return Result.FILED;
     }
 
-    /** The numeric id of a lab number from an Ontario version chain; a non-numeric one is a data fault. */
+    private Map<Integer, Hl7TextInfo> lockReports(int report, String accession, String fillerOrderNumber) {
+        var reports = new java.util.TreeMap<Integer, Hl7TextInfo>();
+        locks.lockByAccession(accession).forEach(row -> reports.put(row.getLabNumber(), row));
+        locks.lockByFillerOrderNumber(fillerOrderNumber).forEach(row -> reports.put(row.getLabNumber(), row));
+        Hl7TextInfo own = locks.lockByLabNumber(report);
+        if (own == null) return Map.of();
+        reports.put(report, own);
+        reports.keySet().forEach(routingLocks::lockRoutingReport);
+        return reports;
+    }
+
+    /** Acquire the filing locks before changing ownership of a Dynacare report. */
+    public Map<Integer, Hl7TextInfo> lockDynacareMove(Hl7TextInfo source) {
+        if (source == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Dynacare chart changes require a stored report and a transaction");
+        }
+        var reports = lockReports(source.getLabNumber(), source.getAccessionNumber(), source.getFillerOrderNum());
+        if (!reports.containsKey(source.getLabNumber())) throw new IllegalStateException("Dynacare report is no longer available");
+        return reports;
+    }
+
+    /** Rebuild all affected patient projections using the routes visible after the move. */
+    public void rebuildDynacareMove(Map<Integer, Hl7TextInfo> lockedReports, int selected,
+                                    List<Integer> formerVersions, Set<Integer> priorPatients, int destination) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || !lockedReports.keySet().containsAll(formerVersions)) {
+            throw new IllegalStateException("Dynacare chart changes require the full locked history");
+        }
+        var affected = new java.util.TreeSet<>(priorPatients);
+        affected.add(destination);
+        for (int patient : affected) {
+            Integer anchor = patient == destination ? Integer.valueOf(selected) : formerVersions.stream()
+                    .filter(version -> liveRouteMatches(version, patient)).findFirst().orElse(null);
+            var replaced = new LinkedHashSet<String>();
+            formerVersions.forEach(version -> replaced.add(version.toString()));
+            if (anchor == null) {
+                archive(Integer.toString(selected), patient, replaced);
+                continue;
+            }
+            String[] chain = matchingLabs.apply(anchor.toString(), version -> {
+                if (!lockedReports.containsKey(version)) {
+                    throw new IllegalStateException("Dynacare history changed beyond the locked reports");
+                }
+                return liveRouteMatches(version, patient);
+            }).split(",");
+            String current = Hl7textResultsData.currentVersion(chain, false, true).trim();
+            replaced.addAll(Arrays.asList(chain));
+            LabMeasurementFilingDto projection = rebuildLockedFiling(current, patient, lockedReports.get(reportNumber(current)));
+            for (String version : chain) {
+                if (!current.equals(version)) rebuildLockedFiling(version, patient, lockedReports.get(reportNumber(version)));
+            }
+            archive(current, patient, replaced);
+            store(projection.measurements());
+            filingQueue.complete(reportNumber(current), patient);
+        }
+    }
+
+    private boolean liveRouteMatches(int report, int patient) {
+        return matchesPatient(patientRoutings.findByLabNoAndLabTypeForUpdate(report, PatientLabRoutingDao.HL7), patient);
+    }
+
+    private LabMeasurementFilingDto rebuildLockedFiling(String lab, Integer patient, Hl7TextInfo metadata) {
+        var current = filingReader.apply(lab, patient.toString());
+        if (current == null || !lab.equals(current.labNo().trim()) || !patient.equals(current.patient())) {
+            throw new IllegalStateException("The current lab version could not be read for filing");
+        }
+        // A newly matched earlier part can change the current report's inbox flag in either direction.
+        if (current.gdml()) metadata.setResultStatus(current.gdmlAbnormal() ? "A" : null);
+        return current;
+    }
+
+    /** The numeric id of a lab number from a version chain; a non-numeric one is a data fault. */
     private static int reportNumber(String labNo) {
         try {
             return Integer.parseInt(labNo);
         } catch (NumberFormatException malformed) {
-            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+            throw new IllegalStateException("Malformed lab number in version history", malformed);
         }
     }
 

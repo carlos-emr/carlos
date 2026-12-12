@@ -142,6 +142,9 @@ async function workflow(s) {
     h.assert((await noDobReport.locator('body').innerText()).includes('5.2'), 'A missing DOB prevented displaying the observation');
     await noDobReport.close();
     const row = frame.locator('tr').filter({ hasText: `${marker}^mismatch` });
+    const confirmLink = row.getByRole('checkbox', { name: `Confirm patient link for report ${unlinked}. ${marker}^mismatch`, exact: true });
+    h.assert(await confirmLink.count() === 1 && await confirmLink.isDisabled(),
+      'The unmatched report must have a named, disabled patient-link confirmation checkbox');
     await row.getByRole('button', { name: 'Select patient', exact: true }).waitFor();
     const report = await s.popup(admin, row.getByRole('link', { name: `${marker}^mismatch`, exact: true }), 'pathnet-result');
     h.assert((await report.locator('body').innerText()).includes('5.2'), 'The stored observation is missing from the report');
@@ -184,7 +187,7 @@ async function workflow(s) {
       WHERE p.patient_name IN (${h.sqlString(`${marker}^malformed`)},${h.sqlString(`${marker}^ambiguous`)})
       AND l.demographic_no=0`) === '2', 'Manual linking changed other unmatched reports');
   });
-  await s.step('manual selection updates exact accession versions and leaves substring collisions untouched', async () => {
+  await s.step('manual selection only updates the chosen report and preserves other assignments and acknowledgements', async () => {
     const accession = `ACC${marker.slice(-8)}`;
     const selected = await upload('versionone', '19800102', '0', `${accession}-01-01`);
     const version = await upload('versiontwo', '19800102', '0', `${accession}-01-02`);
@@ -193,8 +196,12 @@ async function workflow(s) {
     await choosePatient(`${marker}^versionone`);
     h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
-      WHERE l.pid_id IN (${selected},${version}) AND l.demographic_no=${patient} AND r.demographic_no=${patient}`) === '2',
-    'The exact accession versions were not linked together');
+      WHERE l.pid_id=${selected} AND l.demographic_no=${patient} AND r.demographic_no=${patient}`) === '1',
+    'The selected report was not assigned to the chosen patient');
+    h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
+      JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
+      WHERE l.pid_id=${version} AND l.demographic_no=0 AND r.demographic_no=0`) === '1',
+    'Assigning the selected report also changed a separate report sharing its accession');
     h.assert(sql.value(`SELECT status FROM hl7_link WHERE pid_id=${version}`) === 'S', 'Version matching changed a clinical acknowledgement');
     h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'

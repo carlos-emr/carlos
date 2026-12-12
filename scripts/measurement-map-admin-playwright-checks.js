@@ -40,7 +40,7 @@ async function landOn(page, route, act) {
   await h.assertNotErrorPage(page, route);
 }
 
-// newMeasurementMap.jsp and remapMeasurementMap.jsp call window.close() from an inline
+// newMeasurementMap.jsp calls window.close() from an inline
 // script once the save succeeds, while the CSRFGuard script injected after it is still
 // loading; Chromium reports that one request as net::ERR_ABORTED. Consume exactly that
 // entry after the close was observed; any other failure stays strict.
@@ -230,13 +230,11 @@ async function workflow(s) {
     h.assert(await row.count() === 1, 'The owned FLOWSHEET mapping is not listed once');
     const remap = await s.popup(page, row.getByRole('button', {name: 'REMAP', exact: true}), 'remap-measurement-mapping');
     await remap.locator('select[name="loinc_code"]').selectOption(second.loinc);
-    const since = s.recorder.requestFailures.length;
     const closed = remap.waitForEvent('close', {timeout: 20000});
     const dialogs = await h.withExpectedDialogs(remap, async () => {
       await remap.getByRole('button', {name: 'Remap Measurement', exact: true}).click();
       await closed;
     });
-    consumeSelfCloseAbort(s.recorder, 'remap-measurement-mapping', since);
     h.assert(dialogs.length === 1 && dialogs[0].text === 'Successfully remapped the measurement', 'Remap did not report success once');
     h.assert(JSON.stringify(mapRows().filter(r => r[3] === 'FLOWSHEET')) === JSON.stringify([[second.loinc, type, display, 'FLOWSHEET']]),
       'The type is not mapped to exactly the second code');

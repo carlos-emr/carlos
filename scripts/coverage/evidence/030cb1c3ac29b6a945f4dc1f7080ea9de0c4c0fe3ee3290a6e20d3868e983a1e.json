@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "352c347254d33609aef30bc383dfcd6c07d28fcc",
+  "comparisonSha256": "415b9c18426a41d441480f8d6e013f2727fff4c9cfce8b68b10044dce091d546",
+  "baselineCommit": "65a84b8cf6081b11be43583cc5fbd8d22a42c934",
+  "baselineReportSha256": "b06b766eccaa95b2b562c6220fb92903d82b14528f1344cb16ad760eb63de063",
+  "baselineLane": "Clinical audit, billing and request-authorization regression tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContext.java": {
+      "lines": 82.3529411764706,
+      "instructions": 77.77777777777777,
+      "branches": 78.57142857142857,
+      "missedLines": [
+        184,
+        186,
+        187
+      ],
+      "missedBranchLines": [
+        179,
+        181,
+        183
+      ],
+      "executableLines": 17,
+      "sourceBlob": "56e3d096bdbb21dfc803168173ac969dd77c1682"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementTmpSaveDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "58be58a9a810ff4c2349e6de81ee065eda4ae572"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementTmpSaveDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 6,
+      "sourceBlob": "06837dfc5d29e1df8ddad307f0b4889a03e0ef58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 60.869565217391305,
+      "branches": 25.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        146,
+        147
+      ],
+      "executableLines": 3,
+      "sourceBlob": "9390e0e4a8d137b359d3bd44bd2a665972196244"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 22,
+      "sourceBlob": "bdb40320676d47496ecd8eb2f7bc404fd829c214"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteToEncounter2Action.java": {
+      "lines": 100.0,
+      "instructions": 83.33333333333333,
+      "branches": 75.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        174,
+        201
+      ],
+      "executableLines": 3,
+      "sourceBlob": "31e4dfe3887715521e651db16a0fbb09152e4d1b"
+    }
+  }
+}

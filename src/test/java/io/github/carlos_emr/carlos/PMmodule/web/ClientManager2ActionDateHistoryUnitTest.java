@@ -33,12 +33,12 @@ import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * Issue #6029: the referral and admission views no longer read date-change history from the
+ * Issue #6029: the referral view no longer reads date-change history from the
  * audit log. Nothing writes the {@code update_*_date} actions and no page renders the history, so
  * the reads only produced empty, unused request attributes.
  *
@@ -46,11 +46,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 @Tag("unit")
 @Tag("pmmodule")
-@DisplayName("PMM referral and admission views: no unrendered audit history")
+@DisplayName("PMM referrals and retired admissions")
 class ClientManager2ActionDateHistoryUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private SecurityInfoManager securityInfoManager;
     private ClientManager clientManager;
     private AdmissionManager admissionManager;
     private OscarLogDao oscarLogDao;
@@ -66,13 +68,16 @@ class ClientManager2ActionDateHistoryUnitTest extends CarlosUnitTestBase {
         registerMock(ClientManager.class, clientManager);
         admissionManager = mock(AdmissionManager.class);
         registerMock(AdmissionManager.class, admissionManager);
+        securityInfoManager = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
         oscarLogDao = mock(OscarLogDao.class);
         registerMock(OscarLogDao.class, oscarLogDao);
 
         request = new MockHttpServletRequest("GET", "/carlos/PMmodule/ClientManager");
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -96,17 +101,23 @@ class ClientManager2ActionDateHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotReadAuditHistory_whenViewingAnAdmission() {
-        Admission admission = mock(Admission.class);
-        when(admission.getClientId()).thenReturn(7);
-        when(admission.getProviderNo()).thenReturn("999998");
-        when(admissionManager.getAdmission(43L)).thenReturn(admission);
+    void shouldReturnGoneWithoutLoadingAnAdmissionWhenAnOldUrlIsRequested() {
+        var login = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        when(securityInfoManager.hasPrivilege(login, "_pmm_management", "w", (String) null)).thenReturn(true);
+        request.setParameter("method", "view_admission");
         request.setParameter("admissionId", "43");
 
-        assertThat(new ClientManager2Action().view_admission()).isEqualTo("view_admission");
+        assertThat(new ClientManager2Action().execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(410);
+        verifyNoInteractions(admissionManager, oscarLogDao);
+    }
 
-        verifyNoInteractions(oscarLogDao);
-        assertThat(request.getAttribute("admission_date_updates")).isNull();
-        assertThat(request.getAttribute("discharge_date_updates")).isNull();
+    @Test
+    void shouldRequireASessionBeforeHandlingARetiredAdmissionRoute() {
+        request.setParameter("method", "view_admission");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ClientManager2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(admissionManager, oscarLogDao);
     }
 }

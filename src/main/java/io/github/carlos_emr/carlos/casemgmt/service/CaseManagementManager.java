@@ -143,6 +143,8 @@ public interface CaseManagementManager {
 
     public List<CaseManagementIssue> getIssues(int demographic_no, Boolean resolved);
 
+    boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
+
     public List<CaseManagementIssue> getIssues(String demographic_no, List accessRight);
 
     public boolean inAccessRight(String right, String issueAccessType, List accessRight);
@@ -294,9 +296,13 @@ public interface CaseManagementManager {
     /**
      * Replaces a web editor's draft while holding its validated note lease.
      *
-     * @return whether the observed lease was still owned and the draft was replaced
+     * @return the replaced draft's ID, or null if the observed lease was lost
      */
-    boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+
+    /** Replace the draft this editor opened. Zero means a new editor without a draft. */
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note,
+            Integer openedDraftId);
 
     /**
      * Runs a web editor's full save only while the editor still holds the note lock it was
@@ -327,6 +333,8 @@ public interface CaseManagementManager {
 
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
 
+    void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId);
+
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
 
     public CaseManagementTmpSave restoreTmpSave(String providerNo, String demographicNo, String programId);
@@ -340,7 +348,12 @@ public interface CaseManagementManager {
     public List<CaseManagementNote> filterNotes(LoggedInInfo loggedInInfo, String providerNo,
                                                 Collection<CaseManagementNote> notes, String programId);
 
-    public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
+    /** @deprecated Use the actor-aware overload for chart timelines and clinical note visibility. */
+    @Deprecated
+    List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
+
+    /** Applies role and facility visibility before a clinical timeline is counted or paginated. */
+    List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId);
 
     public boolean isRoleIncludedInAccess(ProgramAccess pa, Secrole role);
 
@@ -394,6 +407,10 @@ public interface CaseManagementManager {
      */
     CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
             List<CaseManagementIssue> issues, String originatingProgram);
+
+    /** Save the compact editor's revision with its exact draft selection. Zero leaves other drafts intact. */
+    CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
+            List<CaseManagementIssue> issues, String originatingProgram, Integer openedDraftId);
 
     public void saveNoteSimple(CaseManagementNote note);
 
@@ -529,6 +546,12 @@ public interface CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception;
+
+    /** Save the full editor's revision and optional issue removal with the draft it opened, or zero for none. */
+    CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+            List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+            Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,
+            String draftProgram, CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception;
 
     public void setCPPMedicalHistory(CaseManagementCPP cpp, String providerNo, List accessRight);
 

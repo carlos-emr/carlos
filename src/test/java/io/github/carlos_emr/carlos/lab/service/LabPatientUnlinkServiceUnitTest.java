@@ -67,6 +67,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo actor;
     private LabPatientUnlinkService service;
+    private List<PatientLabRouting> reviewedRoutes = List.of();
+    private String revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of());
 
     @BeforeEach
     void setUp() {
@@ -85,7 +87,9 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
 
     private PatientLabRouting routedTo(int patient) {
         PatientLabRouting routing = new PatientLabRouting(REPORT, HL7, patient);
-        when(patientRoutings.findByLabNoAndLabType(REPORT, HL7)).thenReturn(List.of(routing));
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(REPORT, HL7)).thenReturn(List.of(routing));
+        reviewedRoutes = List.of(routing);
+        revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of());
         return routing;
     }
 
@@ -104,6 +108,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
 
     private void filed(Measurement... readings) {
         when(measurements.findByValue("lab_no", Integer.toString(REPORT))).thenReturn(List.of(readings));
+        revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of(readings));
     }
 
     @Test
@@ -114,7 +119,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         Measurement second = reading(9002, PATIENT, "7.1");
         filed(first, second);
 
-        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(true, PATIENT, 2));
         assertThat(routing.getDemographicNo()).isEqualTo(PatientLabRoutingDao.UNMATCHED);
@@ -142,11 +147,11 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         routedTo(PATIENT);
         filed(reading(9001, PATIENT, "5.6"));
 
-        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         InOrder order = inOrder(providerRoutings, patientRoutings, measurements, archive);
         order.verify(providerRoutings).lockRoutingReport(REPORT);
-        order.verify(patientRoutings).findByLabNoAndLabType(REPORT, HL7);
+        order.verify(patientRoutings).findByLabNoAndLabTypeForUpdate(REPORT, HL7);
         order.verify(measurements).findByValue("lab_no", Integer.toString(REPORT));
         order.verify(patientRoutings).merge(any(PatientLabRouting.class));
         order.verify(archive).batchPersistAtomically(anyList());
@@ -159,7 +164,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         routedTo(PATIENT);
         filed(reading(9001, PATIENT, "5.6"), reading(9002, PATIENT, "7.1"));
 
-        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         logActionMock.verify(() -> LogAction.addLogStrict("999998", LogConst.UNLINK, LogConst.CON_HL7_LAB,
                 "456", "127.0.0.1", "123", "incorrect match"));
@@ -175,7 +180,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         PatientLabRouting routing = routedTo(PATIENT);
         filed();
 
-        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(true, PATIENT, 0));
         assertThat(routing.getDemographicNo()).isEqualTo(PatientLabRoutingDao.UNMATCHED);
@@ -190,7 +195,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         Measurement reading = reading(9001, PATIENT, "5.6");
         filed(reading, reading);
 
-        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         assertThat(result.archivedMeasurements()).isEqualTo(1);
         verify(measurements).batchRemoveAtomically(List.of(reading));
@@ -205,7 +210,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         routedTo(PatientLabRoutingDao.UNMATCHED);
         filed(reading(9001, PATIENT, "5.6"));
 
-        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "clean up", "127.0.0.1");
+        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "clean up", "127.0.0.1", revision);
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(true, PatientLabRoutingDao.UNMATCHED, 1));
         verify(security).hasPrivilege(actor, "_lab", "u", "123");
@@ -215,15 +220,29 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLeaveAnotherCliniciansAssignmentAndReadingsAlone() {
+        routedTo(PATIENT);
+        String opened = revision;
+        routedTo(777);
+        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", opened))
+                .isInstanceOf(LabAssignmentReviewService.Changed.class);
+        verify(patientRoutings, never()).merge(any());
+        verify(measurements, never()).batchRemoveAtomically(anyList());
+        verifyNoInteractions(archive);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     @DisplayName("should change nothing when the report has no patient routing")
     void shouldChangeNothing_whenReportHasNoPatientRouting() {
-        when(patientRoutings.findByLabNoAndLabType(REPORT, HL7)).thenReturn(List.of());
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(REPORT, HL7)).thenReturn(List.of());
 
-        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        LabPatientUnlinkService.Result result = service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(false, PatientLabRoutingDao.UNMATCHED, 0));
         verify(patientRoutings, never()).merge(any());
-        verifyNoInteractions(measurements, archive);
+        verify(measurements, never()).batchRemoveAtomically(anyList());
+        verifyNoInteractions(archive);
         verify(providerRoutings, never()).findAllLabRoutingByIdandType(anyInt(), anyString());
         logActionMock.verifyNoInteractions();
     }
@@ -235,7 +254,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         filed(reading(9001, PATIENT, "5.6"));
         when(security.isAllowedAccessToPatientRecord(actor, PATIENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1"))
+        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision))
                 .isInstanceOf(SecurityException.class);
 
         assertThat(routing.getDemographicNo()).isEqualTo(PATIENT);
@@ -252,7 +271,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         filed(reading(9001, PATIENT, "5.6"));
         when(security.hasPrivilege(actor, "_lab", "u", "123")).thenReturn(false);
 
-        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1"))
+        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
 
@@ -268,7 +287,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         filed(reading(9001, PATIENT, "5.6"), reading(9002, 777, "7.1"));
         when(security.isAllowedAccessToPatientRecord(actor, 777)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1"))
+        assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision))
                 .isInstanceOf(SecurityException.class);
 
         verify(patientRoutings, never()).merge(any());
@@ -294,7 +313,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         uncommented.setStatus("N");
         when(providerRoutings.findAllLabRoutingByIdandType(REPORT, HL7)).thenReturn(List.of(acknowledged, uncommented));
 
-        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+        service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
         assertThat(acknowledged.getStatus()).isEqualTo("N");
         assertThat(acknowledged.getComment()).isEqualTo("Reviewed Lab unlinked from incorrect demographic number: 123");
@@ -309,7 +328,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse an invalid report number before taking any lock")
     void shouldRefuseInvalidReportNumber_beforeTakingAnyLock() {
-        assertThatThrownBy(() -> service.unlinkReport(actor, 0, "incorrect match", "127.0.0.1"))
+        assertThatThrownBy(() -> service.unlinkReport(actor, 0, "incorrect match", "127.0.0.1", revision))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(providerRoutings, patientRoutings, measurements, archive);
@@ -322,7 +341,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         filed();
 
         try (LogCapture capture = LogCapture.forLogger(LabPatientUnlinkService.class)) {
-            service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+            service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
             assertThat(capture.messages()).contains("Unlinked lab segmentID=456 from demographic=123");
         }
@@ -336,7 +355,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
 
         try (LogCapture capture = LogCapture.forLogger(LabPatientUnlinkService.class);
                 LoggerLevelOverride ignored = LoggerLevelOverride.disableDebug(LabPatientUnlinkService.class)) {
-            service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1");
+            service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", revision);
 
             assertThat(capture.messages()).isEmpty();
         }

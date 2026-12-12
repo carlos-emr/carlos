@@ -47,13 +47,18 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.HashSet;
+import java.nio.charset.StandardCharsets;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -66,6 +71,7 @@ import ca.uhn.hl7v2.model.v23.group.ORU_R01_ORDER_OBSERVATION;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.model.v23.segment.OBX;
+import ca.uhn.hl7v2.model.v23.segment.PID;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -76,6 +82,8 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  */
 public class GDMLHandler implements MessageHandler {
 
+    private static final java.util.regex.Pattern DISPLAY_TIMESTAMP = java.util.regex.Pattern.compile(
+            "([0-9]{8}(?:[0-9]{2}){0,3})(?:\\.[0-9]{1,4})?(?:[+-][0-9]{4})?");
     Logger logger = MiscUtils.getLogger();
     ORU_R01 msg = null;
     ArrayList<String> headers = null;
@@ -84,62 +92,164 @@ public class GDMLHandler implements MessageHandler {
     /**
      * The order group each entry of {@link #obrSegKeySet} came from, at the same index.
      *
-     * <p>{@link #init(String)} merges every stored message of the accession into one report, so
-     * request index {@code i} runs across all of them, while {@link #msg} is only the last message
-     * parsed. Anything read per request or per result (comments, long names, priority) must come
+     * <p>{@link #init(String)} merges the related deliveries, so request index {@code i} runs across
+     * those deliveries while {@link #msg} retains the selected report's metadata. Per-request or
+     * per-result values (comments, long names, priority) must come
      * from here, never from {@code msg.getRESPONSE().getORDER_OBSERVATION(i)}: on a report that
      * arrived in more than one message that lookup returned another request's comments, or none
      * (issue #6925, BUG-D09-01).</p>
      */
     ArrayList<ORU_R01_ORDER_OBSERVATION> orderObservations = null;
 
-    /**
-     * Creates a new instance of CMLHandler
-     */
-    public GDMLHandler() {
+    private Integer storedReportId;
+
+    /** A stored delivery could not be loaded or interpreted, so a single-message fallback would be incomplete. */
+    static final class IncompleteHistoryException extends HL7Exception {
+        private static final long serialVersionUID = 1L;
+
+        private IncompleteHistoryException(Exception cause) {
+            super("Could not read the complete Dynacare result history", cause);
+        }
     }
 
-    public void init(String hl7Body) throws HL7Exception {
+    /** Keep the stored chart context available to configured parsers that delegate to the public initializer. */
+    void init(String hl7Body, Integer selectedLab) throws HL7Exception {
+        storedReportId = selectedLab;
+        try {
+            init(hl7Body);
+        } finally {
+            storedReportId = null;
+        }
+    }
 
+    @Override
+    public void init(String hl7Body) throws HL7Exception {
+        Integer selectedLab = storedReportId;
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-
-        ArrayList<String> labs = getMatchingGDMLLabsByAccessionNo(hl7Body);
+        var ownPid = msg.getRESPONSE().getPATIENT().getPID();
+        List<String> labs;
+        try {
+            labs = getMatchingGDMLLabsByAccessionNo(hl7Body, selectedLab);
+        } catch (RuntimeException unavailable) {
+            throw new IncompleteHistoryException(unavailable);
+        }
+        Map<ObservationKey, List<OBX>> previousResults = new HashMap<>();
+        supersededResults.clear();
         headers = new ArrayList<String>();
         obrSegMap = new LinkedHashMap<OBR, ArrayList<OBX>>();
         obrSegKeySet = new ArrayList<OBR>();
         orderObservations = new ArrayList<ORU_R01_ORDER_OBSERVATION>();
 
-        for (int i = 0; i < labs.size(); i++) {
-            msg = (ORU_R01) p.parse((labs.get(i)).replaceAll("\n", "\r\n"));
-            int obrCount = msg.getRESPONSE().getORDER_OBSERVATIONReps();
-
-            for (int j = 0; j < obrCount; j++) {
-
-                // ADD OBR SEGMENTS AND THEIR OBX SEGMENTS TO THE OBRSEGMAP
-                OBR obrSeg = msg.getRESPONSE().getORDER_OBSERVATION(j).getOBR();
-                ArrayList<OBX> obxSegs = obrSegMap.get(obrSeg);
-
-                // if the obrsegment has not yet been created it will be now
-                if (obxSegs == null)
-                    obxSegs = new ArrayList<OBX>();
-
-                int obxCount = msg.getRESPONSE().getORDER_OBSERVATION(j).getOBSERVATIONReps();
-                for (int k = 0; k < obxCount; k++) {
-                    obxSegs.add(msg.getRESPONSE().getORDER_OBSERVATION(j).getOBSERVATION(k).getOBX());
+        for (String body : labs) {
+            if (hl7Body.equals(body)) {
+                addObservations(msg, previousResults);
+            } else {
+                try {
+                    var historical = (ORU_R01) p.parse(body.replaceAll("\n", "\r\n"));
+                    if (selectedLab != null || sameUnroutedPatient(ownPid, historical.getRESPONSE().getPATIENT().getPID())) {
+                        addObservations(historical, previousResults);
+                    }
+                } catch (HL7Exception | RuntimeException unreadable) {
+                    throw new IncompleteHistoryException(unreadable);
                 }
+            }
+        }
+    }
 
-                obrSegMap.put(obrSeg, obxSegs);
-                obrSegKeySet.add(obrSeg);
-                orderObservations.add(msg.getRESPONSE().getORDER_OBSERVATION(j));
+    private void addObservations(ORU_R01 delivery, Map<ObservationKey, List<OBX>> previousResults) throws HL7Exception {
+        Map<ObservationKey, List<OBX>> deliveryResults = new HashMap<>();
+        var response = delivery.getRESPONSE();
+        for (int i = 0; i < response.getORDER_OBSERVATIONReps(); i++) {
+            var order = response.getORDER_OBSERVATION(i);
+            OBR obr = order.getOBR();
+            var observations = obrSegMap.computeIfAbsent(obr, ignored -> new ArrayList<>());
+            for (int j = 0; j < order.getOBSERVATIONReps(); j++) {
+                OBX obx = order.getOBSERVATION(j).getOBX();
+                observations.add(obx);
+                ObservationKey key = ObservationKey.of(obr, obx);
+                if (key != null) deliveryResults.computeIfAbsent(key, ignored -> new ArrayList<>()).add(obx);
+            }
+            obrSegKeySet.add(obr);
+            orderObservations.add(order);
+            String header = getString(obr.getUniversalServiceIdentifier().getAlternateIdentifier().getValue());
+            if (!headers.contains(header)) headers.add(header);
+        }
+        deliveryResults.forEach((key, results) -> {
+            List<OBX> previous = previousResults.put(key, results);
+            if (previous != null) supersededResults.addAll(previous);
+        });
+    }
 
-                // ADD THE HEADER TO THE HEADERS ARRAYLIST
-                String header = getString(obrSeg.getUniversalServiceIdentifier().getAlternateIdentifier().getValue());
-                if (!headers.contains(header)) {
-                    headers.add(header);
+    /** Before the chart is confirmed, require the source's date of birth and exact primary XPN (PID-5). */
+    private static boolean sameUnroutedPatient(PID incoming, PID previous) throws HL7Exception {
+        String birth = incoming.getDateOfBirth().getTimeOfAnEvent().getValue();
+        var name = incoming.getPatientName(0);
+        return hasIdentityValue(birth) && birth.equals(previous.getDateOfBirth().getTimeOfAnEvent().getValue())
+                && (hasIdentityValue(name.getFamilyName().getValue()) || hasIdentityValue(name.getGivenName().getValue()))
+                && name.encode().equals(previous.getPatientName(0).encode())
+                && Objects.equals(incoming.getSex().getValue(), previous.getSex().getValue());
+    }
+
+    private static boolean hasIdentityValue(String value) {
+        // HL7 v2 uses two quotes to explicitly clear a value.
+        return value != null && !value.isBlank() && !"\"\"".equals(value);
+    }
+
+    private final Set<OBX> supersededResults = new HashSet<>();
+
+    /** Preserve historical results for display; file the latest delivery of an identified observation. */
+    public boolean isCurrentMeasurement(int order, int result) {
+        return !supersededResults.contains(observation(order, result).getOBX());
+    }
+
+    // An omitted OBX-14 inherits the collection time. OBR-22 is a report status change
+    // time used for display only and can change when the lab sends a correction.
+    private static String observationTime(OBR order, OBX result) throws HL7Exception {
+        String observed = result.getDateTimeOfTheObservation().getTimeOfAnEvent().getValue();
+        return hasIdentityValue(observed) ? observed : order.getObservationDateTime().getTimeOfAnEvent().getValue();
+    }
+
+    // HL7 identifies a result within its order by OBX-3 and OBX-4. Distinct specimens, panels
+    // and observation times are independent. Repeated observations in one message all survive.
+    private record ObservationKey(String placer, String filler, String panel, String collected,
+                                  String identifier, String codingSystem, String subId, String observed) {
+        private static final java.util.regex.Pattern FULL_TIMESTAMP = java.util.regex.Pattern.compile(
+                "([0-9]{14})(?:\\.([0-9]{1,4}))?([+-][0-9]{4})?");
+        private static final java.time.format.DateTimeFormatter HL7_SECONDS = java.time.format.DateTimeFormatter
+                .ofPattern("uuuuMMddHHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT);
+
+        static ObservationKey of(OBR order, OBX result) throws HL7Exception {
+            var test = result.getObservationIdentifier();
+            String identifier = test.getIdentifier().getValue();
+            if (identifier == null || identifier.isBlank()) return null;
+            // GDML also puts expanded test labels in OBX-3.3 (see getOBXNameLong).
+            // A label such as "Glucose fasting" extends "Glucose" without changing its code.
+            String system = test.getNameOfCodingSystem().getValue();
+            String name = test.getText().getValue();
+            if (system != null && hasIdentityValue(name) && system.startsWith(name + " ")) system = null;
+            return new ObservationKey(order.getPlacerOrderNumber(0).encode(), order.getFillerOrderNumber().encode(),
+                    order.getUniversalServiceIdentifier().getIdentifier().getValue(),
+                    canonicalTime(order.getObservationDateTime().getTimeOfAnEvent().getValue()),
+                    identifier, system, result.getObx4_ObservationSubID().getValue(),
+                    canonicalTime(observationTime(order, result)));
+        }
+
+        private static String canonicalTime(String value) {
+            if (value == null) return null;
+            var match = FULL_TIMESTAMP.matcher(value);
+            if (!match.matches()) return value;
+            try {
+                var time = java.time.LocalDateTime.parse(match.group(1), HL7_SECONDS);
+                if (match.group(2) != null) {
+                    time = time.withNano(Integer.parseInt((match.group(2) + "000000000").substring(0, 9)));
                 }
-
+                // A local time is kept separate from zoned times and less precise source values.
+                return match.group(3) == null ? time.toString()
+                        : time.toInstant(java.time.ZoneOffset.of(match.group(3))).toString();
+            } catch (java.time.DateTimeException malformed) {
+                return value;
             }
         }
     }
@@ -165,9 +275,10 @@ public class GDMLHandler implements MessageHandler {
 
     public String getTimeStamp(int i, int j) {
         try {
-            String ret = (obrSegKeySet.get(i)).getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue();
-            if (ret == null)
-                ret = (obrSegKeySet.get(i)).getObservationDateTime().getTimeOfAnEvent().getValue();
+            String ret = observationTime(obrSegKeySet.get(i), observation(i, j).getOBX());
+            if (!hasIdentityValue(ret)) {
+                ret = (obrSegKeySet.get(i)).getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue();
+            }
             return (formatDateTime(getString(ret)));
         } catch (Exception e) {
             logger.error("Exception retrieving timestamp", e);
@@ -176,7 +287,7 @@ public class GDMLHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        String abnormalFlag = getOBXAbnormalFlag(i, j);
+        String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
         if (abnormalFlag.equals("") || abnormalFlag.equals("N"))
             return (false);
         else
@@ -188,7 +299,7 @@ public class GDMLHandler implements MessageHandler {
 
         try {
 
-            return (getString(((obrSegMap.get(obrSegKeySet.get(i))).get(j)).getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(observation(i, j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Exception retrieving abnormal flag", e);
             return ("");
@@ -786,44 +897,24 @@ public class GDMLHandler implements MessageHandler {
     }
 
 
-    private ArrayList<String> getMatchingGDMLLabsByAccessionNo(String hl7Body) {
-        Base64 base64 = new Base64(0);
-        ArrayList<String> ret = new ArrayList<String>();
-        int monthsBetween = 0;
-        Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
-
-        try {
-            DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-            java.util.Date dateB = formatter.parse(getServiceDate());
-            List<Hl7TextMessageInfo2> matchingLabs = hl7TextInfoDao.getMatchingLabsByAccessionNo(getAccessionNum());
-            for (Hl7TextMessageInfo2 l : matchingLabs) {
-                Date dateA = UtilDateUtilities.StringToDate(l.labDate_A, "yyyy-MM-dd hh:mm:ss");
-
-                if (dateA.before(dateB)) {
-                    monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
-                } else {
-                    monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
-                }
-                if (monthsBetween < 4) {
-                    ret.add(new String(base64.decode(l.message.getBytes("ASCII")), "ASCII"));
-                }
-
-                if (hl7Body.equals(new String(base64.decode(l.message.getBytes("ASCII")), "ASCII"))) {
-                    //logger.error("same message ");
-                    break;
-                }
+    private List<String> getMatchingGDMLLabsByAccessionNo(String hl7Body, Integer selectedLab) {
+        Date selectedDate = ObservationTime.parse(getServiceDate());
+        if (selectedDate == null) return List.of(hl7Body);
+        var history = SpringUtils.getBean(Hl7TextInfoDao.class)
+                .findGdmlHistory(getAccessionNum(), getPatientLocation(), getHealthNum(), selectedLab);
+        Map<String, String> parts = new LinkedHashMap<>();
+        for (var delivery : history) {
+            String body = new String(java.util.Base64.getMimeDecoder().decode(delivery.encodedMessage()), StandardCharsets.UTF_8);
+            Date date = ObservationTime.parse(delivery.observationDate());
+            if (date != null && (date.before(selectedDate) ? UtilDateUtilities.getNumMonths(date, selectedDate)
+                    : UtilDateUtilities.getNumMonths(selectedDate, date)) < 4) {
+                parts.putIfAbsent(Hl7Utils.reportContentIdentity(body), body);
             }
-
-
-        } catch (Exception e) {
-            logger.error("Exception in HL7 getMatchingGDMLLabsByAccessionNo: ", e);
         }
-
-        // if there have been no labs added to the database yet just return this
-        // lab
-        if (ret.size() == 0)
-            ret.add(hl7Body);
-        return ret;
+        // Keep transport retries at their first delivery, even with a fresh message time or control ID.
+        // A genuinely new delivery contributes its observations after all prior deliveries.
+        parts.putIfAbsent(Hl7Utils.reportContentIdentity(hl7Body), hl7Body);
+        return List.copyOf(parts.values());
     }
 
     protected ArrayList<String> getMatchingGDMLLabs(String hl7Body) {
@@ -907,13 +998,16 @@ public class GDMLHandler implements MessageHandler {
 
     private String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        var timestamp = DISPLAY_TIMESTAMP.matcher(plain.trim());
+        if (!timestamp.matches()) return "";
+        String displayed = timestamp.group(1);
 
         String dateFormat = "yyyyMMddHHmmss";
-        dateFormat = dateFormat.substring(0, plain.length());
+        dateFormat = dateFormat.substring(0, displayed.length());
         String stringFormat = "yyyy-MM-dd HH:mm:ss";
         stringFormat = stringFormat.substring(0, stringFormat.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);
 
-        Date date = UtilDateUtilities.StringToDate(plain, dateFormat);
+        Date date = UtilDateUtilities.StringToDate(displayed, dateFormat);
         return UtilDateUtilities.DateToString(date, stringFormat);
     }
 

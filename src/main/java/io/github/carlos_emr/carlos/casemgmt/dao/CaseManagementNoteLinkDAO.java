@@ -64,6 +64,9 @@ public interface CaseManagementNoteLinkDAO
 
     public CaseManagementNoteLink getLastLinkByNote(Long noteId);
 
+    /** Retire links to a moved document on the former chart, retaining the signed note history. */
+    void detachDocumentFromChart(long documentId, String patient);
+
     public void save(CaseManagementNoteLink cLink);
 
     public void update(CaseManagementNoteLink cLink);

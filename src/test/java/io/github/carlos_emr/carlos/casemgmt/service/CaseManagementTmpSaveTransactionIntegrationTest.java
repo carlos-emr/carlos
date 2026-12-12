@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDaoImpl;
@@ -51,6 +53,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Exercises the real temporary-note DAO and service through Spring JPA transactions.
@@ -86,6 +90,9 @@ class CaseManagementTmpSaveTransactionIntegrationTest {
 
         CaseManagementManagerImpl service = new CaseManagementManagerImpl();
         service.setCaseManagementTmpSaveDao((CaseManagementTmpSaveDao) daoProxy.getProxy());
+        var notes = mock(CaseManagementNoteDAO.class);
+        when(notes.getNote(501L)).thenReturn(new CaseManagementNote());
+        service.setCaseManagementNoteDAO(notes);
         var locks = new CasemgmtNoteLockDaoImpl();
         ReflectionTestUtils.setField(locks, "entityManager", entityManager);
         ReflectionTestUtils.setField(service, "casemgmtNoteLockDao", locks);
@@ -150,20 +157,62 @@ class CaseManagementTmpSaveTransactionIntegrationTest {
             em.persist(lock);
             return lock;
         });
-        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Original editor draft")).isTrue();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Original editor draft")).isPositive();
         var takeover = write(em -> {
             var lock = em.find(CasemgmtNoteLock.class, observed.getId());
             lock.setSessionId(takeoverSession);
             return lock;
         });
-        assertThat(manager.replaceTmpSaveWithOwnedLock(takeover, "11", "501", "Newer editor draft")).isTrue();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(takeover, "11", "501", "Newer editor draft")).isPositive();
         var committed = rows();
 
-        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Stale editor draft")).isFalse();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Stale editor draft")).isNull();
         assertThat(rows()).containsExactlyElementsOf(committed);
         assertThat(committed).filteredOn(row -> row.provider().equals("999998")
                 && row.patient() == 101 && row.program() == 11).singleElement()
                 .satisfies(row -> assertThat(row.note()).isEqualTo("Newer editor draft"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"selected", "new", "another-note", "stale", "orphan", "existing", "invalid", "legacy"})
+    void shouldReplaceOnlyTheOpenedDraft_whenSeveralDraftsShareTheClinic(String selection) {
+        // A draft restored as a new note may point to a deleted original (502), or a live one (501).
+        long reference = switch (selection) {
+            case "orphan", "existing", "invalid", "legacy" -> 0;
+            default -> 501;
+        };
+        var observed = write(em -> {
+            var lock = new CasemgmtNoteLock();
+            lock.setDemographicNo(101);
+            lock.setNoteId(reference);
+            lock.setProviderNo("999998");
+            lock.setSessionId("FAKE-original-editor");
+            lock.setIpAddress("127.0.0.1");
+            lock.setLockAcquired(new Date());
+            em.persist(lock);
+            seed(em, "999998", 101, 0, 501, "Independent global draft");
+            if ("invalid".equals(selection)) seed(em, "999998", 101, 11, -1, "Invalid note reference");
+            return lock;
+        });
+        var opened = rows().stream().filter(d -> d.noteId() == 501 && d.program() == 11).findFirst().orElseThrow();
+        if ("stale".equals(selection)) manager.discardTmpSave("999998", "101", "0", opened.id());
+        var before = rows();
+        Integer draftId = switch (selection) {
+            case "new" -> 0;
+            case "legacy" -> null;
+            case "invalid" -> before.stream().filter(d -> d.noteId() == -1).findFirst().orElseThrow().id();
+            case "another-note", "orphan" -> before.stream().filter(d -> d.noteId() == 502).findFirst().orElseThrow().id();
+            default -> opened.id();
+        };
+
+        var replacement = manager.replaceTmpSaveWithOwnedLock(observed, "0", Long.toString(reference), "New autosave", draftId);
+
+        assertThat(replacement).isPositive();
+        boolean shouldConsume = "selected".equals(selection) || "orphan".equals(selection);
+        assertThat(rows()).filteredOn(row -> row.id() != replacement).containsExactlyElementsOf(before.stream()
+                .filter(row -> !shouldConsume || row.id() != draftId).toList());
+        assertThat(rows()).filteredOn(row -> row.id() == replacement).singleElement()
+                .satisfies(row -> assertThat(row.note()).isEqualTo("New autosave"));
     }
 
     @Test

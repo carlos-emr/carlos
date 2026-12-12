@@ -45,12 +45,14 @@ class ViewLabBcIndex2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager security;
     private PathnetPatientLinkService service;
+    private LoggedInInfo info;
 
     @BeforeEach
     void prepareRequest() {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        LoggedInInfo info = mock(LoggedInInfo.class);
+        request.setParameter("revision_3", "visible-revision");
+        info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = createAndRegisterMock(SecurityInfoManager.class);
@@ -89,7 +91,7 @@ class ViewLabBcIndex2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("pid", "3");
         request.setParameter("demo_id", "42");
         assertThat(execute()).isEqualTo("success");
-        verify(service).linkAll(List.of(new Selection(3, 42)), "999998");
+        verify(service).linkAll(List.of(new Selection(3, 42, "visible-revision")), info);
     }
 
     @Test
@@ -97,7 +99,7 @@ class ViewLabBcIndex2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("chk", "3");
         assertThat(execute()).isEqualTo("success");
-        verify(service).linkAll(List.of(new Selection(3, null)), "999998");
+        verify(service).linkAll(List.of(new Selection(3, null, "visible-revision")), info);
     }
 
     @Test

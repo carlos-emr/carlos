@@ -49,6 +49,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -360,6 +361,65 @@ class FactoryUnitTest extends CarlosUnitTestBase {
         @Override
         public void init(String body) throws ca.uhn.hl7v2.HL7Exception {
             throw new ca.uhn.hl7v2.HL7Exception("Synthetic handler initialization failed");
+        }
+    }
+
+    public static class ConfiguredDynacareHandler extends GDMLHandler {
+        private boolean initialized;
+
+        @Override
+        public void init(String body) throws ca.uhn.hl7v2.HL7Exception {
+            if (body.contains("|LOCAL-UNSUPPORTED|")) {
+                throw new ca.uhn.hl7v2.HL7Exception("Report unsupported by this configured parser");
+            }
+            try {
+                super.init(body);
+            } catch (ca.uhn.hl7v2.HL7Exception failure) {
+                throw new ca.uhn.hl7v2.HL7Exception("Configured parser could not read its report", failure);
+            }
+            initialized = true;
+        }
+    }
+
+    @Test
+    void shouldCallConfiguredDynacareInitializer_andUseOnlyTheCurrentStoredReportId(@TempDir Path directory) throws Exception {
+        String body = String.join("\r",
+                "MSH|^~\\&|GDML|CARLOSTEST|EMR|CARLOS|20261001101500||ORU^R01|EXT42|P|2.3",
+                "PID||9999999999|ACC42||FAKE^PATIENT||19800102|F",
+                "OBR|1||ACC42|CHEM^Chemistry||20261001100000|20261001100000",
+                "OBX|1|NM|GLU^Glucose||5.2|mmol/L|3.3-7.7|N|||F", "");
+        var history = createAndRegisterMock(Hl7TextInfoDao.class);
+        Hl7TextMessage stored = mock(Hl7TextMessage.class);
+        when(stored.getType()).thenReturn("GDML");
+        when(stored.getId()).thenReturn(42);
+        when(stored.getBase64EncodedeMessage()).thenReturn(
+                Base64.getEncoder().encodeToString(body.getBytes(StandardCharsets.UTF_8)));
+        Path override = directory.resolve("handlers.xml");
+        Files.writeString(override, "<handlers><handler name='GDML' className='"
+                + ConfiguredDynacareHandler.class.getName() + "'/></handlers>");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+
+            var incoming = (ConfiguredDynacareHandler) Factory.getHandler("GDML", body);
+            var selected = (ConfiguredDynacareHandler) Factory.getHandler(stored);
+            assertThat(incoming.initialized).as("incoming report").isTrue();
+            assertThat(selected.initialized).as("stored report").isTrue();
+            verify(history).findGdmlHistory("ACC42", "CARLOSTEST", "9999999999", 42);
+            selected.init(body);
+            verify(history, times(2)).findGdmlHistory("ACC42", "CARLOSTEST", "9999999999", null);
+
+            assertThat(Factory.getHandler("GDML", body.replace("|EXT42|", "|LOCAL-UNSUPPORTED|")))
+                    .isExactlyInstanceOf(DefaultGenericHandler.class);
+            var unreadable = new Hl7TextInfoDao.GdmlDelivery(
+                    Base64.getEncoder().encodeToString("unreadable synthetic report".getBytes(StandardCharsets.UTF_8)),
+                    "2026-10-01 10:00:00");
+            when(history.findGdmlHistory("ACC42", "CARLOSTEST", "9999999999", 42))
+                    .thenReturn(List.of(unreadable))
+                    .thenThrow(new IllegalStateException("Synthetic history lookup failure"));
+            assertThat(Factory.getHandler(stored)).as("unreadable historical delivery").isNull();
+            assertThat(Factory.getHandler(stored)).as("unavailable correction history").isNull();
         }
     }
 

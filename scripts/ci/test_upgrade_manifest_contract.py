@@ -30,26 +30,26 @@ class UpgradeManifestContractTest(unittest.TestCase):
     def test_schema_format_one_cannot_qualify_the_billing_helper_manifest(self):
         self.check({'kind': 'o19map-schema', 'format': 1}, 'o19map_schema', 1)
 
-    def test_schema_format_four_does_not_change_other_envelopes(self):
+    def test_schema_format_five_does_not_change_other_envelopes(self):
         for name, kind in [('o19map_props', 'o19map-props'), ('o19_preflight', 'o19-preflight')]:
             with self.subTest(manifest=name):
-                self.check({'kind': kind, 'format': 4}, name, 1)
+                self.check({'kind': kind, 'format': 5}, name, 1)
 
     def test_boolean_string_float_and_missing_formats_cannot_qualify(self):
-        for value in [True, False, '1', '2', '4', 1.0, 2.0, 4.0, None]:
+        for value in [True, False, '1', '2', '5', 1.0, 2.0, 5.0, None]:
             for name, kind in [('o19map_schema', 'o19map-schema'), ('o19map_props', 'o19map-props')]:
                 with self.subTest(value=value, manifest=name):
                     self.check({'kind': kind, 'format': value}, name, 1)
 
     def test_unknown_formats_cannot_qualify(self):
-        for value in [-1, 0, 2, 3, 5]:
+        for value in [-1, 0, 2, 3, 4, 6]:
             with self.subTest(value=value):
                 self.check({'kind': 'o19map-schema', 'format': value}, 'o19map_schema', 1)
 
     def test_wrong_or_missing_kind_cannot_substitute_another_manifest(self):
         for kind in ['o19map-props', 'o19-preflight', '', None]:
             with self.subTest(kind=kind):
-                self.check({'kind': kind, 'format': 4}, 'o19map_schema', 1)
+                self.check({'kind': kind, 'format': 5}, 'o19map_schema', 1)
 
     def test_nonobject_malformed_and_missing_files_cannot_qualify(self):
         for value in [[], None, 2, 'manifest']:
@@ -61,4 +61,4 @@ class UpgradeManifestContractTest(unittest.TestCase):
         self.assertIsNotNone(verify_manifest(self.path, 'o19map_schema.json'))
 
     def test_unknown_manifest_name_cannot_qualify(self):
-        self.check({'kind': 'o19map-schema', 'format': 4}, 'unregistered', 1)
+        self.check({'kind': 'o19map-schema', 'format': 5}, 'unregistered', 1)

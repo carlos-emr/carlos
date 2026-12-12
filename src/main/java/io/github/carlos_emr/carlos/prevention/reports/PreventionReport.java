@@ -48,5 +48,8 @@ public interface PreventionReport {
      */
     String UNREADABLE_COUNT = "unreadable";
 
+    /** Affected patients retain their dose history, while eligibility, billing and cohort rates await review. */
+    String ELIGIBILITY_REVIEW_COUNT = "eligibilityReviewPatients";
+
     public Hashtable runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate);
 }

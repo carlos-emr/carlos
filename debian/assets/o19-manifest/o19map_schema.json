@@ -1,8 +1,8 @@
 {
- "format": 4,
+ "format": 5,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+78696d04",
+ "SCHEMA_MAP_VERSION": "o19map-9+0131dee7",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -2483,8 +2483,12 @@
     "newsletter",
     "anonymous",
     "lastUpdateUser",
-    "lastUpdateDate"
+    "lastUpdateDate",
+    "program_id"
    ],
+   "value_exprs": {
+    "program_id": "0"
+   },
    "charset_scan": [
     "last_name",
     "first_name",
@@ -14516,7 +14520,8 @@
    "gender",
    "pref_name",
    "cds_identity_hin",
-   "cds_identity_issuer"
+   "cds_identity_issuer",
+   "program_id"
   ],
   "demographicArchive": [
    "id",
@@ -22821,7 +22826,8 @@
    "sub_decision_maker",
    "emergency_contact",
    "notes",
-   "deleted"
+   "deleted",
+   "reciprocal_pair_id"
   ],
   "remoteAttachments": [
    "id",
@@ -25476,7 +25482,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+27d13409",
+   "SCHEMA_MAP_VERSION": "o19map-9+2ef3b4d0",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27928,8 +27934,12 @@
       "newsletter",
       "anonymous",
       "lastUpdateUser",
-      "lastUpdateDate"
+      "lastUpdateDate",
+      "program_id"
      ],
+     "value_exprs": {
+      "program_id": "0"
+     },
      "charset_scan": [
       "last_name",
       "first_name",
@@ -45244,7 +45254,8 @@
      "gender",
      "pref_name",
      "cds_identity_hin",
-     "cds_identity_issuer"
+     "cds_identity_issuer",
+     "program_id"
     ],
     "demographicArchive": [
      "id",
@@ -57687,7 +57698,8 @@
      "sub_decision_maker",
      "emergency_contact",
      "notes",
-     "deleted"
+     "deleted",
+     "reciprocal_pair_id"
     ],
     "remoteAttachments": [
      "id",

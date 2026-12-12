@@ -40,15 +40,19 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,6 +68,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -85,6 +90,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -121,8 +127,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
             }
 
         } else if ("unmerge".equals(action)) {
-            if (!records.isEmpty()
-                    && Boolean.TRUE.equals(transactions.execute(status -> unmergeRecords(dmDAO, loggedInInfo, records)))) {
+            if (!records.isEmpty() && unmergeRecords(dmDAO, loggedInInfo, records)) {
                 outcome = "successUnMerge";
             } else {
                 logger.warn("Rejected demographic unmerge: selection is empty or a selected patient is missing or has no active merge");
@@ -154,18 +159,29 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         if (recordIds.stream().anyMatch(id -> id <= 0)) {
             return false;
         }
-        for (Integer id : recordIds.stream().sorted().toList()) {
-            if (!demographicDao.lockForMerge(id)) {
-                return false;
-            }
-        }
-        if (recordIds.stream().anyMatch(id -> !dmDAO.isMergedSource(id))) {
-            return false;
-        }
+        Map<Integer, Map<Integer, Integer>> selectedLinks = new HashMap<>();
+        Set<Integer> participants = new TreeSet<>(recordIds);
         for (Integer id : recordIds) {
-            dmDAO.UnMerge(loggedInInfo, id.toString(), loggedInInfo.getLoggedInProviderNo());
+            requirePatientWrite(loggedInInfo, id);
+            // Discover the full set of patients to lock before the mutation transaction.
+            Map<Integer, Integer> links = dmDAO.activeMergeParents(id);
+            if (links.isEmpty() || links.values().stream().anyMatch(parent -> parent <= 0)) return false;
+            selectedLinks.put(id, links);
+            participants.addAll(links.values());
         }
-        return true;
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            for (Integer patient : participants) {
+                if (!demographicDao.lockForMerge(patient)) return false;
+            }
+            for (Integer patient : participants) requirePatientWrite(loggedInInfo, patient);
+            for (Integer id : recordIds) {
+                if (!selectedLinks.get(id).equals(dmDAO.activeMergeParents(id))) return false;
+            }
+            for (Integer id : recordIds) {
+                dmDAO.UnMerge(loggedInInfo, id.toString(), loggedInInfo.getLoggedInProviderNo());
+            }
+            return true;
+        }));
     }
 
     /**
@@ -188,12 +204,13 @@ public class DemographicMergeRecord2Action extends ActionSupport {
             if (recordIds.size() < 2 || !recordIds.contains(headId) || recordIds.stream().anyMatch(id -> id <= 0)) {
                 return false;
             }
-            // Lock the whole selection before any non-locking read establishes a repeatable-read snapshot.
+            // Serialize merge and unmerge changes for the affected patients.
             for (Integer id : recordIds.stream().sorted().toList()) {
                 if (!demographicDao.lockForMerge(id)) {
                     return false;
                 }
             }
+            for (Integer id : recordIds) requirePatientWrite(loggedInInfo, id);
             // Check the entire batch before adding a link or a chart privilege.
             if (recordIds.stream().anyMatch(id -> dmDAO.isMergedSource(id)
                     || (!id.equals(headId) && dmDAO.hasMergedChildren(id)))) {
@@ -208,5 +225,9 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         } catch (NumberFormatException _) {
             return false;
         }
+    }
+
+    private void requirePatientWrite(LoggedInInfo login, Integer patient) {
+        PatientRecordAccess.require(securityInfoManager, login, patient.toString(), "_demographic", "w");
     }
 }

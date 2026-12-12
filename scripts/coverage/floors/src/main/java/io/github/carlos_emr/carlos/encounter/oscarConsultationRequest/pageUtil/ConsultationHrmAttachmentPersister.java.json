@@ -3,10 +3,23 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmAttachmentPersister.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.05882352941177,
-    "instructions": 92.65536723163842,
-    "branches": 78.57142857142857,
-    "sourceBlob": "c6573c0ba670f4a657bdadf840476b6836ff0ff3"
+    "lines": 97.36842105263158,
+    "instructions": 93.47826086956522,
+    "branches": 81.57894736842105,
+    "missedLines": [
+      69
+    ],
+    "missedBranchLines": [
+      67,
+      68,
+      78,
+      82,
+      83,
+      85,
+      86
+    ],
+    "executableLines": 38,
+    "sourceBlob": "da46e7c0d645ba579c8eb74d09270a764b36817f"
   },
-  "evidenceSha256": "62f6e1e688bb5776742c716ff8f3a81c6d96015c28f9368008a7c1b9e4ee3439"
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
 }

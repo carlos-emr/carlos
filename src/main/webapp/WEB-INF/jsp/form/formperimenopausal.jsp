@@ -317,7 +317,7 @@
                     <table class="TableWithBorder" width="100%">
                         <tr>
                             <td width="50%">Name: <input type="hidden" name="pName"
-                                                         value="<%=props.getProperty("pName", "")%>"/> <%=props.getProperty("pName", "")%>
+                                                         value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= props.getProperty("pName", "") %>' context="html"/>
                             </td>
                             <td width="25%">Age at Menopause: <input type="text"
                                                                      name="ageMenopause" size="3"

@@ -143,6 +143,10 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
             return issues.length == 1 && "501".equals(issues[0])
                     ? List.of(cppShown, cppArchived, cppHidden, cppLocked) : List.of();
         });
+        org.mockito.Mockito.lenient().when(notes.filterNotes(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyCollection(),
+                org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenAnswer(call -> new java.util.ArrayList<CaseManagementNote>(call.getArgument(2)));
         CaseManagementNoteExt hideCpp = new CaseManagementNoteExt();
         hideCpp.setNoteId(cppHidden.getId());
         hideCpp.setKeyVal(CaseManagementNoteExt.HIDECPP);

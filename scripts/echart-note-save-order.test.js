@@ -369,7 +369,9 @@ for (const values of [['1', '12', '2', '34'], ['', '', '', '']]) {
           'native full-form serialization submits exactly one current duration');
       });
       assert.equal(h.context.noteIssuesChanged, false);
-      assert.deepEqual(h.events, [['release lock', '101'], ['clear timer', 41], ['delete draft']]);
+      const expected = [['release lock', '101'], ['clear timer', 41]];
+      if (!saving) expected.push(['delete draft']);
+      assert.deepEqual(h.events, expected);
     });
   }
 }

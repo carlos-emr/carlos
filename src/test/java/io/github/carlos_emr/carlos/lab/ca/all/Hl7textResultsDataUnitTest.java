@@ -720,12 +720,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 sent.replace("ORU^R01", "ORU^R03"), sent.replace("19800102", "19800103"))) {
             assertThat(ontarioIdentity(changed)).isNotEqualTo(ontarioIdentity(sent));
         }
-        assertThatThrownBy(() -> Hl7textResultsData.ontarioReportIdentity("A"))
+        assertThatThrownBy(() -> Hl7textResultsData.storedReportIdentity("A"))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     private static String ontarioIdentity(String message) {
-        return Hl7textResultsData.ontarioReportIdentity(
+        return Hl7textResultsData.storedReportIdentity(
                 java.util.Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.UTF_8)));
     }
 

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
@@ -126,6 +127,29 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void closeConstructionMocks() {
         measurementTypeLookups.close();
         importMeasurementTypes.close();
+    }
+
+    @Test
+    void shouldFlagEitherElevatedBloodPressureComponent_onTheShippedHypertensionFlowsheet() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        var sheet = parse(readShippedFlowsheet("omdHypertensionFlowsheet.xml"));
+        assertThat(sheet.getFlowSheetItem("BP").getRuleBase()).isNotNull();
+        assertThat(sheet.getIndicatorColour("HIGH")).isEqualTo("orange");
+        for (String value : new String[]{"141/80", "120/91", "141/91", "141/90", "140/91", "170/", "/105"}) {
+            assertThat(indicationFor(sheet, value)).as(value).isEqualTo("HIGH");
+        }
+        for (String value : new String[]{"139/89", "140/90", "140/80", "120/90", "120/", "/80", "", null}) {
+            assertThat(indicationFor(sheet, value)).as(value).isNull();
+        }
+    }
+
+    private static String indicationFor(MeasurementFlowSheet sheet, String value) {
+        var measurement = new EctMeasurementsDataBean();
+        measurement.setDemo("1001");
+        measurement.setType("BP");
+        measurement.setDataField(value);
+        sheet.runRulesForMeasurement(null, measurement);
+        return measurement.getIndicationColour();
     }
 
     @Test

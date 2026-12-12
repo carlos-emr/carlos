@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -30,7 +29,6 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -124,25 +122,23 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
         var manager=mock(CaseManagementManager.class);when(manager.isClientInProgramDomain(eq("999998"),anyString())).thenReturn(true);
         when(manager.getNote(source.getId().toString())).thenReturn(source);
         when(manager.filterNotes(eq(login),eq("999998"),anyCollection(),eq("7"))).thenReturn(List.of(source));
-        var admissions=mock(AdmissionManager.class);var admitted=new ArrayList<Admission>();
-        for(int patient:List.of(202,303)){var row=new Admission();row.setClientId(patient);row.setProgramId(7);admitted.add(row);}
-        when(admissions.getCurrentAdmissionsByProgramId("7")).thenAnswer(call->{
+        var demographics=mock(DemographicDao.class);
+        when(demographics.getDemographicNosByProvider("999998", true)).thenAnswer(call->{
             if(label.get()!=null&&TransactionSynchronizationManager.isActualTransactionActive())events.add(label.get()+":enrolled");
-            return admitted;
+            return List.of(202, 303);
         });
-        var demographics=mock(DemographicDao.class);when(demographics.getDemographic(anyString())).thenAnswer(call->{
+        when(demographics.getDemographic(anyString())).thenAnswer(call->{
             var value=new Demographic();value.setDemographicNo(Integer.parseInt(call.getArgument(0)));value.setLastName("Synthetic recipient");return value;
         });
         var executor=Executors.newFixedThreadPool(2);
         List<Future<Result>> futures=new ArrayList<>();
-        Object oldGroups,oldAdmissions,oldDemographics;
+        Object oldGroups,oldDemographics;
         try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)){
             beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
-            beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
             beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
-            oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");oldAdmissions=ReflectionTestUtils.getField(GroupNoteAction.class,"admissionManager");oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
+            oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
         }
-        ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",admissions);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
+        ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
         try {
             List<?> notesBefore=entityManager.createNativeQuery("SELECT * FROM casemgmt_note WHERE note_id IN (:a,:b) ORDER BY note_id")
                     .setParameter("a",source.getId()).setParameter("b",bystander.getId()).getResultList();
@@ -157,7 +153,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 String key=ChartProgramContext.formKey(request,"1");request.getSession().setAttribute(key,form);
                 try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)){
                     beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-                    beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
+                    beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
                     beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                     servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
                     assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");return new Result(request,key,form);
@@ -178,7 +174,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
             assertThat(allRows).hasSize(clearSecond?1:2).allMatch(row->!row.isAnonymous());
             assertThat(allRows.getFirst().getDemographicNo()).isEqualTo(202);assertThat(allRows.getFirst().isActive()).isFalse();
             if(!clearSecond){assertThat(allRows.getLast().getDemographicNo()).isEqualTo(303);assertThat(allRows.getLast().isActive()).isTrue();}
-            assertThat(yAttemptedLock).isTrue();assertThat(secondReadWhileFirstHeld).as("Second transaction cannot query its plan/admissions before the first commits").isFalse();
+            assertThat(yAttemptedLock).isTrue();assertThat(secondReadWhileFirstHeld).as("Second transaction cannot query its recipient roster before the first commits").isFalse();
             assertThat(events.indexOf("X:locked")).isLessThan(events.indexOf("X:enrolled"));assertThat(events.indexOf("Y:locked")).isLessThan(events.indexOf("Y:enrolled"));
             assertThat(sessions).hasSize(2);assertThat(sessions.get("X")).isNotEqualTo(sessions.get("Y"));
             assertThat(entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE noteId=:id ORDER BY id").setParameter("id",bystander.getId().intValue()).getResultList()).usingRecursiveComparison().isEqualTo(bystanderBefore);
@@ -192,7 +188,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
         } finally {
             xRelease.countDown();yRelease.countDown();executor.shutdown();
             if(!executor.awaitTermination(30,TimeUnit.SECONDS)){executor.shutdownNow();assertThat(executor.awaitTermination(10,TimeUnit.SECONDS)).as("All writers terminate before fixture cleanup").isTrue();}
-            ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",oldAdmissions);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
+            ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
             transaction.executeWithoutResult(status->{
                 entityManager.createNativeQuery("DELETE FROM GroupNoteLink WHERE noteId IN (:a,:b)").setParameter("a",source.getId().intValue()).setParameter("b",bystander.getId().intValue()).executeUpdate();
                 entityManager.createNativeQuery("DELETE FROM casemgmt_note WHERE note_id IN (:a,:b)").setParameter("a",source.getId()).setParameter("b",bystander.getId()).executeUpdate();

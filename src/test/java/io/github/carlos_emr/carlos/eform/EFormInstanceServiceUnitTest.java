@@ -56,6 +56,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -845,22 +846,29 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        @Test
+        @ParameterizedTest
+        @CsvSource({"false, 0", "true, 10016"})
         @DisplayName("should run the template's chart writes once with effective nonblank values including untouched defaults")
-        void shouldRunTemplateChartWrites_withSavedFdidAndProgram() {
+        void shouldRunTemplateChartWrites_withSavedFdidAndProgram(boolean programsEnabled, String expectedProgram) {
+            var config = mock(CarlosProperties.class);
+            when(config.isProgramsEnabled()).thenReturn(programsEnabled);
             when(ectProgramManager.getProgramBeans("999998", null)).thenReturn(
                     List.of(new io.github.carlos_emr.carlos.util.LabelValueBean("Clinic", "10016")));
             when(ectProgramManager.getDefaultProgramId("999998")).thenReturn(10016);
 
-            try (org.mockito.MockedStatic<EFormUtil> util = org.mockito.Mockito.mockStatic(EFormUtil.class,
-                    org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            try (var properties = org.mockito.Mockito.mockStatic(CarlosProperties.class);
+                    var util = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                properties.when(CarlosProperties::getInstance).thenReturn(config);
                 service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("bp", "120/80", "note", ""), CONTEXT);
 
                 ArgumentCaptor<ArrayList<String>> names = ArgumentCaptor.forClass(ArrayList.class);
                 ArgumentCaptor<ArrayList<String>> values = ArgumentCaptor.forClass(ArrayList.class);
                 util.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), values.capture(),
                         any(io.github.carlos_emr.carlos.eform.data.EForm.class), eq(String.valueOf(SAVED_FDID)),
-                        eq("10016"), eq(CONTEXT)), times(1));
+                        eq(expectedProgram), eq(CONTEXT)), times(1));
+                if (!programsEnabled) {
+                    verifyNoInteractions(ectProgramManager);
+                }
                 // Submitted values plus untouched nonblank template defaults reach chart writes,
                 // while the explicitly cleared note stays absent.
                 Map<String, String> chartMap = new LinkedHashMap<>();

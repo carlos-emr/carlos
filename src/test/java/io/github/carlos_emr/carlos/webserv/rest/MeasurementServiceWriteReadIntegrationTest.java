@@ -152,6 +152,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
         MeasurementManagerImpl manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         ReflectionTestUtils.setField(manager, "demographicDao", demographicDao);
         ReflectionTestUtils.setField(manager, "measurementsDeletedDao", getBean(MeasurementsDeletedDao.class));
         ReflectionTestUtils.setField(manager, "measurementsExtDao", getBean(MeasurementsExtDao.class));

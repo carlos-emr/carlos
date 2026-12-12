@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-9+e0de1e1e",
+ "PROPS_MAP_VERSION": "o19map-9+10548df8",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -603,7 +603,7 @@
    "d": "deploy-owned"
   },
   "FILTER_ON_FACILITY": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "FIRST_NATIONS_MODULE": {
    "d": "carry"
@@ -1142,7 +1142,7 @@
    "d": "dropped-flag"
   },
   "program": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "project_home": {
    "d": "deploy-owned"

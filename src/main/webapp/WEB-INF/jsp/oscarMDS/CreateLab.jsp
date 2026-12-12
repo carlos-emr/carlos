@@ -46,6 +46,10 @@
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<c:if test="${requestScope.submittedLabRows ne null}">
+    <c:set var="submittedLab" value="${param}" scope="request"/>
+</c:if>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="oscarMDS.createLab.confirmSave" var="confirmSaveMsg"/>
@@ -150,35 +154,39 @@
             });
         });
 
+        var pendingTestRows = 0;
+
+        function updateTestCount() {
+            var count = jQuery("#test_container").children("[id^='test_']").length;
+            jQuery("#test_num").val(count);
+            jQuery("#emptyTestsNotice").prop('hidden', count > 0);
+            jQuery('form[name="testForm"] :submit').prop('disabled', count === 0 || pendingTestRows > 0);
+        }
+
         function addTest() {
-            var count = Number(jQuery("#test_num").val() || 0);
-            var nextId = Number(jQuery("#next_test_id").val() || 0) + 1;
+            var nextId = Number(jQuery("#next_test_id").val()) + 1;
             jQuery("#next_test_id").val(nextId);
-            jQuery("#test_num").val(count + 1);
+            pendingTestRows++;
+            updateTestCount();
             jQuery.ajax({
                 url: '<%=request.getContextPath()%>/oscarMDS/ViewCreateLabTest?id=' + nextId,
-                async: true,
                 success: function (data) {
                     jQuery("#test_container").append(data);
-                    jQuery('form[name="testForm"] :submit').prop('disabled', false);
+                    jQuery("#testLoadError").prop('hidden', document.getElementById("test_" + nextId) !== null);
+                },
+                error: function () {
+                    jQuery("#testLoadError").prop('hidden', false);
+                },
+                complete: function () {
+                    pendingTestRows--;
+                    updateTestCount();
                 }
             });
         }
 
         function deleteTest(id) {
-            var testId = jQuery("input[name='test_" + id + ".id']").val();
-            var hiddenInput = jQuery("<input>").attr({
-                type: "hidden",
-                name: "test.delete",
-                value: testId
-            });
-            jQuery("form[name='testForm']").append(hiddenInput);
             jQuery("#test_" + id).remove();
-            var count = Math.max(0, Number(jQuery("#test_num").val() || 0) - 1);
-            jQuery("#test_num").val(count);
-            if (count < 1) {
-                jQuery('form[name="testForm"] :submit').prop('disabled', true);
-            }
+            updateTestCount();
         }
 
         function confirmSave() {
@@ -242,18 +250,18 @@
                             <label class="form-label" for="labname"><fmt:message key="oscarMDS.createLab.labName"/></label>
                             <select name="labname" id="labname" class="form-select">
                                 <option value="MDS">MDS</option>
-                                <option value="CML">CML</option>
-                                <option value="GDML">GDML</option>
+                                <option value="CML"${submittedLab.labname eq 'CML' ? ' selected' : ''}>CML</option>
+                                <option value="GDML"${submittedLab.labname eq 'GDML' ? ' selected' : ''}>GDML</option>
                             </select>
                         </div>
                         <div class="mb-2">
                             <label class="form-label" for="accession"><fmt:message key="oscarMDS.createLab.accession"/></label>
-                            <input type="text" class="form-control" name="accession" id="accession"/>
+                            <input type="text" class="form-control" name="accession" id="accession" value="${carlos:forHtmlAttribute(submittedLab.accession)}"/>
                         </div>
                         <div class="mb-2">
                             <label class="form-label" for="lab_req_date"><span class="text-danger" aria-hidden="true">*</span> <fmt:message key="oscarMDS.createLab.labReqDate"/></label>
                             <div class="input-group has-validation">
-                                <input type="text" class="form-control" name="lab_req_date" id="lab_req_date" required>
+                                <input type="text" class="form-control" name="lab_req_date" id="lab_req_date" value="${carlos:forHtmlAttribute(submittedLab.lab_req_date)}" required>
                                 <img src="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/images/cal.gif" id="lab_req_date_cal" class="input-group-text" style="cursor:pointer;">
                                 <div class="invalid-feedback"><fmt:message key="oscarMDS.createLab.validation.labReqDate"/></div>
                             </div>
@@ -269,19 +277,19 @@
                     <div class="card-body">
                         <div class="mb-2">
                             <label class="form-label" for="billingNo"><fmt:message key="oscarMDS.createLab.billingNum"/></label>
-                            <input type="text" class="form-control" name="billingNo" id="billingNo"/>
+                            <input type="text" class="form-control" name="billingNo" id="billingNo" value="${carlos:forHtmlAttribute(submittedLab.billingNo)}"/>
                         </div>
                         <div class="mb-2">
                             <label class="form-label" for="pLastname"><fmt:message key="oscarMDS.createLab.lastname"/></label>
-                            <input type="text" class="form-control" name="pLastname" id="pLastname"/>
+                            <input type="text" class="form-control" name="pLastname" id="pLastname" value="${carlos:forHtmlAttribute(submittedLab.pLastname)}"/>
                         </div>
                         <div class="mb-2">
                             <label class="form-label" for="pFirstname"><fmt:message key="oscarMDS.createLab.firstname"/></label>
-                            <input type="text" class="form-control" name="pFirstname" id="pFirstname"/>
+                            <input type="text" class="form-control" name="pFirstname" id="pFirstname" value="${carlos:forHtmlAttribute(submittedLab.pFirstname)}"/>
                         </div>
                         <div class="mb-2">
                             <label class="form-label" for="cc"><fmt:message key="oscarMDS.createLab.cc"/></label>
-                            <input type="text" class="form-control" name="cc" id="cc"/>
+                            <input type="text" class="form-control" name="cc" id="cc" value="${carlos:forHtmlAttribute(submittedLab.cc)}"/>
                         </div>
                     </div>
                 </div>
@@ -295,18 +303,18 @@
                 <div class="row mb-2">
                     <div class="col-md-4">
                         <label class="form-label" for="lastname"><span class="text-danger" aria-hidden="true">*</span> <fmt:message key="oscarMDS.createLab.lastname"/></label>
-                        <input type="text" class="form-control" name="lastname" id="lastname" required>
+                        <input type="text" class="form-control" name="lastname" id="lastname" value="${carlos:forHtmlAttribute(submittedLab.lastname)}" required>
                         <div class="invalid-feedback"><fmt:message key="oscarMDS.createLab.validation.lastname"/></div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="firstname"><fmt:message key="oscarMDS.createLab.firstname"/></label>
-                        <input type="text" class="form-control" name="firstname" id="firstname"/>
+                        <input type="text" class="form-control" name="firstname" id="firstname" value="${carlos:forHtmlAttribute(submittedLab.firstname)}"/>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="sex"><fmt:message key="oscarMDS.createLab.sex"/></label>
                         <select name="sex" id="sex" class="form-select">
                             <option value="M"><fmt:message key="oscarMDS.createLab.male"/></option>
-                            <option value="F"><fmt:message key="oscarMDS.createLab.female"/></option>
+                            <option value="F"${submittedLab.sex eq 'F' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.female"/></option>
                         </select>
                     </div>
                 </div>
@@ -314,18 +322,18 @@
                     <div class="col-md-4">
                         <label class="form-label" for="dob"><span class="text-danger" aria-hidden="true">*</span> <fmt:message key="oscarMDS.createLab.dob"/></label>
                         <div class="input-group has-validation">
-                            <input type="text" class="form-control" required name="dob" id="dob"/>
+                            <input type="text" class="form-control" required name="dob" id="dob" value="${carlos:forHtmlAttribute(submittedLab.dob)}"/>
                             <img src="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/images/cal.gif" id="dob_cal" class="input-group-text" style="cursor:pointer;">
                             <div class="invalid-feedback"><fmt:message key="oscarMDS.createLab.validation.dob"/></div>
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="hin"><fmt:message key="oscarMDS.createLab.hin"/></label>
-                        <input type="text" class="form-control" name="hin" id="hin"/>
+                        <input type="text" class="form-control" name="hin" id="hin" value="${carlos:forHtmlAttribute(submittedLab.hin)}"/>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="phone"><fmt:message key="oscarMDS.createLab.phone"/></label>
-                        <input type="text" class="form-control" name="phone" id="phone"/>
+                        <input type="text" class="form-control" name="phone" id="phone" value="${carlos:forHtmlAttribute(submittedLab.phone)}"/>
                     </div>
                 </div>
             </div>
@@ -335,9 +343,17 @@
         <div class="card mb-3">
             <div class="card-header fw-bold"><fmt:message key="oscarMDS.createLab.tests"/></div>
             <div class="card-body">
-                <div id="test_container"></div>
+                <div id="test_container">
+                    <c:forEach var="rowId" items="${requestScope.submittedLabRows}">
+                        <c:set var="restoredLabRowId" value="${rowId}" scope="request"/>
+                        <jsp:include page="CreateLabTest.jsp"/>
+                    </c:forEach>
+                    <c:remove var="restoredLabRowId" scope="request"/>
+                </div>
+                <p id="emptyTestsNotice" role="status"><fmt:message key="oscarMDS.createLab.validation.requireTest"/></p>
+                <p id="testLoadError" class="text-danger" role="alert" hidden><fmt:message key="oscarMDS.createLab.validation.loadTest"/></p>
                 <input type="hidden" id="test_num" name="test_num" value="0"/>
-                <input type="hidden" id="next_test_id" value="0"/>
+                <input type="hidden" id="next_test_id" value="${empty lastSubmittedLabRow ? 0 : lastSubmittedLabRow}"/>
                 <a href="#" onclick="addTest(); setUpValidation(); return false;" class="btn btn-success btn-sm mt-2">
                     <fmt:message key="oscarMDS.createLab.addTest"/>
                 </a>
@@ -351,6 +367,7 @@
 </div>
 
 <script>
+    updateTestCount();
     Calendar.setup({
         inputField: "lab_req_date",
         ifFormat: "%Y-%m-%d %H:%M",

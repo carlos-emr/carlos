@@ -385,7 +385,7 @@ test('the run refuses to report success having computed nothing', () => {
   assert.match(SOURCE, /fracture\.refused\.length >= 6 && coronary\.refused\.length >= 7/);
   assert.match(SOURCE, /arithmetic\.length >= 4/);
   assert.match(SOURCE, /await assertRetiredRiskBookmarks\(context, config.baseUrl\)/);
-  assert.match(SOURCE, /\['index.html', 'diabetic.html'\]/);
+  assert.match(SOURCE, /\['index\.html', 'diabetic\.html', 'js\/js\.js'\]/);
   assert.match(SOURCE, /response.status\(\) === 403/);
   assert.ok(FRACTURE_CASES.length >= 5, 'the floor must be reachable');
   // The fracture page refuses INVALID_AGE_CASES plus the below-table age.

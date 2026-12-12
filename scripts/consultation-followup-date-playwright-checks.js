@@ -36,14 +36,15 @@
  *      raise an alert naming the field instead of posting it as "no date"; posted past the control (the field's type switched
  *      to text, as a non-browser client would send it) the server answers 400 before archiving or saving, and the
  *      stored date is unchanged (release/2026.08 parsed it leniently and stored 2 March);
- *   5. closing the window over an unsaved edit changes nothing.
+ *   5. closing the window over an unsaved edit changes nothing;
+ *   6. a stale second session keeps its draft and reopens the committed consultation from the conflict link.
  * The control referral (a second request of the same patient, with its own follow-up date) is unchanged throughout.
  * Fixtures: lib/consultation-referral-fixture.js (FAKE patient, service, consultant, two referrals seeded by SQL). The
  * service and consultant are in the clinic-wide pickers while the run lasts, so the check must not run concurrently
  * with other checks (live wrapper: EXCLUSIVE=1). Cleanup removes every owned row and asserts it gone.
  */
 const h = require('./lib/playwright-harness');
-const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
+const { failureMark, consumeExpectedFailure, openSecondSession } = require('./lib/concurrency-support');
 const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { UPDATED, openConsultationsList, openFromList, ownedReferrals, save } = require('./lib/consultation-referral-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -54,6 +55,7 @@ const STEP = {
   clear: 'clearing Last Follow-up stores no date and reopens empty',
   impossible: 'an impossible date is refused by the form and by the server, and the stored date is kept',
   cancel: 'closing the window over an unsaved edit changes nothing',
+  conflict: 'a second session keeps its entered text when a newer consultation edit has already committed',
 };
 
 /** ISO date a number of days from the server's today (MariaDB CURDATE). */
@@ -66,6 +68,10 @@ async function workflow(s) {
   const controlReason = `${marker} control referral`;
   const controlDate = serverDate(sql, 3);
   const requestId = referrals.seed({ reason });
+  const appointmentLink = sql.value('SELECT COALESCE(MAX(appointment_no),0)+1 FROM appointment');
+  sql.execute(`INSERT INTO consultationRequestExt (requestId,name,value,dateCreated) VALUES
+    (${requestId},'appNo',${h.sqlString(appointmentLink)},CURDATE()),
+    (${requestId},'referralResponse','Received',CURDATE())`);
   const controlId = referrals.seed({ reason: controlReason, followUpDate: controlDate, status: '2' });
   const followUp = () => referrals.field(requestId, 'followUpDate');
   const archivedFollowUps = () => referrals.archived(requestId, ['followUpDate']).map(([date]) => date);
@@ -90,6 +96,10 @@ async function workflow(s) {
   /** The date the reopened referral shows. */
   async function reopenedValue(label) {
     const form = await open(label);
+    h.assert(await form.locator('[name="ext_appNo"]').inputValue() === appointmentLink,
+      'The reopened consultation did not retain its saved appointment link');
+    h.assert(referrals.ext(requestId).referralResponse === 'Received',
+      'An ordinary consultation edit removed the response extension');
     const value = await form.locator('#followUpDate').inputValue();
     await form.close();
     return value;
@@ -178,6 +188,58 @@ async function workflow(s) {
       'Closing the window over an unsaved follow-up date changed the referral');
     h.assert(await reopenedValue('consult-followup-reopen') === first, 'The referral does not reopen with its saved date');
     controlUnchanged();
+  });
+
+  await s.step(STEP.conflict, async () => {
+    const fresh = await open('consult-followup-first-session');
+    const other = await openSecondSession(s, { label: 'consult-followup-second-session', openMaster: false });
+    try {
+      const stale = await other.context.newPage();
+      await stale.goto(fresh.url(), { waitUntil: 'domcontentloaded' });
+      const draft = `${marker} unsaved clinical information`;
+      const entered = stale.locator('[name="clinicalInformation"]');
+      const savedClinicalInfo = await entered.inputValue();
+      await entered.fill(draft);
+      await fresh.locator('#followUpDate').fill(second);
+      await save(fresh, 'update', UPDATED);
+      const archiveCount = archivedFollowUps().length;
+      const mark = failureMark(s.recorder);
+      const alerts = await h.withExpectedDialogs(stale, async () => {
+        const [reply] = await Promise.all([
+          stale.waitForResponse(response => response.request().method() === 'POST'
+            && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation')),
+          stale.waitForEvent('dialog'),
+          clickAndAwaitReload(stale, stale.locator('input[name="update"]'), { label: 'Update the stale consultation' }),
+        ]);
+        h.assert(reply.status() === 409, 'The second session did not receive HTTP 409');
+      });
+      const conflictText = 'This consultation has changed or the form has expired. Your changes were not saved. '
+        + 'Open the current consultation and copy across the changes you still need.';
+      h.assert(alerts.length === 1 && alerts[0].type === 'alert' && alerts[0].text === conflictText,
+        'The second session did not see the expected stale-edit alert');
+      h.assert(await entered.inputValue() === draft, 'The conflict lost the second session\'s entered text');
+      const reopen = stale.getByRole('link', { name: /open current consultation/i });
+      h.assert(await reopen.isVisible(), 'The conflict did not offer the current consultation');
+      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/encounter\/RequestConsultation$/ });
+      h.assert(followUp() === second && archivedFollowUps().length === archiveCount,
+        'The refused update changed the stored consultation or archived another version');
+      const [current] = await Promise.all([other.context.waitForEvent('page', { timeout: 20000 }), reopen.click()]);
+      await current.locator('#EctConsultationFormRequest2Form').waitFor();
+      h.assert(new URL(current.url()).searchParams.get('requestId') === String(requestId)
+        && await current.locator('[name="reasonForConsultation"]').inputValue() === reason,
+      'The conflict link reopened another referral');
+      h.assert(await current.locator('#followUpDate').inputValue() === second
+        && await current.locator('[name="clinicalInformation"]').inputValue() === savedClinicalInfo,
+      'The conflict link did not reopen the latest committed consultation');
+      h.assert(await current.locator('[name="ext_appNo"]').inputValue() === appointmentLink
+        && referrals.ext(requestId).referralResponse === 'Received',
+      'Reopening the current consultation lost its appointment or response extension');
+      h.assert(await entered.inputValue() === draft, 'Opening the current consultation replaced the recoverable draft');
+      controlUnchanged();
+    } finally {
+      await other.context.close();
+      await fresh.close();
+    }
   });
 }
 

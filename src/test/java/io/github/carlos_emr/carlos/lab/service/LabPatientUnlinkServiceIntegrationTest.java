@@ -15,6 +15,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -79,6 +81,8 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
 
     @Autowired PlatformTransactionManager transactions;
     @Autowired LabPatientUnlinkService unlink;
+    @Autowired LabAssignmentReviewService review;
+    @Autowired MrpRoutingService matching;
     @Autowired PatientLabRoutingDao routings;
     @Autowired MeasurementDao measurements;
     @Autowired Hl7TextMessageDao messages;
@@ -136,6 +140,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         var demo = new Demographic();
         demo.setFirstName(firstName);
         demo.setLastName(accession);
+        demo.setPrefName("");
         demo.setYearOfBirth("1980");
         demo.setMonthOfBirth("01");
         demo.setDateOfBirth("02");
@@ -162,6 +167,8 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
                     em.createQuery("delete from MeasurementsDeleted d where d.originalId in ?1").setParameter(1, ids).executeUpdate();
                 }
                 if (!reports.isEmpty()) {
+                    em.createQuery("delete from OscarLog l where l.content='labPatientRouting' and l.contentId in ?1")
+                            .setParameter(1, reports.stream().map(id -> "HL7:" + id).toList()).executeUpdate();
                     em.createQuery("delete from OscarLog l where l.content=?1 and l.contentId in ?2")
                             .setParameter(1, LogConst.CON_HL7_LAB)
                             .setParameter(2, reports.stream().map(String::valueOf).toList()).executeUpdate();
@@ -207,10 +214,15 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
 
     /** Stores, files and routes a report to a patient in the order {@code MessageUploader} does. */
     private int ingest(int patient, String... observations) {
+        return routeReport(patient, true, observations);
+    }
+
+    private int routeReport(int patient, boolean fileReadings, String... observations) {
         return tx.execute(transaction -> {
             String text = body(observations);
             Hl7TextMessage message = new Hl7TextMessage();
             message.setType(TYPE);
+            message.setServiceName("Synthetic lab");
             message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
             messages.persist(message);
             int report = message.getId();
@@ -220,6 +232,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
             var info = new Hl7TextInfo();
             info.setLabNumber(report);
             info.setAccessionNumber(accession);
+            info.setHealthNumber(handler.getHealthNum());
             info.setFirstName(handler.getFirstName());
             info.setLastName(handler.getLastName());
             info.setObrDate("2026-03-10 08:00:00");
@@ -227,7 +240,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
             info.setSendingFacility(handler.getPatientLocation());
             info.setFinalResultCount(handler.getOBXFinalResultCount());
             infos.persist(info);
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
+            if (fileReadings) Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
             routings.persist(new PatientLabRouting(report, "HL7", patient));
             return report;
         });
@@ -246,14 +259,44 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
                 .setParameter(1, patient).getResultList());
     }
 
+    private String revision(int report) {
+        return review.hl7Revision(report);
+    }
+
     private List<Integer> routedTo(int report) {
         return tx.execute(status -> routings.findByLabNoAndLabType(report, "HL7").stream().map(PatientLabRouting::getDemographicNo).toList());
     }
 
     private List<OscarLog> audit(String action) {
         return tx.execute(status -> em.createQuery("select l from OscarLog l where l.action=?1 and l.content in ?2", OscarLog.class)
-                .setParameter(1, action).setParameter(2, List.of(LogConst.CON_HL7_LAB, LogConst.CON_MEASUREMENT)).getResultList()
+                .setParameter(1, action).setParameter(2, List.of(LogConst.CON_HL7_LAB, LogConst.CON_MEASUREMENT, "labPatientRouting")).getResultList()
                 .stream().filter(row -> row.getProviderNo() != null && row.getProviderNo().equals("880011")).toList());
+    }
+
+    @Test
+    void shouldRequireFreshReviewWhenFilingAddsReadingsWithoutUpdatingThePatientRoute() {
+        int report = routeReport(wrongPatient, false, "7010=5.1:F");
+        String opened = review.review(report, "HL7", actor).selected().revision();
+        assertThat(revision(report)).isEqualTo(opened);
+        tx.executeWithoutResult(status -> Hl7textResultsData.populateMeasurementsTable(
+                Integer.toString(report), Integer.toString(wrongPatient)));
+        assertThat(filed(wrongPatient)).containsExactly("5.1");
+
+        assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", opened))
+                .isInstanceOf(LabAssignmentReviewService.Changed.class);
+        assertThatThrownBy(() -> matching.matchSelectedPatientLab(Integer.toString(report),
+                "HL7", rightPatient, opened, actor)).isInstanceOf(LabAssignmentReviewService.Changed.class);
+        assertThat(routedTo(report)).containsExactly(wrongPatient);
+        assertThat(filed(wrongPatient)).containsExactly("5.1");
+        assertThat(filed(rightPatient)).isEmpty();
+        assertThat(archived(wrongPatient)).isEmpty();
+        assertThat(audit(LogConst.UNLINK)).isEmpty();
+        assertThat(audit("match patient")).isEmpty();
+
+        String reopened = review.review(report, "HL7", actor).selected().revision();
+        assertThat(reopened).isNotEqualTo(opened).isEqualTo(revision(report));
+        assertThat(unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", reopened)
+                .archivedMeasurements()).isEqualTo(1);
     }
 
     @Test
@@ -263,7 +306,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         List<Integer> readings = filedIds(wrongPatient);
         assertThat(filed(wrongPatient)).containsExactly("5.1", "6.2");
 
-        LabPatientUnlinkService.Result result = unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10");
+        LabPatientUnlinkService.Result result = unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", revision(report));
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(true, wrongPatient, 2));
         assertThat(filed(wrongPatient)).isEmpty();
@@ -289,7 +332,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("should file the readings for the right patient when the unlinked report is matched again")
     void shouldFileReadingsForRightPatient_whenUnlinkedReportIsMatchedAgain() {
         int report = ingest(wrongPatient, "7010=5.1:F", "7020=6.2:F");
-        unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10");
+        unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", revision(report));
 
         Boolean matched = tx.execute(status -> CommonLabResultData.updatePatientLabRouting(
                 Integer.toString(report), Integer.toString(rightPatient), "HL7"));
@@ -305,6 +348,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("should leave the readings and the routing unchanged when an archive audit row cannot be written")
     void shouldLeaveChartUnchanged_whenArchiveAuditCannotBeWritten() {
         int report = ingest(wrongPatient, "7010=5.1:F", "7020=6.2:F");
+        String requestedRevision = revision(report);
         OscarLogDao failing = mock(OscarLogDao.class);
         doAnswer(call -> {
             OscarLog event = call.getArgument(0);
@@ -314,8 +358,9 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         }).when(failing).persist(any());
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", failing);
 
-        assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10"))
-                .isInstanceOf(PersistenceException.class);
+        assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", requestedRevision))
+                .isInstanceOf(PersistenceException.class)
+                .hasMessage("synthetic audit failure");
 
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", logs);
         assertThat(filed(wrongPatient)).containsExactly("5.1", "6.2");
@@ -325,13 +370,128 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFileTheCurrentResultWhenTheInitialFormShowsBothUnassignedSourceVersions() {
+        int first = ingest(wrongPatient, "7010=5.1:F");
+        int current = ingest(wrongPatient, "7010=7.3:C");
+        unlink.unlinkReport(actor, first, "initial review", "192.0.2.10", revision(first));
+        unlink.unlinkReport(actor, current, "initial review", "192.0.2.10", revision(current));
+        var opened = review.review(first, "HL7", actor);
+        assertThat(opened.alsoMatch()).containsExactly(current);
+        matching.matchSelectedPatientLab(Integer.toString(first), "HL7", rightPatient, opened.matchRevision(), actor);
+        assertThat(routedTo(first)).containsExactly(rightPatient);
+        assertThat(routedTo(current)).containsExactly(rightPatient);
+        assertThat(filed(rightPatient)).containsExactly("7.3");
+        assertThat(filed(wrongPatient)).isEmpty();
+    }
+
+    @Test
+    void shouldCompleteAPendingCorrectionOnTheSameChartWhenAnOlderMatchIsReconfirmed() {
+        int original = ingest(rightPatient, "7010=5.1:F", "7020=9.5:F");
+        int correction = routeReport(rightPatient, false, "7010=5.1:F", "7020=12.7:C");
+        String correctionRevision = revision(correction);
+        var correctionRoutedAt = routings.findByLabNoAndLabType(correction, "HL7").getFirst().getDateModified();
+        assertThat(filed(rightPatient)).containsExactly("5.1", "9.5");
+
+        var form = review.review(original, "HL7", actor);
+        matching.matchSelectedPatientLab(Integer.toString(original), "HL7", rightPatient, form.matchRevision(), actor);
+
+        assertThat(filed(rightPatient)).containsExactly("12.7", "5.1");
+        assertThat(archived(rightPatient)).hasSize(2);
+        assertThat(routings.findByLabNoAndLabType(correction, "HL7").getFirst().getDateModified()).isEqualTo(correctionRoutedAt);
+        assertThat(revision(correction)).isNotEqualTo(correctionRevision);
+    }
+
+    @Test
+    void shouldLeaveAnotherPatientsReportOutOfARecycledAccessionCorrection() {
+        int selected = ingest(wrongPatient, "7010=5.1:F");
+        int unrelated = ingest(rightPatient, "7010=8.8:F");
+        tx.executeWithoutResult(status -> {
+            var info = infos.findByLabId(unrelated).getFirst();
+            info.setHealthNumber("1000000001");
+            infos.merge(info);
+        });
+        var opened = review.review(selected, "HL7", actor);
+        assertThat(opened.related()).isEmpty();
+        int thirdChart = tx.execute(status -> patient("Third"));
+        matching.matchSelectedPatientLab(Integer.toString(selected), "HL7", thirdChart, opened.matchRevision(), actor);
+        assertThat(routedTo(selected)).containsExactly(thirdChart);
+        assertThat(routedTo(unrelated)).containsExactly(rightPatient);
+        assertThat(filed(rightPatient)).containsExactly("8.8");
+        assertThat(filed(thirdChart)).containsExactly("5.1");
+    }
+
+    @Test
+    void shouldKeepTheReportAndReadingsOnTheSourceWhenTheSelectedDestinationWasMerged() {
+        int selected = ingest(wrongPatient, "7010=5.1:F");
+        String selectedReport = Integer.toString(selected);
+        String opened = review.review(selected, "HL7", actor).selected().revision();
+        int mergeId = tx.execute(status -> {
+            var merge = new DemographicMerged();
+            merge.setDemographicNo(rightPatient);
+            merge.setMergedTo(wrongPatient);
+            merge.setLastUpdateUser(actor.getLoggedInProviderNo());
+            merge.setLastUpdateDate(new Date());
+            em.persist(merge);
+            return merge.getId();
+        });
+        try {
+            assertThatThrownBy(() -> matching.matchSelectedPatientLab(selectedReport, "HL7",
+                    rightPatient, opened, actor)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The selected patient chart is no longer available");
+            assertThat(routedTo(selected)).containsExactly(wrongPatient);
+            assertThat(filed(wrongPatient)).containsExactly("5.1");
+            assertThat(filed(rightPatient)).isEmpty();
+            assertThat(audit("match patient")).isEmpty();
+
+            tx.executeWithoutResult(status -> {
+                em.find(DemographicMerged.class, mergeId).setDeleted(1);
+                em.find(Demographic.class, rightPatient).setPatientStatus(Demographic.PatientStatus.DE.name());
+            });
+            matching.matchSelectedPatientLab(Integer.toString(selected), "HL7", rightPatient, opened, actor);
+            assertThat(routedTo(selected)).containsExactly(rightPatient);
+            assertThat(filed(rightPatient)).containsExactly("5.1");
+        } finally {
+            tx.executeWithoutResult(status -> em.remove(em.find(DemographicMerged.class, mergeId)));
+        }
+    }
+
+    @Test
+    void shouldLeaveRelatedReportsForReviewAndRefuseAStaleSecondCorrection() {
+        int earlier = ingest(wrongPatient, "7010=5.1:F");
+        int selected = ingest(wrongPatient, "7010=7.3:C");
+        var opened = review.review(selected, "HL7", actor);
+        var colleague = new LoggedInInfo();
+        var secondProvider = new Provider();
+        secondProvider.setProviderNo("880012");
+        colleague.setLoggedInProvider(secondProvider);
+        var secondSession = review.review(selected, "HL7", colleague);
+        assertThat(opened.related()).extracting(LabAssignmentReviewService.Report::number).containsExactly(earlier);
+        assertThat(opened.related().getFirst().charts()).containsExactly(wrongPatient);
+        assertThat(opened.selected().readings()).hasSize(1);
+        matching.matchSelectedPatientLab(Integer.toString(selected), "HL7", rightPatient, opened.selected().revision(), actor);
+
+        assertThatThrownBy(() -> matching.matchSelectedPatientLab(Integer.toString(selected), "HL7", wrongPatient,
+                secondSession.selected().revision(), colleague)).isInstanceOf(LabAssignmentReviewService.Changed.class);
+        assertThatThrownBy(() -> unlink.unlinkReport(colleague, selected, "stale unlink", "192.0.2.10",
+                secondSession.selected().revision())).isInstanceOf(LabAssignmentReviewService.Changed.class);
+        assertThat(routedTo(selected)).containsExactly(rightPatient);
+        assertThat(routedTo(earlier)).containsExactly(wrongPatient);
+        assertThat(filed(rightPatient)).containsExactly("7.3");
+        assertThat(filed(wrongPatient)).isEmpty();
+        assertThat(audit("match patient")).singleElement().satisfies(row -> {
+            assertThat(row.getContentId()).isEqualTo("HL7:" + selected);
+            assertThat(row.getDemographicId()).isEqualTo(rightPatient);
+        });
+    }
+
+    @Test
     @DisplayName("should keep the current version's readings when an older version of the report is unlinked")
     void shouldKeepCurrentVersionReadings_whenOlderVersionIsUnlinked() {
         int original = ingest(wrongPatient, "7010=5.1:F", "7020=9.5:F");
         int correction = ingest(wrongPatient, "7010=5.1:F", "7020=12.7:C");
         assertThat(filed(wrongPatient)).containsExactly("12.7", "5.1");
 
-        LabPatientUnlinkService.Result result = unlink.unlinkReport(actor, original, "older version", "192.0.2.10");
+        LabPatientUnlinkService.Result result = unlink.unlinkReport(actor, original, "older version", "192.0.2.10", revision(original));
 
         // Unlink stays a single-report operation: the original's values were already superseded.
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(true, wrongPatient, 0));

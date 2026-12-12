@@ -36,7 +36,6 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.commn.model.DemographicData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -188,11 +187,8 @@ public interface PatientConsentManager {
      */
     void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId);
 
-    boolean hasProviderSpecificConsent(LoggedInInfo loggedInInfo);
-
+    /** Looks up the consent type for the legacy consent history feed. */
     ConsentType getProviderSpecificConsent(LoggedInInfo loggedInInfo);
-
-    List<? extends DemographicData> filterProviderSpecificConsent(LoggedInInfo loggedInInfo, List<? extends DemographicData> demographicResults);
 
     List<Integer> getAllDemographicsWithOptinConsentByType(LoggedInInfo loggedinInfo, ConsentType consentTypeId);
 }

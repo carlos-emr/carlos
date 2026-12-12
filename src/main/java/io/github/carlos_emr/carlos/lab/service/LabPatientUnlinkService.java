@@ -131,23 +131,26 @@ public class LabPatientUnlinkService {
      * @param labNo the report to unlink
      * @param reason the clinician's reason, kept in the audit log only
      * @param remoteAddr the client address recorded in the audit log
+     * @param expectedRevision the assignment the clinician saw on the report
      * @return what was changed; {@code unlinked} is {@code false} when the report has no patient
      *         routing, in which case nothing is changed
      * @throws IllegalArgumentException when {@code labNo} is not a report identifier
      * @throws SecurityException when a chart the unlink would change is closed to the caller
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Result unlinkReport(LoggedInInfo actor, int labNo, String reason, String remoteAddr) {
+    public Result unlinkReport(LoggedInInfo actor, int labNo, String reason, String remoteAddr,
+                               String expectedRevision) {
         if (labNo <= 0) {
             throw new IllegalArgumentException("Invalid lab identifier");
         }
         providerRoutings.lockRoutingReport(labNo);
-        List<PatientLabRouting> routings = patientRoutings.findByLabNoAndLabType(labNo, HL7);
+        List<PatientLabRouting> routings = patientRoutings.findByLabNoAndLabTypeForUpdate(labNo, HL7);
+        String report = String.valueOf(labNo);
+        List<Measurement> readings = filedReadings(report);
+        LabAssignmentReviewService.requireRevision(LabAssignmentReviewService.hl7Revision(labNo, routings, readings), expectedRevision);
         if (routings.isEmpty()) {
             return new Result(false, PatientLabRoutingDao.UNMATCHED, 0);
         }
-        String report = String.valueOf(labNo);
-        List<Measurement> readings = filedReadings(report);
 
         // Authorize every chart this unlink changes before anything is written.
         Set<Integer> charts = new LinkedHashSet<>();

@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByForm2Action" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -44,8 +45,10 @@
     if (!authed) {
         return;
     }
-    String rawId = request.getParameter("id");
+    Object restoredRow = request.getAttribute("restoredLabRowId");
+    String rawId = restoredRow == null ? request.getParameter("id") : restoredRow.toString();
     String id = (rawId != null && rawId.matches("[0-9]{1,9}")) ? rawId : "0";
+    pageContext.setAttribute("rowPrefix", "test_" + id + ".");
 %>
 <div id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>">
     <input type="hidden"
@@ -72,6 +75,7 @@
                         <input type="text" class="form-control"
                                name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.valDate"
                                id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.valDate"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('valDate')])}"
                                required>
                         <img src="<%=request.getContextPath()%>/images/cal.gif"
                              id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.valDate_cal"
@@ -88,8 +92,8 @@
                             name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.flag"
                             id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.flag">
                         <option value=""><fmt:message key="oscarMDS.createLab.flagNone"/></option>
-                        <option value="A"><fmt:message key="oscarMDS.createLab.flagAbnormal"/></option>
-                        <option value="N"><fmt:message key="oscarMDS.createLab.flagNormal"/></option>
+                        <option value="A"${submittedLab[rowPrefix.concat('flag')] eq 'A' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.flagAbnormal"/></option>
+                        <option value="N"${submittedLab[rowPrefix.concat('flag')] eq 'N' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.flagNormal"/></option>
                     </select>
                 </div>
                 <div class="col-md-4">
@@ -101,7 +105,7 @@
                             name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.stat"
                             id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.stat">
                         <option value="F"><fmt:message key="oscarMDS.createLab.statusFinal"/></option>
-                        <option value="P"><fmt:message key="oscarMDS.createLab.statusPartial"/></option>
+                        <option value="P"${submittedLab[rowPrefix.concat('stat')] eq 'P' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.statusPartial"/></option>
                     </select>
                 </div>
             </div>
@@ -117,7 +121,7 @@
                             name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeType"
                             id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeType">
                         <option value="ST"><fmt:message key="oscarMDS.createLab.codeTypeShortText"/></option>
-                        <option value="FT"><fmt:message key="oscarMDS.createLab.codeTypeFormattedText"/></option>
+                        <option value="FT"${submittedLab[rowPrefix.concat('codeType')] eq 'FT' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.codeTypeFormattedText"/></option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -127,7 +131,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.code"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.code"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.code"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('code')])}"/>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label"
@@ -137,6 +142,8 @@
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.lab_test_name"
                            id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.lab_test_name"
+                           pattern="<carlos:encode value='<%= SubmitLabByForm2Action.TEST_NAME_PATTERN %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('lab_test_name')])}"
                            required>
                     <div class="invalid-feedback"><fmt:message key="oscarMDS.createLab.validation.testName"/></div>
                 </div>
@@ -147,7 +154,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.test_descr"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.test_descr"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.test_descr"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('test_descr')])}"/>
                 </div>
             </div>
 
@@ -160,7 +168,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeVal"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeVal"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeVal"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('codeVal')])}"/>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label"
@@ -169,7 +178,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeUnit"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeUnit"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.codeUnit"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('codeUnit')])}"/>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label"
@@ -178,7 +188,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeLow"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeLow"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeLow"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('refRangeLow')])}"/>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label"
@@ -187,7 +198,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeHigh"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeHigh"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeHigh"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('refRangeHigh')])}"/>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label"
@@ -196,7 +208,8 @@
                     </label>
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeText"
-                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeText"/>
+                           id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.refRangeText"
+                           value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('refRangeText')])}"/>
                 </div>
             </div>
 
@@ -209,7 +222,8 @@
                     </label>
                     <textarea class="form-control" rows="4"
                               name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.labnotes"
-                              id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.labnotes"></textarea>
+                              id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.labnotes">
+${carlos:forHtml(submittedLab[rowPrefix.concat('labnotes')])}</textarea>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label"
@@ -220,7 +234,7 @@
                             name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.blocked"
                             id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.blocked">
                         <option value=""><fmt:message key="oscarMDS.createLab.blockedNo"/></option>
-                        <option value="BLOCKED"><fmt:message key="oscarMDS.createLab.blockedYes"/></option>
+                        <option value="BLOCKED"${submittedLab[rowPrefix.concat('blocked')] eq 'BLOCKED' ? ' selected' : ''}><fmt:message key="oscarMDS.createLab.blockedYes"/></option>
                     </select>
                 </div>
             </div>

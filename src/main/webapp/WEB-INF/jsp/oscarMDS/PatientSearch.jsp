@@ -270,12 +270,46 @@
             <fmt:message key="oscarMDS.segmentDisplay.patientSearch.title"/>
         </div>
 
+        <c:if test="${not empty labAssignment}">
+            <div class="p-2" id="assignmentReview">
+                <strong><fmt:message key="lab.assignment.selected"/></strong>
+                #<c:out value="${labAssignment.selected.number}"/> &middot; <fmt:message key="lab.assignment.chart"/>
+                <c:if test="${empty labAssignment.selected.charts}"><fmt:message key="inbox.inboxmanager.msgUnmatched"/></c:if>
+                <c:forEach var="chart" items="${labAssignment.selected.charts}">#<c:out value="${chart}"/> </c:forEach>
+                &middot; <fmt:message key="lab.assignment.readings"/> <c:out value="${labAssignment.selected.readings.size()}"/>
+                <c:forEach var="reading" items="${labAssignment.selected.readings}">
+                    (#<c:out value="${reading.id}"/>, <fmt:message key="lab.assignment.chart"/> #<c:out value="${reading.chart}"/>)
+                </c:forEach>
+                <c:if test="${not empty labAssignment.related}">
+                    <p class="mt-2 mb-1"><fmt:message key="lab.assignment.reviewRelated"/></p>
+                    <ul class="mb-0">
+                        <c:forEach var="report" items="${labAssignment.related}">
+                            <li>
+                                <c:url var="reportUrl" value="${labType == 'CML' ? '/lab/CA/ON/ViewCMLDisplay' : '/lab/CA/ALL/ViewLabDisplay'}"><c:param name="segmentID" value="${report.number}"/></c:url>
+                                <a href="${carlos:forHtmlAttribute(reportUrl)}" target="_blank" rel="noopener"><fmt:message key="lab.assignment.report"/> #<c:out value="${report.number}"/></a>
+                                <c:if test="${labAssignment.alsoMatch.contains(report.number)}">(<fmt:message key="lab.assignment.alsoMatch"/>)</c:if>
+                                &middot; <fmt:message key="lab.assignment.chart"/>
+                                <c:if test="${empty report.charts}"><fmt:message key="inbox.inboxmanager.msgUnmatched"/></c:if>
+                                <c:forEach var="chart" items="${report.charts}">#<c:out value="${chart}"/> </c:forEach>
+                                &middot; <fmt:message key="lab.assignment.readings"/> <c:out value="${report.readings.size()}"/>
+                                <c:forEach var="reading" items="${report.readings}">
+                                    (#<c:out value="${reading.id}"/>, <fmt:message key="lab.assignment.chart"/> #<c:out value="${reading.chart}"/>)
+                                </c:forEach>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                </c:if>
+            </div>
+        </c:if>
+        <c:if test="${assignmentChanged}"><div class="alert alert-warning" role="alert"><fmt:message key="lab.assignment.changed"/></div></c:if>
+
         <%-- Search form --%>
         <div class="card rounded-0 rounded-bottom border-top-0 mb-2">
             <div class="card-body p-2">
                 <form method="post" id="titlesearch" name="titlesearch"
                       action="${pageContext.request.contextPath}/oscarMDS/ViewPatientSearch">
                     <input type="hidden" name="from"        value="${carlos:forHtmlAttribute(from)}"/>
+                    <input type="hidden" name="assignmentRevision" value="${carlos:forHtmlAttribute(assignmentRevision)}"/>
                     <input type="hidden" name="labNo"       value="${carlos:forHtmlAttribute(labNo)}"/>
                     <input type="hidden" name="labType"     value="${carlos:forHtmlAttribute(labType)}"/>
                     <input type="hidden" name="orderby"     value="last_name"/>
@@ -437,6 +471,7 @@
     <%-- Hidden form for patient selection via PatientMatch action --%>
     <form method="post" id="addform" name="addform"
           action="${pageContext.request.contextPath}/oscarMDS/PatientMatch">
+        <input type="hidden" name="assignmentRevision" value="${carlos:forHtmlAttribute(assignmentRevision)}"/>
         <input type="hidden" name="labNo"         value="${carlos:forHtmlAttribute(labNo)}"/>
         <input type="hidden" name="labType"       value="${carlos:forHtmlAttribute(labType)}"/>
         <input type="hidden" name="demographicNo" id="addformDemoNo" value=""/>
@@ -473,11 +508,13 @@
         <input type="hidden" name="limit1"        value="${nextLimit1}"/>
         <input type="hidden" name="limit2"        value="500"/>
         <input type="hidden" name="from"          value="${carlos:forHtmlAttribute(from)}"/>
+        <input type="hidden" name="assignmentRevision" value="${carlos:forHtmlAttribute(assignmentRevision)}"/>
         <input type="hidden" name="labNo"         value="${carlos:forHtmlAttribute(labNo)}"/>
         <input type="hidden" name="labType"       value="${carlos:forHtmlAttribute(labType)}"/>
     </form>
 
     <fmt:message var="i18nDobFormat" key="oscarMDS.patientSearch.msgDobFormat"/>
+    <fmt:message var="assignmentConflict" key="lab.assignment.changed"/>
     <fmt:message var="i18nPatientMatchError" key="oscarMDS.patientSearch.errorPatientMatch"/>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -582,6 +619,7 @@
             var token = csrfToken ? csrfToken.value : '';
             var body = 'labNo=' + encodeURIComponent(labNo)
                      + '&labType=' + encodeURIComponent(labType)
+                     + '&assignmentRevision=' + encodeURIComponent('${carlos:forJavaScript(assignmentRevision)}')
                      + '&demographicNo=' + encodeURIComponent(demoNo)
                      + '&CSRF-TOKEN=' + encodeURIComponent(token);
             return fetch('${pageContext.request.contextPath}/oscarMDS/PatientMatch', {
@@ -590,7 +628,9 @@
                 body: body
             }).then(function(response) {
                 if (!response.ok) {
-                    throw new Error('PatientMatch failed');
+                    var failure = new Error('PatientMatch failed');
+                    failure.status = response.status;
+                    throw failure;
                 }
                 // Consume the response before closing; closing on headers alone can abort fetch.
                 return response.json();
@@ -625,7 +665,8 @@
                 var errorDiv = document.getElementById('patientMatchError');
                 var errorMsg = document.getElementById('patientMatchErrorMessage');
                 if (errorDiv && errorMsg) {
-                    errorMsg.textContent = '${carlos:forJavaScript(i18nPatientMatchError)}';
+                    errorMsg.textContent = error.status === 409 ? '${carlos:forJavaScript(assignmentConflict)}'
+                            : '${carlos:forJavaScript(i18nPatientMatchError)}';
                     errorDiv.style.display = 'block';
                     // Scroll to error message
                     errorDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

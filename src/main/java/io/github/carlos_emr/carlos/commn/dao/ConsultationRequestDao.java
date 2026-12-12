@@ -157,4 +157,7 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
 
     ConsultationRequest lockForAttachmentSync(Integer id);
 
+    /** Reload the current stored fields after acquiring the exclusive edit lock. */
+    ConsultationRequest lockForEdit(Integer id);
+
 }

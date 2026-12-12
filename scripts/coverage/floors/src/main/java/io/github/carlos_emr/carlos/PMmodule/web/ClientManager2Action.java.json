@@ -3,10 +3,32 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "3e8b74a9b79f2d89776e183a12522ce0afee81b5",
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "missedLines": [
+      142,
+      236,
+      290,
+      310,
+      327,
+      380,
+      431,
+      450,
+      458,
+      539,
+      575,
+      658,
+      747
+    ],
+    "missedBranchLines": [
+      134,
+      137,
+      142,
+      658
+    ],
+    "executableLines": 23,
+    "sourceBlob": "8ed88aca98e14178d42b757b66c4b19987488ac9"
   },
-  "evidenceSha256": "e899ecfb32e3881c56bb3277fa710b661a1ba480b90fcecf672b3f5e3af8fead"
+  "evidenceSha256": "48aff4d55d606439f7bedc483c06a12ba480356a9435f165211aed60c6d3dcd6"
 }

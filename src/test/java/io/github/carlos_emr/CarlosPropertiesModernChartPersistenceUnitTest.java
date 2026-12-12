@@ -35,6 +35,20 @@ class CarlosPropertiesModernChartPersistenceUnitTest {
     @TempDir
     Path tempDir;
 
+    @Test
+    void shouldLogAnEnableRequestAndKeepProgramsOff() throws Exception {
+        CarlosProperties configuration = configuration(null);
+        Path file = tempDir.resolve("programs.properties");
+        Files.writeString(file, "program=on\nFILTER_ON_FACILITY=true\n");
+        try (LogCapture logs = LogCapture.forLogger(CarlosProperties.class)) {
+            configuration.readFromFile(file.toString());
+            assertThat(configuration.getProperty("program")).isEqualTo("off");
+            assertThat(configuration.isProgramsEnabled()).isFalse();
+            assertThat(configuration.isFacilityFilteringEnabled()).isTrue();
+            assertThat(logs.messages()).singleElement().asString().contains("unavailable", "under development");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "AbandonOldChart=false\n", "AbandonOldChart=yes\n",
             "AbandonOldChart=true\nAbandonOldChart=false\n",

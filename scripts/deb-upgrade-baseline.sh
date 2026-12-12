@@ -53,7 +53,10 @@ else:
     content = pathlib.Path(sys.argv[1]).read_bytes()
 entry = (b"\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
          b"AbandonOldChart=true\n")
-if mode in ("status", "active"):
+# Keep this exact block in step with debian/assets/disable-legacy-chart-filters.py.
+chart_defaults = (b"\n\n# Clinical access defaults set by the CARLOS upgrade\n"
+                  b"program=off\nFILTER_ON_FACILITY=false\n")
+if mode in ("status", "active", "chart-defaults"):
     # Parse Java properties, including escape sequences and continued lines.
     def unescape(value):
         result = []
@@ -122,17 +125,22 @@ if mode in ("status", "active"):
             if re.match(r'^db_reporting_(username|password)[ \t]*[=:]', line):
                 continue
             active.setdefault(key, []).append(decoded)
+        elif mode == "chart-defaults" and key in ("program", "FILTER_ON_FACILITY"):
+            active[key] = decoded
         elif key == 'AbandonOldChart':
             effective = decoded
     if mode == "active":
         print(json.dumps(active, sort_keys=True, ensure_ascii=True))
+    elif mode == "chart-defaults":
+        effective_defaults = active == {"program": "off", "FILTER_ON_FACILITY": "false"}
+        print(f"{content.count(chart_defaults)}:{'off' if effective_defaults else 'other'}")
     else:
         # Idempotent cutover leaves an effective true even if settings follow it (#5763).
         print('ready' if effective is not None and effective.lower() == 'true' else 'absent')
 else:
     # A later init-config can append settings after an earlier cutover entry.
     # Exempt those exact historical migration entries too, never arbitrary flags.
-    sys.stdout.buffer.write(content.replace(entry, b""))
+    sys.stdout.buffer.write(content.replace(entry, b"").replace(chart_defaults, b""))
 PYCUTOVER
 }
 admin_count=$(db_query "SELECT COUNT(*) FROM security WHERE user_name=$ADMIN_SQL")
@@ -242,6 +250,7 @@ else
 fi
 emit cfg.reportingGrantList "$([ -r "$CARLOS_SHARE_DIR/webapp/carlos/WEB-INF/classes/db/reporting/carlos_report_grants.sql" ] && echo present || echo absent)"
 value=$(properties_without_cutover status); emit cfg.modernChartCutover "$value"
+value=$(properties_without_cutover chart-defaults); emit cfg.chartFilterDefaults "$value"
 value=$(properties_without_cutover | sha256sum) || exit 1
 emit cfg.carlos.properties.withoutCutover.sha "${value:0:16}"
 value=$(properties_without_cutover | grep -vE "$migrated_keys_re" | { grep -vE "$reporting_keys_re" || true; } | sha256sum) || exit 1
@@ -270,7 +279,7 @@ if [[ ! -e $CARLOS_STATE_DIR/.report-lease-default-migrated ]] \
     emit cfg.carlos.properties.afterLeaseMigration.sha "${value:0:16}"
 fi
 emit cfg.initialAdminTxt "$([ -e "$CARLOS_ETC_DIR/initial-admin.txt" ] && echo present || echo absent)"
-for s in .report-lease-default-migrated .consult-signature-default-migrated .health-tracker-default-migrated .oscar-feature-defaults-migrated .oauth-access-defaults-migrated .lab-measurement-filter-migrated .help-url-default-migrated .db-name-default-migrated .first-configure-pending .seed-credential-live; do
+for s in .legacy-chart-filters-disabled .report-lease-default-migrated .consult-signature-default-migrated .health-tracker-default-migrated .oscar-feature-defaults-migrated .oauth-access-defaults-migrated .lab-measurement-filter-migrated .help-url-default-migrated .db-name-default-migrated .first-configure-pending .seed-credential-live; do
     emit "sentinel.$s" "$([ -e "$CARLOS_STATE_DIR/$s" ] && echo yes || echo no)"
 done
 emit docs.store ok

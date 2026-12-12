@@ -27,17 +27,13 @@ import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator.NewPatientHomeSource;
 import io.github.carlos_emr.MyDateFormat;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -74,7 +70,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Extracts all business logic previously embedded in
  * {@code demographicaddarecord.jsp} scriptlets. Performs security checks,
  * builds and persists the {@link Demographic} entity and related records
- * (DemographicCust, DemographicExt, archive, program admission, waiting list),
+ * (DemographicCust, DemographicExt, archive, waiting list),
  * then sets request attributes for the view template.</p>
  *
  * <p>Only POST requests are accepted. Returns {@code "duplicate"} when a HIN
@@ -457,32 +453,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
                             io.github.carlos_emr.carlos.utility.LogSafe.sanitize(listId),
                             io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
                 }
-            }
-        }
-
-        // --- Program admission ---
-        String rps = request.getParameter("rps");
-        if (rps == null || rps.trim().isEmpty()) {
-            ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
-            Program oscarProgram = programDao.getProgramByName("OSCAR");
-            if (oscarProgram != null) {
-                rps = String.valueOf(oscarProgram.getId());
-            }
-        }
-        if (rps != null && !rps.trim().isEmpty()) {
-            try {
-                Integer programId = Integer.parseInt(rps);
-                Admission admission = new Admission();
-                admission.setClientId(demographic.getDemographicNo());
-                admission.setProgramId(programId);
-                admission.setProviderNo(curUser_no);
-                admission.setAdmissionDate(new Date());
-                admission.setAdmissionStatus("current");
-                admission.setAdmissionFromTransfer(false);
-                AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
-                admissionDao.saveAdmission(admission);
-            } catch (Exception e) {
-                logger.warn("Failed to create program admission during registration");
             }
         }
 

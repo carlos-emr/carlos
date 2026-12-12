@@ -118,12 +118,14 @@
                     Hashtable h  = (Hashtable) labList.get(j);
                     String date  = (String) h.get("date");
                     String id    = (String) h.get("lab_no");
-                    idMap.put(id, h);
-                    if (!idList.contains(id)) {
-                        idList.add(id);
+                    String key   = id + "|" + date;
+                    idMap.putIfAbsent(key, h);
+                    if (!idList.contains(key)) {
+                        idList.add(key);
                         Hashtable<String, String> dateIdHash = new Hashtable<>();
                         dateIdHash.put("date", date);
                         dateIdHash.put("id",   id);
+                        dateIdHash.put("key",  key);
                         dateList.add(dateIdHash);
                     }
                 }
@@ -202,11 +204,11 @@
             // One cell map per dated column, in sorted date order
             List<Map<String, String>> cells = new ArrayList<>();
             for (Hashtable<String, String> dateEntry : dateList) {
-                String labNo   = dateEntry.get("id");
+                String collection = dateEntry.get("key");
                 String cellVal = "";
                 String cellAbn = "N";
                 if (idMap != null) {
-                    Hashtable ht = idMap.get(labNo);
+                    Hashtable ht = idMap.get(collection);
                     if (ht != null) {
                         cellVal = StringUtils.noNull((String) ht.get("result"));
                         cellAbn = StringUtils.noNull((String) ht.get("abn"));
@@ -231,6 +233,7 @@
 
 <%-- ========== BUNDLE (single, pre-DOCTYPE) ========== --%>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -286,6 +289,7 @@
                     <th>
                         <a href="#"
                            data-seg-id="${carlos:forHtmlAttribute(dateEntry['id'])}"
+                           title="${carlos:forHtmlAttribute(dateEntry['date'])}"
                            data-provider-no="${carlos:forHtmlAttribute(providerNo)}"
                            onclick="reportWindow('${carlos:forJavaScriptAttribute(ctx)}/lab/CA/ALL/ViewLabDisplay?segmentID=' + this.dataset.segId + '&amp;providerNo=' + this.dataset.providerNo); return false;">
                             ${carlos:forHtml(dateEntry['formattedDate'])}
@@ -314,10 +318,10 @@
                     <c:otherwise>
                         <tr>
                             <td>${carlos:forHtml(row['testName'])}</td>
-                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}</td>
+                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}<c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             <td>${carlos:forHtml(row['latestDate'])}</td>
                             <c:forEach items="${row['cells']}" var="cell">
-                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}</td>
+                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}<c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             </c:forEach>
                         </tr>
                     </c:otherwise>

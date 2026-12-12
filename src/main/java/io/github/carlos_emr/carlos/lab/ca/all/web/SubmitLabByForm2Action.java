@@ -34,6 +34,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,6 +68,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 public class SubmitLabByForm2Action extends ActionSupport {
     private static final int STORAGE_NOT_STARTED = -1;
+    private static final Pattern TEST_ROW = Pattern.compile("test_([1-9][0-9]{0,8})\\.id");
+
+    /** Shared with the HTML input. A test name needs a character other than a separator, control, or BOM. */
+    public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
+    private static final Pattern TEST_NAME = Pattern.compile(TEST_NAME_PATTERN);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -152,47 +158,63 @@ public class SubmitLabByForm2Action extends ActionSupport {
         lab.setProviderFirstName(pFirstName);
         lab.setCc(cc);
 
-        int maxTest = Integer.parseInt(request.getParameter("test_num"));
-        for (int x = 1; x <= maxTest; x++) {
-            String id = request.getParameter("test_" + x + ".id");
-            if (id != null) {
-                logger.info("test #{}", x);
-                String otherId = request.getParameter("test_" + x + ".id");
-                if (otherId.length() == 0 || otherId.equals("0")) {
-                    continue;
-                }
-
-                String testDate = request.getParameter("test_" + x + ".valDate");
-                String testName = request.getParameter("test_" + x + ".lab_test_name");
-                String testDescr = request.getParameter("test_" + x + ".test_descr");
-                String codeType = request.getParameter("test_" + x + ".codeType");
-                String code = request.getParameter("test_" + x + ".code");
-                String codeVal = request.getParameter("test_" + x + ".codeVal");
-                String codeUnit = request.getParameter("test_" + x + ".codeUnit");
-                String refRangeLow = request.getParameter("test_" + x + ".refRangeLow");
-                String refRangeHigh = request.getParameter("test_" + x + ".refRangeHigh");
-                String refRangeText = request.getParameter("test_" + x + ".refRangeText");
-                String flag = request.getParameter("test_" + x + ".flag");
-                String stat = request.getParameter("test_" + x + ".stat");
-                String blocked = request.getParameter("test_" + x + ".blocked");
-                String labNotes = request.getParameter("test_" + x + ".labnotes");
-                LabTest test = new LabTest();
-                test.setDate(dateTimeFormatter.parse(testDate));
-                test.setName(testName);
-                test.setDescription(testDescr);
-                test.setCodeType(codeType);
-                test.setCode(code);
-                test.setCodeValue(codeVal);
-                test.setCodeUnit(codeUnit);
-                test.setRefRangeLow(refRangeLow);
-                test.setRefRangeHigh(refRangeHigh);
-                test.setRefRangeText(refRangeText);
-                test.setFlag(flag);
-                test.setStat(stat);
-                test.setBlocked(blocked);
-                test.setNotes(labNotes);
-                lab.getTests().add(test);
+        // A deleted row leaves a gap in the monotonically assigned field names.
+        // Read the submitted rows in entry order, independent of the form's display count.
+        var rowIds = request.getParameterMap().keySet().stream()
+                .map(TEST_ROW::matcher).filter(matcher -> matcher.matches())
+                .mapToInt(matcher -> Integer.parseInt(matcher.group(1))).sorted().toArray();
+        // The manage result can redisplay this POST, including rows after a deletion.
+        // Keep clinical values in the current request only.
+        request.setAttribute("submittedLabRows", rowIds);
+        request.setAttribute("lastSubmittedLabRow", rowIds.length == 0 ? 0 : rowIds[rowIds.length - 1]);
+        if (rowIds.length == 0) {
+            addActionError(getText("oscarMDS.createLab.validation.requireTest"));
+            return manage();
+        }
+        String formCount = request.getParameter("test_num");
+        if (formCount != null && !Integer.toString(rowIds.length).equals(formCount)) {
+            addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+            return manage();
+        }
+        for (int x : rowIds) {
+            if (!Integer.toString(x).equals(request.getParameter("test_" + x + ".id"))) {
+                addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+                return manage();
             }
+            String testDate = request.getParameter("test_" + x + ".valDate");
+            String testName = request.getParameter("test_" + x + ".lab_test_name");
+            if (testName == null || !TEST_NAME.matcher(testName).matches() || testDate == null || testDate.isBlank()) {
+                addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+                return manage();
+            }
+            String testDescr = request.getParameter("test_" + x + ".test_descr");
+            String codeType = request.getParameter("test_" + x + ".codeType");
+            String code = request.getParameter("test_" + x + ".code");
+            String codeVal = request.getParameter("test_" + x + ".codeVal");
+            String codeUnit = request.getParameter("test_" + x + ".codeUnit");
+            String refRangeLow = request.getParameter("test_" + x + ".refRangeLow");
+            String refRangeHigh = request.getParameter("test_" + x + ".refRangeHigh");
+            String refRangeText = request.getParameter("test_" + x + ".refRangeText");
+            String flag = request.getParameter("test_" + x + ".flag");
+            String stat = request.getParameter("test_" + x + ".stat");
+            String blocked = request.getParameter("test_" + x + ".blocked");
+            String labNotes = request.getParameter("test_" + x + ".labnotes");
+            LabTest test = new LabTest();
+            test.setDate(dateTimeFormatter.parse(testDate));
+            test.setName(testName);
+            test.setDescription(testDescr);
+            test.setCodeType(codeType);
+            test.setCode(code);
+            test.setCodeValue(codeVal);
+            test.setCodeUnit(codeUnit);
+            test.setRefRangeLow(refRangeLow);
+            test.setRefRangeHigh(refRangeHigh);
+            test.setRefRangeText(refRangeText);
+            test.setFlag(flag);
+            test.setStat(stat);
+            test.setBlocked(blocked);
+            test.setNotes(labNotes);
+            lab.getTests().add(test);
         }
 
 

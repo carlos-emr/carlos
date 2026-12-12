@@ -15,9 +15,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.GdmlDelivery;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -67,19 +69,14 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
                 String.join("\r", orderSegments)) + "\r";
     }
 
-    private static Hl7TextMessageInfo2 stored(int labNo, String message) {
-        Hl7TextMessageInfo2 info = new Hl7TextMessageInfo2();
-        info.setId(labNo);
-        info.setLab_no_A(labNo);
-        info.setLabDate_A("2026-10-01 10:00:00");
-        info.setMessage(Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.US_ASCII)));
-        return info;
+    private static GdmlDelivery stored(String message) {
+        return new GdmlDelivery(Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.UTF_8)), "2026-10-01 10:00:00");
     }
 
     @BeforeEach
     void openTheSecondDelivery() throws Exception {
         labLookup = createAndRegisterMock(Hl7TextInfoDao.class);
-        when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(1, FIRST), stored(2, SECOND)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(FIRST), stored(SECOND)));
 
         handler = new GDMLHandler();
         handler.init(SECOND);
@@ -133,9 +130,114 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         assertThat(blankNote.getOBXCommentCount(0, 0)).isZero();
     }
 
+    @Test
+    void shouldIncludeTheIncomingCorrectionBeforeStorage_andFileOnlyItsReplacementObservation() throws Exception {
+        String correction = FIRST.replace("MSG1", "MSG4").replace("|140|g/L|120-160|N|||F", "|80|g/L|120-160|LL|||C")
+                + "OBX|2|NM|WBC^White cells^L||13|10e9/L|4-11|H|||F|||20261001100000\r";
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(FIRST)));
+
+        handler.init(correction);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("140");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isFalse();
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("80");
+        assertThat(handler.getOBXAbnormalFlag(1, 0)).isEqualTo("LL");
+        assertThat(handler.isCurrentMeasurement(1, 0)).isTrue();
+        assertThat(handler.getOBXName(1, 1)).isEqualTo("White cells");
+        assertThat(handler.isCurrentMeasurement(1, 1)).isTrue();
+
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
+                .thenReturn(List.of(stored(FIRST), stored(correction)));
+        handler.init(correction);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", 1)).thenReturn(List.of(stored(FIRST)));
+        handler.init(FIRST, 1);
+        assertThat(handler.getOBRCount()).isOne();
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+    }
+
+    @Test
+    void shouldKeepCodingSystemsDistinct_whenTheTestNameIsMissing() throws Exception {
+        String first = FIRST.replace("HGB^Hemoglobin^Hemoglobin whole blood", "HGB^^L");
+        String next = first.replace("MSG1", "MSG4").replace("HGB^^L", "HGB^^LN").replace("|140|", "|135|");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(first)));
+        handler.init(next);
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("140");
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("135");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+        assertThat(handler.isCurrentMeasurement(1, 0)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"N~AA,A", "C~N,A", "N~LL,L", "N~N,N", "N~H~L,A", "LL~HH,A"})
+    void shouldReadEveryFlag_whenTheSourceRepeatsObx8(String flags, String interpretation) throws Exception {
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of());
+        for (MessageHandler parser : List.of(handler, new CMLHandler(), new CLSHandler(), new PATHL7Handler())) {
+            parser.init(FIRST.replace("|N|||F", "|" + flags + "|||F"));
+            String source = parser.getOBXAbnormalFlag(0, 0);
+            assertThat(source).as(parser.getClass().getSimpleName()).isEqualTo(flags);
+            assertThat(MessageHandler.measurementFlag(parser, 0, 0, source)).isEqualTo(interpretation);
+            assertThat(MessageHandler.hasCurrentAbnormalResult(parser)).isEqualTo(!"N".equals(interpretation));
+        }
+    }
+
+    @Test
+    void shouldClearTheInboxFlag_whenACorrectionReplacesTheOnlyAbnormalObservation() throws Exception {
+        String abnormal = FIRST.replace("|140|g/L|120-160|N", "|80|g/L|120-160|LL");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(abnormal)));
+        handler.init(abnormal);
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
+        handler.init(FIRST.replace("|N|||F", "|N|||C")
+                .replace("|||20261001100000\r", "|||20261001100000.000\r"));
+        assertThat(handler.isOBXAbnormal(0, 0)).isTrue(); // Original still appears in report history.
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FAKE^İpek, FAKE^ipek",
+            "FaKe^Patient, FAKE^Patient",
+            "'', ''",
+            "^^^^^^L, ^^^^^^L",
+            "'\"\"', '\"\"'"
+    })
+    void shouldKeepOnlyTheIncomingCorrection_whenTheUnroutedPatientNameIsDifferentOrMissing(
+            String earlierName, String incomingName) throws Exception {
+        String earlier = FIRST.replace("FAKE^PATIENT", earlierName);
+        String correction = FIRST.replace("FAKE^PATIENT", incomingName).replace("MSG1", "CORRECTION")
+                .replace("|140|g/L|120-160|N|||F", "|80|g/L|120-160|LL|||C");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
+                .thenReturn(List.of(stored(earlier)));
+
+        handler.init(correction);
+
+        assertThat(handler.getOBRCount()).isOne();
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("80");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+    }
+
+    @Test
+    void shouldUseMatchingUnicodeNamesBeforeRouting_andAcceptACorrectedNameAfterChartConfirmation() throws Exception {
+        String earlier = FIRST.replace("FAKE^PATIENT", "FAKE^İpek");
+        String matching = SECOND.replace("FAKE^PATIENT", "FAKE^İpek");
+        String renamed = matching.replace("FAKE^İpek", "NEWNAME^İpek");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
+                .thenReturn(List.of(stored(earlier)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", 2))
+                .thenReturn(List.of(stored(earlier), stored(renamed)));
+
+        handler.init(matching);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Hemoglobin");
+        handler.init(renamed, 2);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Hemoglobin");
+        assertThat(handler.getOBXName(1, 0)).isEqualTo("Glucose");
+    }
+
     /** A handler on an accession whose only stored message is the one given. */
     private GDMLHandler opened(String onlyMessage) throws Exception {
-        when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(3, onlyMessage)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(onlyMessage)));
         GDMLHandler single = new GDMLHandler();
         single.init(onlyMessage);
         return single;

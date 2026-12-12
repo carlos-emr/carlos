@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.documentManager;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditVersion;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -24,6 +25,7 @@ public class UnavailableHrmAttachmentService {
     private static final long MAX_AGE = 30 * 60 * 1000L;
     private final ConsultationRequestDao consultations;
     private final ConsultDocsDao attachments;
+    private final ConsultationRequestExtDao extensions;
     private final HRMDocumentDao reports;
     private final SecurityInfoManager security;
     private final PlatformTransactionManager transactions;
@@ -31,7 +33,8 @@ public class UnavailableHrmAttachmentService {
 
     public UnavailableHrmAttachmentService(ConsultationRequestDao consultations, ConsultDocsDao attachments,
             HRMDocumentDao reports, SecurityInfoManager security, PlatformTransactionManager transactions,
-            EReferAttachmentDataDao pendingAttachments) {
+            EReferAttachmentDataDao pendingAttachments, ConsultationRequestExtDao extensions) {
+        this.extensions = extensions;
         this.consultations = consultations; this.attachments = attachments; this.reports = reports;
         this.security = security; this.transactions = transactions;
         this.pendingAttachments = pendingAttachments;
@@ -83,6 +86,22 @@ public class UnavailableHrmAttachmentService {
 
     /** Parent and exact relationship IDs are rechecked while holding the normal attachment-sync lock. */
     public void remove(LoggedInInfo actor, String token, HttpSession session) {
+        remove(actor, token, session, null);
+    }
+
+    /**
+     * Removes the session's confirmed missing relationships and refreshes a current edit form.
+     *
+     * @param actor LoggedInInfo the authenticated provider who prepared the selection
+     * @param token String the opaque selection from the displayed consultation
+     * @param session HttpSession the session that issued the selection
+     * @param editVersion String the displayed edit version, or null for an unversioned caller
+     * @return String the resulting version when the form was current beforehand. A stale or absent
+     *         version returns null even when the selected relationships were successfully removed.
+     * @throws IllegalArgumentException if the selection expired or a report became available
+     * @throws SecurityException if consultation or patient access is denied
+     */
+    public String remove(LoggedInInfo actor, String token, HttpSession session, String editVersion) {
         if (actor == null) throw new SecurityException("missing required sec object (_con)");
         if (session == null || token == null) throw new IllegalArgumentException("Attachment selection expired; reload the consultation");
         Selection selected;
@@ -91,10 +110,14 @@ public class UnavailableHrmAttachmentService {
                 || !Objects.equals(selected.actor(), actor.getLoggedInProviderNo())) {
             throw new IllegalArgumentException("Attachment selection expired; reload the consultation");
         }
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var owner = consultations.lockForAttachmentSync(selected.consultation());
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return transaction.execute(status -> {
+            var owner = editVersion == null ? consultations.lockForAttachmentSync(selected.consultation())
+                    : consultations.lockForEdit(selected.consultation());
             if (owner == null || !Objects.equals(owner.getDemographicId(), selected.patient())
                     || !mayWrite(actor, selected.patient())) throw new SecurityException("missing required sec object (_con)");
+            boolean formIsCurrent = editVersion != null && editVersion.equals(ConsultationEditVersion.current(owner, extensions, attachments));
             var current = attachments.findByRequestIdDocTypeForUpdate(selected.consultation(), ConsultDocs.DOCTYPE_HRM);
             for (var row : current) {
                 if (!selected.relationships().contains(row.getId())) continue;
@@ -109,6 +132,7 @@ public class UnavailableHrmAttachmentService {
                 pendingAttachments.removeRecentByDocumentId(row.getDocumentNo(), ConsultDocs.DOCTYPE_HRM,
                         selected.patient(), new Date(System.currentTimeMillis() - 60 * 60 * 1000L));
             }
+            return formIsCurrent ? ConsultationEditVersion.current(owner, extensions, attachments) : null;
         });
     }
 

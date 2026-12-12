@@ -32,7 +32,6 @@
 
 package io.github.carlos_emr.carlos.managers;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -47,19 +46,18 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -67,6 +65,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 
 @Service
 public class MeasurementManagerImpl implements MeasurementManager {
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
     @Autowired
     private MeasurementDao measurementDao;
 
@@ -81,9 +82,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Autowired
     private DemographicDao demographicDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -123,6 +121,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     public List<Measurement> getMeasurementByType(LoggedInInfo loggedInInfo, Integer id, List<String> types) {
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(id), "_measurement", "r");
         List<Measurement> results = measurementDao.findByType(id, types);
         if (results.size() > 0) {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByType", "id=" + id);
@@ -133,25 +132,18 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public List<Measurement> getMeasurementByDemographicIdAfter(LoggedInInfo loggedInInfo, Integer demographicId,
                                                                 Date updateAfter) {
-        List<Measurement> results = new ArrayList<Measurement>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = measurementDao.findByDemographicLastUpdateAfterDate(demographicId, updateAfter);
-            if (results.size() > 0) {
-                LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter",
-                        "demographicId=" + demographicId + " updateAfter=" + updateAfter);
-            }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
+        List<Measurement> results = measurementDao.findByDemographicLastUpdateAfterDate(demographicId, updateAfter);
+        if (results.size() > 0) {
+            LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter",
+                    "demographicId=" + demographicId + " updateAfter=" + updateAfter);
         }
         return results;
     }
 
     @Override
     public List<Measurement> getLatestMeasurementsByDemographicIdObservedAfter(LoggedInInfo loggedInInfo, Integer demographicId, Date observedDate) {
-        //If the consent type does not exist in the table assume this consent type is not being managed by the clinic, otherwise ensure patient has consented
-        boolean hasConsent = patientConsentManager.hasProviderSpecificConsent(loggedInInfo) || patientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER) == null;
-        if (!hasConsent) {
-            return Collections.emptyList();
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
 
         List<Measurement> results = measurementDao.findLatestByDemographicObservedAfterDate(demographicId, observedDate);
         if (results.size() > 0) {

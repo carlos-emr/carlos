@@ -208,25 +208,33 @@ public class MeasurementDSHelper {
     }
 
     public double getNumberFromSplit(String delimiter, int number) {
-        double ret = -1;
-        if (mdb == null) {
+        double component = numericComponent(delimiter, number);
+        if (Double.isNaN(component)) {
             problem = true;
-            return ret;
+            return -1;
         }
-        try {
-            String data = mdb.getDataField();
-            log.debug("Parsing measurement field with delimiter='{}' index={}", delimiter, number);
-            ret = Double.parseDouble(data.split(delimiter)[number]);
-            if (!Double.isFinite(ret)) {
-                problem = true;
-                return -1;
-            }
-        } catch (Exception e) {
+        return component;
+    }
 
-            MiscUtils.getLogger().error("Error", e);
-            problem = true;
+    /**
+     * Reads a component for a numeric target comparison. An unreadable component cannot
+     * match a threshold and leaves the other component available to independent rules.
+     *
+     * @param delimiter the separator used by the measurement
+     * @param index zero-based component index
+     * @return the finite value, or NaN when the requested component is unknown
+     */
+    public double numericComponent(String delimiter, int index) {
+        String data = mdb == null ? null : mdb.getDataField();
+        if (data == null || delimiter == null || index < 0) return Double.NaN;
+        try {
+            String[] components = data.split(delimiter, -1);
+            if (index >= components.length || components[index].isBlank()) return Double.NaN;
+            double number = Double.parseDouble(components[index]);
+            return Double.isFinite(number) ? number : Double.NaN;
+        } catch (IllegalArgumentException ignored) {
+            return Double.NaN;
         }
-        return ret;
     }
 
     public void setIndicationColor(String c) {

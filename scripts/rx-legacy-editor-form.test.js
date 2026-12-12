@@ -358,12 +358,14 @@ test('compliance controls submit true, false and unknown distinctly', () => {
 test('initial suggestions are calculated without changing stored quantities or instructions', () => {
   const frm = {frequencyCode: {selectedIndex: 0}, durationUnit: {value: 'W'}, duration: {value: '2'},
     takeMin: {value: '1'}, takeMax: {value: '2'}, sugQtyMin: {value: ''}, sugQtyMax: {value: ''},
-    quantity: {value: '018'}, special: {value: 'Keep the written directions'}};
+    quantity: {value: '018'}, special: {value: 'Keep the written directions'}, autoQty: {checked: true},
+    unitName: {value: ''}, unit: {selectedIndex: 0, options: [{text: 'Tabs'}]}};
   let labels = 0;
   const context = {frm, freqMin: [1], freqMax: [2], calculateDuration: () => 14,
     setQuantity() { labels += 1; }};
-  vm.runInNewContext(functionSource('hasUnconfirmedDoseBound', 'function calcQty('), context);
-  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function calcQuantity('), context);
+  vm.runInNewContext(functionSource('isBareQuantity', 'function changeDuration('), context);
+  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function calcQty('), context);
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
   vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
   context.refreshSuggestedQuantity();
   assert.equal(frm.sugQtyMin.value, 14);
@@ -373,19 +375,34 @@ test('initial suggestions are calculated without changing stored quantities or i
   assert.equal(labels, 1);
   frm.frequencyCode.selectedIndex = 9;
   context.refreshSuggestedQuantity();
-  assert.equal(labels, 1, 'unknown historical frequency must not calculate a dose');
+  assert.equal(labels, 2, 'unknown historical frequency must clear the earlier suggestion');
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.equal(frm.autoQty.checked, false);
   assert.equal(frm.quantity.value, '018');
 });
 
 test('legacy dispense calculation rounds an exact decimal course once', () => {
   const context = {};
-  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function calcQuantity('), context);
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
   assert.equal(context.ceilDispenseQuantity('0.2', 3, 10, 'TID'), 6);
   assert.equal(context.ceilDispenseQuantity('0.20000000001', 3, 10, 'TID'), 7);
   assert.equal(context.ceilDispenseQuantity('.5', 1 / 7, 28, 'Q1Week'), 2);
   assert.equal(context.ceilDispenseQuantity('10', 1, '0.1', 'OD', 'W'), 7);
   assert.equal(context.ceilDispenseQuantity('10', 1, '0.1', 'OD', 'M'), 30);
   assert.equal(context.ceilDispenseQuantity('1/2', 3, 10, 'TID'), undefined);
+});
+
+test('periodic courses supply a full first dose and count any remaining administrations', () => {
+  const context = {};
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
+  const calculate = context.ceilDispenseQuantity;
+  assert.equal(calculate('1', 1 / 14, 1, 'Q2Week', 'W', undefined, 2), 2);
+  assert.equal(calculate('2', 1 / 14, 14, 'Q2Week', 'D'), 2);
+  assert.equal(calculate('2', 1 / 14, 15, 'Q2Week', 'D'), 4);
+  assert.equal(calculate('2', 1 / 7, 30, 'Q1Week', 'D'), 10);
+  assert.equal(calculate('3', 1 / 30, 31, 'Q1Month', 'D'), 6);
+  assert.equal(calculate('1.5', 1 / 7, 8, 'Q1Week', 'D', '3/2'), 3);
+  assert.equal(calculate('2', 2 / 7, 8, 'twice weekly', 'D'), 6);
 });
 
 test('legacy redraw keeps the package description and reads repeats from its own line or single-line trailer', () => {
@@ -577,7 +594,8 @@ function legacyEditorForRedraw(original) {
   const context = {frm, first: true, document: {forms: {frm}, getElementById: () => ({hidden: true})}, freqMin: [1], freqMax: [1],
     setQuantity() {}, oscarLog() {}, clearWarning() {}, addWarning() {}, fillWarnings() {},
     alert(message) { alerts.push(message); }};
-  vm.runInNewContext(functionSource('submitForm', 'function useQtyMax('), context);
+  vm.runInNewContext(functionSource('submitForm', 'function regexDebug('), context);
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
   vm.runInNewContext(functionSource('replaceScriptDisplay', 'function checkPatientCompliance('), context);
   vm.runInNewContext(functionSource('writeScriptDisplay', 'function addLuCode('), context);
   return {frm, context, select, alerts, submissions};
@@ -942,13 +960,14 @@ test('custom dose editor submits only complete positive numbers and ordered rang
     ['999999999.000000002-999999999.000000002', ['999999999.000000002', '999999999.000000002']],
     ['.5-1', ['.5', '1']], ['.5', ['.5', '.5']], ['0.123456789-2', ['0.123456789', '2']], ['0.1234567890', null],
   ]) {
-    let error = '', calculated = false;
+    let error = '', calculated = false, cleared = false;
     const frm = {take: {value: 'Other'}, takeOther: {value, parentElement: {hidden: true}, setCustomValidity(message) { error = message; },
       reportValidity() {}}, takeMin: {value: ''}, takeMax: {value: ''}};
-    const context = {frm, calcQty() { calculated = true; }};
+    const context = {frm, calcQty() { calculated = true; }, clearUnconfirmedQuantitySuggestion() { cleared = true; }};
     vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);
     context.takeChg();
     assert.equal(calculated, expected !== null, value);
+    assert.equal(cleared, expected === null, value);
     assert.equal(Boolean(error), expected === null, value);
     if (expected) assert.deepEqual([frm.takeMin.value, frm.takeMax.value], expected, value);
   }
@@ -1087,8 +1106,6 @@ test('an English dispensing label keeps its English companion in a translated ed
 
 test('the legacy quantity button uses each unchanged staged ratio and respects a decimal edit', () => {
   const {frm, context} = legacyEditorForRedraw('Test Drug\nTake 1/3 Tabs PO OD for 90 Days');
-  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
-  vm.runInNewContext(functionSource('useQtyMax', 'function regexDebug('), context);
   frm.duration.value = '90';
   for (const field of [frm.takeMin, frm.takeMax]) {
     field.value = '0.33333334';
@@ -1113,8 +1130,6 @@ test('an unconfirmed dose cannot replace a recorded quantity with the maximum su
   for (const action of ['update', 'updateAndPrint']) {
     const original = 'Test Drug\nTake as directed\nQty:14 Repeats:0';
     const {context, frm, submissions, alerts} = legacyEditorForRedraw(original);
-    vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
-    vm.runInNewContext(functionSource('useQtyMax', 'function regexDebug('), context);
     frm.takeMin.value = '2';
     frm.takeMax.value = '0';
     frm.takeOther = {value: '', placeholder: 'Recorded minimum 2. Maximum unconfirmed.'};
@@ -1167,5 +1182,176 @@ test('clearing a repeat removes its label from both footer layouts while retaini
     assert.ok(updated.includes('Qty:30 tablets'));
     assert.ok(updated.includes('No Subs\nLU Code: 123'));
     assert.ok(!updated.includes('Repeats:'));
+  }
+});
+
+test('restored twice weekly directions keep two administrations per week without a menu entry', () => {
+  const context = {};
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
+  assert.equal(context.ceilDispenseQuantity('1', undefined, 4, 'twice weekly', 'W'), 8);
+  assert.equal(context.ceilDispenseQuantity('1', 2 / 7, 28, 'twice weekly', 'D'), 8);
+  assert.equal(context.ceilDispenseQuantity('1', 1 / 14, 4, 'Q2Week', 'W'), 2);
+  assert.equal(context.ceilDispenseQuantity('1', undefined, 4, 'unknown', 'W'), undefined);
+});
+
+function legacyDrops(directions, dose, sites, quantity) {
+  const editor = legacyEditorForRedraw('Test Drug\n' + directions + '\nQty:' + quantity + ' Repeats:0');
+  const {frm, context, select} = editor;
+  frm.quantity.dataset = {dispensingSites: String(sites)};
+  frm.method = select('Instill');
+  frm.unit = select('drops');
+  frm.route = select('OU');
+  frm.frequencyCode = select('twice weekly');
+  context.freqMin = context.freqMax = [];
+  frm.durationUnit = select('W');
+  frm.cmbDuration = select('4');
+  frm.duration.value = frm.txtDuration.value = '4';
+  frm.quantity.value = quantity;
+  frm.take.value = String(dose);
+  for (const field of [frm.takeMin, frm.takeMax]) {
+    field.value = String(dose);
+    field.dataset = {recordedDose: field.value, exactDose: dose + '/1'};
+  }
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  context.refreshSuggestedQuantity();
+  return editor;
+}
+
+test('legacy Save and Print counts both eyes in a per-eye dose and preserves the written directions', () => {
+  assert.match(jsp, /data-dispensing-sites="[^>]*RxUtil\.quantitySuggestionSites\(stagedDose\)/);
+  const directions = 'Instill 1 drop in each eye twice weekly x 4 weeks';
+  const {frm, context, alerts, submissions} = legacyDrops(directions, 1, 2, '16');
+  assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], [16, 16]);
+  context.useQtyMax();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(submissions, ['Test Drug\n' + directions + '\nQty:16 Repeats:0']);
+});
+
+test('legacy automatic quantities count an allocated total once and a per-eye dose twice', () => {
+  for (const [text, dose, sites] of [['1 drop per eye', 1, 2], ['2 drops total (1 in each eye)', 2, 1]]) {
+    const {frm, context} = legacyDrops('Instill ' + text + ' twice weekly x 4 weeks', dose, sites, '16');
+    assert.equal(frm.sugQtyMax.value, 16);
+    frm.autoQty.checked = true;
+    frm.cmbDuration.value = '6';
+    context.calcQty();
+    assert.equal(String(frm.quantity.value), '24');
+  }
+});
+
+test('a dose edit and redraw keep the per-eye unit until the route changes', () => {
+  const {frm, context, select} = legacyDrops('Instill 1 drop per eye twice weekly x 4 weeks', 1, 2, '16');
+  frm.autoQty.checked = true;
+  frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+  context.calcQty();
+  assert.equal(frm.quantity.value, '32');
+  context.first = false;
+  context.writeScriptDisplay();
+  assert.match(frm.special.value, /Instill 2 drops in each eye twice weekly/);
+  frm.route = select('O.S.');
+  context.calcQty();
+  assert.equal(frm.autoQty.checked, false);
+  assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], ['', '']);
+  assert.equal(frm.quantity.value, '32');
+});
+
+test('a taper or a manual change of site cannot reuse a single schedule suggestion', () => {
+  for (const sites of [0, 2]) {
+    const {frm, context} = legacyDrops('Instill 1 drop in each eye twice weekly x 4 weeks'
+      + (sites ? '' : ' then 1 drop daily for 2 days'), 1, sites, sites ? '16' : '20');
+    const quantity = frm.quantity.value;
+    if (sites) {
+      frm.special.value = frm.special.value.replace('each eye', 'the left eye');
+      context.recordManualPrescriptionText(frm.special);
+    }
+    assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], ['', '']);
+    context.useQtyMax();
+    assert.equal(frm.quantity.value, quantity);
+    frm.autoQty.checked = true;
+    context.calcQty();
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.quantity.value, quantity);
+  }
+});
+
+test('legacy eye-drop counts cannot replace a bottle, volume or time-based supply', () => {
+  for (const unit of ['bottle', 'bottles', 'bottle (5 mL)', 'mL', 'weeks']) {
+    const {frm, context, submissions} = legacyDrops('Instill 1 drop in each eye twice weekly for 4 weeks', 1, 2, '1');
+    frm.unitName.value = unit;
+    const original = frm.special.value.replace('Qty:1 ', 'Qty:1 ' + unit + ' ');
+    frm.special.value = original;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    context.refreshSuggestedQuantity();
+    assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], ['', ''], unit);
+    context.useQtyMax();
+    assert.equal(frm.quantity.value, '1');
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [original], unit);
+
+    frm.autoQty.checked = true;
+    frm.cmbDuration.value = '6';
+    context.calcQty();
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.quantity.value, '1');
+    assert.equal(frm.unitName.value, unit);
+    assert.equal(frm.special.value, original.replace('4 weeks', '6 weeks'));
+  }
+});
+
+test('a dispensing unit written inside a historical quantity cannot become a bare count', () => {
+  const {context, frm} = legacyDrops('Instill 1 drop in each eye twice weekly for 4 weeks', 1, 2, '1 bottle');
+  frm.autoQty.checked = true;
+  context.calcQty();
+  context.useQtyMax();
+  assert.equal(frm.quantity.value, '1 bottle');
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.equal(frm.autoQty.checked, false);
+});
+
+test('editing the dispensing unit clears incompatible suggestions and keeps compatible counts', () => {
+  assert.match(jsp, /name="unitName"[^>]*oninput="refreshSuggestedQuantity\(\);"/);
+  for (const [dose, dispense] of [['Drops', 'drop'], ['Tabs', 'tablets'], ['mL', 'ml'], ['Puffs', 'puff']]) {
+    const {context, frm, select} = legacyEditorForRedraw('Test Drug\nTake 1 ' + dose + ' OD for 7 days\nQty:7 Repeats:0');
+    frm.unit = select(dose);
+    frm.applySuggestedQuantity = {disabled: false};
+    context.document.getElementById = () => ({hasChildNodes: () => false, appendChild() {}});
+    context.document.createTextNode = value => value;
+    vm.runInNewContext(functionSource('setQuantity', '</script>'), context);
+    vm.runInNewContext(functionSource('customQty', '// Preserve stored values'), context);
+    frm.unitName.value = 'bottle';
+    context.customQty('7');
+    assert.equal(frm.sugQtyMax.value, '');
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.autoQty.disabled, true);
+    assert.equal(frm.applySuggestedQuantity.disabled, true);
+    frm.quantity.value = '2';
+    frm.unitName.value = dispense;
+    context.refreshSuggestedQuantity();
+    assert.equal(frm.sugQtyMax.value, 7, dispense);
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.autoQty.disabled, false);
+    assert.equal(frm.applySuggestedQuantity.disabled, false);
+    assert.equal(frm.quantity.value, '2');
+  }
+});
+
+test('an incomplete or unsupported schedule clears a previous suggestion without changing the quantity', () => {
+  for (const [field, value] of [
+    ['durationUnit', ''], ['durationUnit', 'hours'], ['duration', ''], ['duration', '0'],
+    ['takeMin', '0'], ['takeMax', ''], ['frequencyCode', 'unknown'],
+  ]) {
+    const {context, frm} = legacyDrops('Instill 1 drop in each eye twice weekly for 4 weeks', 1, 2, '16');
+    frm[field].value = value;
+    if (field === 'duration') frm.cmbDuration.value = value;
+    frm.autoQty.checked = true;
+    context.refreshSuggestedQuantity();
+    assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], ['', ''], field);
+    assert.equal(frm.autoQty.checked, false);
+    context.useQtyMax();
+    assert.equal(frm.quantity.value, '16');
+    frm.autoQty.checked = true;
+    context.calcQty();
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.quantity.value, '16');
   }
 });

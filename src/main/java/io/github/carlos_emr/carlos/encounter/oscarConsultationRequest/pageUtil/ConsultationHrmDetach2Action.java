@@ -28,7 +28,14 @@ public class ConsultationHrmDetach2Action extends ActionSupport {
         try {
             int requestId = positiveId(request.getParameter("requestId"));
             int associationId = positiveId(request.getParameter("associationId"));
-            SpringUtils.getBean(ConsultationHrmAttachmentPersister.class).detach(info, requestId, associationId);
+            var persister = SpringUtils.getBean(ConsultationHrmAttachmentPersister.class);
+            String version = request.getParameter(ConsultationEditVersion.PARAMETER);
+            if (version == null) {
+                persister.detach(info, requestId, associationId);
+            } else {
+                String updated = persister.detach(info, requestId, associationId, version);
+                if (updated != null) response.setHeader("X-Consultation-Version", updated);
+            }
             response.setStatus(204);
         } catch (SecurityException | NoSuchElementException unavailable) {
             // An inaccessible consultation and an absent attachment have the same response.

@@ -86,6 +86,7 @@ import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
@@ -208,7 +209,6 @@ public class DemographicService extends AbstractServiceImpl {
 
     private final CdsLegacyProjectionService projections;
     private final DemographicDao updateRecords;
-
     /** Retained for Java callers constructing the existing projection-aware resource. */
     public DemographicService(CdsLegacyProjectionService projections) {
         this(projections, null);
@@ -486,7 +486,8 @@ public class DemographicService extends AbstractServiceImpl {
             List<Measurement> weights = measurementManager.getMeasurementByType(loggedInInfo, demo.getDemographicNo(), weightType);
             Calendar calendar = Calendar.getInstance();
             calendar.add(Calendar.YEAR, -3);
-            List<Measurement> measurements = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(loggedInInfo, demo.getDemographicNo(), calendar.getTime());
+            List<Measurement> measurements = new ArrayList<>(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    loggedInInfo, demo.getDemographicNo(), calendar.getTime()));
             //Just send most recent height and weight
             if (!heights.isEmpty() && !measurements.contains(heights.get(0))) {
                 measurements.add(heights.get(0));
@@ -494,7 +495,7 @@ public class DemographicService extends AbstractServiceImpl {
             if (!weights.isEmpty() && !measurements.contains(weights.get(0))) {
                 measurements.add(weights.get(0));
             }
-            result.setMeasurements(new MeasurementConverter().getAllAsTransferObjects(loggedInInfo, new ArrayList<>(measurements)));
+            result.setMeasurements(new MeasurementConverter().getAllAsTransferObjects(loggedInInfo, measurements));
         }
 
         if (include.contains(IncludeType.NOTES.getValue())) {
@@ -655,6 +656,9 @@ public class DemographicService extends AbstractServiceImpl {
         if (data == null) {
             throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body is required").build());
         }
+        if (data.getAdmissionProgramId() != null && data.getAdmissionProgramId() != 0) {
+            throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+        }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         validateFieldLengths(demographic);
         var phones = new RestPatientPhones(demographic, loggedInInfo.getLoggedInProviderNo(), List.of());
@@ -788,7 +792,7 @@ public class DemographicService extends AbstractServiceImpl {
     private RestPatientPhones applyIdentifierWritePolicy(LoggedInInfo info, DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
         DemographicDao records = updateRecords != null ? updateRecords
-                : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicDao.class);
+                : SpringUtils.getBean(DemographicDao.class);
         // Hold the existing row while preserving identifiers absent from a minimized response.
         Demographic previous;
         try {

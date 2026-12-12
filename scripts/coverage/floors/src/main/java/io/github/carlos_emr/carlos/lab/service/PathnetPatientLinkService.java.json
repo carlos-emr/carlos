@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/PathnetPatientLinkService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.15384615384616,
+    "instructions": 94.88636363636364,
+    "branches": 86.36363636363636,
+    "missedLines": [
+      68
+    ],
+    "missedBranchLines": [
+      67
+    ],
+    "executableLines": 26,
+    "sourceBlob": "c1047aef8efd40965989ee1ca8545e69bff846b1"
+  },
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+}

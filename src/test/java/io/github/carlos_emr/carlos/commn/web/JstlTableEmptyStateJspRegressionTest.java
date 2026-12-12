@@ -31,8 +31,8 @@ class JstlTableEmptyStateJspRegressionTest {
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
     /** The empty-list guard directly after a guarded table; its message is plain text, as displaytag's was. */
     private static final Pattern EMPTY_GUARD = Pattern.compile("</table>\\s*</c:if>\\s*<c:if test=\"\\$\\{empty ([A-Za-z_][\\w.]*)\\}\">");
-    /** Every migrated table answers an empty list (30 at the time of the displaytag removal, #5472). */
-    private static final int MINIMUM_GUARDS = 30;
+    /** The two retired program-admissions tables leave 28 migrated tables to guard. */
+    private static final int MINIMUM_GUARDS = 28;
     // Attach Client now posts sorting/paging to the server and no longer uses data-carlos-table.
     // It is still one of the migrated tables and must retain the same empty-list guard.
     private static final Pattern TABLE_START = Pattern.compile("<table\\b");

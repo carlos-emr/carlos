@@ -183,7 +183,7 @@ public interface ScheduleManager {
      * @param loggedInInfo LoggedInInfo the authenticated caller
      * @param updatedAfterThisDateExclusive Date exclusive lower bound on the update timestamp
      * @param itemsToReturn int requested page size; zero returns an empty list
-     * @return List&lt;Appointment&gt; the page, after the provider-specific consent policy
+     * @return List&lt;Appointment&gt; the page, after patient access checks
      */
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn);
 

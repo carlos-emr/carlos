@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.struts;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2Action;
@@ -113,12 +112,11 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                 ClientImageManager clientImageMgr,
                 RolesManager roleMgr,
                 ProgramManager programMgr,
-                AdmissionManager admissionMgr,
                 SecurityInfoManager securityInfoManager) {
             super(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao,
                     demographicDao, cmeIssueNotesDao, billingONCHeader1Dao, noteService,
-                    ticklerManager, caseManagementMgr, clientImageMgr, roleMgr,
-                    programMgr, admissionMgr, securityInfoManager);
+                    ticklerManager, caseManagementMgr, clientImageMgr, programMgr,
+                    roleMgr, securityInfoManager);
         }
 
         void callAddLocalIssues(String providerNo, ArrayList<io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean> list,
@@ -264,7 +262,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                     mock(BillingONCHeader1Dao.class), mock(NoteService.class),
                     mock(TicklerManager.class), caseManagementMgr,
                     mock(ClientImageManager.class), mock(RolesManager.class),
-                    mock(ProgramManager.class), mock(AdmissionManager.class),
+                    mock(ProgramManager.class),
                     mock(SecurityInfoManager.class));
 
             action.callAddLocalIssues("999998", new ArrayList<>(), 101, true, 1);

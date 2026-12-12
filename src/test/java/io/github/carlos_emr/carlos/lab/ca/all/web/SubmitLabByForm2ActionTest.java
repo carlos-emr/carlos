@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
+import io.github.carlos_emr.carlos.commn.model.Lab;
+import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -30,9 +32,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
@@ -56,7 +63,12 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         allowPrivilege("_lab", "w");
         mockRequest.setMethod("POST");
 
-        action = new SubmitLabByForm2Action();
+        action = new SubmitLabByForm2Action() {
+            @Override
+            public String getText(String key) {
+                return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
+            }
+        };
 
         // Inject mocked SecurityInfoManager via reflection (field initialized at declaration time)
         java.lang.reflect.Field secField = SubmitLabByForm2Action.class.getDeclaredField("securityInfoManager");
@@ -77,7 +89,18 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         addRequestParameter("pLastname", "Doc");
         addRequestParameter("pFirstname", "Test");
         addRequestParameter("cc", "");
-        addRequestParameter("test_num", "0");
+        addRequestParameter("test_num", "1");
+        addTestRow(1);
+    }
+
+    private void addTestRow(int id) {
+        String prefix = "test_" + id + ".";
+        addRequestParameter(prefix + "id", Integer.toString(id));
+        addRequestParameter(prefix + "valDate", "2026-04-03 10:00");
+        addRequestParameter(prefix + "lab_test_name", "Test " + id);
+        addRequestParameter(prefix + "codeVal", "value " + id);
+        addRequestParameter(prefix + "codeUnit", "unit " + id);
+        addRequestParameter(prefix + "flag", id % 2 == 0 ? "A" : "N");
     }
 
     @AfterEach
@@ -85,6 +108,38 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         if (cmlGeneratorMock != null) {
             cmlGeneratorMock.close();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,3", "1,3", "3,4"})
+    void shouldFileExactlyTheSurvivingRowsInOrder(int first, int second) throws Exception {
+        mockRequest.removeParameter("test_1.id");
+        // Deliberately submit the higher id first, as fragments may load out of order.
+        addTestRow(second);
+        addTestRow(first);
+        addRequestParameter("test_num", "2");
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+
+        assertThat(action.saveManage()).isEqualTo("manage");
+        ArgumentCaptor<Lab> submitted = ArgumentCaptor.forClass(Lab.class);
+        cmlGeneratorMock.verify(() -> CMLLabHL7Generator.generate(submitted.capture()));
+        assertThat(submitted.getValue().getTests())
+                .extracting(LabTest::getName, LabTest::getCodeValue, LabTest::getCodeUnit, LabTest::getFlag)
+                .containsExactly(tuple("Test " + first, "value " + first, "unit " + first, first % 2 == 0 ? "A" : "N"),
+                        tuple("Test " + second, "value " + second, "unit " + second, second % 2 == 0 ? "A" : "N"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"test_1.id,0,Add at least one test before submitting the lab.",
+            "test_1.lab_test_name,1,A test row is invalid. Review the tests and try again."})
+    void shouldShowValidationBeforeCreatingAnEmptyOrIncompleteLab(String missingField, String count, String message) throws Exception {
+        mockRequest.removeParameter(missingField);
+        addRequestParameter("test_num", count);
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+
+        assertThat(action.saveManage()).isEqualTo("manage");
+        assertThat(action.getActionErrors()).containsExactly(message);
+        cmlGeneratorMock.verifyNoInteractions();
     }
 
     @Test
@@ -102,6 +157,20 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         assertThat(action.getActionErrors()).isNotEmpty();
         assertThat(action.getActionErrors().iterator().next())
             .contains("Failed to generate lab result");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", "\t", "\u00a0", "\ufeff"})
+    void shouldKeepAllSubmittedRowsWhenOneNameIsWhitespace(String blank) throws Exception {
+        addTestRow(4);
+        mockRequest.setParameter("test_4.lab_test_name", blank);
+        mockRequest.setParameter("test_num", "2");
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+        assertThat(executeActionMethod(action, "saveManage")).isEqualTo("manage");
+        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat((int[]) mockRequest.getAttribute("submittedLabRows")).containsExactly(1, 4);
+        assertThat(mockRequest.getAttribute("lastSubmittedLabRow")).isEqualTo(4);
+        cmlGeneratorMock.verifyNoInteractions();
     }
 
     @Test

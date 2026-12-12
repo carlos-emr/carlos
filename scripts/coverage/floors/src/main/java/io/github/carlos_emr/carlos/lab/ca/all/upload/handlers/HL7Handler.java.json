@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/HL7Handler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42857142857143,
+    "instructions": 92.90322580645162,
+    "branches": 78.57142857142857,
+    "missedLines": [
+      82,
+      83,
+      84,
+      93,
+      106,
+      107
+    ],
+    "missedBranchLines": [
+      83,
+      110,
+      121,
+      123,
+      125,
+      126,
+      129,
+      131,
+      133
+    ],
+    "executableLines": 27,
+    "sourceBlob": "92351135bea921f47456385fe0c1c1f47be4731c"
+  },
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+}

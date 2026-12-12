@@ -131,3 +131,52 @@ test('shouldNeverDeleteAFileOutsideTheDocumentStore_whenRemovingOwnedFaxJobs', (
     fs.rmSync(outside, { recursive: true, force: true });
   }
 });
+
+test('serializes individual and bulk HRM removal and keeps the draft version current', async () => {
+  const vm = require('node:vm');
+  const individual = form.slice(form.indexOf('let hrmDetachPending'), form.indexOf('var readOnlyConsult'));
+  const bulk = form.slice(form.indexOf('function removeUnavailableHrmAttachments'), form.indexOf('</script>', form.indexOf('function removeUnavailableHrmAttachments')));
+  const version = {value: 'opened'};
+  const csrf = {value: 'csrf'};
+  const output = {};
+  const row = {disabled: false, dataset: {request: '42', association: '1'},
+    parentElement: {querySelector: () => output}, closest: () => ({remove() {}})};
+  const group = {disabled: false, dataset: {selection: 'opaque'}};
+  const unavailable = {disabled: true};
+  const select = name => name.includes('CSRF-TOKEN') ? csrf : name.includes('consultationVersion') ? version : row;
+  const requests = [];
+  let click;
+  const document = {
+    addEventListener(name, handler) { if (name === 'click') click = handler; },
+    querySelector: select, querySelectorAll: () => [row, group, unavailable],
+    getElementById: id => id === 'EctConsultationFormRequest2Form' ? {querySelector: select} : output
+  };
+  const fixture = {document, URLSearchParams, window: {confirm: () => true},
+    fetch: (url, options) => new Promise(resolve => requests.push({options, resolve}))};
+  vm.runInNewContext((individual + bulk).replace(/<carlos:encode[\s\S]*?\/>/g, 'test'), fixture);
+  const event = {target: {closest: () => row}, preventDefault() {}};
+
+  const first = click(event);
+  assert.equal(requests[0].options.body.get('consultationVersion'), 'opened');
+  assert.ok(row.disabled && group.disabled);
+  await fixture.removeUnavailableHrmAttachments(group);
+  assert.equal(requests.length, 1);
+  requests[0].resolve({status: 204, text: async () => '', headers: {get: () => 'after-single'}});
+  await first;
+  assert.equal(version.value, 'after-single');
+  assert.ok(!row.disabled && !group.disabled && unavailable.disabled);
+
+  const second = fixture.removeUnavailableHrmAttachments(group);
+  assert.equal(requests[1].options.body.get('consultationVersion'), 'after-single');
+  await click(event);
+  assert.equal(requests.length, 2);
+  requests[1].resolve({ok: true, json: async () => ({success: true}), headers: {get: () => 'after-bulk'}});
+  await second;
+  assert.equal(version.value, 'after-bulk');
+  assert.ok(group.hidden && !row.disabled && unavailable.disabled);
+
+  const stale = click(event);
+  requests[2].resolve({status: 204, text: async () => '', headers: {get: () => null}});
+  await stale;
+  assert.equal(version.value, 'after-bulk');
+});

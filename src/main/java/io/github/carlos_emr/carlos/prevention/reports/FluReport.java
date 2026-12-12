@@ -69,6 +69,7 @@ public class FluReport implements PreventionReport {
     public Hashtable<String, Object> runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
         int inList = 0;
         int unreadable = 0;
+        int eligibilityReview = 0;
         double done = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
 
@@ -106,13 +107,24 @@ public class FluReport implements PreventionReport {
             cal.add(Calendar.MONTH, -6);
             Date dueDate = cal.getTime();
             Date cutoffDate = dueDate;
+            boolean hasIneligibleVaccination = PreventionReportUtil.hasIneligibleVaccination(noFutureItems);
             if (!isOfAge(loggedInInfo, demo.toString(), asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
+                if (hasIneligibleVaccination) {
+                    prd.numShots = Long.toString(noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count());
+                    PreventionReportUtil.showLastRecordedDose(prd, noFutureItems.stream(), asofDate);
+                }
                 inList++;
+            } else if (hasIneligibleVaccination) {
+                int doses = (int) noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count();
+                returnReport.add(PreventionReportDisplay.eligibilityReview(demo,
+                        PreventionReportUtil.latestDoseDate(noFutureItems.stream()), doses));
+                eligibilityReview++;
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -153,7 +165,7 @@ public class FluReport implements PreventionReport {
                     numMonths = "" + num + " months";
                 }
 
-                if (prevDate != null && beginingOfYear.before(prevDate) && endOfYear.after(prevDate) && isOfAge(loggedInInfo, demo.toString(), asofDate)) {
+                if (prevDate != null && beginingOfYear.before(prevDate) && endOfYear.after(prevDate)) {
                     if (refused) {
                         prd.billStatus = "Y";
                     } else {
@@ -179,9 +191,8 @@ public class FluReport implements PreventionReport {
 
                 } else if (refused) {  // recorded and refused
                     prd.rank = 3;
-                    prd.lastDate = prevDateStr;
                     prd.state = "Refused";
-                    prd.numMonths = numMonths;
+                    PreventionReportUtil.showLastRecordedDose(prd, noFutureItems.stream(), asofDate);
                     prd.color = "orange"; //FF9933
                 } else if (prevDate != null && (dueDate.before(prevDate) || dueDate.equals(prevDate))) {  // recorded done (prevDate >= dueDate)
                     prd.rank = 4;
@@ -221,35 +232,19 @@ public class FluReport implements PreventionReport {
         Hashtable<String, Object> h = new Hashtable<String, Object>();
 
         h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
+        h.put(ELIGIBILITY_REVIEW_COUNT, Integer.toString(eligibilityReview));
+        if (eligibilityReview == 0) {
+            h.put("percent", percentStr);
+            h.put("inEligible", Integer.toString(inList));
+        }
         h.put("returnReport", returnReport);
         h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
         h.put("eformSearch", "Flu");
         h.put("followUpType", "FLUF");
         h.put("BillCode", "Q003A");
         return h;
     }
 
-    boolean ineligible(Hashtable<String, String> h) {
-        boolean ret = false;
-        if (h.get("refused") != null && (h.get("refused")).equals("2")) {
-            ret = true;
-        }
-        return ret;
-    }
-
-
-    boolean ineligible(ArrayList<Hashtable<String, String>> list) {
-        for (int i = 0; i < list.size(); i++) {
-            Hashtable<String, String> h = list.get(i);
-            if (ineligible(h)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    
     boolean isOfAge(LoggedInInfo loggedInInfo, String d, Date asofDate) {
         boolean isAge = true;
         DemographicData demoData = new DemographicData();

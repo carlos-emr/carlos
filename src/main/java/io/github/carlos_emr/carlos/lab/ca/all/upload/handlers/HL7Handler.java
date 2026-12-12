@@ -103,38 +103,35 @@ public class HL7Handler implements MessageHandler {
 
     /** Rechecks upload-owned identities only; missing data and database retrieval failures propagate to cleanup. */
     static void updateLabStatus(java.util.Set<Integer> ids) {
+        updateLabStatus(ids, false);
+    }
+
+    static void updateLabStatus(java.util.Set<Integer> ids, boolean reconcileStoredHistory) {
         if (ids.isEmpty()) return;
         Hl7TextInfoDao dao = SpringUtils.getBean(Hl7TextInfoDao.class);
         var messages = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         for (Integer id : ids) {
-            updateLabStatus(id, dao, messages);
+            updateLabStatus(id, dao, messages, reconcileStoredHistory);
         }
     }
 
     /** Loads one uniquely identified report and updates its flag without masking retrieval or parsing failures. */
     private static void updateLabStatus(Integer id, Hl7TextInfoDao dao,
-            io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao messages) {
+            io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao messages, boolean reconcileStoredHistory) {
         if (id == null || id <= 0) throw new IllegalArgumentException("Invalid uploaded report identity");
         var rows = dao.findByLabId(id);
         if (rows.size() != 1) throw new IllegalStateException("Uploaded lab metadata is missing or ambiguous");
         var lab = rows.getFirst();
-        if (lab.getResultStatus() != null && "A".equals(lab.getResultStatus().trim())) return;
+        boolean wasAbnormal = lab.getResultStatus() != null && "A".equals(lab.getResultStatus().trim());
+        if (wasAbnormal && !reconcileStoredHistory) return;
         // Database failures must propagate; the ID-based factory catches retrieval errors.
         var stored = messages.find(id.intValue());
         if (stored == null) throw new IllegalStateException("Uploaded lab content is missing");
         io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler handler = Factory.getHandler(stored);
         if (handler == null) throw new IllegalStateException("Uploaded lab content cannot be parsed for abnormal recheck");
-        if (isAbnormal(handler)) dao.updateResultStatusLowPriority(id, "A");
-    }
-
-    /** Scans stored observations, stopping at the first abnormal result. */
-    private static boolean isAbnormal(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler handler) {
-        for (int obr = 0; obr < handler.getOBRCount(); obr++) {
-            for (int obx = 0; obx < handler.getOBXCount(obr); obx++) {
-                if (handler.isOBXAbnormal(obr, obx)) return true;
-            }
+        boolean abnormal = io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.hasCurrentAbnormalResult(handler);
+        if (abnormal != wasAbnormal) {
+            dao.updateResultStatusLowPriority(id, abnormal ? "A" : null);
         }
-        return false;
     }
-
 }

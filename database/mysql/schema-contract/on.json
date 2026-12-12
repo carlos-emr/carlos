@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "24b600fecc480f98cd1086d624e0e3a35eeb9e477f91d8e062803471bd9e6d88",
+ "migration_sha256": "464e2f1df9794a1589e489a46963f39f3ea6112c1e25e9dfaaa749745834066f",
  "province": "on",
  "schema": {
   "checks": [
@@ -21551,6 +21551,18 @@
     "utf8mb4_general_ci",
     null,
     38
+   ],
+   [
+    "demographic",
+    "program_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    61
    ],
    [
     "demographic",
@@ -122389,6 +122401,30 @@
     3
    ],
    [
+    "program_info",
+    "name",
+    "varchar(70)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "program_info",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
     "program_provider",
     "id",
     "bigint(20)",
@@ -124463,6 +124499,18 @@
     "utf8mb4_general_ci",
     null,
     10
+   ],
+   [
+    "relationships",
+    "reciprocal_pair_id",
+    "varchar(36)",
+    "YES",
+    "NULL",
+    "INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
    ],
    [
     "relationships",
@@ -138732,6 +138780,17 @@
     "NO"
    ],
    [
+    "program_info",
+    "PRIMARY",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "program_provider",
     "FK3EFA2D4C60605436",
     1,
@@ -144891,6 +144950,15 @@
     null
    ],
    [
+    "program_info",
+    "PRIMARY",
+    1,
+    "program_id",
+    null,
+    null,
+    null
+   ],
+   [
     "program_provider",
     "FKfg27qvr98onqjiqn6wi3r5obw",
     1,
@@ -148547,6 +148615,12 @@
    ],
    [
     "program_functional_user",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "program_info",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

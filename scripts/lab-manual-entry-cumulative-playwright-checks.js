@@ -65,7 +65,7 @@ async function openLabMenuItem(s, chart, name, label) {
  * once the form reports success. Every test is dated `date` (default DATE) at `time` (default 09:00)
  * unless it carries a `time` of its own.
  */
-async function submitCreateLab(s, { accession, tests, label, date = DATE, time = '09:00' }) {
+async function submitCreateLab(s, { accession, tests, label, date = DATE, time = '09:00', removeEarlierRows = false }) {
   const { recorder } = s;
   const { page: inbox } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#inboxLink').first(),
     { context: s.context, recorder, label: `${label}-inbox`, timeout: TIMEOUT });
@@ -77,8 +77,17 @@ async function submitCreateLab(s, { accession, tests, label, date = DATE, time =
   await form.locator('#firstname').fill('Workflow');
   await form.locator('#sex').selectOption('F');
   await form.locator('#dob').fill('1980-01-02');
-  for (let index = 1; index <= tests.length; index++) {
-    const test = tests[index - 1];
+  let rowPlan = tests;
+  if (removeEarlierRows) {
+    h.assert(await form.locator('#emptyTestsNotice').isVisible()
+      && await form.locator('form[name="testForm"] button[type="submit"]').isDisabled(),
+    'An empty manual lab does not show validation and prevent filing');
+    const firstRemoved = { ...tests[0], code: '7001', name: 'REMOVED FIRST TEST', value: '91' };
+    const middleRemoved = { ...tests[0], code: '7002', name: 'REMOVED MIDDLE TEST', value: '92' };
+    rowPlan = [firstRemoved, tests[0], middleRemoved, ...tests.slice(1)];
+  }
+  for (let index = 1; index <= rowPlan.length; index++) {
+    const test = rowPlan[index - 1];
     await form.getByRole('link', { name: 'Add Test' }).click();
     const field = (name) => form.locator(`[id="test_${index}.${name}"]`);
     await field('valDate').waitFor({ state: 'visible', timeout: TIMEOUT });
@@ -90,6 +99,38 @@ async function submitCreateLab(s, { accession, tests, label, date = DATE, time =
     await field('refRangeLow').fill(test.low);
     await field('refRangeHigh').fill(test.high);
     await field('flag').selectOption(test.flag);
+    if (removeEarlierRows && index === 3) {
+      await form.locator('#test_1').getByRole('button', { name: 'Delete' }).click();
+    }
+  }
+  if (removeEarlierRows) {
+    await form.locator('#test_3').getByRole('button', { name: 'Delete' }).click();
+    const labForm = form.locator('form[name="testForm"]');
+    const snapshot = () => labForm.evaluate(node => Array.from(new FormData(node))
+      .filter(([name]) => name !== 'CSRF-TOKEN'));
+    const name = form.locator('[name="test_2.lab_test_name"]');
+    const notes = form.locator('[name="test_2.labnotes"]');
+    const codeType = form.locator('[name="test_2.codeType"]');
+    await name.fill('   ');
+    await notes.fill('Synthetic notes & "quoted" <text>');
+    await codeType.selectOption('FT');
+    h.assert(!await name.evaluate(input => input.checkValidity()), 'A whitespace-only test name passed client validation');
+    await labForm.locator('button[type="submit"]').click();
+    h.assert(await name.inputValue() === '   ', 'Client validation discarded the invalid name');
+    const before = await snapshot();
+    // Submit through the real form as an older client without the name constraint would.
+    await name.evaluate(input => input.removeAttribute('pattern'));
+    await h.withExpectedDialogs(form, () => ui.clickAndAwaitReload(form, labForm.locator('button[type="submit"]'),
+      {timeout: 60000, label: 'Submit a whitespace-only test name'}));
+    await form.locator('.alert-danger').waitFor({state: 'visible', timeout: TIMEOUT});
+    h.assert(JSON.stringify(await snapshot()) === JSON.stringify(before),
+      'Server validation discarded or changed a submitted patient, provider or test field');
+    await form.getByRole('link', {name: 'Add Test'}).click();
+    const added = form.locator(`#test_${rowPlan.length + 1}`);
+    await added.getByRole('button', {name: 'Delete'}).click();
+    await name.fill(tests[0].name);
+    await notes.fill('');
+    await codeType.selectOption('ST');
   }
   h.assert(await form.locator('#test_num').inputValue() === String(tests.length), 'The form does not count every test');
   const dialogs = await h.withExpectedDialogs(form, async () => {
@@ -117,11 +158,19 @@ async function workflow(s) {
   });
 
   await s.step('Inbox ▸ Create Lab files a two-test lab for the patient', async () => {
-    const { form, inbox } = await submitCreateLab(s, { accession, tests: TESTS, label: 'manual-lab' });
+    const { form, inbox } = await submitCreateLab(s, { accession, tests: TESTS, label: 'manual-lab', removeEarlierRows: true });
     await expectValue(sql, `SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=${h.sqlString(accession)}`, '1',
       'The submitted lab did not reach hl7TextInfo under its accession');
     labNo = sql.value(`SELECT lab_no FROM hl7TextInfo WHERE accessionNum=${h.sqlString(accession)}`);
     h.assert(/^[1-9]\d*$/.test(labNo), 'The submitted lab has no lab number');
+    const encoded = sql.value(`SELECT message FROM hl7TextMessage WHERE lab_id=${labNo}`);
+    const observations = Buffer.from(encoded, 'base64').toString('utf8').split(/\r?\n|\r/)
+      .filter(line => line.startsWith('OBX|')).map(line => {
+        const fields = line.split('|');
+        return [fields[3].split('^')[1], fields[5], fields[6], fields[8]];
+      });
+    h.assert(JSON.stringify(observations) === JSON.stringify(TESTS.map(test => [test.name, test.value, test.unit, test.flag])),
+      'The stored report does not contain exactly the surviving tests, values, units and flags');
     h.assert(sql.value(`SELECT demographic_no FROM patientLabRouting WHERE lab_type='HL7' AND lab_no=${labNo}`) === patient,
       'The submitted lab was not matched to the run patient');
     h.assert(sql.value(`SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='HL7' AND lab_no=${labNo}

@@ -40,6 +40,7 @@
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message var="unconfirmedMeasurement" key="oscarEncounter.measurements.confirmSubmission"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -48,6 +49,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.MeasurementManager" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%
     Object demographicNoSource = request.getAttribute("demographicNo");
@@ -61,6 +63,7 @@
             : DemographicNameAgeString.getInstance().getNameAgeString(
                     LoggedInInfo.getLoggedInInfoFromSession(session), demographicNo);
     request.setAttribute("demo", demo);
+    request.setAttribute("measurementToken", FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demo));
     request.setAttribute("patientNameAge", patientNameAge);
 
     MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
@@ -175,8 +178,17 @@
 
                     var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                     var csrfToken = csrfEl ? csrfEl.value : '';
+                    var draft;
+                    try {
+                        draft = window.opener && !window.opener.closed && window.opener.beginMeasurementDraft
+                            ? window.opener.beginMeasurementDraft(window, urlParams) : null;
+                    } catch (error) {
+                        window.alert(error.message);
+                        return;
+                    }
                     setMeasurementSaving(true);
-                    fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/encounter/Measurements?ajax=true&skipCreateNote=true', {
+                    const saveUrl = document.getElementById('theForm').action + '?ajax=true';
+                    const options = {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: {
@@ -185,10 +197,15 @@
                             'X-Requested-With': 'XMLHttpRequest'
                         },
                         body: urlParams.toString()
-                    })
+                    };
+                    const result = draft ? draft(saveUrl, options) : fetch(saveUrl, options);
+                    result
                     .then(response => {
                         if (!response.ok) {
-                            throw new Error("Measurement submission failed with status " + response.status);
+                            return response.json().then(function (data) {
+                                if (data && Array.isArray(data.errors) && data.errors.length) return data;
+                                throw new Error("Measurement submission failed");
+                            });
                         }
                         return response.json();
                     })
@@ -209,6 +226,9 @@
                             // Scroll to top to show validation errors
                             errorDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         } else {
+                            if (data.submission !== urlParams.get('carlosFormSubmission')
+                                    || String(data.demographicNo) !== urlParams.get('demographicNo')
+                                    || typeof data.encounterText !== 'string') throw new Error('Unconfirmed measurement save');
                             if (window.opener && !window.opener.closed) {
                                 window.opener.postMessage(data, window.location.origin);
                             }
@@ -223,7 +243,7 @@
                         if (errorsList && errorDiv) {
                             errorsList.textContent = '';
                             var li = document.createElement('li');
-                            li.textContent = 'Failed to save measurements. Please try again. If the problem persists, refresh the page.';
+                            li.appendChild(document.createTextNode('${carlos:forJavaScript(unconfirmedMeasurement)}'));
                             errorsList.appendChild(li);
                             errorDiv.style.display = 'block';
                             errorDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -235,6 +255,7 @@
     </head>
     <body class="BodyStyle" onload="window.focus();">
     <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/Measurements" method="post" id="theForm" name="theForm">
+        <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(measurementToken)}">
         <c:if test="${not empty css}">
             <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(css)}">
         </c:if>

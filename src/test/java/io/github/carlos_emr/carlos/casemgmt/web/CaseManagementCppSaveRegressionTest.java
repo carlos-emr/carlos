@@ -335,9 +335,10 @@ class CaseManagementCppSaveRegressionTest {
         assertThat(blockStart)
                 .as("issueNoteSave still reads the note's existing extensions for change detection")
                 .isGreaterThan(-1);
-        int blockEnd = action.indexOf("// if note has not changed don't save", blockStart);
+        int blockEnd = action.indexOf("if (strNote.equals(note.getNote())", blockStart);
         String block = action.substring(blockStart, blockEnd);
-        assertThat(action.substring(blockEnd, action.indexOf("note.setNote(strNote);", blockEnd)))
+        int actionStart = action.indexOf("public String issueNoteSave()");
+        assertThat(action.substring(actionStart, blockStart))
                 .as("the existing note named by the request's noteId must belong to the chart whose "
                         + "lock was checked before anything rewrites it")
                 .containsPattern("!\\s*Objects\\.equals\\(\\s*demo\\s*,\\s*note\\.getDemographic_no\\(\\)\\s*\\)")

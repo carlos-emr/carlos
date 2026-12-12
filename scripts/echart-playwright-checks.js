@@ -405,9 +405,9 @@ async function workflow(s) {
   });
 
   // ---- The patient's notes: three pages of them ---------------------------------------------------
-  const program = sql.value(`SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1`);
-  const role = sql.value(`SELECT role_id FROM program_provider WHERE provider_no=${q(provider)} AND program_id=${program || 0} LIMIT 1`);
-  assert(program && role, 'The default OSCAR program or the test provider\'s role in it is missing');
+  // Seed notes with historical program tags even on a new clinic with no program setup.
+  const program = sql.value(`SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1`) || '10016';
+  const role = sql.value(`SELECT role_id FROM program_provider WHERE provider_no=${q(provider)} AND program_id=${program} LIMIT 1`) || '0';
   const values = [];
   for (let i = 1; i <= TOTAL_NOTES; i += 1) {
     values.push(`(NOW(),DATE_SUB(NOW(), INTERVAL ${i * 10} DAY),${patient},${q(provider)},${q(`${marker} NOTE${String(i).padStart(2, '0')}`)},1,${q(provider)},'',${q(program)},${q(role)},'x',UUID(),'0',0)`);
@@ -624,7 +624,14 @@ async function workflow(s) {
       assert(encounterSaves === 0, 'encounter Save started before Unresolved Issues finished');
       const savedResponse = echart.waitForResponse(response => isCaseManagementEntryPost(response, 'save'));
       gates[2].release();
-      assert((await savedResponse).ok(), 'the queued encounter Save failed');
+      const response = await savedResponse;
+      assert(response.ok(), 'the queued encounter Save failed');
+      const submitted = new URLSearchParams(response.request().postData() || '');
+      assert(submitted.get('caseNote_note') === encounterText, 'the queued Save submitted different encounter text');
+      const issueIndex = submitted.getAll('renderedIssueIdentity').slice(1)
+        .findIndex(identity => identity.startsWith(`${pendingIssueId}:`));
+      assert(issueIndex >= 0 && submitted.get(`issueCheckList[${issueIndex}].checked`) === 'on',
+        'the queued Save omitted the pending encounter issue from its submitted fields');
       await echart.waitForFunction(() => !noteSwitchSavePending && issueUpdatesPending === 0);
       assert(encounterSaves === 1, 'the queued encounter Save did not submit exactly once');
       await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_issue_notes link

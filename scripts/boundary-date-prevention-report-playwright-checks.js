@@ -13,6 +13,7 @@
  */
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
+const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const AS_OF = '2026-10-15';
@@ -61,17 +62,20 @@ async function workflow(s) {
     { context: s.context, recorder: s.recorder, label: 'prevention-report', timeout: 30000 });
   await report.locator('select#patientSet').waitFor({ state: 'visible', timeout: 30000 });
 
+  async function runReport(type) {
+    await report.locator('select#patientSet').selectOption(favourite);
+    await report.locator('select#prevention').selectOption(type);
+    await report.locator('#asofDate').fill(AS_OF);
+    await Promise.all([
+      report.waitForNavigation({ waitUntil: 'networkidle', timeout: 45000 }),
+      report.locator('input[type="submit"]').first().click(),
+    ]);
+    await h.assertNotErrorPage(report, 'prevention report');
+  }
+
   for (const type of TYPES) {
     await s.step(`the ${type.report} report as of ${AS_OF} includes the before/on dates in its states and total, excluding the next day`, async () => {
-      await report.locator('select#patientSet').selectOption(favourite);
-      await report.locator('select#prevention').selectOption(type.report);
-      await report.locator('#asofDate').fill(AS_OF);
-      await Promise.all([
-        report.waitForNavigation({ waitUntil: 'networkidle', timeout: 45000 }),
-        report.locator('input[type="submit"]').first().click(),
-      ]);
-      await report.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
-      await h.assertNotErrorPage(report, 'prevention report');
+      await runReport(type.report);
       const state = {};
       for (const [name, id] of Object.entries(ids)) {
         const row = report.locator('#preventionTable tbody tr').filter({ has: report.locator(`a[onclick*="demographic_no=${id}"]`) }).first();
@@ -85,6 +89,79 @@ async function workflow(s) {
       h.assert(/Up to Date:\s*2\s*=/.test(summary), `${type.report} must count both before/on records in its up-to-date total`);
     });
   }
+  // Reuse the same isolated query. The other three reports above keep their original cohort.
+  for (const [id, type, date, status] of [
+    [ids.before, 'Inf', AS_OF, '2'], [ids.after, 'Inf', DAYS.before, '2'],
+    [ids.before, 'DTaP-IPV', '1951-01-05', '1'], [ids.before, 'DTaP-IPV-Hib', '1951-01-05', '0'],
+    [ids.before, 'MMR', '1951-06-15', '0'], [ids.before, 'MMR-Var', '1951-08-01', '2'],
+    [ids.after, 'MMR', DAYS.before, '2'],
+  ]) {
+    sql.execute(`INSERT INTO preventions
+      (demographic_no,creation_date,prevention_date,provider_no,provider_name,prevention_type,deleted,refused,never,lastUpdateDate)
+      VALUES (?,NOW(),?,?,'Fixture',?,'0',?,'0',NOW())`, [id, date, provider, type, status]);
+  }
+  for (const type of ['Flu', 'ChildImmunizations']) {
+    await s.step(`${type} withholds eligibility and cohort totals while preserving documented doses`, async () => {
+      await runReport(type);
+      h.assert(await report.getByRole('alert').filter({hasText:'Eligibility totals and coverage rates are withheld'}).isVisible(),
+        'Report did not disclose the pending eligibility decision');
+      const summary = await report.locator('form[name="frmBatchBill"] > div').first().innerText();
+      h.assert(!summary.includes('%'), 'Report published a coverage rate with unresolved eligibility');
+      for (const [id, doses] of [[ids.before, '2'], [ids.after, '0']]) {
+        const row = report.locator('#preventionTable tbody tr').filter({has: report.getByRole('link', {name:id, exact:true})});
+        h.assert(await row.locator('span.badge').innerText() === 'Eligibility requires review', 'Unclassified event acquired a report outcome');
+        if (type === 'ChildImmunizations') {
+          h.assert(await row.locator('td').filter({has: report.locator('span.badge')}).locator('xpath=following-sibling::td[1]').innerText() === doses,
+            'Shot count includes a non-administered event or loses an administered dose');
+        }
+      }
+      if (type === 'Flu') {
+        const control = report.locator('#preventionTable tbody tr').filter({has: report.getByRole('link', {name:ids.on, exact:true})});
+        h.assert(await control.locator('span.badge').innerText() === 'Up to date', 'The unaffected patient lost a documented dose');
+      }
+    });
+  }
+  await s.step('the saved REST report preserves confirmed doses and withholds unclassified eligibility', async () => {
+    // The REST report selects by age. Use an unoccupied birth year to restrict it to the three owned charts.
+    const birthYear = Array.from({length: 30}, (_, offset) => 1900 - offset)
+      .find(year => sql.value('SELECT COUNT(*) FROM demographic WHERE year_of_birth=?', [String(year)]) === '0');
+    h.assert(birthYear, 'Could not isolate the synthetic REST report cohort');
+    sql.execute('UPDATE demographic SET year_of_birth=? WHERE demographic_no IN (?, ?, ?) AND last_name LIKE ?',
+      [String(birthYear), ids.before, ids.on, ids.after, `${marker}-P%`]);
+    const reportName = `${marker} REST`;
+    s.cleanup(() => {
+      sql.execute('DELETE FROM PreventionReport WHERE reportName=? AND providerNo=?', [reportName, provider]);
+      h.assert(sql.value('SELECT COUNT(*) FROM PreventionReport WHERE reportName=?', [reportName]) === '0',
+        'The owned REST report definition survived cleanup');
+    });
+    const asOf = Date.parse(`${AS_OF}T12:00:00Z`);
+    const criteria = {reportName, ageStyle:'3', ageCalc:'1', age1:String(Number(AS_OF.slice(0, 4)) - birthYear),
+      ageAsOf:asOf, rosterAsOf:asOf, preventions:[{name:'Inf', dateCalcType:1, asOfDate:asOf,
+        cutoffTimefromAsOfDate:12, howManyPreventions:1}]};
+    sql.execute('INSERT INTO PreventionReport (providerNo,reportName,json,uuid,createDate,updateDate,active,archived) VALUES (?,?,?,UUID(),NOW(),NOW(),0,1)',
+      [provider, reportName, JSON.stringify(criteria)]);
+    const id = sql.value('SELECT id FROM PreventionReport WHERE providerNo=? AND reportName=?', [provider, reportName]);
+    h.assert(/^[1-9]\d*$/.test(id), 'The owned REST report definition was not created');
+    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, `/ws/rs/reporting/preventionReport/runReport/${id}`), {
+      data:{providerNo:provider}, maxRedirects:0,
+      headers:{'X-Requested-With':'XMLHttpRequest', 'CSRF-TOKEN':await csrfToken(report, s.config.baseUrl)},
+    });
+    try {
+      h.assert(response.status() === 200, `The REST prevention report returned HTTP ${response.status()}`);
+      const result = await response.json();
+      h.assert(result.totalPatients === 3 && result.up2date === 1 && result.eligibilityReviewPatients === 2
+        && !Object.hasOwn(result, 'ineligiblePatients'), 'The REST report published an unconfirmed cohort total');
+      const byId = new Map(result.items.map(item => [String(item.demographicNo), item]));
+      const mixed = byId.get(ids.before), onlyIneligible = byId.get(ids.after), confirmed = byId.get(ids.on);
+      h.assert(mixed?.state === 'Eligibility requires review' && mixed.lastDate && mixed.bonusStatus === 'N',
+        'The mixed REST history lost its administered dose or received a billing bonus');
+      h.assert(onlyIneligible?.state === 'Eligibility requires review' && !onlyIneligible.lastDate && onlyIneligible.bonusStatus === 'N',
+        'The REST report represented an ineligible event as a dose');
+      h.assert(confirmed?.state === 'Up to date' && confirmed.lastDate, 'The REST report lost the unaffected administered dose');
+    } finally {
+      await response.dispose();
+    }
+  });
 }
 
 if (require.main === module) runWorkflow('boundary-date-prevention-report', workflow, { openPatient: false });

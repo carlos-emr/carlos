@@ -294,7 +294,6 @@
 		<property name="demographicDao" ref="demographicDao" />
 		<property name="clientReferralDAO" ref="clientReferralDAO" />
 		<property name="programQueueManager" ref="programQueueManager" />
-		<property name="admissionManager" ref="admissionManager" />
 		<property name="clientRestrictionManager" ref="clientRestrictionManager" />
 		<property name="demographicExtDao" ref="demographicExtDao" />
 		<property name="outsideOfDomainEnabled" value="${pmm.client.search.outside.of.domain.enabled}" />

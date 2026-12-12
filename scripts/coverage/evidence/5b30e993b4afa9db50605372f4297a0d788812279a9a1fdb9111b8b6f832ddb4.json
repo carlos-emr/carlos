@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e7f92d347673316e2c71daf64f99a872e02d70b4",
+  "comparisonSha256": "a121e3e6a6a8e6c20cb2dd3f944ff13a46eb9b91fa99cb1fb761a809ea6cead2",
+  "baselineCommit": "e8c3f4319f77364533f8b80f4888d99d977a83a0",
+  "baselineSourceTree": "e7f92d347673316e2c71daf64f99a872e02d70b4",
+  "baselineReportSha256": "f83360a97825f4ccff107df0211fb9f36656d98ab86030b9b00d2c7c67da6c3e",
+  "baselineLane": "Focused Java 25 Maven contact, relationship form and HTTP mutation contract tests on Debian 13",
+  "baselineTestCounts": {
+    "tests": 471,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.RelationshipsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationship2ActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "9b3c8817928e50209049add631bf4240f3c47fa009b92fd265345d36e70e7ad4",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/AddDemographicRelationship2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.69281045751634,
+      "branches": 85.29411764705883,
+      "missedLines": [],
+      "missedBranchLines": [
+        99,
+        132,
+        140,
+        144
+      ],
+      "executableLines": 33,
+      "sourceBlob": "d9e128f39cf13cdf8c7f324ef935c432b850ea4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DeleteDemographicRelationship2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 29,
+      "sourceBlob": "1f34db9749a0af2ba343530e753f201d7d789e99"
+    }
+  }
+}
