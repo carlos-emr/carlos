@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DocumentBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 88.37209302325581,
+    "branches": 93.75,
+    "sourceBlob": "2206d0f4a6179c1562544df46e7a1d50e45799c3"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

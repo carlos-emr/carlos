@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("eChart single-line stale-note format script")
 class EChartStaleNoteSingleLineScriptRegressionTest {
 
-    private static final Path CHART_NOTES_JSP = Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp");
+    private static final Path CHART_NOTES_JS = Path.of("src/main/webapp/js/chartNotes.js");
     private static final Path CASE_MANAGEMENT_JS = Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
 
     private static String chartNotes;
@@ -36,14 +36,14 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
 
     @BeforeAll
     static void readSources() throws IOException {
-        chartNotes = Files.readString(CHART_NOTES_JSP, StandardCharsets.UTF_8);
+        chartNotes = Files.readString(CHART_NOTES_JS, StandardCharsets.UTF_8);
         caseManagementJs = Files.readString(CASE_MANAGEMENT_JS, StandardCharsets.UTF_8);
     }
 
     /** The ready-script block that runs only for the single-line format. */
     private static String singleLineBlock() {
-        int start = chartNotes.indexOf("if ('<%=singleLineFormat%>' == 'true') {");
-        assertThat(start).as("ChartNotesAjax.jsp has the single-line format script").isPositive();
+        int start = chartNotes.indexOf("if (data.singleLine === 'true') {");
+        assertThat(start).as("chartNotes.js has the single-line format script").isPositive();
         return chartNotes.substring(start, chartNotes.indexOf("});", start));
     }
 

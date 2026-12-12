@@ -40,17 +40,6 @@ async function landOn(page, route, act) {
   await h.assertNotErrorPage(page, route);
 }
 
-// newMeasurementMap.jsp calls window.close() from an inline
-// script once the save succeeds, while the CSRFGuard script injected after it is still
-// loading; Chromium reports that one request as net::ERR_ABORTED. Consume exactly that
-// entry after the close was observed; any other failure stays strict.
-function consumeSelfCloseAbort(recorder, label, since) {
-  const added = recorder.requestFailures.slice(since);
-  const index = added.findIndex(entry => entry.label === label && entry.resourceType === 'script'
-    && entry.errorText === 'net::ERR_ABORTED' && /\/csrfguard$/.test(new URL(entry.url).pathname));
-  if (index >= 0) recorder.requestFailures.splice(since + index, 1);
-}
-
 async function workflow(s) {
   const {sql, marker, provider} = s;
   const q = h.sqlString;
@@ -111,7 +100,6 @@ async function workflow(s) {
     const popup = await s.popup(host, host.getByRole('button', {name: 'Add New Loinc Code', exact: true}), 'new-loinc-code');
     await popup.locator('input[name="loinc_code"]').fill(code.loinc);
     await popup.locator('input[name="name"]').fill(code.name);
-    const since = s.recorder.requestFailures.length;
     const closed = expected === 'success' ? popup.waitForEvent('close', {timeout: 20000}) : null;
     // A successful add reloads the opener before the popup closes itself.
     const reloaded = closed && host.waitForEvent('framenavigated', {timeout: 20000, predicate: f => f === host.mainFrame()});
@@ -128,7 +116,6 @@ async function workflow(s) {
     h.assert(dialogs.length === 1 && dialogs[0].type === 'alert' && dialogs[0].text === message,
       `Add New Loinc Code did not answer "${message}" exactly once`);
     if (closed) {
-      consumeSelfCloseAbort(s.recorder, 'new-loinc-code', since);
       await reloaded;
       await host.waitForLoadState('load');
     } else await popup.close();
@@ -229,6 +216,14 @@ async function workflow(s) {
     const row = codeRow(page, first.loinc).filter({hasText: 'FLOWSHEET'});
     h.assert(await row.count() === 1, 'The owned FLOWSHEET mapping is not listed once');
     const remap = await s.popup(page, row.getByRole('button', {name: 'REMAP', exact: true}), 'remap-measurement-mapping');
+    await remap.locator('input[name="searchstring"]').fill(second.name);
+    await landOn(remap, 'ViewRemapMeasurementMap', () => remap.getByRole('button', {name: 'Search', exact: true}).click());
+    const search = new URL(remap.url()).searchParams;
+    h.assert([...search.keys()].sort().join(',') === 'id,identifier,name,searchstring,type'
+      && search.get('id') === oldId && search.get('searchstring') === second.name,
+    'Remap search must keep the mapping identity and send only the five search fields');
+    h.assert(await remap.locator('select[name="loinc_code"] option').count() === 2,
+      'Remap search must offer just None Selected and the matching code');
     await remap.locator('select[name="loinc_code"]').selectOption(second.loinc);
     const closed = remap.waitForEvent('close', {timeout: 20000});
     const dialogs = await h.withExpectedDialogs(remap, async () => {

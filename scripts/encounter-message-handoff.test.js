@@ -5,12 +5,11 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/chartNotes.js'), 'utf8');
 const start = source.indexOf('    var encounterMessage =');
-const end = source.indexOf('<% if (noteBody != null)', start);
+const end = source.indexOf('    const body = batch.querySelector', start);
 assert.ok(start > 0 && end > start);
-const script = source.slice(start, end).replace(
-  '"<carlos:encode value=\'<%= oscarMsg %>\' context="javaScriptBlock"/>"', JSON.stringify('legacy message'));
+const script = source.slice(start, end);
 
 function harness(pending, legacyLayout = false) {
   const editor = { value: 'draft' };

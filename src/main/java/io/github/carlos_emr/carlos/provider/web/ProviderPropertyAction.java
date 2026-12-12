@@ -30,6 +30,7 @@ import jakarta.persistence.PersistenceException;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -76,6 +77,9 @@ public class ProviderPropertyAction {
      * form, so on any other post the checkbox-backed and list-backed preferences are left as stored.
      */
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
+
+    /** The ChartSpace layout choice the Preferences page was drawn with, posted beside the select. */
+    static final String CHARTSPACE_LAYOUT_SHOWN = "chartspace_layout_shown";
 
     /**
      * A field only the full Preferences form posts, and always posts (a select). A Preferences page
@@ -195,8 +199,6 @@ public class ProviderPropertyAction {
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.LAB_ACK_COMMENT, "lab_ack_comment");
 
         // Display preferences
-        saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE,
-                UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE);
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.PATIENT_NAME_LENGTH, "patient_name_length");
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.DISPLAY_DOCUMENT_AS, "display_document_as");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT, "edoc_browser_in_document_report");
@@ -206,6 +208,22 @@ public class ProviderPropertyAction {
         saveCheckbox(request, propertyDAO, providerNo, "encounterWindowMaximize", "encounterWindowMaximize");
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
         saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
+
+        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one).
+        // This is the only writer of the Documents grouping preference: a blank or malformed value
+        // leaves it as stored rather than clearing it.
+        SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
+        // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
+        // Saved only when the provider changed the choice on this page: a different choice deletes their
+        // customised layout, and the template editor (another window) may have chosen and customised a
+        // layout since this page was drawn. A page from before this field saves as it always did.
+        String chosenLayout = request.getParameter(
+                io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY);
+        String shownLayout = request.getParameter(CHARTSPACE_LAYOUT_SHOWN);
+        if (shownLayout == null || !shownLayout.equals(chosenLayout)) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
+                    .saveProviderChoice(providerNo, chosenLayout);
+        }
 
         // Contact info (use saveAllowEmpty so users can clear previously set values)
         saveAllowEmpty(request, propertyDAO, providerNo, "rxAddress", "rxAddress");

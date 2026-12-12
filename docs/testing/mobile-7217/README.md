@@ -4,7 +4,7 @@ Use an isolated, disposable clinic with synthetic records. The browser check enr
 
 The [sanitized verification report](verification.json) identifies each build, environment, expected result and observation. Consult the PR for later package and CI results.
 
-The release update in #7199 reserved migration versions 1.0.59.74–76. The mobile migration is now **1.0.59.77**. Use a new disposable database for any rerun that previously used the unpublished mobile migration at .74. Never reuse a database from that draft or repair its Flyway history.
+The release updates in #7199 and #7156 reserved migration versions 1.0.59.74–77. The mobile migration is now **1.0.59.78**. Use a new disposable database for any rerun that previously used the unpublished mobile migration at .74 or .77. Never reuse a database from that draft or repair its Flyway history.
 
 ## Set up the fixture
 

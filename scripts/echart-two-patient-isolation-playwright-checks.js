@@ -743,10 +743,9 @@ async function run(s) {
     const fresh = await context.newPage();
     await fresh.goto(chart.url(), { waitUntil: 'domcontentloaded' });
     await waitForNavbars(fresh, TIMEOUT);
-    const browse = fresh.locator('#note-control-panel button[onclick*="ViewNoteBrowser"]');
+    const browse = fresh.locator('#note-control-panel button[data-note-action="browser"]');
     await browse.waitFor({ state: 'attached', timeout: TIMEOUT });
-    const onclick = await browse.getAttribute('onclick');
-    return { ...await bannerOwner(fresh), noteBrowser: (onclick.match(/demographic_no=(\d+)/) || [])[1] };
+    return { ...await bannerOwner(fresh), noteBrowser: await browse.getAttribute('data-patient') };
   }
 
   // ---- Controls: with a single chart open nothing can cross, so a failure here is a broken

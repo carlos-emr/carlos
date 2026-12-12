@@ -49,7 +49,7 @@ class MobilePersistenceIntegrationTest {
         }
         var sql = new JdbcTemplate(source);
         var migration = new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.77__mobile_authorizations.sql"));
+                "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql"));
         migration.execute(source);
         migration.execute(source);
         assertThat(sql.queryForObject("select count(*) from mobile_client", Integer.class)).isZero();

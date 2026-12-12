@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MessengerBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 93.61702127659575,
+    "branches": 75.0,
+    "sourceBlob": "98d55fa51742ef095a91f65a25b6c82228662c69"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

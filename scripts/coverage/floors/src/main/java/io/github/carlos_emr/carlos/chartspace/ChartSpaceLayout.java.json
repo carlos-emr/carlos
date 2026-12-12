@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayout.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.11764705882354,
+    "instructions": 86.3013698630137,
+    "branches": 56.25,
+    "sourceBlob": "e5a839b0084a7fe2f9a1424e7342a918f053413c"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

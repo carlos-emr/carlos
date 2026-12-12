@@ -21,20 +21,26 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -420,5 +426,92 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         assertThat(note.getDemographic_no()).isEqualTo(owner);
         assertThat(note.getId()).isEqualTo(51L);
         verify(manager, never()).filterNotes(eq(user), anyString(), org.mockito.ArgumentMatchers.anyList(), anyString());
+    }
+
+    /**
+     * #4349: an expanded note shows formatted only when OSCAR 19's opt-in allows it, the clinic
+     * property and then the viewer's own setting, and only for a note typed in the encounter.
+     */
+    @Nested
+    class NoteFormatting {
+        private String original;
+        private EchartDisplayPreferenceResolver preferences;
+        private CaseManagementIssueNotesDao issueNotes;
+
+        @BeforeEach
+        void prepareFormatting() {
+            // Hashtable read: getProperty(String) would log a missing-key warning.
+            original = (String) CarlosProperties.getInstance().get(NoteMarkdown.CLINIC_PROPERTY);
+            preferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
+            issueNotes = createAndRegisterMock(CaseManagementIssueNotesDao.class);
+            when(issueNotes.getNoteIssues(51)).thenReturn(List.of());
+            // A typed note is told apart by its links (isDocumentNote, isEformData...); this one has none.
+            createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
+            request.setParameter("raw", "false");
+        }
+
+        @AfterEach
+        void restoreClinicProperty() {
+            if (original == null) {
+                CarlosProperties.getInstance().remove(NoteMarkdown.CLINIC_PROPERTY);
+            } else {
+                CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, original);
+            }
+        }
+
+        @Test
+        void shouldShowTheNoteAsTyped_whenTheClinicHasNotTurnedFormattingOn() throws Exception {
+            CarlosProperties.getInstance().remove(NoteMarkdown.CLINIC_PROPERTY);
+
+            assertThat(action.viewNote()).isEqualTo("displayNote");
+
+            assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
+            verifyNoInteractions(preferences, issueNotes);
+        }
+
+        @Test
+        void shouldFormatAnEncounterNote_whenTheClinicAndTheViewerHaveFormattingOn() throws Exception {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
+            when(preferences.isNoteFormattingShown("4249")).thenReturn(true);
+
+            assertThat(action.viewNote()).isEqualTo("displayNote");
+
+            assertThat(request.getAttribute("formattedNote")).isEqualTo(true);
+        }
+
+        @Test
+        void shouldShowTheNoteAsTyped_whenTheViewerTurnedFormattingOff() throws Exception {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
+            when(preferences.isNoteFormattingShown("4249")).thenReturn(false);
+
+            assertThat(action.viewNote()).isEqualTo("displayNote");
+
+            assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
+        }
+
+        @Test
+        void shouldShowADocumentNoteAsTyped_whenFormattingIsOn() throws Exception {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
+            when(preferences.isNoteFormattingShown("4249")).thenReturn(true);
+            CaseManagementNote document = org.mockito.Mockito.spy(note);
+            when(document.isDocumentNote()).thenReturn(true);
+            when(manager.getNote("51")).thenReturn(document);
+
+            assertThat(action.viewNote()).isEqualTo("displayNote");
+
+            assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
+        }
+
+        @Test
+        void shouldNeverFormat_forTheEditorsRawText() throws Exception {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
+            when(preferences.isNoteFormattingShown("4249")).thenReturn(true);
+            request.setParameter("raw", "true");
+
+            assertThat(action.viewNote()).isEqualTo("displayNote");
+
+            assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
+            verifyNoInteractions(preferences);
+        }
     }
 }
