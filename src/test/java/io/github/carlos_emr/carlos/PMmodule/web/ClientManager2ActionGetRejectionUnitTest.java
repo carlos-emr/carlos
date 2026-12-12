@@ -235,7 +235,8 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         ClientManager2Action action = prepareAuthenticatedPost("refer");
         ClientReferral referral = new ClientReferral();
         action.setReferral(referral);
-        when(programManager.getProgram(10)).thenReturn(action.getProgram());
+        Program program = action.getProgram();
+        when(programManager.getProgram(10)).thenReturn(program);
 
         assertThat(action.execute()).isEqualTo("edit");
 
