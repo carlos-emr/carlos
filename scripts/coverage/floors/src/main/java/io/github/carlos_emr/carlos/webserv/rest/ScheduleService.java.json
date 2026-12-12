@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.68085106382979,
-    "instructions": 94.75374732334048,
+    "lines": 94.76439790575917,
+    "instructions": 94.8529411764706,
     "branches": 87.59689922480621,
-    "sourceBlob": "d4c995b2c56d2846adc8070e9d8b8e1f34f55fcc"
+    "sourceBlob": "276f4e0bd7b35e02c6cdd3329314e160068810cd"
   },
-  "evidenceSha256": "7b2cde0bdcb37e73ee925c44b7713e1bcdebaff738ffc8fa7b3e2a7665f7dbc3"
+  "evidenceSha256": "7078674371ef56480ce56c6f26ecc2997e0de251bbdb61873c19cf88f1416bd9"
 }
