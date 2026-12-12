@@ -173,6 +173,10 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     private static EFormData instance(int fdid, boolean current) {
         EFormData data = new EFormData();
         data.setId(fdid);
+        // Match stored DATE/TIME precision and exercise the fdid tie-break independently
+        // of the wall clock. Tests for different chart dates or times override these.
+        data.setFormDate(java.sql.Date.valueOf("2026-01-01"));
+        data.setFormTime(java.sql.Time.valueOf("12:30:00"));
         data.setFormId(FID);
         data.setFormName("Vitals");
         data.setSubject("Earlier subject");

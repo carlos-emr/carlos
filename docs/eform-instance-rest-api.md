@@ -75,6 +75,8 @@ A save through the API does what the browser save does, apart from the handoffs 
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
+  The API rejects an incomplete action such as a tickler without an assignee, an
+  unknown prevention type or a consultation with an invalid specialist or referral date.
   Notes are filed under the provider's default program, and their link to the form is relative to
   the application's context path.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
@@ -149,7 +151,7 @@ Only these are HTTP errors:
 Every other refusal is HTTP **200** with `"status": "ERROR"` and a message, this service's usual
 convention: `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons
 `TEMPLATE_UNAVAILABLE`, `PATIENT_NOT_FOUND`, `INVALID_FIELD_NAME`, `INVALID_SUBJECT`,
-`UNSUPPORTED_FIELD` and `VALUES_REQUIRED` (their messages are in
+`UNSUPPORTED_FIELD`, `INVALID_CHART_ACTION` and `VALUES_REQUIRED` (their messages are in
 `EFormInstanceService.EFormInstanceException.Reason`). Check `status`, not only the HTTP status.
 
 ## Authorization

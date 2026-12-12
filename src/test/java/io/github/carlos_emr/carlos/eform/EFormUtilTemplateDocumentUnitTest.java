@@ -118,6 +118,19 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(info,
                 new ArrayList<>(List.of("provider")), new ArrayList<>(List.of("222")), form, "5", null, "/carlos", actions))
                 .isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(info,
+                new ArrayList<>(List.of("provider")), new ArrayList<>(List.of("111")), form, "5", null, "/carlos", actions))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                .hasMessage(EFormInstanceService.EFormInstanceException.Reason.INVALID_CHART_ACTION.message());
+    }
+
+    @Test
+    void shouldRejectMissingRecipients_whenFilingAnInstanceMessage() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null,
+                new ArrayList<>(), new ArrayList<>(), new EForm(), "5", null, "/carlos",
+                "<message><content>Review this form</content></message>"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                .hasMessage(EFormInstanceService.EFormInstanceException.Reason.INVALID_CHART_ACTION.message());
     }
 
     @Test

@@ -966,6 +966,8 @@ public class EFormInstanceService {
             INVALID_FIELD_NAME("EForm field names must not be blank or longer than 30 characters"),
             /** The subject was longer than 255 characters. */
             INVALID_SUBJECT("EForm subject must not be longer than 255 characters"),
+            /** A chart action declared in the template could not be filed. */
+            INVALID_CHART_ACTION("EForm chart action could not be completed. Check the template and submitted values."),
             /** A revision named no values; it replaces every field, so they are required. */
             VALUES_REQUIRED("values is required: a revision replaces every field of the form"),
             /**

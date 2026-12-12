@@ -79,6 +79,8 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
+import io.github.carlos_emr.carlos.utility.IsoDates;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -933,6 +935,15 @@ public class EFormUtil {
             return authored == null ? fallback : expand(authored, false);
         }
 
+        // The browser writer historically skips incomplete actions. A REST save must
+        // report that it could not file the action and roll back its earlier writes.
+        boolean canFile(boolean valid) {
+            if (!valid && values != null) {
+                throw new EFormInstanceException(EFormInstanceException.Reason.INVALID_CHART_ACTION);
+            }
+            return valid;
+        }
+
         String html(String authored) {
             return values == null ? putTemplateEformHtml(form.getFormHtml(), authored) : expand(authored, true);
         }
@@ -1041,7 +1052,7 @@ public class EFormUtil {
                     throw new SecurityException("The document must belong to the eForm patient or filing provider");
                 }
             }
-            if (NumberUtils.isDigits(docOwner)) {
+            if (fields.canFile(NumberUtils.isDigits(docOwner))) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
                 edoc.setContentType("text/html");
                 edoc.setDocPublic("0");
@@ -1072,7 +1083,7 @@ public class EFormUtil {
             if (StringUtils.isBlank(template)) continue;
 
             String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), fields.content("type", template, null));
-            if (preventionType == null) continue;
+            if (!fields.canFile(preventionType != null)) continue;
 
             // <provider> is the tag eForm templates have always used; a 2025 package rename changed the
             // reader to <providers>. Read the old tag first and keep the new one working.
@@ -1124,6 +1135,9 @@ public class EFormUtil {
 
             String subject = fields.content("subject", template, eForm.getFormName());
             String[] sentList = getSentList(fields.content("sendto", template, ""));
+            if (instance && (sentList.length == 0 || Arrays.stream(sentList).anyMatch(StringUtils::isBlank))) {
+                throw new EFormInstanceException(EFormInstanceException.Reason.INVALID_CHART_ACTION);
+            }
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
             String message = fields.html(getContent("content", template, ""));
@@ -1152,8 +1166,9 @@ public class EFormUtil {
             if (StringUtils.isBlank(template)) continue;
 
             String taskAssignedTo = fields.content("taskAssignedTo", template, null);
-            if (taskAssignedTo == null) continue; //no assignee
-            if (providerDao().getProvider(taskAssignedTo.trim()) == null) continue; //assignee providers no not exists
+            if (!fields.canFile(taskAssignedTo != null && providerDao().getProvider(taskAssignedTo.trim()) != null)) {
+                continue;
+            }
 
             String message = fields.content("tickMsg", template, "");
             Tickler tickler = new Tickler();
@@ -1243,14 +1258,13 @@ public class EFormUtil {
             // form id, so a clinic can find the template to correct.
             int specialistId = NumberUtils.toInt(referredToSpecialist, -1);
             int serviceId = NumberUtils.toInt(referredToService, -1);
-            if (specialistId <= 0 || serviceId <= 0) {
+            if (!fields.canFile(specialistId > 0 && serviceId > 0)) {
                 logger.warn("eForm template consultRequest skipped: service or specialist missing or not a number (eForm fid {})",
                         NumberUtils.toInt(eForm.getFid()));
                 continue;
             }
             ProfessionalSpecialist ps = professionalSpecialistDao().find(specialistId);
-            if (ps == null) continue;
-            if (referredBy == null) continue;
+            if (!fields.canFile(ps != null && referredBy != null)) continue;
 
             consult.setServiceId(serviceId);
             consult.setDemographicId(Integer.parseInt(eForm.getDemographicNo()));
@@ -1258,10 +1272,12 @@ public class EFormUtil {
             consult.setFdid(Integer.parseInt(fdid));
 
             if (referralDate != null) {
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
                 try {
-                    consult.setReferralDate(sdf.parse(referralDate));
+                    consult.setReferralDate(instance ? IsoDates.parseStrictDate(referralDate)
+                            : new SimpleDateFormat("yyyy-MM-dd").parse(referralDate));
                 } catch (ParseException e) {
+                    if (instance) throw new EFormInstanceException(EFormInstanceException.Reason.INVALID_CHART_ACTION);
+                    // The browser writer leaves an unparseable date unset.
                 }
             } else {
                 consult.setReferralDate(new Date());

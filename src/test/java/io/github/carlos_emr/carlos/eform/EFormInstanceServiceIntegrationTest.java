@@ -239,6 +239,27 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should reject an unassigned tickler and roll back the form and its values")
+    void shouldRollBackCreate_whenTemplateCannotFileTickler() {
+        // Keep the rendered fixture below H2's 255-character form_data column.
+        tx.executeWithoutResult(status -> eFormDao.find(templateId).setFormHtml(
+                "<input name=\"bp\" type=\"text\">"
+                + "<!-- <template><tickler><tickMsg>Follow-up</tickMsg></tickler></template> -->"));
+        try (var audit = mockStatic(LogAction.class)) {
+            assertThatThrownBy(() -> transactionalService.create(
+                    caller, templateId, patientId, "Follow-up", Map.of("bp", "120/80"), "/carlos"))
+                    .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                    .hasMessage(EFormInstanceService.EFormInstanceException.Reason.INVALID_CHART_ACTION.message());
+        }
+        tx.executeWithoutResult(status -> {
+            assertThat(eFormDataDao.findByDemographicIdAndFormId(patientId, templateId)).isEmpty();
+            assertThat(entityManager.createQuery(
+                    "select count(v) from EFormValue v where v.demographicId = :demo", Long.class)
+                    .setParameter("demo", patientId).getSingleResult()).isZero();
+        });
+    }
+
+    @Test
     @DisplayName("should roll back persisted eForm data and values when chart writes fail during create")
     void shouldRollBackCreate_whenChartWritesFailAfterPersist() {
         try (var audit = mockStatic(LogAction.class);
