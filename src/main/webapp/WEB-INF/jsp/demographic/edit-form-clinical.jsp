@@ -1348,10 +1348,10 @@
                                                 <div class="toolbar-row toolbar-primary">
                                                     <div class="toolbar-left">
                                                         <span id="updateButton" style="display: none;">
-                                                            <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
+                                                            <c:if test="${requestScope.masterRecordEditable}">
                                                                 <input type="submit" class="btn-toolbar-update"
                                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnUpdate"/>">
-                                                            </security:oscarSec>
+                                                            </c:if>
                                                         </span>
                                                         <security:oscarSec roleName="<%=roleName$%>" objectName="_demographicExport" rights="r" reverse="<%=false%>">
                                                             <input type="button" class="btn-toolbar-secondary"
@@ -1364,11 +1364,13 @@
                                                                onclick="window.open('<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptAttribute"/>/demographic/ViewDemographicAudit?demographic_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>');"/>
                                                     </div>
                                                     <div class="toolbar-right">
-                                                        <span id="swipeButtonBottom" style="display: none;">
-                                                            <input type="button" name="Button" class="btn-toolbar-secondary"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                                                   onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
-                                                        </span>
+                                                        <c:if test="${requestScope.masterRecordEditable}">
+                                                            <span id="swipeButtonBottom" style="display: none;">
+                                                                <input type="button" name="Button" class="btn-toolbar-secondary"
+                                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
+                                                                       onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
+                                                            </span>
+                                                        </c:if>
                                                         <div class="dropdown">
                                                             <button class="btn-toolbar-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                                                 <fmt:message key="demographic.demographiceditdemographic.printAndLabels"/>

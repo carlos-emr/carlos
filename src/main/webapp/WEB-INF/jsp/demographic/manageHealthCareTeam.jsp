@@ -237,7 +237,7 @@
         //--> reset all list input fields
         jQuery.fn.resetFields = function () {
             // clean search fields and re-focus
-            jQuery('#searchHealthCareTeamInput').val("<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>").css('color', 'grey');
+            jQuery('#searchHealthCareTeamInput').val("<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>").css('color', '#666');
         }
 
         //--> Remove/Edit contact action. Wrapped in a function to re-bind after postback
@@ -318,7 +318,7 @@
                 }
             });
 
-            jQuery('#searchHealthCareTeamInput').val("<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>").css('color', 'grey')
+            jQuery('#searchHealthCareTeamInput').val("<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>").css('color', '#666')
                 .focus(function () {
                     if (this.value == "<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>") {
                         this.value = "";
@@ -327,7 +327,7 @@
                 }).blur(function () {
                 if (this.value == "") {
                     this.value = "<fmt:message key='demographic.manageHealthCareTeam.searchPlaceholder'/>";
-                    jQuery('#searchHealthCareTeamInput').css('color', 'grey')
+                    jQuery('#searchHealthCareTeamInput').css('color', '#666')
                 }
             });
 
@@ -335,19 +335,12 @@
                 searchExternalProviders(this.value);
             });
 
-            //--> Toggle search options
-            jQuery(".external").hide();	// internal = on, external = off
+            // The displayed option text is localized. Use the selected provider type instead.
             jQuery('#searchInternalExternal').on("change", function () {
-                var selected = jQuery('#' + this.id + ' option:selected').text();
-                jQuery(this).find('option').each(function () {
-                    if (selected == $(this).text()) {
-                        jQuery("." + selected).toggle();
-                    } else {
-                        jQuery("." + $(this).text()).toggle();
-                    }
-
-                });
-            })
+                var internal = this.value === this.options[0].value;
+                jQuery('#addEditHealthCareTeam .internal').toggle(internal);
+                jQuery('#addEditHealthCareTeam .external').toggle(!internal);
+            }).triggerHandler("change");
 
 
             //--> do on page ready
@@ -454,7 +447,7 @@
                         <%-- ADD NEW MEMBER TO HEALTH CARE TEAM --%>
 
                         <tr>
-                            <td class="alignLeft"><strong><fmt:message key="demographic.manageHealthCareTeam.addProvider"/></strong></td>
+                            <td class="alignLeft"><strong><label for="searchInternalExternal"><fmt:message key="demographic.manageHealthCareTeam.addProvider"/></label></strong></td>
                             <td class="alignLeft">
                                 <select name="searchInternalExternal" id="searchInternalExternal">
                                     <option value="${ providerType }"><fmt:message key="demographic.manageHealthCareTeam.internal"/></option>
@@ -466,6 +459,7 @@
                          External, then display the external search options -->
 
                         <td class="internal">
+                            <label class="visually-hidden" for="internalProviderList"><fmt:message key="demographic.demographicexport.selectProvider"/></label>
                             <select name="internalProviderList" id="internalProviderList">
                                 <c:forEach items="${ providerList }" var="providerDetail">
                                     <option value="${ providerDetail.providerNo }">
@@ -482,6 +476,7 @@
                         </td>
 
                         <td class="external">
+                            <label class="visually-hidden" for="selectHealthCareTeamRoleType"><fmt:message key="demographic.contactSearch.specialty"/></label>
                             <select id="selectHealthCareTeamRoleType" name="selectHealthCareTeamRoleType">
                                 <c:forEach items="${ specialty }" var="specialtyType">
                                     <option value="${ specialtyType.id }" ${ specialtyType.specialty eq 'UNKNOWN' ? 'selected' : '' } >
@@ -492,6 +487,7 @@
                         </td>
 
                         <td class="external">
+                            <label class="visually-hidden" for="searchHealthCareTeamInput"><fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder"/></label>
                             <input type="text" id="searchHealthCareTeamInput"
                                    name="searchHealthCareTeamInput"
                                    value=""/>

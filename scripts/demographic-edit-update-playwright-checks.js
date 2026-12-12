@@ -228,6 +228,16 @@ async function main() {
     const auditBefore = await auditRows(context, masterPage, recorder, timeout);
 
     await openEditForm(masterPage, timeout);
+    const calendar = masterPage.locator('#dob_cal');
+    if (await calendar.isVisible()) {
+      for (const key of ['Enter', 'Space']) {
+        await calendar.press(key, { timeout });
+        const picker = masterPage.locator('.flatpickr-calendar.open');
+        await picker.waitFor({ state: 'visible', timeout });
+        await masterPage.keyboard.press('Escape');
+        await picker.waitFor({ state: 'hidden', timeout });
+      }
+    }
     fields = await presentFields(masterPage);
 
     // Capture the originals from the DATABASE, not the form: a form that renders

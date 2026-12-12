@@ -192,13 +192,25 @@ async function checkMasterRecordLayout(page, timeout) {
     && await readView.evaluate(el => el.classList.contains('hide-empties')), 'Hide empty fields did not restore the view');
   const search = page.locator('#masterRecordSearch');
   await search.click({ timeout });
-  assert(await page.locator('#searchTable').isVisible(), 'Search did not open');
+  const searchPanel = page.locator('#searchTable');
+  assert(await searchPanel.isVisible(), 'Search did not open');
+  assert(await searchPanel.locator('[name="keyword"]').evaluate(input => document.activeElement === input),
+    'Search did not move focus to the keyword field');
+  await checkDemographicLayout(page, '#searchTable');
   await search.click({ timeout });
   assert(await page.locator('#searchTable').isHidden(), 'Search did not close');
 
   const viewport = page.viewportSize();
   if (!viewport) return;
   try {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.emulateMedia({ media: 'print' });
+    const fillsPage = await page.locator('.MainTable').first().evaluate(table => {
+      const main = table.querySelector('.MainTableRightColumn');
+      return main.getBoundingClientRect().width >= table.getBoundingClientRect().width * 0.95;
+    });
+    assert(fillsPage, 'The printed summary is constrained to the hidden shortcuts column');
+    await page.emulateMedia({ media: null });
     for (const width of [1280, 768, 390]) {
       await page.setViewportSize({ width, height: 860 });
       if (width === 390) {
@@ -219,6 +231,7 @@ async function checkMasterRecordLayout(page, timeout) {
       assert(!layout.clipped, 'A Master Record value overflows its row');
     }
   } finally {
+    await page.emulateMedia({ media: null });
     await page.setViewportSize(viewport);
   }
 }

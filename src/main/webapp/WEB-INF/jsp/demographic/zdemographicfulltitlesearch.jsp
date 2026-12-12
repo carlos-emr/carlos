@@ -267,12 +267,12 @@
     <!-- Styled Header with Search Icon -->
     <div class="RowTop header search-header">
         <div class="title">
-            <h4 class="search-header-title">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="search-header-icon">
+            <h2 class="search-header-title">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="search-header-icon" aria-hidden="true">
                     <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/>
                 </svg>
                 &nbsp;<fmt:message key="demographic.search.msgSearchPatient"/>
-            </h4>
+            </h2>
         </div>
     </div>
     <form method="post" name="titlesearch" action="<%=request.getContextPath()%>/demographic/DemographicSearch"
@@ -289,6 +289,7 @@
             }
         %>
         <div class="input-group select-group">
+            <label class="visually-hidden" for="search_mode"><fmt:message key="admin.search.formSearchCriteria"/></label>
             <select class="form-select" name="search_mode" id="search_mode" onchange="if(this.value === 'search_dob') document.titlesearch.keyword.value = '';">
                 <option value="search_name" <%=searchMode.equals("search_name") ? "selected" : ""%>>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formName"/>

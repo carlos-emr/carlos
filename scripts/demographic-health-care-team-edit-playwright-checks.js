@@ -47,6 +47,9 @@ async function workflow(s) {
   /** External ▸ Search ▸ Add/Edit Professional Contact ▸ the form ▸ Save, for a new professional. */
   async function addNew(name, specialty) {
     if (!await panel.locator('#searchHealthCareTeamButton').isVisible()) await panel.locator('#searchInternalExternal').selectOption(TYPE_CONTACT);
+    for (const role of ['combobox', 'textbox']) {
+      h.assert(await panel.getByRole(role, { name: '', exact: true }).count() === 0, 'Unnamed external provider ' + role);
+    }
     const search = await s.popup(master, panel.locator('#searchHealthCareTeamButton'), 'team-search');
     await search.locator('a[href*="method=addProContact"]').first().click();
     await search.locator('[name="pcontact.lastName"]').waitFor({ timeout: TIMEOUT });

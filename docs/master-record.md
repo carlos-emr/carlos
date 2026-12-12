@@ -29,7 +29,15 @@ Use [Ontario billing](billing-ontario-module.md), [layer names](architecture/lay
 
 ### 1. Patient context and navigation, delivered here
 
-`struts-demographic.xml` resolves `demographic/DemographicEdit` to a Spring prototype. `DemographicEdit2Action` validates the session, canonical `demographic_no`, demographic read rights and patient access before loading the patient. Keep refusal and read auditing. `MasterRecordViewModelAssembler` projects display values, calendar availability, the document-browser preference and filtered links into the immutable `masterRecord` request attribute. `DemographicMergeResolver` shares cycle-safe traversal with the old merge API. Determine edit eligibility from the real head before filtering IDs. A cycle returns a controlled HTTP 409. A failed document preference lookup omits the optional browser link and logs a warning. Keep the write privilege gate on Edit.
+`struts-demographic.xml` resolves `demographic/DemographicEdit` to a Spring prototype. `DemographicEdit2Action` validates the session, canonical `demographic_no`, demographic read rights and patient access before loading the patient. Keep refusal and read auditing. `MasterRecordViewModelAssembler` projects display values, calendar availability, the document-browser preference and filtered links into the immutable `masterRecord` request attribute. `DemographicMergeResolver` shares cycle-safe traversal with the old merge API. Determine edit eligibility from the real head before filtering IDs. Share the same write privilege and primary-chart check across Edit, Update and both card-swipe controls. The POST action retains its own authorization and locking.
+
+| Condition | Result |
+| --- | --- |
+| The primary chart cannot be identified because an active chain has a cycle, an invalid target or conflicting parents | A direct open returns HTTP 409 without presenting an editable chart. Review the merge data before opening the chart again. The old merge API keeps its existing behavior for other callers. |
+| An update has committed and the primary chart cannot be resolved before the ordinary redirect | Use the existing Struts success result to confirm that the update was saved. Show a localized warning against resubmission and a link for reopening. Normal saves still redirect and the waiting-list confirmation keeps its own result. |
+| A different chart cannot be verified | Omit that link. An ordinary lookup failure logs a warning without revealing the chart number. Preserve explicit patient directives. |
+| A document preference cannot be read | Keep the patient visible and log a warning. Omit the optional document browser link. |
+| Appointment storage is unavailable | Show the unavailable state and log a warning. Keep the empty state for a successful read with no appointment. |
 
 The banner and linked-chart list use EL, JSTL and context encoding. Their JSP no longer parses dates, loads appointments or traverses merges. The deferred page script handles the toolbar. The rest of the page is transitional. The action still builds legacy attributes, and the included JSPs still have scriptlets and service lookups.
 
@@ -46,7 +54,7 @@ Keep POST `demographic/DemographicUpdate`, CSRF handling, session identity and w
 
 Move the existing `TransactionTemplate` body into one public, proxied transactional service. Lock with `findForUpdate`, compare the version under lock and preserve differences for stale-form recovery. Preserve the archive of original values, extension IDs and history, identifiers, custom fields and core update as a unit. Propagate failures to roll back. Do not retry ambiguous saves automatically.
 
-Keep the existing successful redirect, waiting-list confirmation, duplicate, validation, conflict and 405 paths. Characterize missing-row and error results with the real Struts mappings before changing them. Account explicitly for post-commit name/age refresh, prevention invalidation, audit and waiting-list work. If a follow-up fails after a committed save, report which step is incomplete and retry only that step. Never tell the user to repeat a committed save.
+Keep the normal redirect, saved confirmation, waiting-list confirmation, duplicate, validation, conflict and 405 paths. Characterize missing-row and error results with the real Struts mappings before changing them. Account explicitly for post-commit name/age refresh, prevention invalidation, audit and waiting-list work. If a follow-up fails after a committed save, report which step is incomplete and retry only that step. Never tell the user to repeat a committed save.
 
 ## Acceptance and rollback
 

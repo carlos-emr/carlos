@@ -429,6 +429,7 @@
         </script>
         <script>
             function showEdit() {
+                if (!document.getElementById('editBtn')) return;
                 document.getElementById('editDemographic').style.display = 'table';
                 document.getElementById('viewDemographics2').style.display = 'none';
                 document.getElementById('updateButton').style.display = 'block';
@@ -442,6 +443,7 @@
             }
 
             function showHideDetail() {
+                if (!document.getElementById('editBtn')) return;
                 showHideItem('editDemographic');
                 showHideItem('viewDemographics2');
                 showHideItem('updateButton');
@@ -1286,7 +1288,8 @@
                                                         <span><carlos:encode value="${showFields}" context="html"/></span>
                                                     </button>
                                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
-                                                        <c:if test="${masterRecord.head}">
+                                                        <c:set var="masterRecordEditable" value="${masterRecord.head}" scope="request"/>
+                                                        <c:if test="${requestScope.masterRecordEditable}">
                                                             <button type="button" id="editBtn" aria-controls="editDemographic" class="btn btn-sm btn-primary demo-toolbar-btn">
                                                                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                                                                 <fmt:message key="demographic.demographiceditdemographic.msgEdit"/>
@@ -1314,11 +1317,13 @@
                                                            value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
                                                            onclick="window.open('<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>');">
                                                 </security:oscarSec>
-                                                <span id="swipeButton" style="display: inline;">
-                                    <input type="button" name="Button"
-                                           value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                           onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
-                                </span>
+                                                <c:if test="${requestScope.masterRecordEditable}">
+                                                    <span id="swipeButton" style="display: inline;">
+                                                        <input type="button" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
+                                                               onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
+                                                    </span>
+                                                </c:if>
                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                                     <a href="<%=request.getContextPath()%>/report/ViewGenerateLetters?demo=<carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/>" target="_blank" rel="noopener"><fmt:message key="report.GenerateLetters.title"/></a>
                                                 </security:oscarSec>

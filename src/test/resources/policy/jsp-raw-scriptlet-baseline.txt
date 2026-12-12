@@ -228,7 +228,7 @@
 17	1	src/main/webapp/WEB-INF/jsp/demographic/demographicsearchresults.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/displayFirstNationsModule.jsp
-109	6	src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
+108	6	src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
 305	3	src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp
 54	4	src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp
 55	1	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp

@@ -10,9 +10,11 @@
     let sequence = 0;
     function identify(element) {
         if (!element.id) {
+            let id;
             do {
-                element.id = 'record-field-' + (++sequence);
-            } while (document.getElementById(element.id) !== element);
+                id = 'record-field-' + (++sequence);
+            } while (document.getElementById(id));
+            element.id = id;
         }
         return element.id;
     }
@@ -56,19 +58,11 @@
         }
     }
 
-    // The calendar widget attaches click handlers to images. Leave the date inputs
-    // directly editable and expose the same picker to keyboard users.
+    // Calendar._doSetup owns Enter, Space and focus management for these triggers.
+    // Supply only the localized, field-specific name.
     for (const image of form.querySelectorAll('img[id$="_cal"]')) {
         const field = image.parentElement.querySelector('input:not([type="hidden"])');
         const label = field && fieldLabel(field);
-        image.setAttribute('role', 'button');
-        image.tabIndex = 0;
         image.setAttribute('aria-labelledby', label ? 'record-calendar ' + identify(label) : 'record-calendar');
-        image.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                image.click();
-            }
-        });
     }
 })();

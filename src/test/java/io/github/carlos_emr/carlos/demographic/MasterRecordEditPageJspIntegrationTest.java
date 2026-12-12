@@ -400,8 +400,34 @@ class MasterRecordEditPageJspIntegrationTest {
         assertThat(banner.select(".fake-injected")).isEmpty();
         assertThat(html.select("script[defer][src$=/js/demographic/master-record.js]")).hasSize(1);
         assertThat(html.select("link[href$=/demographic/demographiceditdemographic.css]")).hasSize(1);
+        assertThat(html.select("#swipeButton, #swipeButtonBottom, #updateButton input[type=submit]")).hasSize(3);
         assertThat(html.select(".demo-toolbar button[type=button]"))
                 .extracting(Element::id).containsExactly("masterRecordSearch", "toggleEmptyFields", "editBtn", "closeBtn");
+    }
+
+    @Test
+    void shouldOfferOnlyReadActionsOnAMergedSource_evenWithWritePrivilegeAndSwipeEnabled() throws Exception {
+        var source = new DemographicMerged();
+        source.setDemographicNo(Integer.valueOf(PATIENT));
+        source.setMergedTo(1000);
+        var merged = mock(DemographicMergedDao.class);
+        when(merged.findCurrentByDemographicNo(1001)).thenReturn(List.of(source));
+        when(merged.findCurrentByMergedTo(1000)).thenReturn(List.of(source));
+        var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1000"))).thenReturn(true);
+        when(access.isAllowedAccessToPatientRecord(any(), eq(1000))).thenReturn(true);
+        var sourcePages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access,
+                mock(AppointmentManager.class), mock(UserPropertyDAO.class));
+        Document html = server.request(PAGE)
+                .parameter("demographic_no", PATIENT)
+                .render(request -> prepareMasterRecord(request, sourcePages))
+                .assertOk()
+                .document();
+
+        assertThat(html.select(".demo-toolbar-id a").eachText()).containsExactly("#1000");
+        assertThat(html.select(".demo-toolbar-id").text()).contains("#1001");
+        assertThat(html.select("#editBtn, #closeBtn, #swipeButton, #swipeButtonBottom, #updateButton input")).isEmpty();
+        assertThat(html.select("#masterRecordSearch, #toggleEmptyFields")).hasSize(2);
     }
 
     private static Document openMasterRecord() throws Exception {
@@ -414,6 +440,10 @@ class MasterRecordEditPageJspIntegrationTest {
 
     /** The session a doctor's login leaves, and the request DemographicEdit2Action builds for this patient. */
     private static void prepareMasterRecord(HttpServletRequest request) {
+        prepareMasterRecord(request, pages);
+    }
+
+    private static void prepareMasterRecord(HttpServletRequest request, MasterRecordViewModelAssembler assembler) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", PROVIDER);
@@ -446,7 +476,7 @@ class MasterRecordEditPageJspIntegrationTest {
 
         request.setAttribute("demographic_no", PATIENT);
         request.setAttribute("demographic", patient);
-        request.setAttribute("masterRecord", pages.assemble(login, patient, request.getLocale(),
+        request.setAttribute("masterRecord", assembler.assemble(login, patient, request.getLocale(),
                 String.join("-", patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth())));
         request.setAttribute("demoExt", extensions);
         request.setAttribute("demographicCust", cust);
