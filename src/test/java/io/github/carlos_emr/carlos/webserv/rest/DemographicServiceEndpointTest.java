@@ -205,6 +205,16 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        void shouldRejectRetiredAdmissionBeforeCreatingPatient() {
+            var dto = payload("POST");
+            dto.setAdmissionProgramId(10034);
+            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+                assertThat(response.getStatus()).isEqualTo(410);
+            }
+            verifyNoInteractions(mockDemographicManager, mockWaitingListDao);
+        }
+
+        @Test
         void shouldArchiveCreatedPhoneAndCellUsingAssignedPhysicalKeys() {
             var dto = payload("POST");
             dto.setPhone("604=555-0101");

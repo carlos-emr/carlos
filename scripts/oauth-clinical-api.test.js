@@ -359,3 +359,37 @@ test('provider availability requires an exact boolean and no patient or appointm
     assert.throws(() => requireAvailability(body, false), /availability boolean/);
   }
 });
+
+test('the clinical fixture creates a patient without a retired admission or a program lookup', async () => {
+  const { createPatientFixture } = require('./oauth-clinical-api-playwright-checks');
+  const ctx = {
+    state: {}, marker: 'FAKE-PWlab', runMarker: 'lab', providerNo: '999998',
+    recordEndpoint() {},
+    async signedRequest(method, url, token, body) {
+      assert.equal(method, 'POST');
+      assert.equal(url, '/ws/services/demographics/');
+      assert.equal(body.providerNo, '999998');
+      assert.equal(Object.hasOwn(body, 'admissionProgramId'), false);
+      return { status: () => 200, json: async () => ({ ...body, demographicNo: 72 }) };
+    },
+    sql: {
+      execute(query, args) {
+        assert.match(query, /INSERT INTO measurements/);
+        assert.equal(args[0], '72');
+      },
+      value(query) {
+        assert.match(query, /SELECT id FROM measurements/);
+        return '43';
+      },
+    },
+  };
+  await createPatientFixture(ctx);
+  assert.equal(ctx.state.patientNo, '72');
+  assert.equal(ctx.measurementId, '43');
+});
+
+test('PATHL7 batches preserve XML metacharacters and carriage returns in the required envelope', () => {
+  const { pathL7Envelope } = require('./oauth-clinical-api-playwright-checks');
+  assert.equal(pathL7Envelope(['MSH|^~\\&', 'OBX|<5 & >1']),
+    '<HL7Messages><Message>MSH|^~\\&amp;&#13;OBX|&lt;5 &amp; &gt;1</Message></HL7Messages>');
+});

@@ -12,7 +12,8 @@ together.
 - Out-of-band OAuth request-token, browser consent, access-token exchange, and a
   signed token-identity request.
 - Scoped demographic list/detail/basic/summary reads, both search forms,
-  create/update/delete, and database-backed read-after-write.
+  create/update/delete, and database-backed read-after-write. The test patient is created
+  without a CAISI admission. The API rejects a nonzero `admissionProgramId` with HTTP 410.
 - Scoped measurement read and new-measurement write using an owned synthetic BP
   measurement. Two concurrent requests for the same dated reading must return one ID and
   the same whole-second observation time. The check verifies that exactly one row was stored
@@ -48,7 +49,8 @@ together.
   in the browser (values, cleared fields, template defaults, and submitted
   markup staying text), and the deleted-eForms list.
 - HL7 lab message listing and malformed-upload rejection. A valid synthetic
-  PATHL7 ORU upload and patient-specific read-after-upload are also tested when
+  PATHL7 ORU upload in the case-sensitive `HL7Messages` / `Message` envelope and
+  patient-specific read-after-upload are also tested when
   `LAB_UPLOAD_DOCUMENT_STORE` points to the running server's `DOCUMENT_DIR`. The runner reads the deployment's
   `CARLOS_PROPERTIES_FILE` (default `/etc/carlos-emr/carlos.properties`) and verifies that
   the configured directory and the writable archive mount identify the same directory before upload.
