@@ -501,6 +501,40 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         assertThat(infos.findLabId(later).getResultStatus()).isEqualTo("A");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "'', 20260310080000, QAGLU^Glucose",
+            "20260310080000, '', QAGLU^Glucose",
+            "20260310080000.000, '\"\"', QAGLU^Glucose",
+            "20260310080000, 20260310080000, QAGLU^Glucose^Glucose fasting"
+    })
+    void shouldReplaceAnAbnormalReading_whenTheCorrectionUsesTheSameEffectiveTime(
+            String initialTime, String correctedTime, String correctedCode) {
+        String initial = dynacareReading("FIRST", "QAGLU^Glucose", "12")
+                .replace("|N|||F|||20260310080000", "|H|||F|||" + initialTime);
+        String correction = dynacareReading("SECOND", correctedCode, "5")
+                .replace("|N|||F|||20260310080000", "|N|||C|||" + correctedTime);
+        int first = ingestDynacare(initial, patient);
+        int revised = ingestDynacare(correction, patient);
+        assertThat(filed()).containsExactly("5");
+        assertThat(infos.findLabId(revised).getResultStatus()).isNull();
+        tx.executeWithoutResult(status -> {
+            assertThat(Factory.getHandler(Integer.toString(first)).getOBXResult(0, 0)).isEqualTo("12");
+            var detail = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues
+                    .findValuesForTest("HL7", patient, "Glucose", "QAGLU");
+            assertThat(detail).singleElement().satisfies(row -> assertThat(row)
+                    .containsEntry("result", "5").containsEntry("measurementFlag", "N")
+                    .containsEntry("collDate", "2026-03-10 08:00:00"));
+        });
+    }
+
+    @Test
+    void shouldKeepBothReadings_whenTheSameIdentifierUsesDistinctCodingSystems() {
+        ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose^L", "12"), patient);
+        ingestDynacare(dynacareReading("SECOND", "QAGLU^Glucose^LN", "5"), patient);
+        assertThat(filed()).containsExactly("12", "5");
+    }
+
     private String dynacareReading(String control, String identifier, String value) {
         return "MSH|^~\\&|GDML|QALAB|CARLOS|TEST|20260310080000||ORU^R01|" + control + "|P|2.3\r"
                 + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"

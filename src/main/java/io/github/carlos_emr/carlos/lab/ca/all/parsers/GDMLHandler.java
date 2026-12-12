@@ -204,6 +204,13 @@ public class GDMLHandler implements MessageHandler {
         return !supersededResults.contains(observation(order, result).getOBX());
     }
 
+    // An omitted OBX-14 inherits the collection time. OBR-22 is a report status change
+    // time used for display only and can change when the lab sends a correction.
+    private static String observationTime(OBR order, OBX result) throws HL7Exception {
+        String observed = result.getDateTimeOfTheObservation().getTimeOfAnEvent().getValue();
+        return hasIdentityValue(observed) ? observed : order.getObservationDateTime().getTimeOfAnEvent().getValue();
+    }
+
     // HL7 identifies a result within its order by OBX-3 and OBX-4. Distinct specimens, panels
     // and observation times are independent. Repeated observations in one message all survive.
     private record ObservationKey(String placer, String filler, String panel, String collected,
@@ -214,14 +221,19 @@ public class GDMLHandler implements MessageHandler {
                 .ofPattern("uuuuMMddHHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT);
 
         static ObservationKey of(OBR order, OBX result) throws HL7Exception {
-            String identifier = result.getObservationIdentifier().getIdentifier().getValue();
+            var test = result.getObservationIdentifier();
+            String identifier = test.getIdentifier().getValue();
             if (identifier == null || identifier.isBlank()) return null;
+            // GDML also puts expanded test labels in OBX-3.3 (see getOBXNameLong).
+            // A label such as "Glucose fasting" extends "Glucose" without changing its code.
+            String system = test.getNameOfCodingSystem().getValue();
+            String name = test.getText().getValue();
+            if (system != null && hasIdentityValue(name) && system.startsWith(name + " ")) system = null;
             return new ObservationKey(order.getPlacerOrderNumber(0).encode(), order.getFillerOrderNumber().encode(),
                     order.getUniversalServiceIdentifier().getIdentifier().getValue(),
                     canonicalTime(order.getObservationDateTime().getTimeOfAnEvent().getValue()),
-                    identifier, result.getObservationIdentifier().getNameOfCodingSystem().getValue(),
-                    result.getObx4_ObservationSubID().getValue(),
-                    canonicalTime(result.getDateTimeOfTheObservation().getTimeOfAnEvent().getValue()));
+                    identifier, system, result.getObx4_ObservationSubID().getValue(),
+                    canonicalTime(observationTime(order, result)));
         }
 
         private static String canonicalTime(String value) {
@@ -263,10 +275,7 @@ public class GDMLHandler implements MessageHandler {
 
     public String getTimeStamp(int i, int j) {
         try {
-            String ret = observation(i, j).getOBX().getDateTimeOfTheObservation().getTimeOfAnEvent().getValue();
-            if (!hasIdentityValue(ret)) {
-                ret = (obrSegKeySet.get(i)).getObservationDateTime().getTimeOfAnEvent().getValue();
-            }
+            String ret = observationTime(obrSegKeySet.get(i), observation(i, j).getOBX());
             if (!hasIdentityValue(ret)) {
                 ret = (obrSegKeySet.get(i)).getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue();
             }
