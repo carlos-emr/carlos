@@ -58,6 +58,7 @@ src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq07Record.java | pending 
 src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java | pending | Lab requisition SQL reads demographic phone and provider comments
 src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java | pending | Form prefill SQL selects demographic phone into c_homePhone
 src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java | pending | Form prefill SELECT * on demographic, then reads phone
+src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java | stored | The scoped review shows current physical values and reads global note list markers from property
 src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java | pending | Report projections d.phone, d.phone2, run by RptDemographicQueryBuilder and RptDemographicQuery2Builder
 src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java | pending | Demographic report CSV: native SQL on phone, phone2 and demographicExt values
 src/main/resources/DocXferConfig.xml | pending | Document transfer field map: demographic and provider phone columns
