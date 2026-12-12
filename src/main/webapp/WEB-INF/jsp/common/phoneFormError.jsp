@@ -15,6 +15,7 @@
 </ul>
 <c:choose>
     <c:when test="${not empty phoneRetryAction}">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
         <form method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath.concat(phoneRetryAction))}">
             <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
             <c:forEach items="${phoneRetryHidden}" var="field">
@@ -25,7 +26,9 @@
             <c:forEach items="${phoneRetryValues}" var="field" varStatus="row">
                 <p>
                     <label for="retryPhone${row.index}"><fmt:message key="${phoneRetryLabels[field.key]}"/></label>
-                    <input type="tel" id="retryPhone${row.index}" name="${carlos:forHtmlAttribute(field.key)}"
+                    <c:set var="faxField" value="${field.key eq 'xml_p_fax' or field.key eq 'appointmentCardFax.value' or field.key eq 'fax'}"/>
+                    <input data-carlos-phone="${carlos:forHtmlAttribute(faxField ? 'fax' : 'phone')}"
+                           type="tel" id="retryPhone${row.index}" name="${carlos:forHtmlAttribute(field.key)}"
                            value="${carlos:forHtmlAttribute(field.value)}"/>
                 </p>
             </c:forEach>

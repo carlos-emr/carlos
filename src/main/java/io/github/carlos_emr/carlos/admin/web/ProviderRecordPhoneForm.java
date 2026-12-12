@@ -91,11 +91,21 @@ public final class ProviderRecordPhoneForm {
         for (String tag : XML_FIELDS) {
             fields.add(value(request, tag, tag, SxmlMisc.getXmlContent(xml, tag)));
         }
-        result = PhoneFormValidator.check(fields, PhoneRoute.FORM, null);
+        result = checkXmlChanges(xml, PhoneFormValidator.check(fields, PhoneRoute.FORM, null));
         history = prior != null && !result.refused() ? snapshot(prior) : null;
         xmlAfter = result.refused() ? xml : SxmlMisc.checkedProviderXml(request, xml, result.toStore(), false);
         boolean xmlFixed = result.serverFixes().stream().anyMatch(row -> row.field().equals("comments"));
         xmlAsPosted = xmlFixed ? SxmlMisc.checkedProviderXml(request, xml, result.toStore(), true) : null;
+    }
+
+    private static PhoneFormResult checkXmlChanges(String xml, PhoneFormResult checked) {
+        Map<String, String> conflicts = new java.util.LinkedHashMap<>();
+        for (String tag : XML_FIELDS) {
+            if (checked.toStore().containsKey(tag) && !SxmlMisc.canReplaceXmlText(xml, tag)) {
+                conflicts.put(tag, "phone.error.providerXmlConflict");
+            }
+        }
+        return conflicts.isEmpty() ? checked : new PhoneFormResult(Map.of(), conflicts, Map.of(), null, List.of());
     }
 
     private static PhoneFormValue value(HttpServletRequest request, String name, String field, String shown) {

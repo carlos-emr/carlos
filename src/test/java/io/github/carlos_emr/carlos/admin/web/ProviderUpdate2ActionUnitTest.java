@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.commn.model.ProviderArchive;
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -34,6 +36,35 @@ import static org.mockito.Mockito.*;
 class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
     @Override ActionSupport action() { return new ProviderUpdate2Action(); }
     @Override boolean creating() { return false; }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<xml_p_fax>truncated<xml_p_cell>+16045550102</xml_p_cell>",
+            "<xml_p_fax>old<xml_p_cell>+16045550102</xml_p_cell></xml_p_fax>",
+            "</xml_p_fax><xml_p_cell>+16045550102</xml_p_cell>"
+    })
+    void shouldRefuseAnAmbiguousXmlEdit_beforeWritingAnyProviderData(String comments) throws Exception {
+        existing.setComments(comments);
+        request.setParameter("phone", "604=555-0101");
+        request.setParameter("xml_p_fax", "604-555-0103");
+        assertThat(submit()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors"))
+                .isEqualTo(java.util.Map.of("xml_p_fax", "phone.error.providerXmlConflict"));
+        assertThat(existing.getComments()).isEqualTo(comments);
+        verifyNoInteractions(history, originals);
+        verify(providers, never()).updateProvider(any());
+    }
+
+    @Test
+    void shouldAllowAnUnrelatedEdit_whenAnIncompleteTagIsUntouched() throws Exception {
+        String comments = "<xml_p_fax>truncated<xml_p_cell>+16045550102</xml_p_cell>";
+        existing.setComments(comments);
+        request.setParameter("xml_p_fax", "");
+        request.setParameter("phone", "604-555-0103");
+        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(existing.getComments()).isEqualTo(comments);
+        assertThat(existing.getPhone()).isEqualTo("604-555-0103");
+    }
 
     @Test
     void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {

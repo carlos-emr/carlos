@@ -60,6 +60,12 @@ class PhoneFormControlsPolicyUnitTest {
     }
 
     @Test
+    void shouldKeepTheSharedEntryRules_onTheCorrectionPage() throws IOException {
+        String page = Files.readString(WEB.resolve(JSP + "common/phoneFormError.jsp"));
+        assertThat(page).contains(INCLUDE, "data-carlos-phone=", "xml_p_fax", "appointmentCardFax.value", "'fax'", "'phone'");
+    }
+
+    @Test
     void shouldCoverTransientFaxControls_inTheirRenderingPages() throws IOException {
         String consultation = JSP + "encounter/oscarConsultationRequest/ConsultationFormRequest.jsp";
         String cover = JSP + "fax/CoverPage.jsp";
