@@ -38,6 +38,8 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -45,6 +47,7 @@ import jakarta.persistence.Query;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Repository;
 
@@ -700,12 +703,42 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
 
     @Override
     public boolean restoreDeleted(int fdid) {
+        // Match PUT's lock order. It deliberately leaves attachments on retired owners alone.
+        lockPatientForRevision(fdid);
         EFormData form = lockForAttachmentSync(fdid);
-        if (form == null || form.getReplacedByFdid() != null) {
-            return false;
+        if (form == null || form.getReplacedByFdid() != null) return false;
+        if (form.isCurrent()) return true;
+
+        List<EFormDocs> links = entityManager.createQuery("select x from EFormDocs x where x.fdid = :owner "
+                        + "and x.docType = :type and x.deleted is null order by x.id", EFormDocs.class)
+                .setParameter("owner", fdid).setParameter("type", EFormDocs.DOCTYPE_EFORM)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        Map<EFormDocs, Integer> replacements = new LinkedHashMap<>();
+        for (EFormDocs link : links) {
+            Integer target = resolveAttachment(form, link.getDocumentNo());
+            if (target == null) return false;
+            replacements.put(link, target);
         }
+        // Never move a subset of links when another chain could not be resolved.
+        replacements.forEach(EFormDocs::setDocumentNo);
         form.setCurrent(true);
         return true;
+    }
+
+    private Integer resolveAttachment(EFormData owner, int targetId) {
+        var visited = new HashSet<Integer>();
+        visited.add(owner.getId());
+        while (visited.add(targetId)) {
+            EFormData target = lockForAttachmentSync(targetId);
+            if (target == null || owner.getDemographicId() == null
+                    || !owner.getDemographicId().equals(target.getDemographicId())) return null;
+            Integer next = target.getReplacedByFdid();
+            // A simple deletion is reversible independently of the owner. Preserve that
+            // link, but never reconnect a retired predecessor in place of a revision.
+            if (next == null) return targetId;
+            targetId = next;
+        }
+        return null;
     }
 
 }

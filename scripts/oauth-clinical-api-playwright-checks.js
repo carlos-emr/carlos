@@ -1863,6 +1863,7 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
       assert(await history.count() === 1, 'The predecessor must remain readable in the chart');
       const restore = page.locator(`table#efmTable a[onclick*="unRemoveEForm('${revisedFdid}'"]`);
       const dialogs = await withExpectedDialogs(page, async () => {
+        run.state.throwIfCancelled?.();
         const [post] = await Promise.all([
           page.waitForResponse((item) => item.request().method() === 'POST'
               && new URL(item.url()).pathname.endsWith('/eform/unRemoveEForm')),

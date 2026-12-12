@@ -977,7 +977,6 @@ public class EFormUtil {
         // Parse chart-write directives from the authored template BEFORE binding field values so
         // untrusted instance values cannot inject or close directive tags (CWE-74).
         TemplateBinder binder = new TemplateBinder(paramNames, paramValues, eForm, fdid, context_path);
-        String[] template_echart = {"EncounterNote", "SocialHistory", "FamilyHistory", "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds"};
         String[] code = {"", "SocHistory", "FamHistory", "MedHistory", "Concerns", "RiskFactors", "Reminders", "OMeds"};
         ArrayList<String> templates = new ArrayList<String>();
 
@@ -986,8 +985,8 @@ public class EFormUtil {
          * 		content to write to echart
          * </EncounterNote>
          */
-        for (int i = 0; i < template_echart.length; i++) {
-            templates = getWithin(template_echart[i], text);
+        for (int i = 0; i < NOTE_TAGS.size(); i++) {
+            templates = getWithin(NOTE_TAGS.get(i), text);
             for (String template : templates) {
                 String resolved = binder.bind(template, true);
                 if (StringUtils.isBlank(resolved)) continue;
@@ -1815,9 +1814,13 @@ public class EFormUtil {
         return within;
     }
 
-    /** Uses the chart writer's own parser so a document-producing instance needs document access. */
-    static boolean declaresDocument(String template) {
-        return getWhole("document", template).stream().anyMatch(StringUtils::isNotBlank);
+    // The first tag writes an encounter note. The others also link a CPP issue.
+    static final List<String> NOTE_TAGS = List.of("EncounterNote", "SocialHistory", "FamilyHistory",
+            "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds");
+
+    /** Use the chart writer's parser for the corresponding REST privilege checks. */
+    static boolean declaresAction(String template, String tag) {
+        return !getWhole(tag, template).isEmpty();
     }
 
     private static ArrayList<String> getWhole(String tag, String s) {

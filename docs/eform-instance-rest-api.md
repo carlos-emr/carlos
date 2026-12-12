@@ -65,8 +65,9 @@ the field's control is still on the template, the revision shows the carried val
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
 template was edited) leaves every choice unchecked. The revision checks authored checkbox IDs even for a unique value.
 Anonymous boxes with duplicate values require a matching group in the same order. Removing the checked box cannot transfer its check to another box with the same value.
-When the saved group has no check, echoing a historical value keeps the group unchecked even
-if a later template restores that choice as a default.
+If the saved group is unchecked or absent, echoing a historical value keeps the group unchecked
+even if a later template restores that choice as a default. When the only checked box disagrees
+with the stored value, the API refuses the echo with **409**.
 
 PUT returns **409** when the checked boxes can no longer be identified or when a removed dropdown
 option would make the browser display a different nonblank choice. This dropdown check applies even
@@ -87,8 +88,12 @@ A save through the API does what the browser save does, apart from the handoffs 
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
-  A template with a document directive also requires `_edoc` write permission. Denial
-  aborts the save before filing the form or any chart entries.
+  Before filing the form or any chart entries, the API checks write access for every
+  directive the template declares. Documents, preventions and messages require `_edoc`,
+  `_prevention` and `_msg` respectively. Consultation requests require `_con` for the patient.
+  Ticklers require `_tickler` both globally and for the patient. Encounter and CPP notes
+  require `_eChart` and `_casemgmt.notes` for the patient. CPP notes also require
+  `_casemgmt.issues` for the patient.
   Notes use the provider's default program and link to the form at the application's base URL.
   The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
   and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
@@ -109,7 +114,8 @@ A save through the API does what the browser save does, apart from the handoffs 
 ### Database upgrade
 
 Apply the common Flyway migration `V1.0.59.71` before running this version. It adds a nullable
-`eform_data.replaced_by_fdid` column. PUT records the successor there within the revision
+`eform_data.replaced_by_fdid` column. The migration can retry if the column was already added
+before an interruption. PUT records the successor there within the revision
 transaction. Existing rows retain a null value because a historical deletion alone cannot
 establish that a successor exists. The REST response shape is unchanged.
 
@@ -147,11 +153,10 @@ that rule:
   the change. `fid` and `demographicNo` cannot be changed; server-set fields in the body are
   ignored, so a GET response can be sent back as is.
 - **DELETE only retires the row**, the same as the eForm list's delete button. It can be restored
-  from the deleted-eForms list. A row retired by a PUT also appears in that list (see
-  `docs/ui-tests/oauth-clinical-api.md`); restoring it there makes it current next to its newer
-  revision, because nothing stored marks it as replaced, and a PUT on the restored row is then
-  accepted and starts a second line of revisions. This is a known limit: refusing it needs a schema
-  change that records which row replaced which. Until then, do not restore a row a PUT replaced.
+  from the deleted-eForms list. If an attached eForm was revised while the owner was deleted,
+  Restore follows the recorded revisions to the last successor for that patient. A separate
+  ordinary deletion of an attached eForm remains reversible. Missing targets, cycles and links
+  to another patient prevent Restore and leave the owner and all its links unchanged.
 
 ## Content and safety
 

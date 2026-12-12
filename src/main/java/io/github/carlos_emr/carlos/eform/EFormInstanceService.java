@@ -470,12 +470,8 @@ public class EFormInstanceService {
         // the first enabled route in the chart while the value row still contains the old route.
         Map<String, String> chartWriteValues = collectChartWriteValues(form, plan, inputs.previousValues());
 
-        // The template writer calls EDocUtil directly. Require the same _edoc right as
-        // DocumentManager.saveDocument before filing the instance or any chart actions.
-        if (EFormUtil.declaresDocument(form.getTemplate())
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")) {
-            throw new SecurityException("Document write access denied");
-        }
+        // Authorize the authored directives before filing the form or any of its chart entries.
+        requireChartAccess(loggedInInfo, form.getTemplate(), String.valueOf(demographicNo));
 
         // The manager re-checks _eform and writes the same ADD audit row the browser save writes.
         Integer savedId = eformDataManager.saveEformData(loggedInInfo, form);
@@ -494,6 +490,38 @@ public class EFormInstanceService {
             throw new IllegalStateException("Saved eForm data row could not be read back");
         }
         return saved;
+    }
+
+    private void requireChartAccess(LoggedInInfo caller, String template, String patient) {
+        if (StringUtils.isBlank(template)) return;
+        if (EFormUtil.declaresAction(template, "document")) {
+            requireWrite(caller, "_edoc", "");
+        }
+        if (EFormUtil.declaresAction(template, "consultRequest")) {
+            requireWrite(caller, "_con", patient);
+        }
+        if (EFormUtil.declaresAction(template, "tickler")) {
+            requireWrite(caller, "_tickler", null);
+            requireWrite(caller, "_tickler", patient);
+        }
+        if (EFormUtil.declaresAction(template, "prevention")) {
+            requireWrite(caller, "_prevention", null);
+        }
+        if (EFormUtil.declaresAction(template, "message")) {
+            requireWrite(caller, "_msg", null);
+        }
+        boolean cpp = EFormUtil.NOTE_TAGS.stream().skip(1).anyMatch(tag -> EFormUtil.declaresAction(template, tag));
+        if (cpp || EFormUtil.declaresAction(template, "EncounterNote")) {
+            requireWrite(caller, "_eChart", patient);
+            requireWrite(caller, "_casemgmt.notes", patient);
+        }
+        if (cpp) requireWrite(caller, "_casemgmt.issues", patient);
+    }
+
+    private void requireWrite(LoggedInInfo caller, String object, String patient) {
+        if (!securityInfoManager.hasPrivilege(caller, object, SecurityInfoManager.WRITE, patient)) {
+            throw new SecurityException("Chart write access denied");
+        }
     }
 
     /**
@@ -871,12 +899,14 @@ public class EFormInstanceService {
             boolean sharedValue = previousBoxes.stream()
                     .filter(box -> value.equals(checkboxValue(box))).limit(2).count() == 2;
             List<Element> checked = previousBoxes.stream().filter(box -> box.hasAttr(CHECKED)).limit(2).toList();
-            if (!previousBoxes.isEmpty() && checked.isEmpty()) {
+            if (checked.isEmpty()) {
                 // A historical value can outlive its checkbox. Echoing it must not select a
                 // newly restored option, even if the template now checks it by default.
                 plan.checkboxIndexSelections().put(name, Set.of());
-            } else if (matchCount > 1 || sharedValue || checked.size() > 1
-                    || (!checked.isEmpty() && !checked.getFirst().id().isEmpty())) {
+            } else if (checked.size() == 1 && !value.equals(checkboxValue(checked.getFirst()))) {
+                // Neither the scalar nor the markup can safely override a contradictory selection.
+                throw new EFormInstanceException(EFormInstanceException.Reason.AMBIGUOUS_CHECKBOXES);
+            } else if (matchCount > 1 || sharedValue || checked.size() > 1 || !checked.getFirst().id().isEmpty()) {
                 Set<Integer> previousChecked = resolveCheckedCheckboxIndices(previousBoxes, templateBoxes);
                 plan.checkboxIndexSelections().put(name, previousChecked);
             } else {

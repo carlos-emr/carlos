@@ -153,7 +153,7 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
 
     /** Restores a soft deletion under the same row lock as revision and attachment changes.
      * @param fdid requested instance
-     * @return false if absent or replaced by a new instance */
+     * @return false if absent, replaced or linked to an invalid eForm revision chain */
     boolean restoreDeleted(int fdid);
 
 }

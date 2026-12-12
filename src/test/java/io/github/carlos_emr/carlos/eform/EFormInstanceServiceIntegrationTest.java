@@ -220,6 +220,31 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid() {
+            EFormData owner = service.create(caller, activeTemplateId, patient, "Owner", Map.of(), CONTEXT);
+            EFormData child = service.create(caller, activeTemplateId, patient, "Child", Map.of(), CONTEXT);
+            EFormData invalid = service.create(caller, activeTemplateId, patient, "Invalid", Map.of(), CONTEXT);
+            EFormData foreign = service.create(caller, activeTemplateId, otherPatient, "Other", Map.of(), CONTEXT);
+            int fdid = owner.getId();
+            eFormDocsDao.persist(new EFormDocs(fdid, child.getId(), EFormDocs.DOCTYPE_EFORM, PROVIDER_NO));
+            eFormDocsDao.persist(new EFormDocs(fdid, invalid.getId(), EFormDocs.DOCTYPE_EFORM, PROVIDER_NO));
+            service.delete(caller, fdid);
+            entityManager.flush();
+            service.revise(caller, child.getId(), null, Map.of("bp", "110/75"), CONTEXT);
+            for (int invalidTarget : List.of(invalid.getId(), foreign.getId(), -1)) {
+                eFormDataDao.find(invalid.getId()).retireForRevision(invalidTarget);
+                entityManager.flush();
+                entityManager.clear();
+                assertThat(eFormDataDao.restoreDeleted(fdid)).isFalse();
+                entityManager.flush();
+                entityManager.clear();
+                assertThat(eFormDataDao.find(fdid).isCurrent()).isFalse();
+                assertThat(eFormDocsDao.findByFdidIdDocType(fdid, EFormDocs.DOCTYPE_EFORM))
+                        .extracting(EFormDocs::getDocumentNo).containsExactlyInAnyOrder(child.getId(), invalid.getId());
+            }
+        }
+
+        @Test
         void shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor() {
             EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
             EFormData newer = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "118/78"), CONTEXT);
@@ -315,6 +340,17 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             // Retired parent eForm keeps its historical attachment pointing at the original child row.
             assertThat(eFormDocsDao.findByFdidIdDocType(retiredParentForm.getId(), EFormDocs.DOCTYPE_EFORM))
                     .extracting(EFormDocs::getDocumentNo).containsExactly(created.getId());
+
+            EFormData latest = service.revise(caller, revised.getId(), null, Map.of("bp", "115/75"), CONTEXT);
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(eFormDataDao.restoreDeleted(retiredParentForm.getId())).isTrue();
+            entityManager.flush();
+            entityManager.clear();
+            assertThat(eFormDataDao.find(retiredParentForm.getId()).isCurrent()).isTrue();
+            assertThat(eFormDocsDao.findByFdidIdDocType(retiredParentForm.getId(), EFormDocs.DOCTYPE_EFORM))
+                    .extracting(EFormDocs::getDocumentNo).containsExactly(latest.getId());
+            assertThat(eFormDataDao.restoreDeleted(retiredParentForm.getId())).isTrue();
         }
 
         @Test

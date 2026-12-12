@@ -51,6 +51,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -215,6 +216,32 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
         service = new EFormInstanceService(securityInfoManager, eformDataManager, eFormDao, eFormDataDao,
                 eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "consultRequest,_con,42", "tickler,_tickler,", "tickler,_tickler,42",
+            "prevention,_prevention,", "message,_msg,", "EncounterNote,_eChart,42",
+            "EncounterNote,_casemgmt.notes,42", "SocialHistory,_casemgmt.issues,42"
+    })
+    void shouldRejectCreateAndRevision_beforeFilingAnUnauthorizedChartAction(String tag, String object, String scope) {
+        EForm form = template(true, null);
+        form.setFormHtml("<input name=bp><!-- <template><" + tag + ">chart entry</" + tag + "></template> -->");
+        when(eFormDao.findById(FID)).thenReturn(form);
+        EFormData source = instance(5, true);
+        when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(source);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.WRITE, scope)).thenReturn(false);
+        Map<String, String> values = Map.of("bp", "123/80");
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT))
+                .isInstanceOf(SecurityException.class).hasMessage("Chart write access denied");
+        assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                .isInstanceOf(SecurityException.class).hasMessage("Chart write access denied");
+        verify(securityInfoManager, org.mockito.Mockito.times(2)).hasPrivilege(
+                loggedInInfo, object, SecurityInfoManager.WRITE, scope);
+        verifyNoInteractions(eformDataManager);
+        assertThat(source.isCurrent()).isTrue();
+        assertThat(persistedValues()).isEmpty();
     }
 
     private void useDocumentTemplate() {
@@ -832,9 +859,10 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             return previous;
         }
 
-        @Test
-        void shouldKeepCheckboxEmpty_whenAStoredOptionReturnsAsCheckedByDefault() {
-            storedChoice("choice", "A", "<input type=checkbox name=choice value=B>",
+        @ParameterizedTest
+        @ValueSource(strings = {"<input type=checkbox name=choice value=B>", "<form></form>", "<input name=other>"})
+        void shouldKeepCheckboxEmpty_whenAStoredOptionReturnsAsCheckedByDefault(String previousHtml) {
+            storedChoice("choice", "A", previousHtml,
                     "<input type=checkbox name=choice value=A checked>");
             Map<String, String> echo = service.get(loggedInInfo, 5).values();
             try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
@@ -855,6 +883,17 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("choice", "B"), CONTEXT);
             assertThat(Jsoup.parse(revision.getFormData()).select("input[checked]").val()).isEqualTo("B");
             assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("B");
+        }
+
+        @Test
+        void shouldRefuseCheckboxEcho_whenTheOnlyCheckedOptionContradictsTheStoredValue() {
+            String boxes = "<input type=checkbox name=choice value=A><input type=checkbox name=choice value=B checked>";
+            EFormData previous = storedChoice("choice", "A", boxes, boxes);
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("choice", "A"), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.AMBIGUOUS_CHECKBOXES);
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
         }
 
         @Test
@@ -1457,7 +1496,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             EForm template = template(true, null);
             template.setFormHtml(templateHtml);
             when(eFormDao.findById(FID)).thenReturn(template);
-            when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> instance(5, true));
+            EFormData previous = instance(5, true);
+            previous.setFormData(templateHtml.replace("value=\"fever\"", "value=\"fever\" checked"));
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
             EFormValue stored = new EFormValue();
             stored.setVarName("symptoms");
             stored.setVarValue("fever");

@@ -73,6 +73,7 @@ REQUIRED_CASES = {
     "EFormInstanceServiceIntegrationTest": {
         "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice",
         "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor",
+        "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid",
     },
     TIMELINE_FAMILY: {
         "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
@@ -469,7 +470,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
                        "MeasurementServiceWriteReadIntegrationTest": 4,
-                       "EFormInstanceServiceIntegrationTest": 6,
+                       "EFormInstanceServiceIntegrationTest": 7,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
