@@ -489,7 +489,7 @@
             </div>
 
         <%
-            var blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
+            List<FaxImporter.BlockedAccount> blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
             if (!blockedAccounts.isEmpty()) {
         %>
             <section class="alert alert-warning" id="faxMigration" aria-labelledby="faxMigrationTitle">
@@ -505,7 +505,7 @@
                         <th scope="col"><fmt:message key="admin.configureFax.migration.files"/></th>
                     </tr></thead>
                     <tbody>
-                    <% for (var blocked : blockedAccounts) { %>
+                    <% for (FaxImporter.BlockedAccount blocked : blockedAccounts) { %>
                         <tr data-account-id="<carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="htmlAttribute"/>">
                             <th scope="row"><carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="html"/></th>
                             <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>

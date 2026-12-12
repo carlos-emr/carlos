@@ -1,6 +1,8 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.FaxJob, io.github.carlos_emr.carlos.commn.model.FaxClientLog, io.github.carlos_emr.carlos.commn.dao.ProviderDataDao, io.github.carlos_emr.carlos.commn.model.ProviderData, io.github.carlos_emr.carlos.commn.dao.DemographicDao, io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.List" %>
+<%@ page import="java.util.Set" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
 <%@ page import="org.apache.commons.lang3.time.DateFormatUtils"%>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxRouting" %>
@@ -43,9 +45,9 @@ if(!authed) {
 	DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
 	List<FaxJob> faxJobs = (List<FaxJob>)request.getAttribute("faxes");
 	List<FaxClientLog> faxClientLogs = (List<FaxClientLog>) request.getAttribute("faxClientLogs");
-	var accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
-	var activeLines = FaxRouting.activeLines(accounts);
-	var blockedLines = FaxRouting.blockedLines(accounts);
+	List<FaxConfig> accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
+	Set<String> activeLines = FaxRouting.activeLines(accounts);
+	Set<String> blockedLines = FaxRouting.blockedLines(accounts);
 	String type;
 	int count = 0;
 	for( FaxJob faxJob : faxJobs ) {
