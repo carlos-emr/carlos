@@ -5591,6 +5591,7 @@ var EFORM_I18N = {
                             <option value="visual"><fmt:message key="eform.visual.pdf.visual"/></option>
                             <option value="background"><fmt:message key="eform.visual.pdf.background"/></option>
                         </select>
+                        <label for="pdfFile" hidden><fmt:message key="eform.visual.pdf.import"/></label>
                         <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
                         <button type="button" id="pdfImport"><fmt:message key="eform.visual.pdf.import"/></button>
                         <select id="pdfScope" aria-label="<fmt:message key="eform.visual.pdf.all"/>"><option value=""><fmt:message key="eform.visual.pdf.all"/></option></select>

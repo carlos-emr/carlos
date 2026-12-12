@@ -58,9 +58,11 @@ class EFormPdfPagesUnitTest {
         EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> { });
         EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> { });
         Files.delete(images.resolve(TWO));
-        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> {
-            throw new IllegalStateException("test");
-        })).isInstanceOf(IllegalStateException.class);
+        var directory = images.toFile();
+        var batch = pages();
+        Runnable failingSave = () -> { throw new IllegalStateException("test"); };
+        assertThatThrownBy(() -> EFormPdfPages.publish(directory, batch, HTML, failingSave))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(images.resolve(ONE)).isRegularFile();
         assertThat(images.resolve(TWO)).doesNotExist();
     }
@@ -69,7 +71,8 @@ class EFormPdfPagesUnitTest {
     @DisplayName("should only roll back new images on a collision")
     void shouldRollbackNewImages_whenNameCollides() throws Exception {
         Files.writeString(images.resolve(TWO), "existing");
-        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> fail()))
+        var batch = pages();
+        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), batch, HTML, () -> fail()))
                 .isInstanceOf(IOException.class);
         assertThat(images.resolve(ONE)).doesNotExist();
         assertThat(Files.readString(images.resolve(TWO))).isEqualTo("existing");
@@ -77,10 +80,12 @@ class EFormPdfPagesUnitTest {
 
     @Test
     @DisplayName("should remove provisional assets on a failed database save")
-    void shouldUndoPublication_whenSaveFails() {
-        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> {
-            throw new IllegalStateException("test");
-        })).isInstanceOf(IllegalStateException.class);
+    void shouldUndoPublication_whenSaveFails() throws IOException {
+        var directory = images.toFile();
+        var batch = pages();
+        Runnable failingSave = () -> { throw new IllegalStateException("test"); };
+        assertThatThrownBy(() -> EFormPdfPages.publish(directory, batch, HTML, failingSave))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(images.resolve(ONE)).doesNotExist();
         assertThat(images.resolve(TWO)).doesNotExist();
     }
@@ -93,7 +98,8 @@ class EFormPdfPagesUnitTest {
             assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), batch, HTML, () -> fail()))
                     .isInstanceOf(IOException.class);
         }
-        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), pages(), "", () -> fail()))
+        var unreferenced = pages();
+        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), unreferenced, "", () -> fail()))
                 .isInstanceOf(IOException.class);
         assertThat(images.resolve(ONE)).doesNotExist();
     }
