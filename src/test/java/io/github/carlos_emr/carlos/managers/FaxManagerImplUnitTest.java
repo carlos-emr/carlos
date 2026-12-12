@@ -258,17 +258,39 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     private FaxJob stubResendSource() {
+        return stubResendSource(FaxConfig.ProviderType.SRFAX, "+442079460100");
+    }
+
+    private FaxJob stubResendSource(FaxConfig.ProviderType provider, String destination) {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
-        faxConfigDao.getActiveConfigByNumber("1234567890").setProviderType(FaxConfig.ProviderType.SRFAX);
+        faxConfigDao.getActiveConfigByNumber("1234567890").setProviderType(provider);
         FaxJob source = new FaxJob();
         source.setId(123);
         source.setDirection(FaxJob.Direction.OUT);
         source.setStatus(FaxJob.STATUS.ERROR);
         source.setFax_line("1234567890");
-        source.setDestination("+442079460100");
+        source.setDestination(destination);
         source.setJobId(99L);
         when(faxJobDao.findForUpdate(123)).thenReturn(source);
         return source;
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(value = {"13100123,NULL,13100123", "13100123,'',13100123",
+            "13100123,1-310-0123,3100123", "16045550123,NULL,16045550123", "16045550123,1-604-555-0123,6045550123"},
+            nullValues = "NULL")
+    void shouldKeepMiddlewarePrefixUnlessReplacementIsTyped(String queued, String replacement, String expected) {
+        var source = stubResendSource(FaxConfig.ProviderType.MIDDLEWARE, queued);
+        doAnswer(call -> {
+            FaxJob job = call.getArgument(1);
+            if (job.getId() == null) job.setId(124);
+            return job;
+        }).when(manager).saveFaxJob(eq(loggedInInfo), any(FaxJob.class));
+
+        assertThat(manager.resendFax(loggedInInfo, "123", replacement)).isTrue();
+        verify(manager).saveFaxJob(eq(loggedInInfo), org.mockito.ArgumentMatchers.<FaxJob>argThat(
+                job -> job != source && expected.equals(job.getDestination())));
+        assertThat(source.getDestination()).isEqualTo(queued);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

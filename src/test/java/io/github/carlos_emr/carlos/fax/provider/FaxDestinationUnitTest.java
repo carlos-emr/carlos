@@ -86,6 +86,17 @@ class FaxDestinationUnitTest {
         assertThat(FaxDestination.forQueue(raw, FaxConfig.ProviderType.MIDDLEWARE)).isEqualTo("5550100");
     }
 
+    @ParameterizedTest
+    @CsvSource({"13100123,3100123", "16045550123,6045550123"})
+    void shouldKeepDomesticPrefixOnlyForExistingMiddlewareJobs(String queued, String canonical) throws Exception {
+        var relay = FaxConfig.ProviderType.MIDDLEWARE;
+        var submitted = FaxDestination.readTyped(queued);
+        assertThat(FaxDestination.forQueue(submitted, relay)).isEqualTo(canonical);
+        assertThat(FaxDestination.middlewareDestination(queued, FaxDestination.fromQueue(queued))).isEqualTo(queued);
+        assertThat(FaxDestination.middlewareDestination(canonical, FaxDestination.fromQueue(canonical)))
+                .isEqualTo(canonical);
+    }
+
     @org.junit.jupiter.api.Test
     void shouldMatchProviderWorkPhone_byBaseAndKeepExactAccountIdentifiers() {
         var accounts = java.util.stream.Stream.of("4165550101", "4165550100", "14165550100")

@@ -85,10 +85,10 @@ public final class FaxDestination {
         return middlewareQueue(number.isNumber() ? number.dialDigits() : number.digits());
     }
 
-    /** A job already queued with a leading domestic 1 keeps it when sent or retried. */
+    /** Preserve a queued domestic 1 on send and retry, including Canada's seven-digit 310 numbers. */
     static String middlewareDestination(String queued, PhoneNumber number) throws FaxProviderException {
         String dial = forQueue(number, FaxConfig.ProviderType.MIDDLEWARE);
-        if (queued != null && queued.matches("1[0-9]{10}") && queued.equals("1" + dial)) return queued;
+        if (("1" + dial).equals(queued) && "1".equals(number.countryCode())) return queued;
         return dial;
     }
 
