@@ -97,6 +97,7 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
         p.setPreventionDate(preventionDate);
         p.setDeleted(deleted);
         p.setRefused(refused);
+        p.setProviderNo("999998");
         p.setCreatorProviderNo("999998");
         p.setLastUpdateDate(new Date());
         preventionDao.persist(p);
