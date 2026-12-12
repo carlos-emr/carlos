@@ -152,6 +152,17 @@ public final class TemporalRehearsalProbe {
                         .isEqualTo(lab - 97000);
             }
             mutations(db, dao, service);
+            if (sender.isEmpty()) {
+                EpsilonApplicationProbe.prepare(dao);
+                db.commit();
+                EpsilonApplicationProbe.upload(database, generation, key);
+                try (var fresh = open()) {
+                    fresh.setReadOnly(true);
+                    EpsilonApplicationProbe.verify(new TemporalPilotDao(fresh, settings));
+                    assertThat(new TemporalConversionService(fresh, settings).execute(RECHECK).reports())
+                            .isEqualTo(lab - 97000 + 2);
+                }
+            }
             service.execute(RETIRE);
             assertThatThrownBy(() -> settings.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> dao.checkpoint("VERIFIED")).isInstanceOf(SQLException.class);
