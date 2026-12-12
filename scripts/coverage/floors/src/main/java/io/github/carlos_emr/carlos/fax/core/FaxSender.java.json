@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java",
   "kind": "floor",
   "floor": {
-    "lines": 89.70588235294117,
-    "instructions": 90.28776978417267,
+    "lines": 89.85507246376811,
+    "instructions": 90.52631578947368,
     "branches": 100.0,
-    "sourceBlob": "3dd897521072bcd71dfdf01d4e150ac87e83218b"
+    "sourceBlob": "e2cec1b6b4f6a839d95ecd88e7f3e36be7d55307"
   },
-  "evidenceSha256": "523ff1db225cc61f6c391bdf4357d8b1a05f34741e53f7f18f25f3c0b6f6ef49"
+  "evidenceSha256": "f7f65f9fc5a56177eec4bef4b233ce76ef64bbc5bed0666a31069da77b7d5e5a"
 }

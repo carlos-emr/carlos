@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportStatusUpdate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "eabb045b57f12c05b9c2c6f967e03c4e57531395"
+  },
+  "evidenceSha256": "f7f65f9fc5a56177eec4bef4b233ce76ef64bbc5bed0666a31069da77b7d5e5a"
+}
