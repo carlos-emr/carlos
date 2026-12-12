@@ -126,12 +126,10 @@ without a container.
   in the chart with no measurement behind it. If note filing fails, the
   measurements are already committed, so the failure is logged rather than
   turned into an error page.
-- **Values and comments are length-checked against their columns.** Both
-  `measurements.dataField` and `measurements.comments` are `varchar(255)`, and a
-  `Validations` row is free to set a shorter maximum or none at all. Anything
-  longer is refused with `errors.maxlength` rather than left to throw from the
-  database, which under strict SQL modes would surface after earlier rows in the
-  same partial-success submission had been committed.
+- **Health Tracker accepts up to 255 characters per value or comment.** A
+  `Validations` row can set a shorter maximum. Longer input is refused with
+  `errors.maxlength`. The comments column holds 255 characters. The data field
+  uses `MEDIUMTEXT` so other writers can store longer reports.
 - **A comment is stored exactly as entered, empty string included.** Every other
   writer on this table (`EctMeasurements2Action`, `WriteNewMeasurements`) stores
   the raw parameter and `MeasurementDao.findMatching` compares comments with
