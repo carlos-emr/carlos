@@ -28,6 +28,8 @@ public final class TeleplanExportErrors {
             entry("Teleplan claim amount exceeds the wire capacity", 400),
             entry("Teleplan claim amount must use whole cents", 400),
             entry("Teleplan claim record length is invalid", 400),
+            entry("Teleplan office folio must fit seven digits", 400),
+            entry("Use either a Teleplan short comment or a note", 400),
             entry("A WCB invoice must have one open form and one eligible claim", 400),
             entry("WCB form and claim fee codes do not match", 400),
             entry("WCB form and billing amounts differ", 400),

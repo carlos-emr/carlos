@@ -425,9 +425,7 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(logNo, 7));                                    //p04   7
         dLine.append(Misc.forwardSpace(bm.getPayeeNo(), 5));                         //p06   5
         dLine.append(Misc.forwardSpace(bm.getPractitionerNo(), 5));                  //p08   5
-        dLine.append(Misc.forwardZero(bm.getPhn(), 10));                             //p14  10
-        dLine.append(Misc.forwardSpace(bm.getNameVerify(), 4));                      //p16   4
-        dLine.append(Misc.forwardSpace(bm.getDependentNum(), 2));                    //p18   2
+        dLine.append(ExtractBean.patientFields(bm));                                 // P14–P18
         dLine.append(Misc.forwardZero(ExtractBean.roundedClaimUnits(bm.getBillingUnit()), 3)); //p20   3
         dLine.append(Misc.forwardZero(bm.getClarificationCode(), 2));               //p22   2
         dLine.append(Misc.forwardSpace(bm.getAnatomicalArea(), 2));                 //p23   2
@@ -453,10 +451,9 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(bm.getServiceStartTime(), 4));                 //p48   4
         dLine.append(Misc.forwardZero(bm.getServiceEndTime(), 4));                   //p50   4
         dLine.append(Misc.forwardZero(bm.getBirthDate(), 8));                        //p52   8
-        dLine.append(Misc.forwardZero("" + bm.getBillingmasterNo(), 7));              //p54   7
+        dLine.append(ExtractBean.officeFolio(bm.getBillingmasterNo()));              //p54   7
         dLine.append(Misc.forwardSpace(bm.getCorrespondenceCode(), 1));             //p56   1
-        //dLine.append(Misc.space(20));                                             //p58  20
-        dLine.append(Misc.backwardSpace(bm.getClaimComment(), 20));        //p58  20
+        dLine.append(ExtractBean.shortComment(bm));        //p58  20
         dLine.append(Misc.forwardSpace(bm.getMvaClaimCode(), 1));                    //p60   1
         dLine.append(Misc.forwardZero(bm.getIcbcClaimNo(), 8));                     //p62   8
         dLine.append(Misc.forwardZero(bm.getOriginalClaim(), 20));                 //p64  20

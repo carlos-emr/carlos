@@ -190,9 +190,12 @@ public class CheckBillingData {
     }
 
     public String checkBilledAmount(String m) {
-        String ret = "C02:P27 Billed Amount Wrong! ";
-        if (m != null && m.matches("[0-9]+\\.{1}[0-9]*")) ret = "";
-        return ret;
+        try {
+            ExtractBean.claimAmount(m);
+            return "";
+        } catch (IllegalArgumentException invalid) {
+            return "C02:P27 Billed Amount Wrong! ";
+        }
     }
 
     public String checkSubmissionCode(String m) {
@@ -239,11 +242,7 @@ public class CheckBillingData {
     }
 
     public String checkOfficeFolioNum(String m) {
-        String ret = "C02:P54 Office Folio Num Wrong! ";
-        if (m != null && m.matches("\\w+")) {
-            ret = "";
-        }
-        return ret;
+        return m != null && m.matches("[0-9]{1,7}") ? "" : "C02:P54 Office Folio Num Wrong! ";
     }
 
     public String checkCorrespondenceCode(String m) {
@@ -260,6 +259,25 @@ public class CheckBillingData {
             ret = "";
         }
         return ret;
+    }
+
+    /** Teleplan 4.8 §§1.14.4–1.14.5 and C02 edit Y9. Zero is the unused P62 default. */
+    private static String checkIcbcClaimNumber(String number) {
+        if (number == null || number.isBlank() || number.matches("0{1,8}")) {
+            return "";
+        }
+        String error = "C02:P62 ICBC Claim Number Wrong! ";
+        if (!number.matches("[A-Z][A-Z0-9][0-9]{6}")) {
+            return error;
+        }
+        int remainder = 0;
+        for (int i = 0; i < 7; i++) {
+            char c = number.charAt(i);
+            // A through I map to 1 through 9, J to 0, then the cycle repeats.
+            int digit = c >= 'A' ? (c - 'A' + 1) % 10 : c - '0';
+            remainder = (10 * remainder + digit) % 7;
+        }
+        return remainder == number.charAt(7) - '0' ? "" : error;
     }
 
     public String checkOinInsCode(String m) {
@@ -351,6 +369,7 @@ public class CheckBillingData {
         // 1 +
 
         ret += checkMVACode(rs2.getString("mva_claim_code")); //P60 1
+        ret += checkIcbcClaimNumber(rs2.getString("icbc_claim_no"));
         /*
          * space(20) //P58 20 + forwardSpace(rs2.getString("mva_claim_code"), 1)
          * //P60 1 + forwardZero(rs2.getString("icbc_claim_no"), 8) //P62 8 +
@@ -443,6 +462,7 @@ public class CheckBillingData {
         // 1 +
 
         ret.append(checkMVACode(bm.getMvaClaimCode())); //P60 1
+        ret.append(checkIcbcClaimNumber(bm.getIcbcClaimNo()));
         /*
          * space(20) //P58 20 + forwardSpace(rs2.getString("mva_claim_code"), 1)
          * //P60 1 + forwardZero(rs2.getString("icbc_claim_no"), 8) //P62 8 +

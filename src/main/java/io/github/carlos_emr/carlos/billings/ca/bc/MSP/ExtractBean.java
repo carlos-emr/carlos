@@ -45,6 +45,7 @@ import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -165,7 +166,7 @@ public class ExtractBean extends Object implements Serializable {
                         } catch (IllegalArgumentException | ArithmeticException invalid) {
                             if ("1".equals(eFlag)) throw invalid;
                             htmlContent += checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
-                                    "Claim cannot be exported: check its amount and fixed-width fields.");
+                                    "Claim cannot be exported. " + TeleplanExportErrors.describe(invalid).message());
                             continue;
                         }
                         recordCount++;
@@ -380,7 +381,8 @@ public class ExtractBean extends Object implements Serializable {
         try {
             File home = PathValidationUtils.resolveConfiguredDirectory(CarlosProperties.getInstance().getProperty("HOME_DIR"), "Teleplan output directory");
             File safe = PathValidationUtils.validatePath(filename, home);
-            java.nio.file.Files.writeString(safe.toPath(), content + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+            String ending = content.endsWith("\r") ? "\n" : System.lineSeparator();
+            java.nio.file.Files.writeString(safe.toPath(), content + ending, java.nio.charset.StandardCharsets.UTF_8);
         } catch (java.io.IOException failure) {
             throw new IllegalStateException("Teleplan file could not be written", failure);
         }
@@ -511,9 +513,7 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.forwardZero(sequence, 7)                               //p04   7
                 + Misc.forwardSpace(bm.getPayeeNo(), 5)             //p06   5
                 + Misc.forwardSpace(bm.getPractitionerNo(), 5)      //p08   5
-                + Misc.forwardZero(bm.getPhn(), 10)                  //p14  10
-                + Misc.forwardSpace(bm.getNameVerify(), 4)          //p16   4
-                + Misc.forwardSpace(bm.getDependentNum(), 2)        //p18   2
+                + patientFields(bm)                                 // P14–P18
                 + Misc.forwardZero(roundUp(bm.getBillingUnit()), 3) //p20   3
                 + Misc.forwardZero(bm.getClarificationCode(), 2)    //p22   2
                 + Misc.forwardSpace(bm.getAnatomicalArea(), 2)     //p23   2
@@ -539,10 +539,9 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.forwardZero(bm.getServiceStartTime(), 4)    //p48   4
                 + Misc.forwardZero(bm.getServiceEndTime(), 4)      //p50   4
                 + Misc.forwardZero(bm.getBirthDate(), 8)            //p52   8
-                + Misc.forwardZero("" + bm.getBillingmasterNo(), 7)     //p54   7
+                + officeFolio(bm.getBillingmasterNo())     //p54   7
                 + Misc.forwardSpace(bm.getCorrespondenceCode(), 1) //p56   1
-                //+ misc.space(20)                                             //p58  20
-                + Misc.backwardSpace(bm.getClaimComment(), 20)      //p58  20
+                + shortComment(bm)      //p58  20
                 + Misc.forwardSpace(bm.getMvaClaimCode(), 1)       //p60   1
                 + Misc.forwardZero(bm.getIcbcClaimNo(), 8)        //p62   8
                 + Misc.forwardZero(bm.getOriginalClaim(), 20)     //p64  20
@@ -551,6 +550,32 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.space(58)                                             //p80  58
                 + otherInsurerFields(bm);
         return dataLine;
+    }
+
+    /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */
+    static String patientFields(Billingmaster bm) {
+        if (!bm.getOinInsurerCode().isBlank()) {
+            return "0".repeat(16);
+        }
+        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(bm.getNameVerify(), 4)
+                + Misc.forwardSpace(bm.getDependentNum(), 2);
+    }
+
+    /** P54 is returned to the sender for matching. Never truncate it to another claim's ID. */
+    static String officeFolio(int number) {
+        if (number < 0 || number > 9999999) {
+            throw new IllegalArgumentException("Teleplan office folio must fit seven digits");
+        }
+        return Misc.forwardZero(Integer.toString(number), 7);
+    }
+
+    /** P58 and an accompanying N01 are mutually exclusive. Let the operator choose which to keep. */
+    static String shortComment(Billingmaster bm) {
+        String correspondence = bm.getCorrespondenceCode();
+        if (("N".equals(correspondence) || "B".equals(correspondence)) && !bm.getClaimComment().isBlank()) {
+            throw new IllegalArgumentException("Use either a Teleplan short comment or a note");
+        }
+        return Misc.backwardSpace(bm.getClaimComment(), 20);
     }
 
     /** Teleplan 4.8 §2.4.1, p. 61. Keep the full 424-column layout for regular MSP claims. */
