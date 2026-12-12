@@ -146,6 +146,7 @@
         <span data-message="state.declined_all"><fmt:message key="portal.booking.state.declined_all"/></span>
         <span data-message="state.withdrawn"><fmt:message key="portal.booking.state.withdrawn"/></span>
         <span data-message="state.expired"><fmt:message key="portal.booking.state.expired"/></span>
+        <span data-message="reviewFollowUp"><fmt:message key="portal.booking.reviewFollowUp"/></span>
         <span data-message="noscript"><fmt:message key="portal.booking.noscript"/></span>
         <span data-message="last"><fmt:message key="portal.booking.last"/></span>
         <span data-message="openCount"><fmt:message key="portal.booking.openCount"/></span>
