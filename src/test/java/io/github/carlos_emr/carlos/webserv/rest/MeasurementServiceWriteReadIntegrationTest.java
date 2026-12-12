@@ -484,14 +484,13 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     @DisplayName("should persist and read back a 4,000-character free-text measurement and refuse 4,001 characters")
     void shouldPersist4000CharFreeText_whenTypeHasNoValidationRule() throws Exception {
         prepareReading("BP");
-        MeasurementType ecg = new MeasurementType();
-        ecg.setType("ECGT");
-        ecg.setTypeDisplayName("ECG Report");
-        ecg.setTypeDescription("OCR ECG report text");
-        ecg.setMeasuringInstruction("");
-        ecg.setValidation("");
-        measurementTypeDao.persist(ecg);
-        entityManager.flush();
+        // The installed schema stores an empty string for no rule. setValidation("") turns it
+        // into null, which the Flyway NOT NULL constraint rejects before the API is exercised.
+        entityManager.createNativeQuery("""
+                INSERT INTO measurementType
+                    (type, typeDisplayName, typeDescription, measuringInstruction, validation, createDate)
+                VALUES ('ECGT', 'ECG Report', 'OCR ECG report text', '', '', CURRENT_TIMESTAMP)
+                """).executeUpdate();
 
         String report = "FAKE sinus rhythm\n" + "R".repeat(4_000 - "FAKE sinus rhythm\n".length());
         assertThat(report).hasSize(4_000);
