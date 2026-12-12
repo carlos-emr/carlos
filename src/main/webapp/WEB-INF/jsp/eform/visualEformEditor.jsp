@@ -1568,6 +1568,7 @@ var EFORM_I18N = {
 
         // stores the current eform id. 0 if new eform.
         var eFormFid = 0;
+        var eFormBaseName;
         var eFormBaseFingerprint;
 
         // The stored template this page was opened for, loaded once init() has built the editor.
@@ -2183,6 +2184,7 @@ var EFORM_I18N = {
                     "id": eFormFid,
                     "formName": eformName,
                     "formHtml": eformCode,
+                    "baseFormName": hasPages && eFormFid > 0 ? eFormBaseName : undefined,
                     "baseFingerprint": hasPages && eFormFid > 0 ? eFormBaseFingerprint : undefined,
                     "pdfPages": hasPages ? pdfPages : undefined
                 }),
@@ -2190,6 +2192,7 @@ var EFORM_I18N = {
                     console.info(data);
                     var status = data.status;
                     if (status === "SUCCESS") {
+                        eFormBaseName = eformName;
                         eFormBaseFingerprint = eformFingerprint(eformCode);
                         if (pdfPages) window.pdfEditor.saved(pdfPages);
                         custom_alert(EFORM_I18N.alertSaveSuccessful);
@@ -3090,6 +3093,12 @@ var EFORM_I18N = {
                     }
                     if (!loaded) {
                         return;
+                    }
+                    // The library can rename a template without rewriting its HTML title.
+                    eFormBaseName = data.body.formName;
+                    if (eFormBaseName) {
+                        eformName = eFormBaseName;
+                        $("#eformNameInput").val(eformName);
                     }
                     eFormBaseFingerprint = eformFingerprint(formHtml);
                     setEformId(data.body.id);

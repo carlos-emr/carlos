@@ -236,6 +236,10 @@ async function run() {
             if (p === '/eform/visualEformEditor')
                 return route.fulfill({ contentType: 'text/html', body: editor });
             if (p.startsWith('/ws/rs/')) {
+                if (req.method() === 'GET' && p === '/ws/rs/eform/42') {
+                    const body = { id: 42, formName: 'Renamed in library', formHtml: saved.formHtml };
+                    return route.fulfill({ json: { status: 'SUCCESS', body } });
+                }
                 if (req.method() === 'POST') {
                     assert.ok(p.endsWith('/pdf-pages'));
                     saved = req.postDataJSON();
@@ -363,13 +367,10 @@ async function run() {
         });
         assert.equal(Object.keys(saved.pdfPages).length, 3);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
-        assert.equal(
-            await page.evaluate(
-                (html) => isVisualEditorAuthored(html) && loadEformData(html),
-                saved.formHtml
-            ),
-            true
-        );
+        assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
+        await page.evaluate(() => loadEformById(42));
+        await page.waitForFunction(() => !eformLoadPending);
+        assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
         assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
         await page.evaluate(() => dragAndDropEnable(true));
@@ -389,11 +390,18 @@ async function run() {
         await page.selectOption('#pdfMode', 'background');
         await page.setInputFiles('#pdfFile', file);
         await page.click('#pdfApply');
-        await page.evaluate(() => saveToOscarEforms(false));
+        await page.evaluate(() => {
+            eformName = 'Edited name';
+            saveToOscarEforms(false);
+        });
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
         assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
+        assert.equal(updates[0].formName, 'Edited name');
+        assert.equal(updates[0].baseFormName, 'Renamed in library');
+        assert.equal(updates[1].baseFormName, updates[0].baseFormName);
+        assert.equal(await page.evaluate(() => eFormBaseName), 'Edited name');
         assert.equal(
             updates[0].baseFingerprint,
             await page.evaluate((html) => eformFingerprint(html), saved.formHtml)
@@ -402,6 +410,7 @@ async function run() {
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
+        assert.equal(updates[2].baseFormName, undefined);
         await page.reload();
         await checkReviewCases(page, () => saved.formHtml);
         assert.deepEqual(errors, []);

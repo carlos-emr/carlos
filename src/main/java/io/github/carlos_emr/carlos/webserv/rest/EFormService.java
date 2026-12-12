@@ -383,9 +383,10 @@ public class EFormService extends AbstractServiceImpl {
 				return RestResponse.errorResponse("Invalid Eform Data");
 			}
 			try {
+				String baseName = jsonObject.path("baseFormName").asText();
 				String base = jsonObject.path("baseFingerprint").asText();
 				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
-					if (!eFormDao.updateActiveTemplate(dataId, base, formName, formHtml)) {
+					if (!eFormDao.updateActiveTemplate(dataId, baseName, base, formName, formHtml)) {
 						throw new PersistenceException("Template changed or retired during PDF import");
 					}
 				});

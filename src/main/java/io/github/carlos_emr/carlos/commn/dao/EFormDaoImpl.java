@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -92,7 +93,7 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
     }
 
     @Override
-    public boolean updateActiveTemplate(Integer id, String baseFingerprint, String name, String html) {
+    public boolean updateActiveTemplate(Integer id, String baseName, String baseFingerprint, String name, String html) {
         // The DAO transaction holds the lock through dirty checking and commit. A retirement
         // changes the status without changing the fingerprint. Never merge a detached copy.
         EForm current = entityManager.find(EForm.class, id, LockModeType.PESSIMISTIC_WRITE);
@@ -103,7 +104,9 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
         if (html.equals(stored) && name.equals(current.getFormName())) {
             return true; // Retry after a lost response.
         }
-        if (stored == null || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
+        // A library rename leaves the HTML (including its title) unchanged.
+        if (!Objects.equals(current.getFormName(), baseName) || stored == null
+                || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
             return false;
         }
         current.setFormName(name);
