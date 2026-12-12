@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.appointment.service;
 
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -36,14 +35,12 @@ public class RecurringAppointmentService {
     private final OscarAppointmentDao appointments;
     private final AppointmentArchiveDao archives;
     private final SecurityInfoManager security;
-    private final ScheduleDateDao scheduleDates;
 
     public RecurringAppointmentService(OscarAppointmentDao appointments, AppointmentArchiveDao archives,
-                                       SecurityInfoManager security, ScheduleDateDao scheduleDates) {
+                                       SecurityInfoManager security) {
         this.appointments = appointments;
         this.archives = archives;
         this.security = security;
-        this.scheduleDates = scheduleDates;
     }
 
     /**
@@ -79,9 +76,6 @@ public class RecurringAppointmentService {
         String unit = values.getOrDefault("everyUnit", "");
         RecurrenceDates.validateRange(start, end, interval, unit);
         List<LocalDate> dates = adding ? RecurrenceDates.between(start, end, interval, unit) : List.of();
-        // SOAP locks the provider before the day's appointments. Follow the same order
-        // before locking the anchor or its series, since persist also locks the provider.
-        if (adding) scheduleDates.lockProviderForScheduleChange(template.getProviderNo());
         String id = values.get("appointment_no");
         Appointment anchor = id == null || id.isBlank() ? null
                 : appointments.findForUpdate(number(id, "appointment number"));

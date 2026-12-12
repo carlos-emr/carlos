@@ -117,16 +117,6 @@ class EctSetupDisplayHistory2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"-1", "bad", "2147483647"})
-    void shouldReturn400_whenHistoryPageIsInvalidOrOverflows(String page) throws Exception {
-        request.setParameter("type", "BP");
-        when(measurementTypeDao.findByType("BP")).thenReturn(List.of(new MeasurementType()));
-        request.setParameter("historyPage", page);
-        assertThat(new EctSetupDisplayHistory2Action().execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
     @Test
     void shouldProceed_whenTypeIsKnownMeasurementType() throws Exception {
         request.setParameter("type", "BP");

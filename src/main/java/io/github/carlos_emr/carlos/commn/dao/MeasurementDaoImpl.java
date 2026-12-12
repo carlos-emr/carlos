@@ -857,14 +857,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
-        return entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
-                        + "order by m.dateObserved desc, m.createDate desc, m.id desc", Measurement.class)
-                .setParameter("patient", demographicId).setParameter("type", type)
-                .setFirstResult(offset).setMaxResults(limit).getResultList();
-    }
-
-    @Override
     public List<Measurement> findByType(Integer demographicId, String type) {
         String sqlCommand = "select x from Measurement x where x.demographicId = ?1 and x.type = ?2 order by x.dateObserved desc";
 

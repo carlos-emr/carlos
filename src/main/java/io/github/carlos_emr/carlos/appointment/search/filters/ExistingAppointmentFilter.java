@@ -29,7 +29,6 @@
 package io.github.carlos_emr.carlos.appointment.search.filters;
 
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
@@ -39,32 +38,53 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 
+//import io.github.carlos_emr.carlos.webserv.ScheduleWs;
+
 public class ExistingAppointmentFilter implements AvailableTimeSlotFilter {
 
-    private static final Logger logger = MiscUtils.getLogger();
+    private static Logger logger = MiscUtils.getLogger();
+    ScheduleManager scheduleManager = SpringUtils.getBean(ScheduleManager.class);
 
     @Override
     public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
+        ArrayList<TimeSlot> allowedTimesFilteredByExistingAppointments = new ArrayList<TimeSlot>();
         try {
-            var scheduleManager = SpringUtils.getBean(ScheduleManager.class);
-            return filterStarts(currentlyAllowedTimeSlots, scheduleManager.getOccupiedMinutes(providerId, date.getTime()));
+            List<Appointment> existingAppointments = scheduleManager.getDayAppointments(null, providerId, date);
+            for (TimeSlot startTime : currentlyAllowedTimeSlots) {
+                if (!isThisTakenByExistingAppointment(startTime, existingAppointments)) {
+                    allowedTimesFilteredByExistingAppointments.add(startTime);
+                }
+            }
         } catch (Exception e) {
-            logger.error("Unable to check occupied appointment minutes", e);
-            return List.of();
+            logger.error("Error getting existing appointments providers:" + providerId + " could be oscar 12 will check it", e);
+
         }
+
+        if (allowedTimesFilteredByExistingAppointments.size() == 0) {
+            //BookingLearningManager.recommendDayToBeSkipped(clinic, providerId, date, appointmentTypeId, this.getClass().getName());
+        }
+
+        return allowedTimesFilteredByExistingAppointments;
     }
 
-    /** Retain the configured filter order while sharing the search's provider-day snapshot. */
-    public List<TimeSlot> filterStarts(List<TimeSlot> currentlyAllowedTimeSlots, BitSet occupied) {
-        List<TimeSlot> free = new ArrayList<>();
-        for (TimeSlot slot : currentlyAllowedTimeSlots) {
-            Calendar start = slot.getAvailableApptTime();
-            int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
-            if (!occupied.get(minute)) free.add(slot);
+    private static boolean isThisTakenByExistingAppointment(TimeSlot timeSlotStartTime, List<Appointment> existingAppointments) {
+        long timeSlotStartTimeMs = timeSlotStartTime.getAvailableApptTime().getTimeInMillis();
+
+        for (Appointment appointment : existingAppointments) {
+            if (appointment.getStartTimeAsFullDate() == null || appointment.getEndTime() == null) {
+                return (true);
+            }
+
+            long appointmentStart = appointment.getStartTimeAsFullDate().getTime();
+            long appointmentEnd = appointment.getEndTimeAsFullDate().getTime();
+            boolean collide = false;
+            if (timeSlotStartTimeMs >= appointmentStart && timeSlotStartTimeMs <= appointmentEnd) collide = true;
+            if (collide) return (true);
         }
-        return free;
+        return (false);
     }
 }

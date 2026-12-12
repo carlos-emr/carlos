@@ -357,11 +357,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      */
     public List<Measurement> findByType(Integer demographicId, String type);
 
-    /** One page in chart order. Every row is scoped to the requested patient and type. */
-    default List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
-        throw new UnsupportedOperationException("This DAO cannot page measurement history");
-    }
-
     /**
      * Finds measurements of a specific type for a patient after a given date.
      * Combines patient, type, and temporal filtering.

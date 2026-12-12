@@ -21,13 +21,8 @@ together.
   measurement tables, the patient audit entry and the history returned by the API.
 - Free-text reports of exactly 4,000 characters must survive creation, retry, history,
   correction and archival. Two reports that differ only in case must stay distinct.
-  The browser checks the complete report in history and its shortened eChart preview.
-  It pages forward and back through 52 readings and verifies each tied timestamp
-  is ordered by measurement ID without losing or duplicating a report. History shows
-  up to 50 readings per page. Print Page prints the displayed page, including its
-  page number when the history spans multiple pages.
-  Both views must display embedded markup as text. A 4,001-character submission must
-  return HTTP 400 with `INVALID_VALUE` and leave the stored rows unchanged.
+  A 4,001-character submission must return HTTP 400 with `INVALID_VALUE` and leave
+  the stored rows unchanged.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
@@ -135,31 +130,8 @@ return 400. The historical spelling of `checkProvAvali` is part of the path.
 The response contains only `{"available":true}` or `{"available":false}`.
 The provider must be active and working for the whole interval. Holidays,
 missing or closed schedules and overlapping bookings block availability.
-Cancelled appointments (`C`, `CS`, `CV`) and no-shows (`N`, `NS`, `NV`) release
-the slot. The lowercase custom status `c` still blocks it. An interval spanning
-a missing local time during the spring clock change is unavailable. The check does not reserve time.
-
-On the autumn clock change, a repeated local time is offered once, at its later
-offset. The appointment table stores a local date and time without an offset and
-cannot distinguish two bookings for the repeated time. The later occurrence
-keeps consecutive slots through the end of the repeated hour.
-
-SOAP search and reservation require an active provider and apply the same
-cancellation and no-show rules.
-Both use the duration configured for the selected provider on the patient's
-care team. Search checks every minute of that duration even when optional
-filters are absent. A booking from 09:07 through 09:10 blocks a 09:00–09:30
-offer on a 15-minute grid. A booking starting at 09:30 leaves that offer open.
-
-Under the provider lock, the start code must still match
-the offer and every slot must be working, free and eligible for that appointment
-type. A visit can span different codes when the type allows both.
-
-Direct entries from the UI, REST and ScheduleWs take the same provider lock
-on insert. Adding repeats takes that lock before locking the original appointment
-and its series. Staff can still intentionally enter overlapping appointments.
-The reservation check cannot prevent a subsequent override or an import that
-writes directly to the database.
+Cancelled appointments (`C`, `CS`, `CV`) do not block a slot. The lowercase custom
+status `c` still blocks it. The check does not reserve time.
 
 ### Lab upload verification
 

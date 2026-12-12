@@ -123,8 +123,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             var dao = mock(MeasurementDao.class, CALLS_REAL_METHODS);
             assertThatThrownBy(() -> manager.correctMeasurement(mockLoggedInInfo, 123, 61, reading -> reading))
                     .isInstanceOf(UnsupportedOperationException.class);
-            assertThatThrownBy(() -> dao.findHistoryPage(123, "ECGT", 0, 1))
-                    .isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> dao.findForCorrection(123, 61)).isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> dao.isArchived(123, 61)).isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> dao.findArchivedForRetry(new Measurement())).isInstanceOf(UnsupportedOperationException.class);
