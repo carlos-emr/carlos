@@ -1054,6 +1054,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             booked.setEndTime(java.sql.Time.valueOf("08:59:00"));
             assertThat(filter.filterAvailableTimeSlots(null, TEST_PROVIDER, TEST_PROVIDER, 1L, null,
                     List.of(slot), midnight, Map.of())).containsExactly(slot);
+            // The search manager audits the signed-in caller. This filter has no caller context.
+            logActionMock.verifyNoInteractions();
         }
 
         @Test

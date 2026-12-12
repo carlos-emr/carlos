@@ -251,10 +251,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional(readOnly = true)
     public BitSet getOccupiedMinutes(String providerNo, Date day) {
         // Read all statuses. SQL comparisons can discard NULL and case-sensitive custom statuses.
-        List<Appointment> appointments = oscarAppointmentDao.findByProviderAndDate(providerNo, day);
-        LogAction.addLogSynchronous(null, "ScheduleManager.getOccupiedMinutes",
-                "appointments for providerNo=" + providerNo + ", appointments for date=" + day);
-        return occupiedMinutes(appointments);
+        return occupiedMinutes(oscarAppointmentDao.findByProviderAndDate(providerNo, day));
     }
 
     private static BitSet occupiedMinutes(List<Appointment> appointments) {

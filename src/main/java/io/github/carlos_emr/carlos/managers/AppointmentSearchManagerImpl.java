@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.appointment.search.AppointmentType;
 import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.filters.AvailableTimeSlotFilter;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -145,7 +146,9 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
 
                 if (dayWorkSchedule == null || dayWorkSchedule.isHoliday()
                         || dayWorkSchedule.getTimeSlots().isEmpty()) continue;
-                // Is this still needed?  probably if (BookingLearningManager.isDaySetToSkip(clinic, providers.getProviderNo(), calDayToSearch, appointmentTypeId)) continue;
+                // The filters have no caller context. Audit the provider day here, before checking occupancy.
+                LogAction.addLogSynchronous(loggedInInfo, "AppointmentSearchManager.findAppointment",
+                        "providerNo=" + LogSafe.sanitize(provider.getProviderNo()) + ", date=" + calDayToSearch.getTime());
 
                 List<TimeSlot> providerAppointments = AppointmentSearchManager.getAllowedTimesByType(dayWorkSchedule, providerMap.get(provider), provider.getProviderNo());
                 /// keep? or change ? recordFilterForSearchedProvider(doc,searchedProviderRecord,dayWorkScheduleTransfer,"N/A", providerAppointments);

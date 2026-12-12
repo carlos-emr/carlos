@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import java.util.BitSet;
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -38,9 +40,11 @@ import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -99,9 +103,45 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         when(provider.getProviderNo()).thenReturn("200");
         when(scheduleManager.getDayWorkSchedule(eq("200"), any(Calendar.class))).thenReturn(new DayWorkSchedule());
 
-        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+        assertThat(appointmentSearchManager.findAppointment(
                 loggedInInfo, searchConfig, 123, 456L, Calendar.getInstance())).isEmpty();
         org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).getFilter();
+    }
+
+    @Test
+    void shouldAuditTheCallerAndOfferTheFreeHalfHour_whenSearchingATeamMembersSchedule() {
+        registerMock(ScheduleManager.class, scheduleManager);
+        Calendar day = new GregorianCalendar(2026, Calendar.AUGUST, 12);
+        Calendar start = new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 0);
+        DayWorkSchedule work = new DayWorkSchedule();
+        work.setTimeSlotDurationMin(15);
+        work.getTimeSlots().put(start, 'A');
+        work.getTimeSlots().put(new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 15), 'B');
+        var existing = new FilterDefinition();
+        existing.setFilterClassName("ExistingAppointment");
+        var contiguous = new FilterDefinition();
+        contiguous.setFilterClassName("SufficientContiguousTime");
+
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A', 'B'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'B')).thenReturn(30);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(provider.getFilter()).thenReturn(List.of(existing, contiguous));
+        when(scheduleManager.getDayWorkSchedule("200", day)).thenReturn(work);
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenReturn(new BitSet());
+
+        var offers = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day);
+
+        assertThat(offers).singleElement().satisfies(slot -> {
+            assertThat(slot.getAvailableApptTime()).isEqualTo(start);
+            assertThat(slot.getProviderNo()).isEqualTo("200");
+        });
+        logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo,
+                "AppointmentSearchManager.findAppointment", "providerNo=200, date=" + day.getTime()));
     }
 
     @Test
