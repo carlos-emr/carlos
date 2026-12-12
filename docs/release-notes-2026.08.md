@@ -15,7 +15,8 @@
   for other patients and newer corrections unread, even when they share an accession.
 - Prescriptions recognize written counts such as “twice daily” and “2 times a week”
   and keep decimal course lengths when calculating quantities. Clearing a refill quantity
-  or duration under **More** removes that limit. A blank repeat count keeps its prior value.
+  or duration under **More** removes that limit. A blank repeat count sets a recorded repeat count to zero.
+  If no repeat count was recorded, the staged count is preserved.
   Imported medication strengths expressed per hour or per volume require reconciliation
   before renewal when they cannot be represented safely.
 - In the modern chart, opening another note prompts you to save or discard a recovered

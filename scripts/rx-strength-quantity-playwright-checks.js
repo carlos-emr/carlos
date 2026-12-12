@@ -135,6 +135,7 @@ async function workflow(s) {
     // No course was written. The card keeps 60 tablets and estimates 60 days
     // at one per day. The date must not produce an 11-month course.
     ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '60'],
+    ['Take 1 tablet BID x 7 days and check pressure twice weekly', 1, 1, '14', 'BID', '7'],
     ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
     // Keep those 12 tablets. Only their estimated duration changes with frequency.
     ['Take 1 tab 3x day', 1, 1, '0', 'TID', '4'],

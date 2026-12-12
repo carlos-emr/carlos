@@ -163,6 +163,12 @@ public class RxUtil {
     private static final Pattern COUNTED_FREQUENCY = Pattern.compile(
             "(?i)(?:^|\\s)(?:(once|twice|thrice)|([1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)\\s*+(?:x|times?))"
                     + "\\s*+(?:(?:/|per|a)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])");
+    // Monitoring instructions are independent of the drug's dose, course and frequency.
+    private static final Pattern MONITORING_CLAUSE = Pattern.compile(
+            "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
+                    + "(?:recheck|check|review|reassess|monitor|measure|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
+    private static final Pattern SUPPLY_CLAUSE = Pattern.compile(
+            "(?i)\\b(?:dispense|disp|qty|quantity|supply|mitte)\\b");
     /**
      * Keep the decimal and unit together, including compact "x1.5w". Never restart in the middle
      * of a decimal, fraction or frequency code such as Q2Week.
@@ -1057,6 +1063,20 @@ public class RxUtil {
         return retVal;
     }
 
+    private static String administrationSchedule(String directions) {
+        Matcher supply = SUPPLY_CLAUSE.matcher(directions);
+        Matcher count = COUNTED_FREQUENCY.matcher(directions);
+        while (supply.find()) {
+            // A dispensing amount before the dose ("dispense 30 tabs po tid") is not a schedule.
+            int start = skipWhitespaceForward(directions, supply.end());
+            if (count.region(start, directions.length()).lookingAt()
+                    || "and".equalsIgnoreCase(wordBefore(directions, supply.start()))) {
+                return directions.substring(0, supply.start()).stripTrailing();
+            }
+        }
+        return directions;
+    }
+
     /** Preserve familiar codes and spell out counts that have no equivalent in the code table. */
     private static String frequencyCodeForPhrase(String phrase) {
         if (!COUNTED_FREQUENCY.matcher(phrase).matches()) return changeToStandardFrequencyCode(phrase);
@@ -1220,11 +1240,15 @@ public class RxUtil {
 
         p("route", route);
 
-        //find frequency
+        // Restrict every frequency alternative, including the fallback "weekly", to the
+        // administration clause. Keep a course following a supply schedule ("for 4 weeks").
+        Matcher monitoring = MONITORING_CLAUSE.matcher(instructions);
+        String dosing = monitoring.find() ? instructions.substring(0, monitoring.start()).stripTrailing() : instructions;
+        String administration = administrationSchedule(dosing);
         String matchedFrequencyPhrase = "";
         for (String s : frequences) {
             Pattern p = Pattern.compile(s);
-            Matcher matcher = p.matcher(instructions);
+            Matcher matcher = p.matcher(administration);
             if (matcher.find()) {
                 String matchedFrequency = (instructions.substring(matcher.start(), matcher.end())).trim();
                 matchedFrequencyPhrase = matchedFrequency;
@@ -1383,12 +1407,12 @@ public class RxUtil {
 
         // Read one decimal token, then require a course unit immediately after it.
         // Never reuse the count of an administration schedule as its duration.
-        Matcher start = COURSE_START.matcher(instructions);
-        Matcher unit = COURSE_UNIT.matcher(instructions);
+        Matcher start = COURSE_START.matcher(dosing);
+        Matcher unit = COURSE_UNIT.matcher(dosing);
         while (start.find()) {
             if (start.start() >= frequencyStart && start.start() < frequencyEnd) continue;
-            NumberToken amount = findDecimalAt(instructions, start.end());
-            if (amount != null && unit.region(skipWhitespaceForward(instructions, amount.end), instructions.length()).lookingAt()) {
+            NumberToken amount = findDecimalAt(dosing, start.end());
+            if (amount != null && unit.region(skipWhitespaceForward(dosing, amount.end), dosing.length()).lookingAt()) {
                 duration = amount.value.startsWith(".") ? "0" + amount.value : amount.value;
                 durationUnitSpec = unit.group(1);
                 break;
@@ -1400,11 +1424,11 @@ public class RxUtil {
         // "x" or "for", so that a dose fraction such as "1/2 tab" or a mixed number is never taken
         // for one. After a date word ("until 11/12", "starting 3/12") the token is a date.
         if (durationUnitSpec.isEmpty()) {
-            Matcher shorthand = SHORTHAND_DURATION.matcher(instructions);
+            Matcher shorthand = SHORTHAND_DURATION.matcher(dosing);
             while (shorthand.find()) {
                 boolean introduced = shorthand.group(1) != null;
                 boolean afterFrequency = frequencyStart >= 0 && shorthand.start(2) > frequencyStart;
-                boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(instructions, shorthand.start(2))));
+                boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(dosing, shorthand.start(2))));
                 if ((introduced || afterFrequency) && !dated) {
                     duration = shorthand.group(2);
                     durationUnitSpec = switch (shorthand.group(3)) {

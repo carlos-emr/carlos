@@ -1318,6 +1318,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
             "Take 1 tab twice a week for 4 weeks | 2 times weekly | 8",
+            "Take 1 tablet BID x 7 days and check pressure twice weekly | BID | 14",
+            "Take 1 tablet BID and dispense twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet twice weekly for 4 weeks | 2 times weekly | 8",
+            "Take 1 tab twice daily for 3 days; monitor glucose 4 times daily | BID | 6",
+            "Take 1 tab BID and check pressure twice weekly for 4 weeks | BID | 0",
             "Take 1 tab BID x1.5w | BID | 21",
             "Take 1 tab 3x day x 2 days | TID | 6",
             "Take 1 tab 4x day for .5 weeks | QID | 14",
