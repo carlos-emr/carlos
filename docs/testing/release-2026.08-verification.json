@@ -10952,8 +10952,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
-      "reason": "Check C02 positions, VS1 and N01 ordering, sequence rollover, claim totals and mixed valid and invalid invoices through preview and export.",
+      "reason": "Check C02 positions, VS1 and N01 ordering, sequence rollover, WorkSafeBC forms, H2 bill selection, totals and invalid invoice handling in previews and exports.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcTeleplanOutgoingSyntheticIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java"
       ],
@@ -10968,6 +10969,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
       "reason": "Inspect saved record terminators, propagate file-write failures and verify the practitioners recorded when a batch commits.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcTeleplanOutgoingSyntheticIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmissionUnitTest.java"
       ],
@@ -10979,7 +10981,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
-      "reason": "Exercise remittance and refusal parsing, split and replayed summaries, and claim status updates for local and transferred payees.",
+      "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
