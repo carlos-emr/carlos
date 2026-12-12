@@ -42,6 +42,17 @@ src/*/java/*/form/*Rourke*.java
 src/*/java/*/form/model/FormBooleanValue.java
 src/*/java/*/hospitalReportManager/*
 src/*/java/*/lab/ca/all/parsers/*
+# The shared clock, upload and filing code can change the meaning of native lab exports.
+src/*/java/*/temporal/*
+src/*/java/*/lab/ca/all/Hl7textResultsData*.java
+src/*/java/*/lab/ca/all/LabMeasurementFiling*.java
+src/*/java/*/lab/ca/all/FiledMeasurementDto*.java
+src/*/java/*/lab/ca/all/util/ObservationTime*.java
+src/*/java/*/lab/ca/all/util/Utilities.java
+src/*/java/*/lab/ca/all/upload/MessageUploader*.java
+src/*/java/*/lab/ca/all/upload/handlers/EpsilonHandler*.java
+src/test/resources/labs/HL7-Epsilon/*
+docs/temporal/7177/cases.tsv
 src/*/java/*/log/LogConst.java
 src/*/java/*/managers/DigitalSignatureManager*.java
 src/*/java/*/managers/SecurityInfoManager*.java

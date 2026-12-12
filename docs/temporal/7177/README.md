@@ -7,6 +7,7 @@
 | Review material | Purpose |
 | --- | --- |
 | [Approved design and seven stages](plan.md) | Storage, DAO queries and value objects, filing, reader compatibility, rollout and recovery |
+| [Pilot roles and consumer matrix](pilot.md) | Links to the field registry, current writers, readers, tests and remaining evidence |
 | [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,579 provincial candidates, including 2,100 typed columns across the ON and BC contracts |
 | [Reader inventory](CARLOS-2026.08-reader-candidates.csv) | 1,718 path and rule pairs across 1,133 paths. These are search results for review, not confirmed clinical classifications. |
 | [Independent storage experiment](storage-probe.md) | Why the SQL value must be checked even when the ORM read appears correct |
@@ -15,6 +16,34 @@
 | [Release checklist](release-checklist.csv) | 29 evidence requirements. All remain blocked for the application until demonstrated. |
 
 The plan is the approved review snapshot. Its activation criteria still apply. The inventories refer to the pinned release commit. Track implementation progress and evidence on the issue and work PR. All files are provided as reviewable source. From this directory, run `sha256sum -c SHA256SUMS` to check the kit.
+
+## Check the release contract
+
+Run these commands from the repository root with Python 3.10 or newer. The first compares the inventory with both checked-in database contracts and the shipped import profiles. The second tests the checks themselves. Neither opens a database.
+
+```bash
+python3 -B scripts/ci/temporal_contract.py
+python3 -B -m unittest discover -s scripts/ci -p 'test_temporal_contract.py'
+```
+
+The checker compares columns by province, table and name. It checks physical attributes, primary keys, index positions, mapping category, warning flags, required associations and pilot membership. The import comparison checks whether a value expression exists. Review its actual SQL whenever the manifest changes. For a new field, add the reviewed metadata, disposition, handling rule and source commit to the CSV. Keep the approved design snapshot intact and record the reason in the PR.
+
+The [lab access list](../../../scripts/ci/temporal-lab-access.tsv) covers the original 93 lab paths plus additional source, query, CDS, wire schema and metadata references. Each line holds a path, matching line count and SHA-256 of the sorted matching lines after trimming. This detects same-count replacements while ignoring indentation and line moves. Generate a candidate separately and inspect the source diff for every affected path.
+
+```bash
+candidate=$(mktemp)
+python3 -B scripts/ci/temporal_contract.py --print-lab-access > "$candidate"
+diff -u scripts/ci/temporal-lab-access.tsv "$candidate"
+```
+
+Review new reads, writes and removals before accepting any new fingerprint. Record the event role, authority, access restrictions, relevant tests and compatibility decision. This lexical check can flag comments and declarations. It can miss aliases, dynamic SQL, changes outside matching lines, reordered logic and local reports. Compare actual results independently before changing behaviour.
+
+After an approved kit change, regenerate the manifest from this directory and inspect its diff.
+
+```bash
+sha256sum README.md plan.md pilot.md storage-probe.md CARLOS-2026.08-*.csv cases.tsv TemporalReview.java verify_temporal_snapshots.py release-checklist.csv > SHA256SUMS
+sha256sum -c SHA256SUMS
+```
 
 ## Verification kit
 

@@ -141,6 +141,16 @@ class CdsPathInventoryTest(unittest.TestCase):
     def test_shared_dependencies_and_cds_assets_are_selected(self):
         patterns = SELECT.related_paths()
         paths = [
+            'src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalDate.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/FiledMeasurementDto.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/ObservationTime.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Utilities.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java',
+            'src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/EpsilonHandler.java',
+            'src/test/resources/labs/HL7-Epsilon/medhealth-general.hl7',
+            'docs/temporal/7177/cases.tsv',
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',

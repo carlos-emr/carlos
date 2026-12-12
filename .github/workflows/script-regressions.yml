@@ -41,6 +41,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Verify temporal field coverage and lab access
+        run: |
+          python3 -B scripts/ci/temporal_contract.py
+          cd docs/temporal/7177
+          sha256sum -c SHA256SUMS
+          java TemporalReview.java --self-test
+          java TemporalReview.java --inputs | diff -u cases.tsv -
       - name: Install supported npm
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts
