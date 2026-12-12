@@ -1603,24 +1603,34 @@ async function checkMedicationLifecycle({
 }
 
 async function checkSchedule({
-  signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
+  sql, signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
 }) {
   const scheduleRoutes = [
-    ['/schedule/day/today', 'daily appointment list'],
-    ['/schedule/statuses', 'appointment statuses'],
+    ['/schedule/day/today', 'daily appointment list', 'getAppointmentsForDay'],
+    ['/schedule/statuses', 'appointment statuses', 'getAppointmentStatuses'],
   ];
   const year = today.getFullYear();
   const month = today.getMonth() + 1;
   scheduleRoutes.push(
-    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list'],
-    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period'],
-    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider'],
+    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list', 'fetchMonthlyData'],
+    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period',
+      'listProviderApptsForPeriod'],
+    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider',
+      'listAppointmentsByPeriodProvider'],
   );
-  for (const [route, description] of scheduleRoutes) {
-    const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
+  for (const [route, description, operation] of scheduleRoutes) {
+    const path = `/ws/services${route}`;
+    const lastAuditId = sql.value('SELECT COALESCE(MAX(id), 0) FROM log');
+    const response = await signedRequest('GET', path, fullToken);
     await expectStatus(response, 200, `OAuth ${description}`);
     await readJson(response, `OAuth ${description}`);
-    recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
+    // A response can succeed even when the independent REST audit transaction failed.
+    assert(sql.value(
+      `SELECT COUNT(*) FROM log WHERE id > ? AND provider_no=? AND action=?
+        AND (RIGHT(content, CHAR_LENGTH(?))=? OR RIGHT(data, CHAR_LENGTH(?))=?)`,
+      [lastAuditId, providerNo, `REST WS: ScheduleService.${operation}`, path, path, path, path],
+    ) === '1', `Expected one new provider audit with the complete path for ${description}`);
+    recordEndpoint('GET', path, response, `${description} returned and audited`);
   }
 
   const existingAppointmentsResponse = await signedRequest(

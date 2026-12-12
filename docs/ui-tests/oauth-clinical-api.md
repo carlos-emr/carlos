@@ -25,8 +25,9 @@ together.
   writes (the discontinued drug row is checked in `drugs`), prescription
   history, and prescription listing (which must include the prescription the
   run created).
-- Scheduling day/status/month/provider-period/patient-history reads, including
-  the endpoint used to find the patient's existing appointments.
+- Scheduling day/status/month/provider-period/patient-history reads. Each
+  schedule GET must also produce a new audit row for the provider with the
+  complete request path, including when the URL exceeds 80 characters.
 - `insufficient_scope` refusals for demographic update, measurement create,
   and eForm template read/update operations when the token lacks the
   corresponding scope. The limited `demographic.read measurement.read` token is

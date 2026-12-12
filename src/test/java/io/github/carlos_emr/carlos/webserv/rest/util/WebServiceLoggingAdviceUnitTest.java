@@ -100,8 +100,12 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request) {
+        return stubCurrentRequest(request, "https://emr.example/ws/rest/PharmacyService");
+    }
+
+    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request, String url) {
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-        when(request.getRequestURL()).thenReturn(new StringBuffer("https://emr.example/ws/rest/PharmacyService"));
+        when(request.getRequestURL()).thenReturn(new StringBuffer(url));
         // Parameter values may carry PHI; they belong only in the access-controlled audit store.
         when(request.getParameterMap())
                 .thenReturn(Collections.singletonMap("demographicNo", new String[] {"12345SECRET"}));
@@ -217,6 +221,31 @@ class WebServiceLoggingAdviceUnitTest {
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
             return captor.getValue();
+        }
+    }
+
+    @Test
+    @DisplayName("keeps an 80-character URL intact and preserves a longer URL in the audit data")
+    void shouldPreserveFullUrl_whenAuditContentReachesColumnLimit() throws Throwable {
+        String base = "https://emr.example/ws/services/";
+        String prefix = base + "a".repeat(76 - base.length()) + "\uD83D\uDE00";
+        for (String url : List.of(prefix + "123", prefix + "1234")) {
+            ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+            try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
+                 MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+                new WebServiceLoggingAdvice().logAccess(joinpoint);
+                ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
+                logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
+                OscarLog entry = captor.getValue();
+                assertThat(entry.getData()).contains("demographicNo");
+                if (url.endsWith("123")) {
+                    assertThat(entry.getContent()).isEqualTo(url);
+                    assertThat(entry.getData()).doesNotContain("URL=");
+                } else {
+                    assertThat(entry.getContent()).isEqualTo(prefix + "...");
+                    assertThat(entry.getData()).endsWith("\nURL=" + url);
+                }
+            }
         }
     }
 
