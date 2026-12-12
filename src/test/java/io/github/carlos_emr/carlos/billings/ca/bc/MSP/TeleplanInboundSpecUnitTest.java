@@ -466,6 +466,22 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         return writer.getSubmission(new LoggedInInfo(), preview, new ProviderData[]{provider, provider}, "A1234");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"PP", "WC"})
+    void shouldShowTheTransmittedRegistration_whenReportingLocalInsurers(String insurer) throws Exception {
+        Billingmaster row = claim();
+        row.setOinInsurerCode(insurer);
+        boolean newborn = insurer.equals("PP");
+        row.setOinRegistrationNo(newborn ? "" : "9012372173");
+        row.setDependentNum(newborn ? "66" : "00");
+        String expected = newborn ? "901237217366" : "901237217300";
+        for (boolean preview : List.of(true, false)) {
+            var batch = submission(preview, row);
+            assertThat(batch.getMspFile()).contains(insurer + expected);
+            assertThat(batch.getHtmlFile()).contains(">" + expected + "</td>");
+        }
+    }
+
     @Test
     void shouldDisplayTheRegistrationInsteadOfTheLocalPhn_forAnOtherInsurerInvoice() throws Exception {
         Billingmaster row = claim();
