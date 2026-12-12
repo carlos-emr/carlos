@@ -7,15 +7,14 @@
  *   - Administration ▸ Select Forms adds BC-WCB to the encounter form list (the BC seed ships it off the list:
  *     encounterForm.hidden is the display order, and 0 means not shown) ▸ the patient's chart ▸ Forms ▸ BC-WCB (a
  *     popup: the seeded form value, billing/CA/BC/viewformwcb, with the patient, formId=0 and the provider);
- *   - Administration ▸ Billing ▸ Simulate Submission File (billing/CA/BC/ViewBillingSim) ▸ the owned billing
- *     physician ▸ Create Report (billing/CA/BC/ViewGenSimulation, a dry run) ▸ the WCB claim's invoice link (a popup:
+ *   - Administration ▸ Billing ▸ Simulate Submission File (billing/CA/BC/SimulateTeleplanFile) ▸ the owned billing
+ *     physician ▸ Create Report (billing/CA/BC/SimulateTeleplanFile, a dry run) ▸ the WCB claim's invoice link (a popup:
  *     billing/CA/BC/billingTeleplanCorrectionWCB, the claim's correction page) ▸ Settle Bill.
  * Asserted:
  *   - Select Forms adds BC-WCB, and the chart's Forms menu offers it;
  *   - Chart ▸ Forms ▸ BC-WCB opens a new WCB form for the patient;
- *   - the simulation lists the owned WCB claim, and its invoice link opens that claim's correction page;
- *   - Settle Bill on the correction page comes back to it, and the claim is settled (status S, one history row)
- *     with the report type, clinical codes and estimate date preserved;
+ *   - the simulation flags an incomplete report, then lists the completed claim and opens its correction page;
+ *   - Settle Bill on the correction page comes back to it, and the claim is settled (status S, one history row);
  *   - LAST: Select Forms removes BC-WCB again, preserving the original visible menu and its relative order
  *     (Select Forms renumbers the shown forms 1..n, #4952, so the stored numbers themselves can change).
  * Fixtures: the owned FAKE- patient made a BC patient; one billing physician saved through Administration before
@@ -125,6 +124,9 @@ async function preflight({ sql, provider }) {
   const columns = sql.value(`SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='provider'`).split(',');
   const overrides = { provider_no: q(providerNo), ohip_no: q(ohipNo), billing_no: q(payeeNo),
+    // The copied college registration can refer to a type absent from this installation's lookup list.
+    // The synthetic physician only needs a billing and payee number for this workflow.
+    practitionerNo: 'NULL', practitionerNoType: 'NULL',
     last_name: q(marker), first_name: "'Billing'", status: "'1'" };
   // A backstop for a run that dies before its cleanup registers; the cleanup removes the row and asserts it gone.
   process.once('exit', () => {
@@ -160,11 +162,9 @@ function seedWcbClaim(s, phn) {
       '0','0','19800102','0','','N',6); SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(billingmasterNo), 'The WCB claim\'s billingmaster row was not created');
   sql.execute(`INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,w_reporttype,w_fname,w_lname,
-      w_dob,w_city,w_phn,w_servicedate,w_doi,status,w_feeitem,w_extrafeeitem,w_duration,formNeeded,w_icd9,w_pracno,w_payeeno,
-      w_bp,w_noi,w_estimate,w_estimatedate)
+      w_dob,w_city,w_phn,w_servicedate,w_doi,status,w_feeitem,w_extrafeeitem,w_duration,formNeeded,w_icd9,w_pracno,w_payeeno)
     VALUES (${billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'F','Workflow',${q(marker.slice(0, 18))},'1980-01-02',
-      'Vancouver',${q(phn)},CURDATE(),CURDATE(),'O',${q(WCB_FEE_ITEM)},'',1,0,'780',${q(physician.ohipNo)},${q(physician.payeeNo)},
-      '01100','01000','2','2026-05-15')`);
+      'Vancouver',${q(phn)},CURDATE(),CURDATE(),'O',${q(WCB_FEE_ITEM)},'',1,0,'780',${q(physician.ohipNo)},${q(physician.payeeNo)})`);
   return { billingNo, billingmasterNo };
 }
 
@@ -232,7 +232,10 @@ async function runScenario(s) {
       + (SELECT COUNT(*) FROM billingmaster WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM billing WHERE demographic_no=${patient})`) === '0', 'The owned WCB claim was not removed');
   });
-  const phn = bc.makeBcPatient(s);
+  // Teleplan 4.8 §1.14.2 supplies a check-digit-valid test PHN for the completed WC registration.
+  const phn = '9012372173';
+  sql.execute(`UPDATE demographic SET hc_type='BC', province='BC', hin=${q(phn)}, ver=''
+    WHERE demographic_no=${patient} AND last_name=${q(s.marker)}`);
   claim = seedWcbClaim(s, phn);
 
   let chart;
@@ -275,16 +278,39 @@ async function runScenario(s) {
   let correction;
   await s.step(STEP.correction, async () => {
     const sim = await s.context.newPage();
-    await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/ViewBillingSim');
+    await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
     await h.assertNotErrorPage(sim, 'billing simulation form');
-    await sim.locator('select[name="providers"]').selectOption(physician.ohipNo);
-    await Promise.all([
-      sim.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
-      sim.locator('input[type="submit"][value="Create Report"]').click(),
-    ]);
-    await h.assertNotErrorPage(sim, 'billing simulation report');
-    const link = sim.locator('a[onclick*="billingTeleplanCorrectionWCB"]').filter({ hasText: claim.billingNo }).first();
-    h.assert(await link.count() === 1, 'The simulation report does not list the owned WCB claim');
+    async function preview() {
+      await sim.locator('select[name="providers"]').selectOption(physician.ohipNo);
+      await Promise.all([
+        sim.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+        sim.locator('input[type="submit"][value="Create Report"]').click(),
+      ]);
+      await h.assertNotErrorPage(sim, 'billing simulation report');
+      const link = sim.locator('a[onclick*="billingTeleplanCorrectionWCB"]').filter({ hasText: claim.billingNo });
+      h.assert(await link.count() === 1, 'The preview needs one correction link for the owned WCB invoice');
+      h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`) === 'O',
+        'Preview changed the WCB claim status');
+      return link;
+    }
+
+    const incomplete = await preview();
+    h.assert((await incomplete.innerText()).includes('Incomplete WCB report')
+      && (await incomplete.getAttribute('onclick')).includes(`billing_no=${claim.billingmasterNo.padStart(7, '0')}`),
+    'An incomplete WorkSafeBC report must identify the claim to correct');
+    sql.execute(`UPDATE wcb SET w_problem='', w_clinicinfo='Synthetic clinical information', formNeeded=1,
+        w_diagnosis='Synthetic diagnosis', w_capreason='Synthetic reason', w_estimate='2',
+        w_bp='12345', w_noi='54321', w_mname='Q', w_extrafeeitem='19951',
+        w_estimatedate='2026-09-18', w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
+    // A historical report can share this invoice. The claim still points to the active form.
+    sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no
+        SET m.wcb_id=w.ID WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.demographic_no=${patient};
+        INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,w_clinicinfo)
+        VALUES (${claim.billingNo},${patient},${q(physician.providerNo)},NOW(),NOW(),'C','Archived report')`);
+    const link = await preview();
+    const row = await link.locator('xpath=ancestor::tr[1]').innerText();
+    h.assert(row.includes(WCB_FEE_ITEM) && row.includes(phn + '00'),
+      'The completed report should show the WorkSafeBC service and transmitted registration');
     correction = await s.popup(sim, link, 'wcb-correction');
     await correction.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(correction, 'WCB correction page');
@@ -294,15 +320,82 @@ async function runScenario(s) {
     `The invoice link opened ${opened.pathname}, not the claim's correction page`);
     h.assert(await correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]').count() === 1,
       'The correction page shows no correction form');
-    for (const [name, code] of [['w_icd9', '780'], ['w_bp', '01100'], ['w_noi', '01000']]) {
-      const input = correction.locator(`input[type="text"][name="${name}"]`);
+    for (const [name, code] of [['w_icd9', '780'], ['w_bp', '12345'], ['w_noi', '54321'], ['w_reporttype', 'F']]) {
+      const input = correction.locator('input[type="text"][name="' + name + '"]');
       h.assert(await input.count() === 1 && await input.inputValue() === code,
-        `The correction page did not load ${name} into its text field`);
+        'The correction page did not load the saved value for ' + name);
     }
     await sim.close();
   });
 
   await s.step(STEP.settle, async () => {
+    const form = correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]');
+    const labels = {
+      w_mname: 'Middle Initial', hin: 'HIN (PHN)', w_area: 'Area code', city: 'City', postal: 'Postal',
+      w_icd9: 'ICD 9', w_bp: 'Body Part', w_noi: 'Nature Of Injury', w_problem: 'Prior or other problems',
+      w_feeitem: 'Fee Item',
+      w_diagnosis: 'Diagnosis', w_clinicinfo: 'Clinical Info', w_capreason: 'Physical or psychological restrictions',
+    };
+    for (const [name, label] of Object.entries(labels)) {
+      const control = form.getByLabel(label + ':', { exact: true });
+      h.assert(await control.count() === 1 && await control.getAttribute('name') === name,
+        'Missing or incorrect WorkSafeBC label for ' + name);
+    }
+    const fields = await form.evaluate(el => Object.fromEntries(new FormData(el)));
+    h.assert(fields.w_feeitem === WCB_FEE_ITEM, 'The popup must show the saved fee before correction');
+    const openedForm = sql.value(`SELECT wcb_id FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`);
+    h.assert(/^[1-9]\d*$/.test(openedForm) && fields.correctionFormId === openedForm,
+      'The correction must identify the report used by preview');
+    for (const [field, route] of [['w_icd9', 'Icd9'], ['w_bp', 'BodyPart'], ['w_noi', 'NatureInjury']]) {
+      const picker = await s.popup(correction, form.locator(`td:has(input[name="${field}"]) > button`), 'wcb-' + field);
+      await picker.waitForLoadState('domcontentloaded');
+      await h.assertNotErrorPage(picker, 'WorkSafeBC ' + route);
+      const url = new URL(picker.url());
+      h.assert(url.pathname.endsWith('/billing/CA/BC/support/' + route)
+        && url.searchParams.get('field') === field && url.searchParams.get('searchStr') === fields[field],
+      'Unexpected WorkSafeBC search for ' + field);
+      await picker.close();
+    }
+    // Same open claim, this time as the extra service on the linked report.
+    sql.execute(`UPDATE wcb SET w_feeitem='19950', w_extrafeeitem=${q(WCB_FEE_ITEM)} WHERE ID=${openedForm}`);
+    await correction.reload({ waitUntil: 'domcontentloaded' });
+    const extra = form.getByLabel('Fee Item:', { exact: true });
+    h.assert(await extra.getAttribute('name') === 'w_extrafeeitem' && await extra.inputValue() === WCB_FEE_ITEM
+      && await form.locator('[name="w_feeitem"]').count() === 0, 'Opening the extra service must show only its fee');
+    const fees = await s.popup(correction, form.locator('td:has(input[name="w_extrafeeitem"]) > button'), 'wcb-fee');
+    await fees.waitForLoadState('domcontentloaded');
+    await h.assertNotErrorPage(fees, 'WorkSafeBC fee selection');
+    await extra.fill('');
+    await fees.getByRole('link', { name: WCB_FEE_ITEM, exact: true }).first().click();
+    await correction.waitForFunction(code => document.querySelector('[name="w_extrafeeitem"]').value === code,
+      WCB_FEE_ITEM, { timeout: TIMEOUT });
+    sql.execute(`UPDATE wcb SET w_feeitem=${q(WCB_FEE_ITEM)}, w_extrafeeitem='19951' WHERE ID=${openedForm}`);
+    await correction.reload({ waitUntil: 'domcontentloaded' });
+    // Reassign the synthetic claim after the popup opens. A stale submit must not edit the replacement.
+    sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no SET m.wcb_id=w.ID
+      WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.status='C' AND w.demographic_no=${patient}`);
+    const stale = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
+      form: { ...fields, submit: 'Settle Bill' },
+    });
+    h.assert(stale.status() === 409, 'A reassigned WorkSafeBC report must require a fresh correction');
+    sql.execute(`UPDATE billingmaster SET wcb_id=${openedForm} WHERE billingmaster_no=${claim.billingmasterNo}
+      AND demographic_no=${patient}`);
+    const invalid = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
+      form: { ...fields, submit: 'Settle Bill', w_diagnosis: 'D'.repeat(121) },
+    });
+    h.assert(invalid.status() === 400, 'The correction must reject a diagnosis longer than the WCB field');
+    const duplicate = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
+      form: { ...fields, submit: 'Settle Bill', w_feeitem: '19951' },
+    });
+    h.assert(duplicate.status() === 409, 'The primary fee must not overwrite the extra fee');
+    h.assert(sql.value(`SELECT COUNT(*) FROM billing b JOIN billingmaster m ON m.billing_no=b.billing_no
+        WHERE b.billing_no=${claim.billingNo} AND m.billingmaster_no=${claim.billingmasterNo}
+        AND m.billing_code=${q(WCB_FEE_ITEM)} AND m.bill_amount=23.00
+        AND b.status='O' AND m.billingstatus='O' AND NOT EXISTS
+        (SELECT 1 FROM billing_history WHERE billingmaster_no=m.billingmaster_no)`) === '1',
+    'The refused correction must leave the invoice and claim open without a history entry');
+
+    await form.locator('input[name="w_feeitem"]').fill('19950');
     await Promise.all([
       correction.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
       correction.locator('input[type="submit"][value="Settle Bill"]').click(),
@@ -314,12 +407,26 @@ async function runScenario(s) {
     `Settle Bill ended at ${back.pathname}, not the claim's correction page`);
     h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`) === 'S',
       'Settle Bill did not settle the claim');
+    h.assert(sql.value(`SELECT COUNT(*) FROM billingmaster m JOIN wcb w ON w.ID=m.wcb_id
+        WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.ID=${openedForm}
+        AND m.billing_code='19950' AND w.w_feeitem='19950' AND m.bill_amount=23.00 AND w.bill_amount=23.00`) === '1',
+    'The corrected fee must reach the claim and report without changing the original amount');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
-    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo}
-      AND w_reporttype='F' AND w_icd9='780' AND w_bp='01100' AND w_noi='01000'
-      AND w_estimate='2' AND w_estimatedate='2026-05-15'`) === '1',
-    'Settle Bill changed the WCB report type, clinical codes or estimate date');
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}
+        AND status='C' AND BINARY w_clinicinfo='Archived report'`) === '1',
+    'Settlement reopened or replaced another report on the same invoice');
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE ID=${openedForm} AND w_icd9='780' AND w_bp='12345'
+        AND w_noi='54321' AND w_mname='Q' AND w_extrafeeitem='19951'`) === '1',
+    'Settlement lost the diagnosis code, injury codes, middle initial or extra fee');
+    // The chart's marker exceeds the WCB surname width and the chart has no city.
+    // Settling must preserve the saved form and must not introduce textarea indentation.
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}
+        AND w_city='Vancouver' AND w_lname=${q(s.marker.slice(0, 18))}
+        AND w_reporttype='F' AND w_estimate='2' AND w_estimatedate='2026-09-18'
+        AND BINARY w_problem='' AND BINARY w_clinicinfo='Synthetic clinical information'
+        AND BINARY w_diagnosis='Synthetic diagnosis' AND BINARY w_capreason='Synthetic reason'`) === '1',
+    'Settlement changed the saved worker, report type, estimated date or clinical notes');
     await correction.close();
   });
 

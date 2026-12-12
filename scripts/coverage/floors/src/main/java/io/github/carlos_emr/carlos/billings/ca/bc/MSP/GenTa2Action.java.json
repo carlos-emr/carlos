@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d6246786060089630dd22ea01e0462dbf60a3b24"
+  },
+  "evidenceSha256": "4228a6a332674d95ee6170f1f34bd3a52a2a65bfc3b2f6128c5f29084b3a5a15"
+}
