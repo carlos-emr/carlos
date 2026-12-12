@@ -50,7 +50,7 @@ public class PhoneReviewDao {
             if (!rows.next()) throw new IllegalStateException("Archive missing");
         }
         try (var select = db.prepareStatement(
-                "SELECT id, value FROM property WHERE BINARY name = ? AND provider_no = '' ORDER BY id FOR UPDATE")) {
+                "SELECT id, value FROM property WHERE CAST(name AS BINARY) = ? AND provider_no = '' ORDER BY id FOR UPDATE")) {
             select.setString(1, marker);
             try (var rows = select.executeQuery()) {
                 if (rows.next()) {
@@ -144,8 +144,9 @@ public class PhoneReviewDao {
             String sql = "SELECT " + pk + "," + select + " FROM " + quote(table.name) + " WHERE 1=1";
             List<String> keys = fields.stream().map(PhoneField::key).filter(java.util.Objects::nonNull).toList();
             if (!keys.isEmpty()) {
+                // CAST preserves exact byte comparisons and is understood by the CDS SQL parser.
                 // Keep unrelated properties and patient notes out of the result set entirely.
-                sql += " AND BINARY " + quote(PhoneStorageCheck.keyColumn(name)) + " IN ("
+                sql += " AND CAST(" + quote(PhoneStorageCheck.keyColumn(name)) + " AS BINARY) IN ("
                         + String.join(",", java.util.Collections.nCopies(keys.size(), "?")) + ")";
             }
             if (query.record() != null) sql += " AND " + pk + "=?";
@@ -188,7 +189,7 @@ public class PhoneReviewDao {
         }
 
         private long seen(ListName list) throws SQLException {
-            try (var query = db.prepareStatement("SELECT value FROM property WHERE BINARY name=? AND provider_no=''")) {
+            try (var query = db.prepareStatement("SELECT value FROM property WHERE CAST(name AS BINARY)=? AND provider_no=''")) {
                 query.setString(1, list.marker());
                 try (var rows = query.executeQuery()) {
                     return rows.next() ? rows.getLong(1) : 0;
@@ -209,10 +210,10 @@ public class PhoneReviewDao {
                 case typosFixed -> "(fix IS NOT NULL OR kind='typo-fixed')";
                 // Test only for the presence of a key here. The assembler still validates
                 // the actual JSON flag, including individual XML and list fragments.
-                case areaCodeAdded -> "(kind='completed' OR INSTR(BINARY detail, '\"completed\"')>0)";
-                case extensionDiffers -> "(INSTR(BINARY detail, '\"extensionConflict\"')>0"
-                        + " OR INSTR(BINARY detail, '\"extensionDiffers\"')>0)";
-                default -> "kind NOT IN ('run','note-added') AND INSTR(BINARY detail, ?)>0";
+                case areaCodeAdded -> "(kind='completed' OR INSTR(CAST(detail AS BINARY), '\"completed\"')>0)";
+                case extensionDiffers -> "(INSTR(CAST(detail AS BINARY), '\"extensionConflict\"')>0"
+                        + " OR INSTR(CAST(detail AS BINARY), '\"extensionDiffers\"')>0)";
+                default -> "kind NOT IN ('run','note-added') AND INSTR(CAST(detail AS BINARY), ?)>0";
             };
             String sql = """
                     SELECT id,run_id,route,kind,table_name,field_name,row_key,value_before,value_after,fix,detail,created_at
@@ -272,7 +273,7 @@ public class PhoneReviewDao {
         boolean unchanged(PhoneField field, PhoneOriginalRow archive, int entry, String expected) throws SQLException {
             Table table = tables.get(field.table());
             if (table == null || table.pk == null || !table.columns.contains(field.column())) return false;
-            String key = field.key() == null ? "" : " AND BINARY " + quote(PhoneStorageCheck.keyColumn(field.table())) + "=?";
+            String key = field.key() == null ? "" : " AND CAST(" + quote(PhoneStorageCheck.keyColumn(field.table())) + " AS BINARY)=?";
             try (var query = db.prepareStatement("SELECT " + quote(field.column()) + " FROM " + quote(table.name)
                     + " WHERE " + quote(table.pk) + "=?" + key)) {
                 query.setString(1, archive.rowKey());
