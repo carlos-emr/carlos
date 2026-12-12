@@ -109,41 +109,6 @@ public final class Misc {
     }
 
     /**
-     * Escapes a specific character in a string by prefixing it with a backslash.
-     * Backslashes themselves are also escaped.
-     * 
-     * @param S the string to escape
-     * @param a the character to escape
-     * @return the escaped string
-     */
-    /**
-     * Extracts the phone number portion (without area code) from a phone number string.
-     * Removes all non-digit characters and returns everything after the first 3 digits.
-     * 
-     * @param num the phone number string
-     * @return the phone number portion (7 digits for standard North American format),
-     *         or the original value when fewer than 3 digits are available
-     */
-    public static String phoneNumber(String num) {
-        String cleaned = cleanNumber(num);
-        // Optional demographic phone fields may be empty. Keep the legacy fallback
-        // without treating a missing or incomplete phone number as a server error.
-        return cleaned.length() < 3 ? num : cleaned.substring(3);
-    }
-
-    /**
-     * Extracts the area code (first 3 digits) from a phone number string.
-     * 
-     * @param num the phone number string
-     * @return the area code (first 3 digits after cleaning), or the original value
-     *         when fewer than 3 digits are available
-     */
-    public static String areaCode(String num) {
-        String cleaned = cleanNumber(num);
-        return cleaned.length() < 3 ? num : cleaned.substring(0, 3);
-    }
-
-    /**
      * Removes all non-digit characters from a string.
      * Returns "0" if the result would be empty.
      * 

@@ -89,9 +89,13 @@ import org.junit.jupiter.api.Test;
 class PhoneRawReaderPolicyUnitTest {
 
     private static final Set<String> HANDLINGS =
-            Set.of("entity", "object", "digits", "marked", "stored", "conversion", "pending");
+            Set.of("entity", "object", "digits", "marked", "stored", "conversion", "write-only");
 
     private static final String BY_HAND = "by-hand";
+    private static final String CONFIGURED_SQL = "configured-sql";
+    private static final String REPORT = "src/main/java/io/github/carlos_emr/carlos/report/";
+    private static final Set<String> CONFIGURED_READERS = Set.of(
+            REPORT + "data/RptByExampleData.java", REPORT + "reportByTemplate/ReportTemplateQueryService.java");
 
     private static final Map<String, List<String>> ROOTS = new LinkedHashMap<>();
 
@@ -143,6 +147,7 @@ class PhoneRawReaderPolicyUnitTest {
 
         Map<String, String> scanned = new TreeMap<>();
         Map<String, String> byHand = new TreeMap<>();
+        Map<String, String> configured = new TreeMap<>();
         List<String> malformed = new ArrayList<>();
         String section = null;
         for (String raw : Files.readAllLines(PhonePolicySupport.RAW_READERS, StandardCharsets.UTF_8)) {
@@ -152,7 +157,7 @@ class PhoneRawReaderPolicyUnitTest {
             }
             if (line.startsWith("[") && line.endsWith("]")) {
                 section = line.substring(1, line.length() - 1);
-                if (!section.equals(BY_HAND)) {
+                if (!section.equals(BY_HAND) && !section.equals(CONFIGURED_SQL)) {
                     malformed.add(line);
                 }
                 continue;
@@ -164,17 +169,26 @@ class PhoneRawReaderPolicyUnitTest {
             }
             String path = parts[0].strip();
             String handling = parts[1].strip();
-            boolean duplicate = scanned.containsKey(path) || byHand.containsKey(path);
+            boolean duplicate = scanned.containsKey(path) || byHand.containsKey(path) || configured.containsKey(path);
             if (!HANDLINGS.contains(handling) || parts[2].isBlank() || duplicate) {
                 malformed.add(line);
+            } else if (CONFIGURED_SQL.equals(section)) {
+                configured.put(path, handling);
             } else {
                 (BY_HAND.equals(section) ? byHand : scanned).put(path, handling);
             }
         }
         assertThat(malformed)
                 .as("lines of %s must read '<path> | <handling> | <note>' once per path, handling one of %s;"
-                        + " the only section is [%s]", PhonePolicySupport.RAW_READERS, new TreeSet<>(HANDLINGS), BY_HAND)
+                        + " allowed sections are [%s] and [%s]", PhonePolicySupport.RAW_READERS,
+                        new TreeSet<>(HANDLINGS), BY_HAND, CONFIGURED_SQL)
                 .isEmpty();
+
+        assertThat(configured.keySet()).containsExactlyInAnyOrderElementsOf(CONFIGURED_READERS);
+        configured.forEach((path, handling) -> {
+            assertThat(Paths.get(path)).isRegularFile();
+            assertThat(handling).isEqualTo("stored");
+        });
 
         Set<String> unlisted = new TreeSet<>();
         for (Map.Entry<String, Set<String>> hit : found.entrySet()) {

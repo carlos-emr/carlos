@@ -23,5 +23,22 @@ class AppointmentPhoneProjectionUnitTest {
         var export = new PatientAppointmentExportRow(null, null, raw, raw, null, null, null, null, null, null);
         assertThat(export.phone()).isEqualTo(displayed);
         assertThat(export.alternatePhone()).isEqualTo(displayed);
+
+        var billing = new io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.PatientPhones(raw, raw);
+        assertThat(billing.phone()).isEqualTo(displayed);
+        assertThat(billing.phone2()).isEqualTo(displayed);
+        var specialist = new io.github.carlos_emr.carlos.consultation.dto.SpecialistListRow(
+                1, "", "", "", "", raw, raw, "", "", "");
+        assertThat(specialist.phoneNumber()).isEqualTo(displayed);
+        assertThat(specialist.faxNumber()).isEqualTo(displayed);
+        var patient = new io.github.carlos_emr.carlos.demographic.dto.DemographicListItemDTO();
+        patient.setPhone(raw);
+        patient.setCellPhone(raw);
+        assertThat(patient.getPhone()).isEqualTo(displayed);
+        assertThat(patient.getCellPhone()).isEqualTo(displayed);
+        assertThat(io.github.carlos_emr.carlos.report.data.DemographicReportColumns.display("phone", raw))
+                .isEqualTo(displayed);
+        assertThat(io.github.carlos_emr.carlos.report.data.DemographicReportColumns.display("email", raw))
+                .isEqualTo(raw);
     }
 }

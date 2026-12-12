@@ -180,7 +180,7 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
                 //48.45
                 String itemHeader = StringUtils.maxLenString(name, 20, 17, ELLIPSES) +
                         ((specialty != null && specialty.length() > 0) ? StringUtils.maxLenString("  " + specialty, 14, 11, ELLIPSES) : "") +
-                        ((workPhone != null && workPhone.length() > 0) ? StringUtils.maxLenString("  " + workPhone, 17, 14, ELLIPSES) : "");
+                        ((workPhone != null && workPhone.length() > 0) ? "  " + workPhone : "");
                 item.setTitle(SafeEncode.forHtmlContent((contact.isConsentToContact() ? "" : "*") + itemHeader));
                 String consent = contact.getConsentToContact() == null ? "Consent unknown"
                         : contact.isConsentToContact() ? "Ok to contact" : "Do not contact";

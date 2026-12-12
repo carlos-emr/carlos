@@ -80,6 +80,45 @@ class EFormApValuesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseOnlyAnUnambiguousLegacyMark_whenNoSettingExists() {
+        String alias = "carlos_preferred_phone_json";
+        for (String work : List.of("*+14165550101;ext=22", "+14165550101;ext=22*")) {
+            var columns = new ClinicalDataRow(java.util.Map.of(alias,
+                    """
+                    {"home":"416-555-0100","work":"%s","preference":null}
+                    """.formatted(work)));
+            when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+            assertThat(EFormUtil.getValuesOrNull(List.of(alias), query)).containsExactly("416-555-0101 ext. 22");
+            assertThat(EFormUtil.getJsonValuesOrNull(List.of(alias), query).get(0).get(alias).asText())
+                    .isEqualTo("416-555-0101 ext. 22");
+        }
+    }
+
+    @Test
+    void shouldHonorExplicitAndClearedSettings_beforeCheckingLegacyMarks() {
+        String alias = "carlos_preferred_phone_json";
+        List<ClinicalDataRow> rows = List.of(
+                """
+                {"home":"416-555-0100","work":"*416-555-0101","cell":"+14165550102","preference":"cell"}
+                """,
+                """
+                {"home":"416-555-0100","work":"416-555-0101*","preference":""}
+                """,
+                """
+                {"home":"416-555-0100","work":"*416-555-0101","cell":"416-555-0102*","preference":null}
+                """,
+                """
+                {"home":null,"work":"416-555-0101","cell":"+14165550102","preference":null}
+                """).stream().map(text -> new ClinicalDataRow(java.util.Map.of(alias, text))).toList();
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(rows);
+        var json = EFormUtil.getJsonValuesOrNull(List.of(alias), query);
+        assertThat(json.get(0).get(alias).asText()).isEqualTo("416-555-0102");
+        assertThat(json.get(1).get(alias).asText()).isEqualTo("416-555-0100");
+        assertThat(json.get(2).get(alias).asText()).isEqualTo("416-555-0100");
+        assertThat(json.get(3).get(alias).asText()).isEqualTo("416-555-0102");
+    }
+
+    @Test
     void shouldFormatBundledLabelAndPipeLists_preservingCustomAndEmptyPositions() {
         String raw = "+14165550100;ext=22";
         var columns = new ClinicalDataRow(java.util.Map.of(

@@ -3088,7 +3088,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return new FluReportDemographicRow(
             Objects.toString(row.get(FLU_DEMOGRAPHIC_NO), null),
             Objects.toString(row.get(FLU_PATIENT_NAME), null),
-            Objects.toString(row.get(FLU_PHONE), null),
+            io.github.carlos_emr.carlos.phone.PhoneColumn.shown(Objects.toString(row.get(FLU_PHONE), null)),
             Objects.toString(row.get(FLU_ROSTER_STATUS), null),
             Objects.toString(row.get(FLU_PATIENT_STATUS), null),
             Objects.toString(row.get(FLU_DATE_OF_BIRTH), null),
