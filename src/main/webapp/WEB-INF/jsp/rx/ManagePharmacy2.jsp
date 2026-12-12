@@ -35,6 +35,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="RxPharmacy.js.updateIncomplete" var="msg_pharmacyIncomplete"/>
+<fmt:message key="phone.required.fax" var="msg_faxRequired"/>
 <fmt:message key="SearchDrug.js.requestRefused" var="msg_pharmacyRefused"/>
 
 
@@ -74,6 +75,8 @@
             function reportPharmacyFailure(event, transport, settings) {
                 if (!settings || !/\/rx\/managePharmacy(?:\?|$)/.test(settings.url)) return;
                 if (typeof HideSpin === 'function') HideSpin(true);
+                if (transport?.status === 400 && transport.responseJSON?.errors
+                        && showPharmacyPhoneErrors(transport.responseJSON.errors)) return;
                 if (transport && transport.responseJSON
                         && transport.responseJSON.error === 'INCOMPLETE_PHARMACY_UPDATE') {
                     alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
@@ -81,6 +84,29 @@
                     alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
                 }
             }
+            function showPharmacyPhoneErrors(errors) {
+                let first;
+                for (const name of ['pharmacyPhone1', 'pharmacyPhone2', 'pharmacyFax']) {
+                    const message = typeof errors[name] === 'string' ? errors[name] : '';
+                    if (!message) continue;
+                    const input = document.getElementById(name);
+                    const notice = document.getElementById(name + 'Error');
+                    if (!notice.textContent) {
+                        const priorInvalid = input.getAttribute('aria-invalid');
+                        input.addEventListener('input', () => {
+                            notice.textContent = '';
+                            if (priorInvalid === null) input.removeAttribute('aria-invalid');
+                            else input.setAttribute('aria-invalid', priorInvalid);
+                        }, {once: true});
+                    }
+                    notice.textContent = message;
+                    input.setAttribute('aria-invalid', 'true');
+                    if (!first) first = input;
+                }
+                if (first) first.focus();
+                return Boolean(first);
+            }
+
             // jQuery rejects HTTP failures and malformed JSON before its success callback.
             // Keep the current form/list visible and explain the failed request.
             jQuery(document).ajaxError(reportPharmacyFailure);
@@ -111,18 +137,24 @@
 		},"json");
 	});
 <% } %>
-  function savePharmacy() {
-		sanitizeAllElements()
-	var typeName = (new URLSearchParams(window.location.search)).get('type')
-	if (typeName != null && typeName.toLowerCase() == "edit") {
-		const saveWarningStr = "WARNING - you are about to edit a pharmacy's entry in the clinic's database. Any changes will automatically apply to all patients who already have this pharmacy as a preferred pharmacy.\n\nOnly proceed if you are absolutely sure. Type \"yes\" in the box below to proceed.";
-		const userInput = prompt(saveWarningStr);
-		if (userInput == null || userInput.toLowerCase() != "yes") {
-			alert("This pharmacy's entry has not been edited because you did not type \"yes\" in the previous box.");
-			return false;
-		}
-	}
-	  if( !isFaxNumberCorrect() ) {   return false;  }
+            function savePharmacy() {
+                const form = document.getElementById('pharmacyForm');
+                if (window.carlosPhoneInput && !window.carlosPhoneInput.check(form)) return false;
+                sanitizeAllElements();
+                if (!form.elements.pharmacyFax.value.trim()) {
+                    alert('${carlos:forJavaScript(msg_faxRequired)}');
+                    form.elements.pharmacyFax.focus();
+                    return false;
+                }
+                const typeName = new URLSearchParams(window.location.search).get('type');
+                if (typeName && typeName.toLowerCase() === "edit") {
+                    const saveWarningStr = "WARNING - you are about to edit a pharmacy's entry in the clinic's database. Any changes will automatically apply to all patients who already have this pharmacy as a preferred pharmacy.\n\nOnly proceed if you are absolutely sure. Type \"yes\" in the box below to proceed.";
+                    const userInput = prompt(saveWarningStr);
+                    if (userInput == null || userInput.toLowerCase() !== "yes") {
+                        alert("This pharmacy's entry has not been edited because you did not type \"yes\" in the previous box.");
+                        return false;
+                    }
+                }
 
                 if ($("#pharmacyId").val() != null && $("#pharmacyId").val() != "") {
 
@@ -162,36 +194,6 @@
                 );
             }
 
-            function isFaxNumberCorrect() {
-
-                var faxNumber = $("#pharmacyFax").val().trim();
-                var isCorrect = false;
-
-                if (faxNumber.split("-").join("").length == 12) {
-                    isCorrect = faxNumber.match(/^1?\s?\(?[9]{1}\)?[\-\s]?[1|9]{1}\)?[\-\s]?[0-9]{3}\)?[\-\s]?[0-9]{3}[\-\s]?[0-9]{4}$/);
-                } else if (faxNumber.split("-").join("").length == 11) {
-                    isCorrect = faxNumber.match(/^1?\s?\(?[1|9]{1}\)?[\-\s]?[0-9]{3}\)?[\-\s]?[0-9]{3}[\-\s]?[0-9]{4}$/);
-                } else if (faxNumber.split("-").join("").length == 10) {
-                    isCorrect = faxNumber.match(/^1?\s?\(?[0-9]{3}\)?[\-\s]?[0-9]{3}[\-\s]?[0-9]{4}$/)
-                }
-
-                if (!isCorrect) {
-
-                    alert("Fax number REQUIRED, in the following formats:" +
-                        "\n###-###-#### " +
-                        "\n1-###-###-###" +
-                        "\n9-###-###-####" +
-                        "\n9-1-###-###-####" +
-                        "\n9-9-###-###-####");
-                    setTimeout(function () {
-                        $("#pharmacyFax").focus();
-                    }, 1);
-
-                }
-
-                return isCorrect;
-            }
-
         </script>
         <title><fmt:message key="ManagePharmacy.title"/></title>
         <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
@@ -216,6 +218,7 @@
         </c:if>
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
@@ -271,21 +274,24 @@
                                         <td><input type="text" id="pharmacyPostalCode" name="pharmacyPostalCode"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/>
+                                        <td><label for="pharmacyPhone1"><fmt:message key="ManagePharmacy.txtfld.label.phone1"/></label>
                                             :
                                         </td>
-                                        <td><input type="text" id="pharmacyPhone1" name="pharmacyPhone1"/></td>
+                                        <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone1" name="pharmacyPhone1" aria-describedby="pharmacyPhone1Error"/>
+                                            <span id="pharmacyPhone1Error" role="alert"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/>
+                                        <td><label for="pharmacyPhone2"><fmt:message key="ManagePharmacy.txtfld.label.phone2"/></label>
                                             :
                                         </td>
-                                        <td><input type="text" id="pharmacyPhone2" name="pharmacyPhone2"/></td>
+                                        <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone2" name="pharmacyPhone2" aria-describedby="pharmacyPhone2Error"/>
+                                            <span id="pharmacyPhone2Error" role="alert"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :
+                                        <td><label for="pharmacyFax"><fmt:message key="ManagePharmacy.txtfld.label.fax"/></label> :
                                         </td>
-                                        <td><input type="text" id="pharmacyFax" name="pharmacyFax"/></td>
+                                        <td><input data-carlos-phone="fax" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyFax" name="pharmacyFax" aria-describedby="pharmacyFaxError"/>
+                                            <span id="pharmacyFaxError" role="alert"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.email"/>

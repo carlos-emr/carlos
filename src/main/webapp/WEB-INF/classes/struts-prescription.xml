@@ -164,9 +164,11 @@
         <!-- Drug-drug interaction warnings for the staged cards, as JSON (issue #4506). Writes its own response. -->
         <action name="rx/interactionWarnings" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarnings2Action"/>
         <action name="rx/managePharmacy2" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacy2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/rx/SelectPharmacy2.jsp</result>
         </action>
         <action name="rx/managePharmacy" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacy2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/rx/SelectPharmacy2.jsp</result>
         </action>
         <action name="rx/RxReason" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxReason2Action">

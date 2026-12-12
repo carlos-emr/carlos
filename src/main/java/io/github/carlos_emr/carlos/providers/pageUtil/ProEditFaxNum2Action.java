@@ -30,6 +30,13 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import java.util.List;
+import java.util.Map;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValue;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -45,7 +52,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import java.util.regex.Pattern;
 
 /**
  * Edits the logged-in provider's prescription and consultation fax number ({@code EditFaxNum}).
@@ -58,9 +64,6 @@ import java.util.regex.Pattern;
  * @since 2001-11-01
  */
 public class ProEditFaxNum2Action extends ActionSupport {
-    /** Telephone punctuation only, with a literal space but no other whitespace; the same rule as {@code EditPhoneNum}. */
-    static final Pattern FAX_NUMBER = Pattern.compile("[0-9+()\\-. xX]{1,40}");
-
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -92,7 +95,6 @@ public class ProEditFaxNum2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        String forward;
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
@@ -100,14 +102,19 @@ public class ProEditFaxNum2Action extends ActionSupport {
             return SUCCESS;
         }
 
-        ProviderFaxUpdater faxUpdater = new ProviderFaxUpdater(providerNo);
-        if (faxNumber != null && FAX_NUMBER.matcher(faxNumber).matches() && faxUpdater.setFax(faxNumber)) {
-            request.setAttribute("status", new String("complete"));
-            forward = SUCCESS;
-        } else
-            forward = ERROR;
-
-        return forward;
+        var updater = new ProviderFaxUpdater(providerNo);
+        var row = updater.firstProperty();
+        String posted = request.getParameter("faxNumber");
+        var value = new PhoneFormValue(PhoneFields.find("property", "faxnumber").orElseThrow(),
+                "faxNumber", posted != null, row == null ? null : row.getValue(), posted, null, null, null, null, false);
+        var checked = PhoneFormValidator.check(List.of(value), PhoneRoute.FORM, null);
+        if (checked.refused()) {
+            return PhoneFormErrors.refuse(request, response, checked,
+                    Map.of("faxNumber", "provider.editRxFax.msgProviderFaxNumber"));
+        }
+        updater.saveChecked(row, checked);
+        request.setAttribute("status", "complete");
+        return SUCCESS;
 
     }
 

@@ -1,0 +1,194 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.pageUtil;
+
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import jakarta.servlet.jsp.PageContext;
+import org.jsoup.Jsoup;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.owasp.csrfguard.CsrfGuard;
+import org.springframework.mock.web.MockBodyContent;
+import org.springframework.mock.web.MockJspWriter;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
+import org.springframework.mock.web.MockHttpServletRequest;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+class DemographicPhonePostbackUnitTest {
+    @Test
+    void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() throws Exception {
+        String mappings = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-demographic.xml"));
+        assertThat(mappings).contains("name=\"phoneError\" type=\"chain\">demographic/DemographicEdit",
+                "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd");
+    }
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderOnlyTheServerSelectedEditorAndEscapeItsRestoredControls(boolean edit) throws Exception {
+        String id = edit ? "updatedelete" : "adddemographic";
+        String editor = edit ? "edit" : "add";
+        String markup = "<html><body><form id='" + id + "'><input name='phone'>"
+                + "<input type='hidden' name='csrf' value='fresh'></form></body></html>";
+        String submitted = "\"><img src=x>";
+        var request = new MockHttpServletRequest();
+        request.setAttribute("patientPhoneEdit", edit);
+        request.setAttribute("phoneMessagesByInput", Map.of("phone", "<script>message</script>"));
+        request.setParameter("patientPhoneEdit", Boolean.toString(!edit));
+        request.setParameter("renderedEditor", "<script>submitted page</script>");
+        request.setParameter("phone", submitted);
+        request.setParameter("csrf", "submitted-token");
+
+        var output = new StringWriter();
+        var page = mock(PageContext.class);
+        when(page.getRequest()).thenReturn(request);
+        when(page.pushBody()).thenReturn(new MockBodyContent(markup, output));
+        when(page.getOut()).thenReturn(new MockJspWriter(output));
+        var tag = new DemographicPhonePostback();
+        tag.setJspContext(page);
+        try (var csrf = mockStatic(CsrfGuard.class)) {
+            var guard = mock(CsrfGuard.class);
+            csrf.when(CsrfGuard::getInstance).thenReturn(guard);
+            when(guard.getTokenName()).thenReturn("csrf");
+            tag.doTag();
+        }
+
+        verify(page).include("/WEB-INF/jsp/demographic/" + editor + ".jsp", false);
+        verify(page).popBody();
+        var doc = Jsoup.parse(output.toString());
+        assertThat(doc.selectFirst("form").id()).isEqualTo(id);
+        assertThat(doc.selectFirst("[name=phone]").val()).isEqualTo(submitted);
+        assertThat(doc.selectFirst("[name=csrf]").val()).isEqualTo("fresh");
+        assertThat(doc.selectFirst("[role=alert]").text()).isEqualTo("<script>message</script>");
+        assertThat(doc.select("img,script")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepServerOwnedAndSensitiveControlsAsRendered_onARefusal() {
+        String html = """
+                <form id="adddemographic"><input name="displayId" readonly value="rendered">
+                <input name="demographic_no" value="31"><input type="hidden" name="demographicVersion" value="original">
+                <input type="hidden" name="carlosFormSubmission" value="claim">
+                <input type="hidden" name="homePhoneBinding" value="lab">
+                <input type="password" name="credential"><input type="file" name="upload">
+                <input type="hidden" name="tokenName" value="fresh-token"></form>
+                """;
+        var request = new MockHttpServletRequest();
+        for (String name : new String[]{"displayId", "demographic_no", "demographicVersion", "carlosFormSubmission",
+                "homePhoneBinding", "credential", "upload", "tokenName"}) request.setParameter(name, "alternate");
+        String restored = DemographicPhonePostback.restore(html, request, "adddemographic", "tokenName", Map.of());
+        assertThat(restored).isEqualTo(html);
+    }
+
+    @Test
+    void shouldRestoreOnlyTheRenderedPatientControls_whenTheRequestCarriesMarkupAndOtherFormParameters() {
+        String html = """
+                <html><body><script>const unchanged = '</html>';</script><form id="elsewhere">
+                <input name="city" value="elsewhere"></form><form id="updatedelete" autocomplete="off">
+                <input name="city" value="stored"><input name="phone"><textarea name="phoneComment">stored</textarea>
+                <input type="hidden" name="CSRF-TOKEN" value="fresh"><input name="phone2" value="kept" disabled>
+                <input type="hidden" name="foreignVersion" value="rendered"><select name="province"><option selected>BC</option><option>ON</option></select>
+                <input type="checkbox" name="newsletter" checked><div id="editDemographic" style="display:none"></div>
+                </form></body></html>
+                """;
+        var request = new MockHttpServletRequest();
+        request.setParameter("city", "new city");
+        request.setParameter("province", "ON");
+        request.setParameter("phone", "\"><img src=x>");
+        request.setParameter("phone2", "changed");
+        request.setParameter("phoneComment", "</textarea><script>bad()</script>");
+        request.setParameter("CSRF-TOKEN", "posted");
+        request.setParameter("foreignName", "foreign");
+        request.setParameter("foreignVersion", "posted");
+        String restored = DemographicPhonePostback.restore(html, request, "updatedelete", "CSRF-TOKEN",
+                Map.of("phone", "Please correct this <number>"));
+        var page = Jsoup.parse(restored);
+        assertThat(page.selectFirst("#updatedelete [name=city]").val()).isEqualTo("new city");
+        assertThat(page.selectFirst("#elsewhere [name=city]").val()).isEqualTo("elsewhere");
+        assertThat(page.selectFirst("[name=phone]").val()).isEqualTo(request.getParameter("phone"));
+        assertThat(page.selectFirst("[name=phoneComment]").val()).isEqualTo(request.getParameter("phoneComment"));
+        assertThat(page.selectFirst("[name=phone2]").val()).isEqualTo("kept");
+        assertThat(page.selectFirst("[name=foreignVersion]").val()).isEqualTo("rendered");
+        assertThat(page.selectFirst("[name=CSRF-TOKEN]").val()).isEqualTo("fresh");
+        assertThat(page.selectFirst("[role=alert]").text()).isEqualTo("Please correct this <number>");
+        assertThat(page.select("[name=province] option[selected]").eachText()).containsExactly("ON");
+        assertThat(page.selectFirst("[name=newsletter]").hasAttr("checked")).isFalse();
+        assertThat(page.selectFirst("#editDemographic").attr("style")).contains("display:table");
+        assertThat(page.select("img,[name=foreignName]")).isEmpty();
+        assertThat(page.select("script")).hasSize(1);
+        assertThat(restored).contains("<script>const unchanged = '</html>';</script>");
+    }
+    @Test
+    void shouldShowPreferenceConflict_nextToTheSubmittedChoice() {
+        String html = "<form id='updatedelete'><input type='checkbox' name='workPreferred'></form>";
+        var request = new MockHttpServletRequest();
+        request.setParameter("workPreferred", "on");
+        var restored = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "CSRF-TOKEN", Map.of("phone_preference", "Conflicting chart field")));
+        assertThat(restored.selectFirst("input[name=workPreferred]").attr("aria-invalid")).isEqualTo("true");
+        assertThat(restored.selectFirst("[role=alert]").text()).isEqualTo("Conflicting chart field");
+    }
+
+    @Test
+    void shouldRetainAnExistingPreference_whenAPartialOrOlderPostDidNotSubmitIt() {
+        String html = """
+                <form id="updatedelete"><input name="phone"><input type="checkbox" name="homePreferred" checked>
+                <input name="phone2"><input type="checkbox" name="workPreferred">
+                <input type="hidden" name="phonePreferenceControls" value="true"></form>
+                """;
+        var request = new MockHttpServletRequest();
+        request.setParameter("phone2", "oops");
+        for (boolean currentForm : java.util.List.of(false, true)) {
+            request.removeParameter("phone");
+            if (currentForm) request.setParameter("phonePreferenceControls", "true");
+            else request.setParameter("phone", "604-555-0123");
+            var doc = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                    "csrf", Map.of("phone2", "Invalid number")));
+            assertThat(doc.selectFirst("[name=homePreferred]").hasAttr("checked")).isTrue();
+        }
+        request.setParameter("phone", "604-555-0123");
+        var cleared = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "csrf", Map.of("phone2", "Invalid number")));
+        assertThat(cleared.selectFirst("[name=homePreferred]").hasAttr("checked")).isFalse();
+    }
+
+    @Test
+    void shouldShowThePreferenceConflict_whenAStarWasSubmittedWithoutATick() {
+        String html = """
+                <form id="updatedelete"><input name="phone"><input type="checkbox" name="homePreferred">
+                <input name="phone2"><input type="checkbox" name="workPreferred"></form>
+                """;
+        var request = new MockHttpServletRequest();
+        request.setParameter("phone2", "604-555-0123*");
+        var doc = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "csrf", Map.of("phone_preference", "Conflicting chart field")));
+        assertThat(doc.select("[role=alert]").eachText()).containsExactly("Conflicting chart field");
+        assertThat(doc.selectFirst("[name=phone2]").val()).isEqualTo("604-555-0123*");
+    }
+}

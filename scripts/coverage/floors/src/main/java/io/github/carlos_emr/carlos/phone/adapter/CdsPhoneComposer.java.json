@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 88.23529411764706,
+    "branches": 75.0,
+    "sourceBlob": "ee44b00090757f7b2b9ccb61b3e4f854d73c67f5"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

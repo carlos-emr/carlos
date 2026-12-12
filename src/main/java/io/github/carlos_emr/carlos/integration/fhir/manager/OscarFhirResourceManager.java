@@ -35,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.integration.fhir.model.Patient;
 import org.hl7.fhir.dstu3.model.Identifier;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -156,8 +157,9 @@ public class OscarFhirResourceManager {
 
         if (demographic != null) {
             requireStructuredProjectionSupported(demographic_no, "Demographics");
-            patient = new Patient(demographic, configurationManager);
-            LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getPatientByDemographicNumber", "Retrieved demographic " + demographic_no + " " + patient.toString());
+            patient = new Patient(demographic, configurationManager).applyPhoneExtras(
+                        SpringUtils.getBean(DemographicExtDao.class).getAllValuesForDemo(demographic.getDemographicNo()));
+            LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getPatientByDemographicNumber", "Retrieved demographic " + demographic_no);
         }
 
         return patient;
@@ -181,14 +183,15 @@ public class OscarFhirResourceManager {
             for (Demographic demographic : demographicList) {
                 requireStructuredProjectionSupported(demographic.getDemographicNo(), "Demographics");
             }
-            LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getPatientsByPHN", "Retrieved demographic hcn " + hcn + " " + demographicList.toString());
+            LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getPatientsByPHN", "Retrieved " + demographicList.size() + " demographics by health number");
 
             for (Demographic demographic : demographicList) {
 
                 if (patientList == null) {
                     patientList = new ArrayList<Patient>();
                 }
-                Patient patient = new Patient(demographic, configurationManager);
+                Patient patient = new Patient(demographic, configurationManager).applyPhoneExtras(
+                        SpringUtils.getBean(DemographicExtDao.class).getAllValuesForDemo(demographic.getDemographicNo()));
                 patientList.add(patient);
             }
         }

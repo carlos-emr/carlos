@@ -769,11 +769,24 @@ function eFormValidationBlocked() {
 	return true;
 }
 
+// The toolbar fax field can live outside the eForm it will be copied into.
+function checkEFormPhoneInputs() {
+    if (!window.carlosPhoneInput) return true;
+    const form = getEForm();
+    const fax = document.getElementById('remoteFaxNumber');
+    return (!form || window.carlosPhoneInput.check(form)) && (!fax || window.carlosPhoneInput.check(fax));
+}
+
 	/**
 	 * Triggers the eForm save/submit function
 	 */
 function remoteSave() {
-	if (window.__carlosEformSubmissionGuard.isSubmitting(getEForm())) return false;
+    if (window.__carlosEformSubmissionGuard.isSubmitting(getEForm())) return false;
+    if (!checkEFormPhoneInputs()) {
+        HideSpin();
+        clearWorkflowFlags();
+        return false;
+    }
 
 	try {
 		// Last line of defense for direct callers (the plain Save button): composite callers
@@ -1160,13 +1173,19 @@ function remoteFax() {
         return;
     }
     clearWorkflowFlags();
+    if (!checkEFormPhoneInputs()) return;
     // Resolve the recipient before declaring the fax intent, so a failure here cannot leave
     // faxEForm=true on the form for a later plain Save to ride into the fax workflow.
     const chosen = selectedEformFaxRecipient();
+    const answer = window.carlosPhoneInput?.read(chosen.fax, 'fax');
+    if (answer?.outcome === 'flagged') {
+        window.alert(window.carlosPhoneInput.messageText(answer));
+        return;
+    }
     setHiddenFormInput("faxAction", "faxEForm", "true");
     // Include empty overrides too: clearing a recipient must not resurrect a template's old number.
     setHiddenFormInput("recipient", "recipient", chosen.name);
-    setHiddenFormInput("recipientFaxNumber", "recipientFaxNumber", chosen.fax);
+    setHiddenFormInput("recipientFaxNumber", "recipientFaxNumber", answer?.shown ?? chosen.fax);
 
     remoteSave();
 }
@@ -1735,7 +1754,7 @@ function selectedEformFaxRecipient() {
     const name = document.getElementById('remoteFaxRecipient');
     // The edited number wins even when the name field is missing: falling through to the eForm's
     // own recipient would fax a number the clinician had replaced.
-    if (fax && fax.dataset.edited === 'true') return {name: name ? name.value.trim() : '', fax: fax.value.trim()};
+    if (fax && fax.dataset.edited === 'true') return {name: name ? name.value.trim() : '', fax: fax.value};
     const chosen = window.carlosEformFax ? window.carlosEformFax.recipient() : {name: '', fax: ''};
     if (name && name.dataset.edited === 'true') chosen.name = name.value.trim();
     return chosen;
@@ -1745,11 +1764,16 @@ function initializeFaxRecipient() {
     const fax = document.getElementById('remoteFaxNumber');
     const name = document.getElementById('remoteFaxRecipient');
     if (!fax) return;
+    let chosenOptionValue = '';
     // Edit tracking for the number does not depend on the name field: without it a replacement
     // number typed here was never marked edited, and Fax sent the eForm's own recipient instead.
     ['input', 'change'].forEach(event => {
         // Any number entered or chosen in the field itself replaces the pending cleared state.
-        fax.addEventListener(event, () => { fax.dataset.edited = 'true'; delete fax.dataset.cleared; });
+        fax.addEventListener(event, () => {
+            chosenOptionValue = '';
+            fax.dataset.edited = 'true';
+            delete fax.dataset.cleared;
+        });
     });
     // A number the clinician typed is theirs; one filled in from the directory, the eForm or the
     // list belongs to the recipient it was chosen for. Directory selection assigns both fields and
@@ -1759,10 +1783,13 @@ function initializeFaxRecipient() {
     // Everything below except the name handling also runs without a recipient-name field: the
     // displayed number must keep following the eForm's list and designer choices, because that
     // is where Fax sends when the number has not been edited here.
+    function setFaxValue(value) {
+        if (!window.carlosPhoneInput?.setValue(fax, value)) fax.value = value;
+    }
     function refresh() {
         if (fax.dataset.edited === 'true') return;
         const chosen = selectedEformFaxRecipient();
-        fax.value = chosen.fax;
+        setFaxValue(chosen.fax);
         // A number the clinician typed into the form's own other-fax field is theirs, like one
         // typed here, so editing the recipient name must keep it. Numbers from a list, the
         // designer or the directory stay tied to their recipient.
@@ -1787,13 +1814,14 @@ function initializeFaxRecipient() {
                 fromForm.add(item);
             });
         });
-        if (fax.dataset.edited === 'true') fromForm.value = fax.value;
+        fromForm.value = seen.has(chosenOptionValue) ? chosenOptionValue : '';
     }
     if (fromForm) fromForm.addEventListener('change', () => {
         const option = fromForm.options[fromForm.selectedIndex];
+        chosenOptionValue = option?.value || '';
         delete fax.dataset.cleared;
         if (option && option.value) {
-            fax.value = option.value;
+            setFaxValue(option.value);
             // A recipient chosen from the menu names itself, so it is no longer a typed name.
             if (name) { name.value = option.dataset.recipientName; delete name.dataset.edited; }
             fax.dataset.edited = 'true';
@@ -1821,7 +1849,8 @@ function initializeFaxRecipient() {
         // on the eForm itself can still fill the number for the newly typed recipient.
         name.addEventListener('input', event => {
             if (!event.isTrusted || fax.dataset.typed === 'true') return;
-            fax.value = '';
+            setFaxValue('');
+            chosenOptionValue = '';
             fax.dataset.edited = 'true';
             fax.dataset.cleared = 'true';
             if (fromForm) fromForm.value = '';
@@ -1834,6 +1863,7 @@ function initializeFaxRecipient() {
         if (event.isTrusted) {
             // The clinician chose a number on the eForm itself after a toolbar or directory choice:
             // the latest explicit choice wins. Programmatic copies (untrusted) never lift an override.
+            chosenOptionValue = '';
             delete fax.dataset.edited;
             delete fax.dataset.typed;
             delete fax.dataset.cleared;

@@ -493,7 +493,7 @@
                     </td>
                     <td class="patientStatus"><carlos:encode value='<%= demo.getPatientStatus() == null || demo.getPatientStatus().equals("") ? " " : demo.getPatientStatus() %>' context="html"/>
                     </td>
-                    <td class="phone"><carlos:encode value='<%= demo.getPhone() == null || demo.getPhone().equals("") ? " " : (demo.getPhone().length() == 10 ? (demo.getPhone().substring(0, 3) + "-" + demo.getPhone().substring(3)) : demo.getPhone()) %>' context="html"/>
+                    <td class="phone"><carlos:encode value='<%= demo.getPhone() == null || demo.getPhone().equals("") ? " " : demo.getPhone() %>' context="html"/>
                     </td>
                 </tr>
                 <%

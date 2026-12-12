@@ -33,6 +33,7 @@
 <%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.Map" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.UserPreference2Action" %>
@@ -155,11 +156,13 @@
 </head>
 
 <body style="font-family:sans-serif;margin:0px 5px 0px 5px">
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <c:if test="${not empty preferenceValidationError}">
     <div role="alert" class="error">${carlos:forHtmlContent(preferenceValidationError)}</div>
 </c:if>
 <form id="preferenceForm" action="<%=request.getContextPath()%>/provider/UserPreference" method="post"
       onSubmit="return validateForm();">
+    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
     <input type="hidden" name="method" value="saveGeneral"/>
     <div style="background-color:#CCCCFF;text-align:center;font-weight:bold;">
         <fmt:message key="provider.pref.title"/>
@@ -212,8 +215,8 @@
                         <td colspan="2"></td>
                     </tr>
                     <tr>
-                        <td><fmt:message key="provider.pref.general.fax"/>:</td>
-                        <td><input type="text"
+                        <td><label for="providerPreferenceFax"><fmt:message key="provider.pref.general.fax"/></label>:</td>
+                        <td><input data-carlos-phone="fax" type="text" id="providerPreferenceFax"
                                    size="25" <%=UserPreference2Action.getTextData(prefs, "pref." + UserProperty.FAX)%>/>
                         </td>
                     </tr>

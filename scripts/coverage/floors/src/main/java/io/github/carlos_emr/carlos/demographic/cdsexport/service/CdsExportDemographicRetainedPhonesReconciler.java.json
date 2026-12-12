@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.78531073446328,
+    "instructions": 94.87934078869924,
+    "branches": 77.85234899328859,
+    "sourceBlob": "704234676cfd778bf21c4097b000111c74763690"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

@@ -32,7 +32,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.HashMap;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import java.util.List;
 import java.util.Map;
 
@@ -187,17 +187,21 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2");
+        boolean contact = PhoneFields.isContactKey("property", name);
+        String hql = contact
+                ? "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id"
+                : "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2";
+        Query query = entityManager.createQuery(hql);
         query.setParameter(1, prov);
         query.setParameter(2, name);
 
         @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
-        if (list != null && list.size() > 0) {
-            UserProperty prop = list.get(0);
-            return prop;
-        } else
-            return null;
+        // Database collation can also return non-contact settings such as RXPHONE.
+        // Use the same exact key and oldest id as the bulk preferences display.
+        if (list == null || list.isEmpty()) return null;
+        return contact ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+                : list.getFirst();
     }
 
     public UserProperty getProp(String name) {
@@ -224,17 +228,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public Map<String, String> getProviderPropertiesAsMap(String providerNo) {
-        Map<String, String> map = new HashMap<String, String>();
-
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1");
-        query.setParameter(1, providerNo);
-
-        @SuppressWarnings("unchecked")
-        List<UserProperty> list = query.getResultList();
-        for (UserProperty p : list) {
-            map.put(p.getName(), p.getValue());
-        }
-        return map;
+        return UserProperty.displayedValues(getDemographicProperties(providerNo));
     }
 
     public void saveProperties(String providerNo, Map<String, String> props) {

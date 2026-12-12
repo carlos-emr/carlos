@@ -12,6 +12,14 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import org.mockito.Mockito;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -100,6 +108,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         @Override protected void doRollback(DefaultTransactionStatus status) { rollbacks++; }
     }
 
+    private final Map<String, String> fields = new HashMap<>();
+    private final DemographicExtDao extras = mock(DemographicExtDao.class);
     private MockHttpServletRequest request;
     /** The Name Used the next {@link #submit} sends; none when null. */
     private String nameUsed;
@@ -116,7 +126,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(DemographicDao.class, demographics);
         registerMock(DemographicCustDao.class, mock(DemographicCustDao.class));
-        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+        registerMock(DemographicExtDao.class, extras);
         registerMock(DemographicArchiveDao.class, mock(DemographicArchiveDao.class));
         registerMock(DemographicExtArchiveDao.class, mock(DemographicExtArchiveDao.class));
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
@@ -177,12 +187,89 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         if (token != null) {
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
+        fields.forEach(request::setParameter);
         response = new MockHttpServletResponse();
         return new DemographicAddRecord2Action().execute();
     }
 
     private String rendering() {
         return FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String phone) {
+        fields.put("phone", phone);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
+                .isEqualTo("+16045550123" + (phone.endsWith("22") ? ";ext=22" : ""));
+    }
+
+    @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
+        String token = rendering();
+        fields.put("phone", "6045550123");
+        fields.put("demo_cell", "604-555-0124 (mom)");
+        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        assertThat(request.getParameter("demo_cell")).isEqualTo(fields.get("demo_cell"));
+        assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
+        Mockito.verifyNoInteractions(demographics, extras, consents);
+        fields.put("demo_cell", "");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+        fields.put("phone", "905-");
+        fields.put("hPhoneExt", "");
+        fields.put("wPhoneExt", "");
+        fields.put("demo_cell", "");
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEmpty();
+        verify(extras, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRefuseTheLabPrefix_whenItWouldBeEmptyAsAClinicDefault() {
+        fields.put("homePhoneBinding", "lab");
+        fields.put("phone", "604");
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "lab");
+        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        Mockito.verifyNoInteractions(demographics, extras, consents);
+        fields.put("phone", "6045550123");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldClearTheRenderedClinicPrefix_whenItDiffersFromCurrentSettings() {
+        fields.put("homePhoneBinding", "clinic:604");
+        fields.put("phone", "604");
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "clinic:604");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEmpty();
+    }
+
+    @Test
+    void shouldReleaseTheRegistrationClaim_whenAPhoneOriginalRollsBack() {
+        var originals = mock(PhoneOriginalDao.class);
+        registerMock(PhoneOriginalDao.class, originals);
+        doAnswer(inv -> {
+            assertThat(TransactionSynchronizationManager
+                    .isActualTransactionActive()).isTrue();
+            throw new IllegalStateException("archive unavailable");
+        }).doNothing().when(originals).save(any(), eq("321"));
+        String token = rendering();
+        fields.put("phone", "604=555-0123");
+        assertThatThrownBy(() -> submit(token, "FAKE")).isInstanceOf(IllegalStateException.class);
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        verify(originals, times(2)).save(any(), eq("321"));
     }
 
     @Test
@@ -211,7 +298,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
             assertThat(log.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage()).contains("patient 321 was registered");
+                assertThat(event.getMessage().getFormattedMessage()).contains("patient was registered").doesNotContain("321");
             });
         }
         // The patient row exists, so the reload shows it rather than registering a second patient.

@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.facility;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -181,6 +182,12 @@ public class FacilityManager2Action extends ActionSupport {
             facility = new Facility();
         }
 
+        var phones = new PhoneColumnForm(request, "Facility", null);
+        phones.add("contactPhone", "facility.contactPhone", "appointment.addappointment.msgPhone",
+                facility.getContactPhone(), facility::setContactPhone, () -> facility.contactPhoneAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+
         facility.setName(dto.getName());
         facility.setDescription(dto.getDescription());
         if (dto.getContactName() != null) {
@@ -188,9 +195,6 @@ public class FacilityManager2Action extends ActionSupport {
         }
         if (dto.getContactEmail() != null) {
             facility.setContactEmail(dto.getContactEmail());
-        }
-        if (dto.getContactPhone() != null) {
-            facility.setContactPhone(dto.getContactPhone());
         }
         facility.setOrgId(dto.getOrgId());
         facility.setSectorId(dto.getSectorId());
@@ -203,8 +207,10 @@ public class FacilityManager2Action extends ActionSupport {
         }
         facility.setEnableDigitalSignatures(WebUtils.isChecked(request, "facility.enableDigitalSignatures"));
 
-        if (!isUpdate) facilityDao.persist(facility);
-        else facilityDao.merge(facility);
+        phones.save(checked, () -> {
+            if (isUpdate) facilityDao.merge(facility);
+            else facilityDao.persist(facility);
+        }, facility::getId);
 
         // if we just updated our current facility, refresh local cached data in the session / thread local variable
         if (loggedInInfo.getCurrentFacility() != null

@@ -233,6 +233,7 @@ Ontario, Canada
     <head>
         <fmt:message key="appointment.type.reason.length.error" var="typeReasonLengthError"/>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/appointmentTypeReason.js"></script>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js"></script>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
         <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -989,13 +990,9 @@ Ontario, Canada
                     document.getElementById("search_mode").value = "search_hin";
                 }
 
-                //phone xxx-xxx-xxxx with varying delimiters
-                const rePhone = /^\d{3}[-\s.]\d{3}[-\s.]\d{4}$/;
-                if (rePhone.exec(keyVal)) {
-                    const area = keyVal.substring(0, 3);
-                    const p1 = keyVal.substring(4, 7);
-                    const p2 = keyVal.substring(8);
-                    const phone = area + "-" + p1 + "-" + p2;
+                // Unseparated nine- and ten-digit terms are health numbers in this search.
+                const phone = window.carlosPhoneInput?.searchTerm(keyVal);
+                if (!reHIN.test(keyVal) && phone) {
                     keyObj.value = phone;
                     document.getElementById("search_mode").value = "search_phone";
                 }

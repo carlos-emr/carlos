@@ -148,6 +148,13 @@ public class ContactDaoImpl extends AbstractDaoImpl<Contact> implements ContactD
                 where.append("c.lastName like ?1");
                 paramList.add(temp[0] + "%");
             }
+        } else if (PhoneSearchPredicate.isDirectoryPhone(validatedSearchMode)) {
+            String column = "c." + validatedSearchMode;
+            String digits = DemographicDaoImpl.phoneSearchDigits(keyword);
+            if (digits.isEmpty()) return List.of();
+            where.append('(').append(PhoneSearchPredicate.digits(column)).append(" like ?1 or ")
+                    .append(PhoneSearchPredicate.withoutNanpPrefix(column)).append(" like ?1)");
+            paramList.add(digits + "%");
         } else {
             where.append("c.").append(validatedSearchMode).append(" like ?1");
             paramList.add(keyword + "%");

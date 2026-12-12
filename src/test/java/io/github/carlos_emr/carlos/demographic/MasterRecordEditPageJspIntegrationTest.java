@@ -70,6 +70,7 @@ import java.util.Map;
 import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.FormElement;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -297,6 +298,21 @@ class MasterRecordEditPageJspIntegrationTest {
             assertInputValue(form, extension.getKey(), extension.getValue());
             assertInputValue(form, extension.getKey() + "Orig", extension.getValue());
         }
+        assertThat(form.select("label[for=patientNameUsed], label[for=patientPronouns]").eachAttr("for"))
+                .containsExactly("patientNameUsed", "patientPronouns");
+    }
+
+    @Test
+    void shouldSubmitTheSavedPhonePreference_andSupportExplicitClearing() throws Exception {
+        FormElement form = (FormElement) openMasterRecord().getElementById("updatedelete");
+        assertThat(form.select("input[type=checkbox][name$=Preferred]").eachAttr("name"))
+                .containsExactly("homePreferred", "workPreferred", "cellPreferred");
+        assertThat(form.formData()).filteredOn(field -> field.key().endsWith("Preferred"))
+                .extracting(org.jsoup.Connection.KeyVal::key).containsExactly("workPreferred");
+        form.selectFirst("input[name=workPreferred]").removeAttr("checked");
+        assertThat(form.formData()).noneMatch(field -> field.key().endsWith("Preferred"));
+        assertThat(form.formData()).anyMatch(field -> field.key().equals("phonePreferenceControls")
+                && field.value().equals("true"));
     }
 
     @Test
@@ -345,7 +361,7 @@ class MasterRecordEditPageJspIntegrationTest {
         Element view = html.getElementById("viewDemographics2");
 
         assertThat(infoTexts(view.getElementById("contactInformation")))
-                .contains(PHONE + " " + HOME_EXT, PHONE2 + " " + WORK_EXT, CELL, POSTAL, RESIDENTIAL_POSTAL);
+                .contains(PHONE + " " + HOME_EXT, PHONE2 + " " + WORK_EXT + " Preferred", CELL, POSTAL, RESIDENTIAL_POSTAL);
         assertThat(view.getElementById("healthInsurance").text()).contains(HIN, VER);
         // A roster code the bundle does not know shows as the stored code.
         assertThat(infoTexts(view.getElementById("clinicStatus")))
@@ -531,6 +547,7 @@ class MasterRecordEditPageJspIntegrationTest {
         extensions.put("hPhoneExt", HOME_EXT);
         extensions.put("wPhoneExt", WORK_EXT);
         extensions.put("demo_cell", CELL);
+        extensions.put("phone_preference", "work");
         extensions.put("cytolNum", CYTOLOGY);
         extensions.put("paper_chart_archived", "YES");
         extensions.put("paper_chart_archived_date", ARCHIVED_DATE);

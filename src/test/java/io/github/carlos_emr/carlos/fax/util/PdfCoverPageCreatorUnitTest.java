@@ -71,6 +71,25 @@ class PdfCoverPageCreatorUnitTest {
         assertThat(result).isNotNull().isNotEmpty();
     }
     @Test
+    void shouldShowExtensionOnCover_whenOnlyBaseDigitsAreDialled() throws Exception {
+        var number = io.github.carlos_emr.carlos.phone.PhoneNumber.fromStored("+14165550100;ext=22");
+        var recipient = FaxRecipient.typed("Synthetic recipient", number);
+        FaxAccount account = new FaxAccount();
+        account.setName("Synthetic sender");
+        account.setPhone("416-555-0101");
+        account.setFax("416-555-0102");
+        account.setSubText("");
+        account.setFaxNumberOwner("Synthetic sender");
+        account.setLetterheadName("Synthetic sender");
+        assertThat(recipient.getFax()).isEqualTo("4165550100");
+        byte[] bytes = new PdfCoverPageCreator("", 2, recipient, account).createCoverPage();
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("416-555-0100 ext. 22");
+        }
+    }
+
+    @Test
     void shouldPreserveUnicodeText_whenPrintingFaxCover() throws Exception {
         FaxRecipient recipient = new FaxRecipient();
         recipient.setName("Łukasz Żółć");

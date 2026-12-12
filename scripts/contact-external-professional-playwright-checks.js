@@ -83,7 +83,7 @@ async function workflow(s) {
     await search.locator('#addEditProfessionalForm').waitFor();
     await search.locator('[id="pcontact.lastName"]').fill(lastName);
     await search.locator('[id="pcontact.firstName"]').fill('External');
-    await search.locator('[id="pcontact.workPhone"]').fill('555-0100');
+    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0100');
     await search.locator('input[name="submitbtn"]').click();
     if (!search.isClosed()) await search.waitForEvent('close');
     assert(sql.value(contactRows()) === '1', 'The External Add did not create one external professional contact');
@@ -120,7 +120,7 @@ async function workflow(s) {
     await search.locator('#addEditProfessionalForm').waitFor();
     await search.locator('[id="pcontact.lastName"]').fill(lastName);
     await search.locator('[id="pcontact.firstName"]').fill('Retyped');
-    await search.locator('[id="pcontact.workPhone"]').fill('555-0102');
+    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0102');
     await pro('type', 2).selectOption('0');
     await search.locator('input[name="submitbtn"]').click();
     await expectValue(sql, `SELECT COUNT(*) FROM Contact WHERE type='ProfessionalContact'
@@ -146,7 +146,7 @@ async function workflow(s) {
     await search.locator('#addEditProfessionalForm').waitFor();
     await search.locator('[id="pcontact.lastName"]').fill(lastName);
     await search.locator('[id="pcontact.firstName"]').fill('Team');
-    await search.locator('[id="pcontact.workPhone"]').fill('555-0101');
+    await search.locator('[id="pcontact.workPhone"]').fill('613-555-0101');
     await search.locator('input[name="submitbtn"]').click();
     // The panel's popUpData hands the contact to its own AJAX save and the popup stays open; wait on the rows.
     await expectValue(sql, `SELECT COUNT(*) FROM professionalSpecialists WHERE lName=${sqlString(lastName)} AND fName='Team'`, '1',

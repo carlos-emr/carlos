@@ -79,8 +79,8 @@ public class FrmBCClientChartChecklistRecord extends FrmRecord {
                             .DateToString(date, _dateFormat));
                     props.setProperty("pg1_age", String.valueOf(UtilDateUtilities
                             .calcAge(date)));
-                    props.setProperty("c_phone", Misc.getString(rs, "phone") + "  "
-                            + Misc.getString(rs, "phone2"));
+                    props.setProperty("c_phone", patientPhone(rs, "phone") + "  "
+                            + patientPhone(rs, "phone2"));
                     props.setProperty("pg1_formDate", UtilDateUtilities
                             .DateToString(new Date(), _dateFormat));
                 }
@@ -106,8 +106,8 @@ public class FrmBCClientChartChecklistRecord extends FrmRecord {
                     props.setProperty("c_province_cur", Misc.getString(rs, "province"));
                     props.setProperty("c_postal_cur", Misc.getString(rs, "postal"));
                     props.setProperty("c_phn_cur", Misc.getString(rs, "hin"));
-                    props.setProperty("c_phone_cur", Misc.getString(rs, "phone") + "  "
-                            + Misc.getString(rs, "phone2"));
+                    props.setProperty("c_phone_cur", patientPhone(rs, "phone") + "  "
+                            + patientPhone(rs, "phone2"));
                 }
             }
         }

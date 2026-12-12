@@ -358,6 +358,18 @@ class BillingObecOutputApplyServiceUnitTest {
         return alert.codePointCount(0, alert.length());
     }
 
+    @Test
+    void shouldKeepNativePhoneColumns_whenACopiedPatientVersionIsUpdated() {
+        var patient = demographic(42, "ZZ");
+        org.springframework.test.util.ReflectionTestUtils.setField(patient, "phone", "(604) 555-0100");
+        org.springframework.test.util.ReflectionTestUtils.setField(patient, "phone2", null);
+        applyWithAlert(new DemographicCust(), patient);
+        var saved = org.mockito.ArgumentCaptor.forClass(Demographic.class);
+        verify(demographicManager).updateDemographic(eq(loggedInInfo), saved.capture());
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(saved.getValue(), "phone")).isEqualTo("(604) 555-0100");
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(saved.getValue(), "phone2")).isNull();
+    }
+
     /**
      * The version code the apply asked the manager to store. The apply updates from a copy, so that
      * the manager archives the stored row with the code being invalidated (#5298).

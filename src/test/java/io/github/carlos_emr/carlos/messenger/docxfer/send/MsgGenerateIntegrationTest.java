@@ -102,6 +102,18 @@ public class MsgGenerateIntegrationTest {
     }
 
     @Test
+    void shouldKeepPhysicalMachineData_whenRenderingTheDisplayPhones() throws Exception {
+        String stored = "+14165550100;ext=02";
+        jdbc.update("UPDATE demographic SET phone = ?, phone2 = ? WHERE demographic_no = 101", stored, "call first");
+        Document document = new MsgGenerate().getDocument(101);
+        assertThat(value(document, "//table[@name='Demographic Info']/item/content/fld[@name='Phone']/@value"))
+                .isEqualTo("416-555-0100 ext. 02");
+        assertThat(value(document, "//table[@name='Demographic Info']/item/content/fld[@name='Phone2']/@value"))
+                .isEqualTo("call first");
+        assertThat(value(document, "//data/*[name()='demographic.phone']/text()")).isEqualTo(stored);
+    }
+
+    @Test
     void shouldExportOnlySelectedClinicalRows_whenPackagedDefinitionQueriesRealDatabase() throws Exception {
         String instruction = "FAKE <tag> & 'quoted' directions";
         jdbc.update("INSERT INTO drugs (demographic_no, provider_no, archived, rx_date, BN, special) "

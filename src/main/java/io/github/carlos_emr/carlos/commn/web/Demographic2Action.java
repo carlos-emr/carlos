@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 
@@ -242,23 +245,29 @@ public class Demographic2Action extends ActionSupport {
                     postal = archive.getPostal();
                 }
 
-                if (!Objects.equals(phone, archive.getPhone()) || !hPhoneExt.equals(nextHomeExtension)) {
+                if (!PhoneColumn.unchanged(phone, archive.getPhone(), PhoneFieldKind.PATIENT_PHONE)
+                        || !hPhoneExt.equals(nextHomeExtension)) {
                     //new home phone
-                    items.add(new DemographicHistoryItem(archive.getPhone() + extensionSuffix(extMap.get("hPhoneExt")), "phone", archive.getLastUpdateDate()));
+                    String shown = Objects.toString(PhoneColumn.historyValue(archive.getPhone()), "");
+                    items.add(new DemographicHistoryItem(shown + extensionSuffix(extMap.get("hPhoneExt")),
+                            "phone", archive.getLastUpdateDate()));
                     phone = archive.getPhone();
                     hPhoneExt = nextHomeExtension;
                 }
 
-                if (!Objects.equals(phone2, archive.getPhone2()) || !wPhoneExt.equals(nextWorkExtension)) {
+                if (!PhoneColumn.unchanged(phone2, archive.getPhone2(), PhoneFieldKind.PATIENT_PHONE)
+                        || !wPhoneExt.equals(nextWorkExtension)) {
                     //new work phone
-                    items.add(new DemographicHistoryItem(archive.getPhone2() + extensionSuffix(extMap.get("wPhoneExt")), "phone2", archive.getLastUpdateDate()));
+                    String shown = Objects.toString(PhoneColumn.historyValue(archive.getPhone2()), "");
+                    items.add(new DemographicHistoryItem(shown + extensionSuffix(extMap.get("wPhoneExt")),
+                            "phone2", archive.getLastUpdateDate()));
                     phone2 = archive.getPhone2();
                     wPhoneExt = nextWorkExtension;
                 }
 
-                if (!cell.equals(nextCell)) {
+                if (!PhoneColumn.unchanged(cell, nextCell, PhoneFieldKind.PATIENT_PHONE)) {
                     //new cell phone
-                    items.add(new DemographicHistoryItem(nextCell, "cell", archive.getLastUpdateDate()));
+                    items.add(new DemographicHistoryItem(PhoneColumn.historyValue(nextCell), "cell", archive.getLastUpdateDate()));
                     cell = nextCell;
                 }
 

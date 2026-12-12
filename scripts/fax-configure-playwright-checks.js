@@ -373,9 +373,8 @@ async function main({cancellation}={}) {
       assert(/10-digit fax number/.test(text), 'Missing 10-digit fax number hint');
       assert(/Leave the stars unchanged to keep the saved password/.test(text), 'Missing password mask hint');
 
-      // Middleware-era copy must not leak into the SRFax-only page.
-      const visibleMiddleware = await frame.locator('#middlewareFields').isVisible();
-      assert(!visibleMiddleware, 'Middleware relay fields are visible on the SRFax-only page');
+      const visibleMiddleware = await frame.locator('#middlewareFields, #faxUrl, #faxServiceUser, #faxServicePasswd, select[name="providerType"]').count();
+      assert(!visibleMiddleware, 'A retired provider control remains on Configure Fax');
       assert(!/Choose how to connect/.test(text), 'Stale "Choose how to connect" copy still rendered');
       assert(!/Required for both provider types/.test(text), 'Stale "both provider types" copy still rendered');
       assert(/connects directly to the SRFax API/.test(text), 'Missing direct-API note');

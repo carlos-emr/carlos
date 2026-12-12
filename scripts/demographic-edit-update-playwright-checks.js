@@ -79,7 +79,7 @@ const ROUND_TRIP_FIELDS = [
   { input: 'city', column: 'city', value: (marker) => `CITY-${marker}` },
   { input: 'postal', column: 'postal', value: () => 'X0X0X0' },
   // 555-01xx is the reserved fictional range, so this can never be a real number.
-  { input: 'phone', column: 'phone', value: () => '555-0142' },
+  { input: 'phone', column: 'phone', value: () => '613-555-0142', stored: '+16135550142' },
   { input: 'email', column: 'email', value: (marker) => `pw-${marker.toLowerCase()}@example.invalid` },
   // demographic.chart_no is varchar(10) (V1__baseline_schema.sql), so the full
   // marker does not fit. The last 8 digits of the timestamp still make a
@@ -282,7 +282,7 @@ async function main() {
     assert(after, 'The demographic row disappeared after the update');
     const stored = Object.fromEntries(columns.map((column, index) => [column, after[index]]));
 
-    const dropped = fields.filter((field) => stored[field.column] !== field.value(marker));
+    const dropped = fields.filter((field) => stored[field.column] !== (field.stored ?? field.value(marker)));
     assert(dropped.length === 0,
       `The form reported the record saved, but ${dropped.length} field(s) did not reach the database: `
       + `${dropped.map((field) => field.input).join(', ')}. `
