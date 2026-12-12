@@ -123,6 +123,24 @@ class FaxSchedulerStartupUnitTest extends CarlosUnitTestBase {
         verify(configurations).findAll(null, null);
     }
 
+    @Test void shouldLeaveSchedulerIdle_whenOnlyRetiredOrConflictingAccountsAreActive() {
+        blocked.set(false);
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("6045550111");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        retired.setActive(true);
+        FaxConfig shared = new FaxConfig();
+        shared.setFaxNumber(retired.getFaxNumber());
+        shared.setProviderType(FaxConfig.ProviderType.SRFAX);
+        shared.setActive(true);
+        when(configurations.findAll(null, null)).thenReturn(List.of(shared, retired));
+        job.initialize();
+        job.retryDeferredInitialization();
+        verify(configurations).findAll(null, null);
+        assertThat(job.isRunning()).isFalse();
+        assertThat(timers).hasValue(0);
+    }
+
     @Test void shouldKeepARealInactiveResultIdle_andPreserveExplicitAdminActivation() {
         blocked.set(false); when(configurations.findAll(null, null)).thenReturn(List.of());
         job.initialize(); job.retryDeferredInitialization();

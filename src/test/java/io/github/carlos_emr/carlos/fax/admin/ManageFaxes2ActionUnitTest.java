@@ -342,6 +342,32 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(longs = 123L)
+    void shouldRequireManualCancellation_whenLineIsRetired(Long remoteId) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        FaxJob job = waitingFaxJob(7, remoteId);
+        if (remoteId != null) job.setStatus(FaxJob.STATUS.SENT);
+        FaxConfig retired = activeSrfaxConfig();
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(job);
+        when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(retired);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "manually");
+            assertThat(job.getStatus()).isEqualTo(remoteId == null ? FaxJob.STATUS.WAITING : FaxJob.STATUS.SENT);
+            verifyNoInteractions(faxProviderClientFactory);
+            verify(faxJobDao, never()).merge(any());
+        }
+    }
+
     @Test
     @DisplayName("should cancel locally without a provider call when the job never reached the provider")
     void shouldCancelLocally_whenJobIdNullAndStatusWaiting() throws Exception {
