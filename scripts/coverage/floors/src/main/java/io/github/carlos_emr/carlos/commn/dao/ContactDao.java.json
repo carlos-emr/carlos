@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1a269727dc25e058845774f075d33fd392166899"
+  },
+  "evidenceSha256": "c92f44cc0d8018aa28425514ab5f9ee440f2d081546fbca896a65f352f11fa40"
+}
