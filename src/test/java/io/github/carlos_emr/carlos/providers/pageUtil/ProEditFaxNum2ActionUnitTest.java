@@ -226,6 +226,22 @@ class ProEditFaxNum2ActionUnitTest {
     }
 
     @Test
+    void shouldSkipAnEarlierUnrelatedKey_whenSelectingTheEditableFax() throws Exception {
+        Property unrelated = new Property("FAXNUMBER");
+        unrelated.setValue("legacy");
+        ReflectionTestUtils.setField(unrelated, "id", 1);
+        Property fax = new Property("faxnumber");
+        fax.setValue("416-555-0100");
+        ReflectionTestUtils.setField(fax, "id", 2);
+
+        Run result = run("POST", "416-555-0101", true, true, List.of(unrelated, fax));
+        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(fax.valueAsNumber().stored()).isEqualTo("+14165550101");
+        assertThat(unrelated.getValue()).isEqualTo("legacy");
+        verify(result.properties(), Mockito.never()).merge(unrelated);
+    }
+
+    @Test
     void shouldUpdateEveryEquivalentDuplicate_whenTheProviderChangesFax() throws Exception {
         Property first = new Property();
         first.setName("faxnumber");

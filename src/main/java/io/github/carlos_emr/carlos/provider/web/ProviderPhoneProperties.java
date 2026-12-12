@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.appointment.AppointmentCardContact;
 import io.github.carlos_emr.carlos.appointment.AppointmentCardContact.Field;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
@@ -61,6 +63,8 @@ public final class ProviderPhoneProperties {
     public void add(String key, String input, String posted, String defaultValue) {
         if (posted == null) return;
         UserProperty row = dao.getProp(provider, key);
+        // The bulk display map distinguishes contact keys from similarly named settings.
+        if (row != null && !key.equals(row.getName())) row = null;
         rows.put(key, row);
         keys.put(input, key);
         Field card = cardField(key);
@@ -115,18 +119,32 @@ public final class ProviderPhoneProperties {
                     row.setName(key);
                     row.setProviderNo(provider);
                     rows.put(key, row);
+                } else if ("faxnumber".equals(key)) {
+                    // The directory only offers providers whose fax rows agree. Keep matching
+                    // copies in sync, leaving different numbers untouched for manual review.
+                    for (UserProperty copy : dao.getAllProperties(key, List.of(provider))) {
+                        if (key.equals(copy.getName()) && provider.equals(copy.getProviderNo())
+                                && !java.util.Objects.equals(copy.getId(), row.getId())
+                                && PhoneColumn.unchanged(row.storedValue(), copy.storedValue(), PhoneFieldKind.FAX)) {
+                            saveRow(copy, value, result.serverFixes());
+                        }
+                    }
                 }
-                row.setValue(value);
-                dao.saveProp(row);
+                saveRow(row, value, result.serverFixes());
             });
-            for (PhoneOriginalRow fix : result.serverFixes()) {
-                UserProperty row = rows.get(fix.field());
-                String rowKey = row.getId().toString();
-                var original = new PhoneOriginalRow(null, fix.route(), fix.kind(), fix.table(), fix.field(),
-                        rowKey, fix.before(), row.storedValue(), fix.fix(), fix.detailJson());
-                SpringUtils.getBean(PhoneOriginalDao.class).save(List.of(original), rowKey);
-            }
         });
+    }
+
+    private void saveRow(UserProperty row, String value, List<PhoneOriginalRow> fixes) {
+        row.setValue(value);
+        dao.saveProp(row);
+        for (PhoneOriginalRow fix : fixes) {
+            if (!row.getName().equals(fix.field())) continue;
+            String rowKey = row.getId().toString();
+            var original = new PhoneOriginalRow(null, fix.route(), fix.kind(), fix.table(), fix.field(),
+                    rowKey, fix.before(), row.storedValue(), fix.fix(), fix.detailJson());
+            SpringUtils.getBean(PhoneOriginalDao.class).save(List.of(original), rowKey);
+        }
     }
 
     private void updateFallback(Field card, String value) {

@@ -187,7 +187,8 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
-        String hql = PhoneFields.isContactKey("property", name)
+        boolean contact = PhoneFields.isContactKey("property", name);
+        String hql = contact
                 ? "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id"
                 : "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2";
         Query query = entityManager.createQuery(hql);
@@ -196,11 +197,11 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
         @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
-        if (list != null && list.size() > 0) {
-            UserProperty prop = list.get(0);
-            return prop;
-        } else
-            return null;
+        // Database collation can also return non-contact settings such as RXPHONE.
+        // Use the same exact key and oldest id as the bulk preferences display.
+        if (list == null || list.isEmpty()) return null;
+        return contact ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+                : list.getFirst();
     }
 
     public UserProperty getProp(String name) {

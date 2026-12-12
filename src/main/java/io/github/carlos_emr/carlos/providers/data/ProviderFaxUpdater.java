@@ -93,6 +93,7 @@ public class ProviderFaxUpdater {
     /** The row the Rx fax editor shows, independent of the clinic's send-time default. */
     public Property firstProperty() {
         return dao.findByNameAndProvider(FAX_KEY, provider).stream()
+                .filter(row -> FAX_KEY.equals(row.getName()))
                 .min(Comparator.comparing(Property::getId)).orElse(null);
     }
 
