@@ -647,7 +647,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "r", null)).thenReturn(false);
         assertThatThrownBy(() -> scheduleManager.getAppointmentUpdatedPage(mockLoggedInInfo, new Date(0), 0, 1))
                 .isInstanceOf(SecurityException.class);
-        verifyNoInteractions(mockOscarAppointmentDao, mockPatientConsentManager);
+        verifyNoInteractions(mockOscarAppointmentDao, mockAppointmentArchiveDao);
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
