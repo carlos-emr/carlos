@@ -55,10 +55,15 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(514);
+        assertThat(catalogue.tables()).hasSize(521);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(461, 494);
+                .containsExactly(468, 501);
+        for (String table : Set.of("temporal_configuration", "temporal_run", "temporal_original",
+                "lab_temporal_report", "lab_temporal_event", "lab_temporal_attempt", "lab_measurement_time")) {
+            assertThat(catalogue.tables().get(table)).as(table)
+                    .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
         assertThat(catalogue.tables().get("labMeasurementFilingQueue"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         assertThat(catalogue.tables().get("eChart"))
