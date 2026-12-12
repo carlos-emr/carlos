@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dd3b1a35b687716b3015856100175ae4fcd6406e",
+  "comparisonSha256": "fbb04da86c0e3a4ea86b6f32bcd4d5b4f9e887404b27a8db86efa6fa821c7fad",
+  "baselineCommit": "7726f97f9a19471982cbba2593cb45bbd7e1635e",
+  "baselineSourceTree": "dd3b1a35b687716b3015856100175ae4fcd6406e",
+  "baselineReportSha256": "dfd0b2c072e98679dcd58ccdf2019acbf12d7c16d664d9850289084cb70834fa",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only sources changed for eForm chart action placeholder expansion are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 2762,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "28097f659573932376f980e28dfa90736323b248b0f8437f4639a5de88a634f8",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormAttachDocs2ActionIntegrationTest,LabAttachmentSourceDaoIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 71.1297071129707,
+      "instructions": 71.9085060757684,
+      "branches": 68.13725490196079,
+      "sourceBlob": "f64c3680b213d6ec2de20035f1844c8d9815307c"
+    }
+  }
+}
