@@ -160,12 +160,12 @@
     "tag": "1.4.1",
     "version": "1.4.1",
     "name": "carlos-ctl_1.4.1_all.deb",
-    "bytes": 427588,
-    "sha256": "b2a2a4c5aa0be3129f568d6b81a13bb3a1bfe5cb44ad3e51028f93e4167138a4",
+    "bytes": 427650,
+    "sha256": "6e747d748fe76ab358a20a0e0a8359ec4a93b43b16c8c9c6925f1a8910a8a8ed",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "934ad58333f1e20ff20762b24b00a2f42fc7027e"
+    "sourceCommit": "3a4334e14aa16017dd9b007d5d282cd0058257fb"
   },
   "candidateCliEvidence": {
-    "scope": "Companion pull request 52, CI run 48924131755, Debian job 150470333448, produced this 1.4.1 candidate in the pinned build image. The downloaded archive matched GitHub artifact 16595420183 and its SHA-256. The package control identity and installed recovery modules match the reviewed commit. Package-level OSCAR 19 resume qualification is a separate gate."
+    "scope": "Companion PR 52 CI run 48929053773, Debian job 150486542855, built this 1.4.1 candidate. The downloaded ZIP matched GitHub artifact 16596853386 and its digest. The package identity and installed recovery modules match the signed source. The installed Beta 10 resume qualification is a separate check."
   }
 }
