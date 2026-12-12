@@ -50,7 +50,7 @@ record MobileProof(String thumbprint, String replayKey) {
             var jwt = SignedJWT.parse(raw);
             var header = jwt.getHeader();
             if (!JWSAlgorithm.ES256.equals(header.getAlgorithm()) || header.getType() == null
-                    || !"dpop+jwt".equalsIgnoreCase(header.getType().toString())
+                    || !header.getType().toString().matches("(?i:dpop[+]jwt)")
                     || !(header.getJWK() instanceof ECKey key) || key.isPrivate()
                     || !Curve.P_256.equals(key.getCurve()) || !jwt.verify(new ECDSAVerifier(key))) {
                 throw invalid(token);

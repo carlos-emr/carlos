@@ -1,0 +1,54 @@
+# Reproducing the server pilot
+
+Use an isolated, disposable clinic with synthetic records. The browser check enrols a key, withdraws a device and **disables the entire test client**, removing every assignment for that client. Never point it at a real clinic. The test server and callback must both be on loopback. The callback listens only on 127.0.0.1 and does not log requests.
+
+## Set up the fixture
+
+1. Build the release baseline and candidate with JDK 25. Use a separate empty MariaDB database with 32 KiB pages and utf8mb4_general_ci for each province. Run the common and provincial migrations. For upgrade coverage, migrate through the release baseline before applying the candidate. Validate and migrate a second time. Compare the schema with the matching contract. Do not run the fixture against the database used to calculate a fresh schema.
+2. In the disposable copy only, provision the synthetic staff login `mobilepilot` on the seeded Security ID 128 and provider 999998. Give the account the required staff, scheduling, demographic and administrative rights. Configure an active membership in facility 1. Use standard CARLOS credential hashing, complete password setup and register a synthetic authenticator through the normal staff workflow. Supply a private file containing the synthetic password, PIN and base32 authenticator secret on separate lines. Keep it outside the checkout. Disable any real outbound integrations.
+3. Run [fixture.sql](fixture.sql) with the MariaDB client. It checks the expected starting database and adds a second facility, two synthetic patients, 99 catalogue entries and 86 appointments. For a different server calendar day set the SQL session variable `@clinic_today` to the Toronto date before sourcing the fixture. Do not cross midnight during a run.
+4. Apply the [operator example](../../mobile-oauth.md), including the program rule and example status mapping. Set all three switches and chart-number approval to true for this fixture. Use the external loopback URL for the issuer and `https://localhost:9444/callback` for the sole redirect. Start the WAR, enabling discovery through the trusted proxy. For a packaged clinic, confirm that nginx and the Tomcat connector agree on the exposed HTTPS port. Restrict any Docker-published port to loopback.
+5. Provide an isolated localhost TLS certificate with a localhost subject alternative name and the corresponding private key as `test.pem` and `test.key`. Keep both out of evidence. Set `MOBILE_TEST_CA_FILE` to the CA certificate for the clinic when it differs from the receiver certificate. The concurrent HTTPS exchanges verify the chain and hostname. Playwright accepts the lab's self-signed browser certificates.
+
+## Run
+
+Use Python 3.11 or newer with Playwright and cryptography, plus a local Chromium executable. Set `BASE_URL`, `MOBILE_TEST_CHROMIUM`, `MOBILE_TEST_CREDENTIALS` and `MOBILE_TEST_TLS_DIR`. The example runs in the checkout root. Use a new output directory per profile and invocation.
+
+```sh
+export CARLOS_DISPOSABLE_HOST=true
+export CARLOS_SUITE_PROVINCE=ON
+export BASE_URL=https://localhost:19443/carlos
+out=$(mktemp -d)
+python3 scripts/ci/run-installed-mobile.py --profile "$CARLOS_SUITE_PROVINCE" --output "$out/mobile-result.json"
+```
+
+Repeat for BC on a separate BC clinic. The release matrix entry is `installed-mobile`. Require a zero exit status and both JSON files from the current run. The command refuses optimized Python and mismatched profiles. A missing result, timeout or skipped run is missing evidence. Never upload browser storage, raw HTTP dumps, SQL logs, login files, callback queries, private keys or recordings.
+
+For the persistence test use an **empty, disposable** local MariaDB schema whose name matches `mobile_test_[0-9]+`. Set `MOBILE_TEST_USER` and `MOBILE_TEST_PASSWORD` privately in the process environment. The test executes the migration twice, then exercises concurrent exchange, rehydration, withdrawal, rollback and audit redelivery. Without the URL the normal test suite uses H2 in MariaDB mode.
+
+```sh
+mvn -B -ntp test -Dtest=MobilePersistenceIntegrationTest \
+  -Dmobile.test.url=jdbc:mariadb://127.0.0.1:3306/mobile_test_7217
+python3 scripts/ci/release_verification.py validate-plan
+python3 scripts/schema-contract.py --verify-files --verify-war target/carlos-*.war
+```
+
+## What to check
+
+| Assertion | Required observation |
+| --- | --- |
+| metadata | The external discovery path returns the configured issuer, code and token endpoints and issuer response support. |
+| mfa-and-consent | Staff enrolment and fresh login complete through MFA. Approval requires a prompt. An unregistered redirect fails locally. |
+| single-use-code | Two independent HTTPS POSTs race on one code. Exactly one returns 200 and one returns 400. |
+| exchange-and-proof | Missing proof, wrong verifier, unbound bearer, browser-only access and reused proof are rejected. The profile contains only the documented keys. |
+| authorized-clinical-pages | The schedule and history return the expected authorized visits across the 25/1 page boundary. Other facilities, providers and excluded statuses stay hidden. Outages differ from an empty day. |
+| logout-and-session | Logout returns 204. Reuse returns 401 while browser administration remains available. |
+| denial-and-issuer | Denial returns the exact state and issuer with access_denied. |
+| scope-narrowing | Profile-only access cannot read a schedule. Removing basic access removes names and cards. Removing history access leaves the approved card only. |
+| withdrawal | The last narrowed token works immediately before device withdrawal and fails immediately after. Re-enrolment and client-wide withdrawal both work. |
+
+## Supply chain and compatibility
+
+The [CycloneDX inventory](cyclonedx.json) covers the runtime dependency tree. The [tree diff](dependency-tree.diff) shows eight additions. The two Spring Security OAuth modules reuse 7.1.3, matching the release. They bring Spring Security web, OAuth core and JOSE, Nimbus JOSE JWT 10.9.1, and Jackson 3 core and databind 3.1.7. The added libraries use Apache-2.0. The Maven lock records SHA-512 values. No previous lock entry was replaced. The WAR keeps Jackson 2 for the existing web API. The standalone Flyway runner selects the com.fasterxml.jackson family explicitly to keep the two generations separate.
+
+The API is off by default. Retain the existing Ontario OAuth 1.0a verification and run the legacy release suite. A passing mobile suite alone does not establish compatibility for other protocols or an older binary. The database requires additive forward migration. Keep the release branch exception and any unverified release checks open in the PR.

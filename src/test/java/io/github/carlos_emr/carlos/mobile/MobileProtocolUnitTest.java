@@ -38,6 +38,16 @@ class MobileProtocolUnitTest {
     }
 
     @Test
+    void shouldRecognizeOnlyFormMediaTypes_whenContentTypeHasParameters() {
+        assertThat(MobileProtocol.formEncoded("application/x-www-form-urlencoded")).isTrue();
+        assertThat(MobileProtocol.formEncoded("Application/X-Www-Form-Urlencoded; charset=UTF-8")).isTrue();
+        assertThat(MobileProtocol.formEncoded(null)).isFalse();
+        assertThat(MobileProtocol.formEncoded(";")).isFalse();
+        assertThat(MobileProtocol.formEncoded("text/plain")).isFalse();
+        assertThat(MobileProtocol.formEncoded("applıcation/x-www-form-urlencoded")).isFalse();
+    }
+
+    @Test
     void shouldStayUnavailable_whenNoMobileConfigurationExists() throws Exception {
         assertThat(invoke("/mobile/v1/capabilities").getStatus()).isEqualTo(404);
         properties.setProperty("mobile.enabled", "true");

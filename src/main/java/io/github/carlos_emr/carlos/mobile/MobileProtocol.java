@@ -131,8 +131,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         }
         if (post && "/oauth2/token".equals(path)) {
             if (req.getHeader("Authorization") != null || req.getQueryString() != null
-                    || req.getContentType() == null
-                    || !"application/x-www-form-urlencoded".equalsIgnoreCase(req.getContentType().split(";")[0])) {
+                    || !formEncoded(header(req, "Content-Type"))) {
                 throw new MobileError(400, "invalid_request");
             }
             var proof = MobileProof.verify(header(req, "DPoP"), "POST", config.issuer() + path, null, Instant.now());
@@ -180,6 +179,11 @@ public class MobileProtocol extends OncePerRequestFilter {
             return clinical.read(access, config, "history", parts[4], params(req, Set.of("cursor")), req.getLocale());
         }
         throw new MobileError(404, "not_found");
+    }
+
+    static boolean formEncoded(String type) {
+        // Media types are ASCII tokens. Keep an empty type for malformed parameter-only values.
+        return type != null && type.split(";", 2)[0].trim().matches("(?i:application/x-www-form-urlencoded)");
     }
 
     private static String header(HttpServletRequest req, String name) {
