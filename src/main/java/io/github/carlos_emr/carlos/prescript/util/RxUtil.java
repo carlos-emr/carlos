@@ -39,7 +39,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -158,25 +157,18 @@ public class RxUtil {
     private static final BigDecimal MAX_UNITS_PER_DOSE = BigDecimal.valueOf(20);
     private static final Pattern CONCENTRATION_SEPARATOR = Pattern.compile("(?:/|per\\b)\\s*", Pattern.CASE_INSENSITIVE);
     /**
-     * The tail of a written daily count: "x daily", "times a day", "times per day", "x/day". The
-     * optional separator carries its own trailing spaces, so no two space runs are adjacent (a
-     * run of spaces then has one parse and the pattern stays linear).
+     * Read the entire schedule before trying "daily" or "weekly" alone. The number belongs to
+     * the schedule only with an explicit count word or multiplier ("take 2 daily" is a dose).
      */
-    private static final String TIMES_A_DAY = "\\s*(?:x|times?)\\s*(?:(?:/|per|a)\\s*)?(?:daily|day)(?![a-z])";
+    private static final Pattern COUNTED_FREQUENCY = Pattern.compile(
+            "(?i)(?:^|\\s)(?:(once|twice|thrice)|([1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)\\s*+(?:x|times?))"
+                    + "\\s*+(?:(?:/|per|a)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])");
     /**
-     * Daily counts written out, one pattern per code so that "3 times daily" is TID rather than the
-     * "daily" it ends with: "3 times daily", "2x a day", "4 times per day", "3x/day", "once a day",
-     * "twice a day". Matched before the plain "daily" patterns.
+     * Keep the decimal and unit together, including compact "x1.5w". Never restart in the middle
+     * of a decimal, fraction or frequency code such as Q2Week.
      */
-    private static final String[] TIMES_A_DAY_PHRASES = {
-            "(?:^|\\s)(?i)(?:once\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:1|one)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:twice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:2|two)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:thrice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:3|three)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:4|four)" + TIMES_A_DAY};
-    /** The count word or figure that opens a written daily count, with the day word it ends with. */
-    private static final Pattern DAILY_COUNT_PHRASE = Pattern.compile(
-            "^(once|one|twice|two|thrice|three|four|[1-4])(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
-            Pattern.CASE_INSENSITIVE);
+    private static final Pattern COURSE_DURATION = Pattern.compile(
+            "(?i)(?<![\\w.,/])x?([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\s*+(days?|weeks?|months?|mo|[dwm])(?![a-z/])");
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -454,53 +446,47 @@ public class RxUtil {
         return nDays;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    /** Number of administrations per day, or zero for an unsupported schedule. */
     public static Double findNPerDay(String frequency) {
-        frequency = Objects.toString(frequency, "").strip();
-        double nPerDay = 0d;
-        if (frequency.equalsIgnoreCase("od")) {
-            nPerDay = 1;
-        } else if (frequency.equalsIgnoreCase("bid")) {
-            nPerDay = 2;
-        } else if (frequency.equalsIgnoreCase("tid")) {
-            nPerDay = 3;
-        } else if (frequency.equalsIgnoreCase("qid")) {
-            nPerDay = 4;
-        } else if (frequency.equalsIgnoreCase("Q1H")) {
-            nPerDay = 24;
-        } else if (frequency.equalsIgnoreCase("Q2H")) {
-            nPerDay = 12;
-        } else if (frequency.equalsIgnoreCase("Q1-2H")) {
-            nPerDay = 24;
-        } else if (frequency.equalsIgnoreCase("Q3-4H")) {
-            nPerDay = 8;
-        } else if (frequency.equalsIgnoreCase("Q4H")) {
-            nPerDay = 6;
-        } else if (frequency.equalsIgnoreCase("Q4-6H")) {
-            nPerDay = 6;
-        } else if (frequency.equalsIgnoreCase("Q6H")) {
-            nPerDay = 4;
-        } else if (frequency.equalsIgnoreCase("Q8H")) {
-            nPerDay = 3;
-        } else if (frequency.equalsIgnoreCase("Q12H")) {
-            nPerDay = 2;
-        } else if (frequency.equalsIgnoreCase("QAM")) {
-            nPerDay = 1;
-        } else if (frequency.equalsIgnoreCase("QPM")) {
-            nPerDay = 1;
-        } else if (frequency.equalsIgnoreCase("QHS")) {
-            nPerDay = 1;
-        } else if (frequency.equalsIgnoreCase("Q1Week")) {
-            nPerDay = 0.14285714285714285;
-        } else if (frequency.equalsIgnoreCase("Q2Week")) {
-            nPerDay = 0.07142857142857142;
-        } else if (frequency.equalsIgnoreCase("Q1Month")) {
-            nPerDay = 0.03333333333333333;
-        } else if (frequency.equalsIgnoreCase("Q3Month")) {
-            nPerDay = 0.011111111111111112;
+        FrequencyRate rate = frequencyRate(frequency);
+        return (double) rate.count() / rate.days();
+    }
+
+    /** Keep a weekly or monthly count as an exact ratio until final rounding. */
+    private record FrequencyRate(int count, int days) {}
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Normalization of prescription frequency codes")
+    private static FrequencyRate frequencyRate(String frequency) {
+        String code = Objects.toString(frequency, "").strip();
+        Matcher counted = COUNTED_FREQUENCY.matcher(code);
+        if (counted.matches()) {
+            int count = counted.group(1) == null ? Integer.parseInt(convertWordToNumerical(counted.group(2)))
+                    : switch (counted.group(1).toLowerCase(Locale.ROOT)) {
+                        case "once" -> 1;
+                        case "twice" -> 2;
+                        default -> 3;
+                    };
+            return new FrequencyRate(count, switch (Character.toLowerCase(counted.group(3).charAt(0))) {
+                case 'w' -> 7;
+                case 'm' -> 30;
+                default -> 1;
+            });
         }
-        return nPerDay;
+        return switch (code.toUpperCase(Locale.ROOT)) {
+            case "OD", "QAM", "QPM", "QHS" -> new FrequencyRate(1, 1);
+            case "BID", "Q12H" -> new FrequencyRate(2, 1);
+            case "TID", "Q8H" -> new FrequencyRate(3, 1);
+            case "QID", "Q6H" -> new FrequencyRate(4, 1);
+            case "Q4H", "Q4-6H" -> new FrequencyRate(6, 1);
+            case "Q3-4H" -> new FrequencyRate(8, 1);
+            case "Q2H" -> new FrequencyRate(12, 1);
+            case "Q1H", "Q1-2H" -> new FrequencyRate(24, 1);
+            case "Q1WEEK" -> new FrequencyRate(1, 7);
+            case "Q2WEEK" -> new FrequencyRate(1, 14);
+            case "Q1MONTH" -> new FrequencyRate(1, 30);
+            case "Q3MONTH" -> new FrequencyRate(1, 90);
+            default -> new FrequencyRate(0, 1);
+        };
     }
 
     /**
@@ -635,7 +621,7 @@ public class RxUtil {
         if (!rx.isMitte()) {
             return false;
         }
-        if (rx.isDurationSpecifiedByUser() && (courseDays(rx) > 0 || rx.isFavoriteCourse() && rx.hasRecordedDuration())) {
+        if (rx.isDurationSpecifiedByUser() && (courseDays(rx).signum() > 0 || rx.isFavoriteCourse() && rx.hasRecordedDuration())) {
             return true;
         }
         rx.setDurationSpecifiedByUser(false);
@@ -674,9 +660,13 @@ public class RxUtil {
         return new ExactAmount(days.numerator().multiply(BigDecimal.valueOf(fills)), days.denominator()).ceilingUnits();
     }
 
-    private static long courseDays(RxPrescriptionData.Prescription rx) {
-        int duration = NumberUtils.toInt(rx.getDuration());
-        return duration * (long) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+    private static BigDecimal courseDays(RxPrescriptionData.Prescription rx) {
+        String duration = StringUtils.trimToEmpty(rx.getDuration());
+        if (!duration.matches("(?:[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)")) {
+            return BigDecimal.ZERO;
+        }
+        int daysPerUnit = (int) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+        return new BigDecimal(duration).multiply(BigDecimal.valueOf(daysPerUnit));
     }
 
     private static String mitteDurationUnit(RxPrescriptionData.Prescription rx) {
@@ -878,10 +868,10 @@ public class RxUtil {
                 rx.getSpecial(), sourceQuantity, sourceUnitName, rx.getRecordedRepeat()));
         // Historical rows have no explicit-course flag. A recorded course that differs from
         // the original time-based supply must survive renewal and subsequent quantity edits.
-        long recordedDays = courseDays(rx);
-        if (recordedDays > 0 && rx.isMitte()) {
+        BigDecimal recordedDays = courseDays(rx);
+        if (recordedDays.signum() > 0 && rx.isMitte()) {
             ExactAmount suppliedDays = mitteDurationInDays(rx, mitteDurationUnit(rx));
-            if (suppliedDays.denominator().multiply(BigDecimal.valueOf(recordedDays))
+            if (suppliedDays.denominator().multiply(recordedDays)
                     .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
                 rx.setDurationSpecifiedByUser(true);
             }
@@ -981,36 +971,13 @@ public class RxUtil {
                 || nDays == 0d || frequency == null) {
             return null;
         }
-        BigDecimal effectiveQuantity = quantity.multiply(doseDenominator);
-        BigDecimal unitsPerDurationUnit;
-        int intervalDays = periodicIntervalDays(frequency);
-        if (intervalDays > 0) {
-            unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nDays))
-                    .divide(BigDecimal.valueOf(intervalDays), MathContext.DECIMAL64);
-        } else {
-            double nPerDay = findNPerDay(frequency);
-            if (nPerDay == 0d) {
-                return null;
-            }
-            unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nPerDay))
-                    .multiply(BigDecimal.valueOf(nDays));
-        }
+        FrequencyRate rate = frequencyRate(frequency);
+        if (rate.count() == 0) return null;
+        BigDecimal effectiveQuantity = quantity.multiply(doseDenominator).multiply(BigDecimal.valueOf(rate.days()));
+        BigDecimal unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(rate.count())).multiply(BigDecimal.valueOf(nDays));
         return effectiveQuantity.divide(unitsPerDurationUnit, MathContext.DECIMAL64)
                 .setScale(6, RoundingMode.HALF_UP).setScale(0, RoundingMode.FLOOR)
                 .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
-    }
-
-    /** The interval in days of a weekly or monthly frequency code, or 0 for a frequency given per day. */
-    // FindSecBugs IMPROPER_UNICODE: normalization of internal frequency codes, not a security or authorization decision. See docs/static-analysis-workflows.md.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "normalization of internal frequency codes, not a security or authorization decision")
-    private static int periodicIntervalDays(String frequency) {
-        return switch (frequency.strip().toUpperCase(Locale.ROOT)) {
-            case "Q1WEEK" -> 7;
-            case "Q2WEEK" -> 14;
-            case "Q1MONTH" -> 30;
-            case "Q3MONTH" -> 90;
-            default -> 0;
-        };
     }
 
     private static void setEmptyValues(RxPrescriptionData.Prescription rx) {
@@ -1089,40 +1056,19 @@ public class RxUtil {
         return retVal;
     }
 
-    /**
-     * Removes frequency wording that names a day ("3x day", "3 times a day") before the duration
-     * scan, so that its "day" is not read as the duration unit.
-     */
-    private static String checkInstructionStr(String str, String frequencyPhrase) {
-        String retVal = str;
-        if (str.contains("3x day")) {
-            retVal = retVal.replace("3x day", "");
-        } else if (str.contains("4x day")) {
-            retVal = retVal.replace("4x day", "");
-        }
-        if (!frequencyPhrase.isEmpty() && DAILY_COUNT_PHRASE.matcher(frequencyPhrase).matches()) {
-            retVal = retVal.replace(frequencyPhrase, " ");
-        }
-        return retVal;
-    }
-
-    /**
-     * Maps a written daily count ("3 times daily", "twice a day", "4x/day") to its frequency code;
-     * any other phrase goes through the legacy synonym table.
-     */
-    // FindSecBugs IMPROPER_UNICODE: case folding of a parsed frequency word, not a security or authorization decision.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case folding of a parsed frequency word, not a security or authorization decision")
+    /** Preserve familiar codes and spell out counts that have no equivalent in the code table. */
     private static String frequencyCodeForPhrase(String phrase) {
-        Matcher count = DAILY_COUNT_PHRASE.matcher(phrase.trim());
-        if (count.matches()) {
-            return switch (count.group(1).toLowerCase(Locale.ROOT)) {
-                case "once", "one", "1" -> "OD";
-                case "twice", "two", "2" -> "BID";
-                case "thrice", "three", "3" -> "TID";
-                default -> "QID";
-            };
-        }
-        return changeToStandardFrequencyCode(phrase);
+        if (!COUNTED_FREQUENCY.matcher(phrase).matches()) return changeToStandardFrequencyCode(phrase);
+        FrequencyRate rate = frequencyRate(phrase);
+        if (rate.days() == 7) return rate.count() == 1 ? "Q1Week" : rate.count() + " times weekly";
+        if (rate.days() == 30) return rate.count() == 1 ? "Q1Month" : rate.count() + " times monthly";
+        return switch (rate.count()) {
+            case 1 -> "OD";
+            case 2 -> "BID";
+            case 3 -> "TID";
+            case 4 -> "QID";
+            default -> rate.count() + " times daily";
+        };
     }
 
     /**
@@ -1204,7 +1150,6 @@ public class RxUtil {
         String takeMaxMethod = "";
         String takeMin = "0";
         String takeMax = "0";
-        String durationSpec = "";
         int quantity = 0;
         int frequencyStart = -1;
         int frequencyEnd = -1;
@@ -1225,10 +1170,10 @@ public class RxUtil {
         }
 
         String[] routes = ROUTE_PATTERNS;
-        String[] frequences = {"\\s(?i)OD\\s", "\\s(?i)BID\\s", "\\s(?i)TID\\s", "\\s(?i)QID\\s", "\\s(?i)Q1H\\s", "\\s(?i)Q2H\\s", "\\s(?i)Q1-2H\\s", "\\s(?i)Q3-4H\\s", "\\s(?i)Q4H\\s", "\\s(?i)Q4-6H\\s", "\\s(?i)Q6H\\s", "\\s(?i)Q8H\\s", "\\s(?i)Q12H\\s", "\\s(?i)QAM\\s", "\\s(?i)QPM\\s", "\\s(?i)QHS\\s", "\\s(?i)Q1Week\\s", "\\s(?i)weekly\\s", "\\s(?i)Q2Week\\s", "\\s(?i)Q1Month\\s", "\\s(?i)Q3Month\\s", "\\s(?i)monthly\\s", "\\s(?i)once daily\\s", "\\s(?i)twice daily\\s", "\\s(?i)3x day\\s",
+        String[] frequences = {COUNTED_FREQUENCY.pattern(),
+                "\\s(?i)OD\\s", "\\s(?i)BID\\s", "\\s(?i)TID\\s", "\\s(?i)QID\\s", "\\s(?i)Q1H\\s", "\\s(?i)Q2H\\s", "\\s(?i)Q1-2H\\s", "\\s(?i)Q3-4H\\s", "\\s(?i)Q4H\\s", "\\s(?i)Q4-6H\\s", "\\s(?i)Q6H\\s", "\\s(?i)Q8H\\s", "\\s(?i)Q12H\\s", "\\s(?i)QAM\\s", "\\s(?i)QPM\\s", "\\s(?i)QHS\\s", "\\s(?i)Q1Week\\s", "\\s(?i)weekly\\s", "\\s(?i)Q2Week\\s", "\\s(?i)Q1Month\\s", "\\s(?i)Q3Month\\s", "\\s(?i)monthly\\s", "\\s(?i)once daily\\s", "\\s(?i)twice daily\\s", "\\s(?i)3x day\\s",
                 "\\s(?i)4x day\\s", "\\s(?i)3x daily\\s", "\\s(?i)4x daily\\s", "\\s(?i)OD$", "\\s(?i)BID$", "\\s(?i)TID$", "\\s(?i)QID$", "\\s(?i)Q1H$", "\\s(?i)Q2H$", "\\s(?i)Q1-2H$", "\\s(?i)Q3-4H$", "\\s(?i)Q4H$", "\\s(?i)Q4-6H$", "\\s(?i)Q6H$", "\\s(?i)Q8H$", "\\s(?i)Q12H$", "\\s(?i)QAM$", "\\s(?i)QPM$", "\\s(?i)QHS$", "\\s(?i)Q1Week$", "\\s(?i)weekly$", "\\s(?i)Q2Week$", "\\s(?i)Q1Month$", "\\s(?i)Q3Month$", "\\s(?i)monthly$", "\\s(?i)once daily$", "\\s(?i)twice daily$", "\\s(?i)3x day$",
                 "\\s(?i)4x day$", "\\s(?i)3x daily$", "\\s(?i)4x daily$",
-                TIMES_A_DAY_PHRASES[0], TIMES_A_DAY_PHRASES[1], TIMES_A_DAY_PHRASES[2], TIMES_A_DAY_PHRASES[3],
                 "\\s(?i)daily\\s", "\\s(?i)daily$", // put at last because if frequency is 'twice daily', it will first be detected as 'daily'
         };
         // A method word is a whole word ("intake" and "mistake" are not "take"; "Take1" still is).
@@ -1236,14 +1181,6 @@ public class RxUtil {
         // food" after the dose and frequency is advice, while "Amoxicillin 250 mg/5 mL: take 7.5 mL"
         // and "Please take 1 tab" open the dose although the method is not the first word.
         String[] methods = METHOD_PATTERNS;
-        // A duration unit ends at whitespace, punctuation or the end of the text ("x 7 days, take
-        // with food"), never inside a longer word ("daily", "months" against "m") and never before a
-        // slash: "w/" (with) and "d/c" (discontinue) are abbreviations, not a week or a day.
-        // A unit pattern starts only where a run of whitespace starts and takes the whole run at
-        // once, so a long run of spaces in the directions is scanned in linear time; a pattern that
-        // could start anywhere in the run backtracked over the rest of it at every position.
-        String[] durationUnits = {"(?<!\\s)\\s++(?i)days(?![a-z/])", "(?<!\\s)\\s++(?i)weeks(?![a-z/])", "(?<!\\s)\\s++(?i)months(?![a-z/])", "(?<!\\s)\\s++(?i)day(?![a-z/])", "(?<!\\s)\\s++(?i)week(?![a-z/])", "(?<!\\s)\\s++(?i)month(?![a-z/])", "(?<!\\s)\\s++(?i)d(?![a-z/])", "(?<!\\s)\\s++(?i)w(?![a-z/])", "(?<!\\s)\\s++(?i)m(?![a-z/])", "(?<!\\s)\\s++(?i)mo(?![a-z/])"};
-        String[] durUnits2 = {"\\s[0-9]+(?i)days(?![a-z/])", "\\s[0-9]+(?i)weeks(?![a-z/])", "\\s[0-9]+(?i)months(?![a-z/])", "\\s[0-9]+(?i)day(?![a-z/])", "\\s[0-9]+(?i)week(?![a-z/])", "\\s[0-9]+(?i)month(?![a-z/])", "\\s[0-9]+(?i)d(?![a-z/])", "\\s[0-9]+(?i)w(?![a-z/])", "\\s[0-9]+(?i)m(?![a-z/])", "\\s[0-9]+(?i)mo(?![a-z/])"};
 
         for (String s : routes) {
             Pattern p = Pattern.compile(s);
@@ -1356,7 +1293,7 @@ public class RxUtil {
 		if (!instructions.isEmpty()) {
             // The count of a written daily frequency ("3 times daily", "2x a day") belongs to the
             // frequency and is never read as the dose (review of #5077).
-            int dailyCountEnd = DAILY_COUNT_PHRASE.matcher(matchedFrequencyPhrase).matches() ? frequencyEnd : -1;
+            int dailyCountEnd = COUNTED_FREQUENCY.matcher(matchedFrequencyPhrase).matches() ? frequencyEnd : -1;
 			InstructionSegment instructionSegment = scanInstruction(instructions, methods, route, rx, frequencyStart,
                     dailyCountEnd);
             // A strength describes the product, not a count of its units: it becomes units per
@@ -1443,56 +1380,11 @@ public class RxUtil {
             takeMax = amountFrequency;
         }
 
-        //calculate the number of pills to have per frequency which is used to calculate the duration later on.
-        //from frequency code we can deduce a duration unit.
-        //check if a durationunit is already specified, if not, use that, if yes, check if they are equal, if not output an warning and use specified.
-        for (String s : durationUnits) {
-            // p(instructions);
-            // p(s);
-            String instructionToCheck = checkInstructionStr(instructions, matchedFrequencyPhrase);
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(instructionToCheck);
-
-            if (m.find()) {
-                // The number and its unit must come from one match: in "on alternate days x 10
-                // days" the first unit word carries no number, and cutting the text between the
-                // two matches threw when the number came after that first word.
-                // The number likewise starts where its digits start and takes them all at once.
-                // A unit word with no number before it ("M-F", "for several days") states no
-                // duration unit; the unit then follows the frequency, as when nothing is written.
-                Pattern p1 = Pattern.compile("(?<![0-9])([0-9]++)" + s);
-                Matcher m1 = p1.matcher(instructionToCheck);
-                if (m1.find()) {
-                    durationSpec = m1.group(1);
-                    duration = durationSpec;
-                    durationUnitSpec = instructionToCheck.substring(m1.end(1), m1.end()).trim();
-                    break;
-                }
-            }
-        }
-
-        //match the pattern when there is no space between number and durationUnit.
-        if (durationUnitSpec.equals("")) {
-            for (String s : durUnits2) {
-                String instructionToCheck = checkInstructionStr(instructions, matchedFrequencyPhrase);
-                Pattern p = Pattern.compile(s);
-                Matcher m = p.matcher(instructionToCheck);
-
-                if (m.find()) {
-                    p("FOUND");
-                    p("instructionToCheck=" + instructionToCheck);
-                    p(s);
-                    String str1 = instructionToCheck.substring(m.start(), m.end());
-                    //get numUnit out
-                    Pattern p1 = Pattern.compile("[0-9]+");
-                    Matcher m1 = p1.matcher(str1);
-                    if (m1.find()) {
-                        duration = str1.substring(m1.start(), m1.end());
-                        durationUnitSpec = (str1.substring(m1.end())).trim();
-                        break;
-                    }
-                }
-            }
+        Matcher course = COURSE_DURATION.matcher(instructions);
+        if (course.find()) {
+            duration = course.group(1);
+            if (duration.startsWith(".")) duration = "0" + duration;
+            durationUnitSpec = course.group(2);
         }
 
         // n/7, n/52 and n/12 state a duration in days, weeks or months. The shorthand is read only
@@ -1517,60 +1409,17 @@ public class RxUtil {
             }
         }
 
-        //if durationUnit is not specified, deduce it
-        if (durationUnitSpec.equals("")) {
-            //    p("here?? if");
-            String[] freq1 = {"\\s*(?i)OD\\s*", "\\s*(?i)BID\\s*", "\\s*(?i)TID\\s*", "\\s*(?i)QID\\s*", "\\s*(?i)Q1H\\s*", "\\s*(?i)Q2H\\s*", "\\s*(?i)Q1-2H\\s*", "\\s*(?i)Q3-4H\\s*", "\\s*(?i)Q4H\\s*", "\\s*(?i)Q4-6H\\s*", "\\s*(?i)Q6H\\s*", "\\s*(?i)Q8H\\s*", "\\s*(?i)Q12H\\s*", "\\s*(?i)QAM\\s*", "\\s*(?i)QPM\\s*", "\\s*(?i)QHS\\s*", "\\s*(?i)once daily\\s*", "\\s*(?i)twice daily\\s*", "\\s*(?i)3x day\\s*", "\\s*(?i)4x day\\s*", "\\s*(?i)3x daily\\s*", "\\s*(?i)4x daily\\s*", "\\s*(?i)daily\\s*"// put at last because if frequency is 'twice daily', it will first be detected as 'daily'
-            }; //QPM is once a day in the evening, qhs once a day at night.
-            String[] freq2 = {"\\s*(?i)Q1Week\\s*", "\\s*(?i)Q2Week\\s*"};
-            String[] freq3 = {"\\s*(?i)Q1Month\\s*", "\\s*(?i)Q3Month\\s*"};
-            boolean found = false;
-            for (String f1 : freq1) {
-                Pattern p = Pattern.compile(f1);
-                Matcher m = p.matcher(frequency);
-                // p(f1);
-                // p(frequency);
-                if (m.find()) {
-
-                    durationUnit = "D";
-                    found = true;
-                }
-            }
-
-            if (!found) {
-                for (String f2 : freq2) {
-                    Pattern p2 = Pattern.compile(f2);
-                    Matcher m2 = p2.matcher(frequency);
-                    if (m2.find()) {
-                        durationUnit = "W";
-                        found = true;
-                    }
-                }
-            }
-
-            if (!found) {
-                for (String f3 : freq3) {
-                    Pattern p3 = Pattern.compile(f3);
-                    Matcher m3 = p3.matcher(frequency);
-                    if (m3.find()) {
-                        durationUnit = "M";
-                        found = true;
-                    }
-                }
+        if (durationUnitSpec.isEmpty()) {
+            FrequencyRate rate = frequencyRate(frequency);
+            if (rate.count() > 0) {
+                durationUnit = switch (rate.days()) {
+                    case 7, 14 -> "W";
+                    case 30, 90 -> "M";
+                    default -> "D";
+                };
             }
         } else {
-
-            //D, W, M
-            if (durationUnitSpec.equalsIgnoreCase("week") || durationUnitSpec.equalsIgnoreCase("weeks") || durationUnitSpec.equalsIgnoreCase("w")) {
-
-                durationUnit = "W";
-            } else if (durationUnitSpec.equalsIgnoreCase("day") || durationUnitSpec.equalsIgnoreCase("days") || durationUnitSpec.equalsIgnoreCase("d")) {
-
-                durationUnit = "D";
-            } else if (durationUnitSpec.equalsIgnoreCase("month") || durationUnitSpec.equalsIgnoreCase("months") || durationUnitSpec.equalsIgnoreCase("m") || durationUnitSpec.equalsIgnoreCase("mo")) {
-
-                durationUnit = "M";
-            }
+            durationUnit = String.valueOf(Character.toUpperCase(durationUnitSpec.charAt(0)));
         }
 
         // Amounts stay as text (decimals, or fractions such as 5/6) until here, so a fraction
@@ -1684,7 +1533,7 @@ public class RxUtil {
             return false;
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
-        long totalDays = 0;
+        BigDecimal totalDays = BigDecimal.ZERO;
         DirectionAmounts firstDose = DirectionAmounts.UNAVAILABLE;
         String firstFrequency = "";
         String firstMethod = "";
@@ -1707,11 +1556,8 @@ public class RxUtil {
                     return false;
                 }
                 courseTotal = courseTotal.plus(segmentTotal);
-                // Clamped like the quantity: absurd segment durations must not wrap the course's
-                // day total into a negative duration.
-                long segmentDays = Math.min(Math.round(Double.parseDouble(rx.getDuration())
-                        * findNDays(rx.getDurationUnit())), Integer.MAX_VALUE);
-                totalDays = Math.min(totalDays + segmentDays, Integer.MAX_VALUE);
+                // Preserve fractional days across segments and cap the total like the quantity.
+                totalDays = totalDays.add(courseDays(rx)).min(BigDecimal.valueOf(Integer.MAX_VALUE));
                 // "prn" on any segment marks the course, as the whole-text scan did.
                 coursePrn |= rx.getPrn();
                 if (i == 0) {
@@ -1731,7 +1577,7 @@ public class RxUtil {
         rx.setMethod(firstMethod);
         rx.setRoute(firstRoute);
         rx.setPrn(coursePrn);
-        rx.setDuration(Long.toString(totalDays));
+        rx.setDuration(totalDays.stripTrailingZeros().toPlainString());
         rx.setDurationUnit("D");
         rx.setDurationSpecifiedByUser(true);
         rx.setQuantity(Integer.toString(courseTotal.ceilingUnits()));
@@ -1815,17 +1661,10 @@ public class RxUtil {
      * rounding. Periodic frequencies use exact day intervals.
      */
     private static ExactAmount exactDispenseTotal(ExactAmount maximumDose, String duration, String durationUnit, String frequency) {
+        FrequencyRate rate = frequencyRate(frequency);
         BigDecimal total = maximumDose.numerator().multiply(new BigDecimal(duration))
-                .multiply(BigDecimal.valueOf(findNDays(durationUnit)));
-        BigDecimal divisor = maximumDose.denominator();
-        // Use exact day intervals instead of the approximate daily frequency for
-        // weekly/monthly prescriptions, so an exact total does not round up twice.
-        int intervalDays = periodicIntervalDays(frequency);
-        if (intervalDays == 0) {
-            total = total.multiply(BigDecimal.valueOf(findNPerDay(frequency)));
-        } else {
-            divisor = divisor.multiply(BigDecimal.valueOf(intervalDays));
-        }
+                .multiply(BigDecimal.valueOf(findNDays(durationUnit))).multiply(BigDecimal.valueOf(rate.count()));
+        BigDecimal divisor = maximumDose.denominator().multiply(BigDecimal.valueOf(rate.days()));
         return new ExactAmount(total, divisor);
     }
 

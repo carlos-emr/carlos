@@ -1314,6 +1314,49 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @DisplayName("frequency phrases")
     class FrequencyPhrases {
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
+            "Take 1 tab twice a week for 4 weeks | 2 times weekly | 8",
+            "Take 1 tab BID x1.5w | BID | 21",
+            "Take 1 tab BID for .5 days | BID | 1",
+            "Take 1 tab five times a day x 2 days | 5 times daily | 10",
+            "Take 1 tab 2x weekly x 14 days | 2 times weekly | 4",
+            "Take 1/3 tab three times weekly x 7 days | 3 times weekly | 1",
+            "Take 1 tab 2 times per month x 3 months | 2 times monthly | 6",
+            "Take 2 weekly x 4 weeks | Q1Week | 8",
+            "Take 1 tab Q2Week x 4 weeks | Q2Week | 2",
+            "Take 1 tab BID x 1.2.5 days | BID | 0"
+        })
+        void shouldReadCountedPeriodsAndDecimalCourses(String directions, String frequency, String amount) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getQuantity()).isEqualTo(amount);
+        }
+
+        @Test
+        void shouldKeepExplicitDecimalCourse_whenDispenseIsTimeBased() {
+            var rx = stagedDispense("30 days");
+            rx.setDuration("1.5");
+            rx.setDurationUnit("W");
+            rx.setDurationSpecifiedByUser(true);
+            assertThat(RxUtil.applyMitteDuration(rx)).isTrue();
+            assertThat(rx.getDuration()).isEqualTo("1.5");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+        }
+
+        @Test
+        void shouldUseTheSameRate_whenCalculatingDurationFromQuantity() {
+            var rx = prescriptionWithSpecial("Take 1 tablet twice weekly");
+            rx.setQuantity("8");
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("4");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(RxUtil.wholeDurationUnits("8", 1f, rx.getFrequencyCode(), "D")).isEqualTo("28");
+            assertThat(RxUtil.findNPerDay(rx.getFrequencyCode())).isEqualTo(2d / 7d);
+        }
+
         @ParameterizedTest(name = "{0} is {1}")
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab 3 times daily x 7 days | TID | 21",
@@ -1485,6 +1528,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
+            "Take 2 tabs daily x 1.5 days then 1 tab daily x 1.5 days | 2 | 2 | OD | 3 | 5",
             "Take 3 tabs po daily x 3 days, then 2 tabs daily x 3 days, then 1 tab daily x 3 days | 3 | 3 | OD | 9 | 18",
             "Take 2 tabs BID x 5 days then 1 tab BID x 5 days | 2 | 2 | BID | 10 | 30",
             "Take 1 tab daily x 1 week then 1/2 tab daily x 1 week | 1 | 1 | OD | 14 | 11",
