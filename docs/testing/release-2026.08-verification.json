@@ -471,11 +471,11 @@
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcRemittanceDataSourceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillingRequestGuardsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyTeleplanFilesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchFilesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/export/BcPdfTemplatesUnitTest.java"
       ],
-      "implementation": "Extend native ON/BC qualification for all replaced raw-query consumers, using old-result fixtures as an independent oracle and the existing explicit transaction-boundary tests. Qualify the live BC generator through its transaction service, private durable file journal and shared database lock; retain native query, monetary, WCB and province-boundary checks. The unreachable legacy MSP copy and its validation-only tests are removed.",
+      "implementation": "Extend native ON/BC qualification for all replaced raw-query consumers, using old-result fixtures as an independent oracle and the existing explicit transaction-boundary tests. Qualify the live BC generator through its transaction service, private durable file journal and shared database lock; retain native query, monetary, WCB and province-boundary checks. Check the single BC writer on new and upgraded installations, including historical report access and sequence synchronization.",
       "cases": "Invoices, payment/refund signs, remittance overpunch and decimals, WCB fees, missing/null lookup rows, exact versus wildcard payee semantics, patient/provider restrictions, date bounds and ordering; extract log/status failure rollback; REQUIRES_NEW semantics; BC-only page refusal on ON.",
       "acceptance": "Amounts, claim state and visible rows match intended behavior without SQL coercion differences, lost precision or unauthorized cross-province access.",
       "requiredChecks": [
@@ -1895,6 +1895,94 @@
           "check": "java-native-bc-flyway",
           "cases": [
             {
+              "name": "shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver",
+              "container": ""
+            },
+            {
+              "name": "shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse",
+              "container": ""
+            },
+            {
+              "name": "shouldNotInferANewSubmissionFromAnotherExplanation_whenAnOlderLogWasPurged",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload",
+              "container": ""
+            },
+            {
+              "name": "shouldReadTheCommittedReceipt_whenASettledClaimIsImportedFromOverlappingSnapshots",
+              "container": ""
+            },
+            {
+              "name": "shouldRecoverFolioAndSequenceFromC02_whenOlderLegacyLogsLackMetadata",
+              "container": ""
+            },
+            {
+              "name": "shouldArchiveTheIncomingSequence_whenAClaimHasAnOlderRemittance",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackRenamedAdjustments_whenTheOriginalPayeeWasStoredOnlyOnTheSummary",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries",
+              "container": ""
+            },
+            {
+              "name": "shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments",
+              "container": ""
+            },
+            {
+              "name": "shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim",
+              "container": ""
+            },
+            {
+              "name": "shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention",
+              "container": ""
+            },
+            {
+              "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainSeparatePreEditExplanations_whenVendorTestRefusalsShareASequence",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived",
+              "container": ""
+            },
+            {
               "name": "shouldMatchPackagedSqlSettings_forApplicationConnections",
               "container": ""
             },
@@ -1927,7 +2015,7 @@
               "container": ""
             },
             {
-              "name": "shouldRetainExtractOhipAndStatusRestriction_withBoundDates",
+              "name": "shouldRefuseToMarkAnAlreadyBilledClaim_whenPublishingTwice",
               "container": ""
             },
             {
@@ -2930,152 +3018,11 @@
             }
           ]
         },
-        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest": {
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportMariaDbIntegrationTest": {
           "check": "java-native-bc-flyway",
           "cases": [
             {
-              "name": "shouldCommitCompleteFilesLogsAndStatuses_onceOnRetry",
-              "container": ""
-            },
-            {
-              "name": "shouldRollbackLogsAndStatuses_whenAllBatchNamesAreOccupied",
-              "container": ""
-            },
-            {
-              "name": "shouldReleaseDatabaseLock_afterGenerationFails",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuseConcurrentGeneration_fromAnotherEntryPoint",
-              "container": ""
-            },
-            {
-              "name": "shouldSeparateBillingGroups_whenAllProvidersAreGenerated",
-              "container": ""
-            },
-            {
-              "name": "shouldUseTheActualClaimIdAndAmount_forWcbExport",
-              "container": ""
-            },
-            {
-              "name": "shouldKeepWcbClaimsPending_whenTheFormAndClaimFeeCodesDisagree",
-              "container": ""
-            },
-            {
-              "name": "shouldNotTreatAnOlderFilenameAsCommitEvidence_whenNewExportRollsBack",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[1]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[2]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[3]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[4]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[5]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[6]"
-                },
-                {
-                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[7]"
-                }
-              ]
-            },
-            {
-              "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)[1]"
-                },
-                {
-                  "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)[2]"
-                }
-              ]
-            },
-            {
-              "name": "shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String)[1]"
-                },
-                {
-                  "name": "shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String)[2]"
-                },
-                {
-                  "name": "shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String)[3]"
-                }
-              ]
-            },
-            {
-              "name": "shouldReadTheSameProductionWcbLink_inBothExportEngines",
-              "container": ""
-            },
-            {
-              "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[1]"
-                },
-                {
-                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[2]"
-                },
-                {
-                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[3]"
-                }
-              ]
-            },
-            {
-              "name": "shouldListWcbLinkProblemsInSimulation_withoutAbortingThePreview",
-              "container": ""
-            },
-            {
-              "name": "shouldExportAnAdditionalWcbFee_fromTheClaimWithoutDuplicatingFormNotes",
-              "container": ""
-            },
-            {
-              "name": "shouldRetainLegacyInvoiceLinkedForms_whenNoClaimSideLinkWasStored",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuseAmbiguousLegacyForms_withoutChoosingOneOrMarkingTheClaim",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm",
-              "container": ""
-            },
-            {
-              "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven",
-              "container": ""
-            },
-            {
-              "name": "shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope",
-              "container": ""
-            },
-            {
-              "name": "shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope",
-              "container": ""
-            },
-            {
-              "name": "shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice",
+              "name": "shouldStartAtOne_whenThereIsNoPriorExportOrSequence",
               "container": ""
             },
             {
@@ -3083,11 +3030,15 @@
               "container": ""
             },
             {
-              "name": "shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired",
+              "name": "shouldExportAnAdditionalWcbFee_fromTheClaimWithoutDuplicatingFormNotes",
               "container": ""
             },
             {
-              "name": "shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner",
+              "name": "shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseConcurrentGeneration_fromAnotherEntryPoint",
               "container": ""
             },
             {
@@ -3095,7 +3046,173 @@
               "container": ""
             },
             {
+              "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldEncodeDecimalDollarsAsExactCents_andKeepTheActivityTotalConsistent(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String)[7]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstExport",
+              "container": ""
+            },
+            {
+              "name": "shouldListWcbLinkProblemsInSimulation_withoutAbortingThePreview",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackActivityLogsAndStatuses_whenPublicationFails",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepWcbClaimsPending_whenTheFormAndClaimFeeCodesDisagree",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseAmbiguousLegacyForms_withoutChoosingOneOrMarkingTheClaim",
+              "container": ""
+            },
+            {
               "name": "shouldKeepTheWcbInvoicePending_whenItsLinkedFormIsMissing",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitCompleteFilesLogsAndStatuses_onceOnRetry",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String)[3]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldUseTheActualClaimIdAndAmount_forWcbExport",
+              "container": ""
+            },
+            {
+              "name": "shouldReleaseDatabaseLock_afterGenerationFails",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireSequenceSync_whenUpgradingWithPreviousClaimsButNoCounter",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainLegacyInvoiceLinkedForms_whenNoClaimSideLinkWasStored",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveAnExistingFileAlone_whenPublishingACollidingBatch(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldLeaveAnExistingFileAlone_whenPublishingACollidingBatch(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveAnExistingFileAlone_whenPublishingACollidingBatch(String)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldLeaveAnInvalidLinkedFormPending_whenTheClaimIsOpen(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldLeaveAnInvalidLinkedFormPending_whenTheClaimIsOpen(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveAnInvalidLinkedFormPending_whenTheClaimIsOpen(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveAnInvalidLinkedFormPending_whenTheClaimIsOpen(String)[3]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
               "container": ""
             }
           ]
@@ -5814,7 +5931,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5827,7 +5944,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 22,
+        "BcBillingNativeMariaDbIntegrationTest": 44,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -5844,7 +5961,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
+        "TeleplanExportMariaDbIntegrationTest": 41,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
@@ -11062,11 +11179,601 @@
         "T08"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportService.java": {
-      "reason": "Physical MariaDB covers complete files/logs/status commit, prior-year claim/report collisions and capacity exhaustion, the real WCB form save and claim-side link used by both exporters, additional WCB fees, simulation diagnostics, rollback, retry idempotence and the shared generation lock.",
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java": {
+      "reason": "Check C12 and payment contention on two MariaDB connections, transaction completion and cleanup of uncertain lock ownership.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyTeleplanFilesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
+      "reason": "Match C12 refusals to current and legacy C02 transmissions. Check claim status, history, settled and missing claims, and rollback on archive failure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS23Dao.java": {
+      "reason": "Reject renamed and concurrent S23 and S24 duplicates while preserving legitimate split summaries.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java": {
+      "reason": "Keep the incoming refusal or payment sequence in billing history, including after sequence rollover.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAOUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS21Dao.java": {
+      "reason": "Serialize imports of one staged file through commit and preserve distinct split summaries and their adjustments.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS21DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00Dao.java": {
+      "reason": "Check renamed payment replay, history and outstanding balances. Keep transferred S00 records available for review without matching a local claim.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDao.java": {
+      "reason": "Check a local S02 and a moved S00 sharing a folio in the billed CSV.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDaoUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java": {
+      "reason": "Teleplan 4.8 examples and invalid inputs exercise registration numbers, ICBC check digits, C02 field edits and exact-cent limits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanValidationSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java": {
+      "reason": "Check billing write access before staging and forward only a complete upload from this request. Exercise duplicate names and failed reads.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServletUnitTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java": {
+      "reason": "The retired formatters have no runtime route. The remaining writer handles MSP, ICBC and WorkSafeBC fields, quantities, comments, and continuation notes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java": {
+      "reason": "The retired formatters have no runtime route. The remaining writer handles MSP, ICBC and WorkSafeBC fields, quantities, comments, and continuation notes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingRows.java": {
+      "reason": "The single writer reads mapped claim rows and commits through the batch publisher. Check that all status, log and file changes roll back together.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingDaoTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcBillingService.java": {
+      "reason": "The single writer reads mapped claim rows and commits through the batch publisher. Check that all status, log and file changes roll back together.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingDaoTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDao.java": {
+      "reason": "Verify WorkSafeBC form selection through the claim or a unique invoice link after removing the obsolete form projection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoRuleProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java": {
+      "reason": "Verify WorkSafeBC form selection through the claim or a unique invoice link after removing the obsolete form projection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoRuleProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportCoordinator.java": {
+      "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFile2Action.java": {
+      "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "scripts/billing-bc-simulation-encoding-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp": {
+      "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "scripts/billing-bc-simulation-encoding-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java": {
+      "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java": {
+      "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp": {
+      "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingSim2Action.java": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenSimulation2Action.java": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenTeleplanGroupReport2Action.java": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSim.jsp": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTeleplanGroupReport.jsp": {
+      "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/admin.jsp": {
+      "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-full",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    ".devcontainer/development/config/shared/volumes/carlos.properties": {
+      "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "scripts/billing-bc-legacy-teleplan-playwright-checks.js",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-full",
+        "packaged-profile-legacy-teleplan"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanClaimFields.java": {
+      "reason": "Verify C02 positions, quantity rounding, exact cents, health numbers, office folios and short comments in the submission and its preview.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/HtmlTeleplanHelper.java": {
+      "reason": "Check that the claim correction ID shown in both report headers is distinguished from the transmitted sequence.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/HtmlTeleplanHelperUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "reason": "Check C02 positions, VS1 and N01 ordering, sequence rollover, WorkSafeBC forms, H2 bill selection, totals and invalid invoice handling in previews and exports.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcTeleplanOutgoingSyntheticIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
+      "reason": "Inspect saved record terminators, propagate file-write failures and verify the practitioners recorded when a batch commits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcTeleplanOutgoingSyntheticIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmissionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
+      "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees. Check refusal ownership across payees and retries.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceFields.java": {
+      "reason": "Check both full and legacy record widths and preserve multiple S21 summaries for one payment and payee without duplicating replays.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp": {
+      "reason": "Compile the upload page and verify it delegates to the billing-authorized importer before any remittance write.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00.jsp": {
+      "reason": "Keep transferred S00 folios visible without opening an unrelated local bill. Verify the local refusal with the same number still links to the correction form.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/web/NumericLinkNumberJspRegressionTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS01.jsp": {
+      "reason": "Keep transferred S00 folios visible without opening an unrelated local bill. Verify the local refusal with the same number still links to the correction form.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/web/NumericLinkNumberJspRegressionTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchFiles.java": {
+      "reason": "Verify complete file publication, collision handling, rollback and recovery of interrupted batches including earlier group files.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchFilesUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchPublisher.java": {
+      "reason": "Verify transactional publication of billing status, activity, links, log entries and sequence, including upgrades, rollback and retry on MariaDB.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchFilesUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -11077,7 +11784,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrors.java": {
-      "reason": "Both endpoint refusal tests and privacy regressions verify canonical operator messages, HTTP status, retained cause/stack diagnostics and removal of patient/SQL exception text.",
+      "reason": "Endpoint refusal tests and privacy regressions verify canonical operator messages, HTTP status, retained cause/stack diagnostics and removal of patient/SQL exception text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrorsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
@@ -12553,9 +13260,10 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12564,14 +13272,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12580,14 +13290,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12596,14 +13308,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12612,14 +13326,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12628,6 +13344,7 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
@@ -13919,12 +14636,14 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
-      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them.",
+      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-bc-flyway"
       ],
       "workstreams": [
         "T16",
@@ -18787,6 +19506,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
@@ -18845,12 +19565,14 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
-      "reason": "Exercise the two projected chart contact columns in BillingmasterDAO.PatientPhones before WCB formatting.",
+      "reason": "Exercise the two projected chart contact columns in BillingmasterDAO.PatientPhones before WCB formatting. Verify that remittance and payment reports only join local payments to patient and invoice rows.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-bc-flyway"
       ],
       "workstreams": [
         "T16"

@@ -98,8 +98,8 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='14%' align='right' class='bodytext'>BILLED</td> \n");
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td> \n");
-        htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td> \n");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>SEQUENCE</td> \n");
+        htmlContentHeader.append("<td width='6%' align='right' class='bodytext' style='padding-right:0.75em'>DX3</td> \n");
+        htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td> \n");
         htmlContentHeader.append("</tr> \n");
         return htmlContentHeader.toString();
@@ -122,8 +122,8 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='14%' align='right' class='bodytext'>BILLED</td>");
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td>");
-        htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td>");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>SEQUENCE</td>");
+        htmlContentHeader.append("<td width='6%' align='right' class='bodytext' style='padding-right:0.75em'>DX3</td>");
+        htmlContentHeader.append("<td width='8%' align='left' class='bodytext'>LOCAL ID</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td>");
         htmlContentHeader.append("</tr>");
         appendTrustedTeleplanValidationRows(htmlContentHeader, errorMsg);
@@ -170,7 +170,7 @@ public class HtmlTeleplanHelper {
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(billAmount)).append("</td>");
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx1, 5))).append("</td>");
         html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx2, 5))).append("</td>");
-        html.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>");
+        html.append("<td align='right' class='bodytext' style='padding-right:0.75em'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>");
         html.append("<td class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.forwardZero(billingMasterNo, 7))).append("</td>");
         html.append("<td class='bodytext'>&nbsp;</td></tr>");
         return html.toString();
@@ -217,7 +217,7 @@ public class HtmlTeleplanHelper {
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(billAmount)).append("</td>\n");
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx1, 5))).append("</td>\n");
         htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx2, 5))).append("</td>\n");
-        htmlContent.append("<td align='right' class='bodytext'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>\n");
+        htmlContent.append("<td align='right' class='bodytext' style='padding-right:0.75em'>").append(SafeEncode.forHtmlContent(Misc.backwardSpace(dx3, 5))).append("</td>\n");
         htmlContent.append("<td class='bodytext'>").append(SafeEncode.forHtmlContent(paddedId)).append("</td>\n");
         htmlContent.append("<td class='bodytext'>&nbsp;</td>\n");
         htmlContent.append("</tr>\n");
@@ -254,9 +254,12 @@ public class HtmlTeleplanHelper {
      */
     public static String htmlFooter(String providerNo, String count, BigDecimal total) {
         StringBuilder htmlFooter = new StringBuilder();
-        htmlFooter.append("<tr><td colspan='11' class='bodytext'>&nbsp;</td>  </tr>  <tr>    <td colspan='5' class='bodytext'>Billing No: ");
-        htmlFooter.append(SafeEncode.forHtmlContent(providerNo));
-        htmlFooter.append(": ");
+        htmlFooter.append("<tr><td colspan='11' class='bodytext'>&nbsp;</td>  </tr>  <tr>    <td colspan='5' class='bodytext'>");
+        if (providerNo == null || providerNo.isBlank()) {
+            htmlFooter.append("Report total: ");
+        } else {
+            htmlFooter.append("Billing No: ").append(SafeEncode.forHtmlContent(providerNo)).append(": ");
+        }
         htmlFooter.append(SafeEncode.forHtmlContent(count));
         htmlFooter.append(" RECORDS PROCESSED</td>    <td colspan='6' class='bodytext'>TOTAL: ");
         htmlFooter.append(total);

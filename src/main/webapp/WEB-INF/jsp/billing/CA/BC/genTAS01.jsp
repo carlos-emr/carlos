@@ -186,8 +186,9 @@
                 for(TeleplanS00 result : teleplanS00Dao.search_taS01(Integer.parseInt(raNo),"S01",proNo)) {
             	
             	    account = result.getOfficeNo();            	                	  
-                 // Only a numeric office number links to its claim.
-                 boolean officeNoLinked = result.getOfficeNo() != null && result.getOfficeNo().matches("\\d+");
+                 // A transferred S00 folio belongs to the previous data centre, even when numeric.
+                 boolean officeNoLinked = result.getOfficeNo() != null && result.getOfficeNo().matches("\\d+")
+                         && !"S00".equals(result.getS00Type());
       %>
         <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(result.getOfficeNo()) %>' context="uriComponent"/></c:set>
         <tr>

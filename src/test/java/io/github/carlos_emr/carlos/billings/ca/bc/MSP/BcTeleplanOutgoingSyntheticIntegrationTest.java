@@ -1,0 +1,279 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
+import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.util.AopTestUtils;
+
+/**
+ * Fictional H2 invoices through the production BC DAOs, writer and disk output.
+ * Expected fields follow Teleplan 4.8 §§2.4–2.6. No submission is committed or sent.
+ */
+@Tag("integration")
+@Tag("billing")
+@DisplayName("BC Teleplan files from fictional H2 bills")
+class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
+    private static final String[] FEES = {
+            "00100", "00101", "00102", "00103", "00120", "00190", "00110", "00123", "00122", "03333"
+    };
+    private static final String CENTRE = "A1234";
+    private static final String PAYEE = "81234";
+    private static final int START = 9_999_997;
+
+    @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
+    @PersistenceContext private EntityManager em;
+
+    @Test
+    // The large CI fixture flushes 16,000 lines in a single rollback transaction.
+    @org.springframework.transaction.annotation.Transactional(timeout = 300)
+    void shouldExportOnlyEligibleClaims_whenMixedBillsAreStoredInH2(@TempDir Path temp) throws Exception {
+        em.unwrap(org.hibernate.Session.class).doWork(connection ->
+                assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("H2"));
+        boolean large = "true".equals(System.getenv("BC_TELEPLAN_SYNTHETIC_LARGE"));
+        Path output = large ? Files.createDirectory(Path.of("target", "bc-teleplan-synthetic")) : temp;
+        // Explicitly flush fixtures before reading. Avoid dirty-checking every bill on each DAO query.
+        em.setFlushMode(FlushModeType.COMMIT);
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')")
+                .executeUpdate();
+        int last = START;
+        for (int day = 1; day <= (large ? 10 : 1); day++) {
+            last = exerciseBatch(output, day, large ? 1000 : 20, last);
+        }
+    }
+
+    private int exerciseBatch(Path output, int day, int count, int last) throws Exception {
+        LocalDate date = LocalDate.of(2026, 4, day);
+        String stamp = date.format(DateTimeFormatter.BASIC_ISO_DATE);
+        String practitioner = Integer.toString(91000 + day);
+        TeleplanSequenceDAO sequences = new TeleplanSequenceDAO();
+        sequences.saveUpdateSequence(last);
+        Map<Integer, PlannedClaim> expected = new HashMap<>();
+        long cents = 0;
+        Billing invoice = null;
+        for (int n = 0; n < count; n++) {
+            int type = n % 10;
+            // Each cycle starts with one two-line invoice.
+            if (type != 1) {
+                invoice = invoice(practitioner, date, type == 3 ? "ICBC" : "MSP", type == 8 ? "W" : "O");
+            }
+            int units = type == 8 ? 999 : type == 1 ? 2 : 1;
+            int amount = type == 9 ? 0 : (100 + day + n) * units;
+            Billingmaster row = line(invoice, n, units, amount, type == 8 ? "W" : "O");
+            String note = type == 1 || type == 5 ? "TEST NOTE " + day + " " + n : "";
+            if (!note.isEmpty()) {
+                em.persist(new BillingNotes(row.getBillingmasterNo(), Date.valueOf(date), "BCFIX", note, 1));
+            }
+            expected.put(row.getBillingmasterNo(), new PlannedClaim(n, units, amount, note));
+            cents += amount;
+            if (type == 0) {
+                // Same provider and date, but ineligible parents or children. The other provider
+                // has an otherwise identical open MSP invoice.
+                line(invoice, 0, 1, 1, "B");
+                line(invoice, 0, 1, 1, "D");
+                for (String status : List.of("B", "D")) {
+                    line(invoice(practitioner, date, "MSP", status), 0, 1, 1, "O");
+                }
+                line(invoice(practitioner, date, "Pri", "O"), 0, 1, 1, "O");
+                line(invoice("99998", date, "MSP", "O"), 0, 1, 1, "O");
+            }
+        }
+        em.flush();
+        em.clear();
+        assertThat(expected).hasSize(count);
+        assertThat(em.createQuery("select count(b) from Billing b where b.creator = 'BCFIX' and b.billingDate = :date",
+                        Long.class).setParameter("date", Date.valueOf(date)).getSingleResult()).isEqualTo(count / 10 * 13L);
+        assertThat(em.createQuery("select count(m) from Billingmaster m where m.demographicNo = 710000"
+                        + " and m.serviceDate = :stamp", Long.class)
+                .setParameter("stamp", stamp).getSingleResult()).isEqualTo(count / 10 * 16L);
+        TeleplanSubmission batch = export(practitioner);
+        assertThat(batch.getNumClaims()).isEqualTo(count);
+        assertThat(batch.getBigTotal()).isEqualByComparingTo(BigDecimal.valueOf(cents, 2));
+        assertThat(batch.getCoveredPractitioners()).containsExactly(practitioner);
+        assertThat(batch.getHtmlFile().contains("C02:")).as("C02 validation error").isFalse();
+        assertThat(batch.getHtmlFile().contains("VS1:")).as("VS1 validation error").isFalse();
+        Path file = output.resolve(String.format(Locale.ROOT, "batch-%02d.msp", day));
+        batch.writeFile(file.toFile());
+        assertThat(sequences.getLastSequenceNumber()).isEqualTo(last);
+        em.clear();
+        return verifyFile(file, expected, practitioner, stamp, last);
+    }
+
+    @SuppressWarnings("deprecation") // TeleplanFileWriter's public API takes ProviderData.
+    private TeleplanSubmission export(String practitioner) throws Exception {
+        ProviderData provider = new ProviderData();
+        provider.setOhip_no(practitioner);
+        TeleplanFileWriter writer = new TeleplanFileWriter();
+        // The DAO proxy starts REQUIRES_NEW and cannot see uncommitted fixtures. Run its real
+        // query in the test transaction so every inserted bill is rolled back.
+        writer.setBillingmasterDAO(AopTestUtils.getUltimateTargetObject(masters));
+        return writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, CENTRE);
+    }
+
+    private Billing invoice(String practitioner, LocalDate date, String type, String status) {
+        Billing bill = new Billing();
+        bill.setProviderNo("BCFIX");
+        bill.setCreator("BCFIX");
+        bill.setProviderOhipNo(practitioner);
+        bill.setBillingDate(Date.valueOf(date));
+        bill.setVisitDate(Date.valueOf(date));
+        bill.setDemographicNo(710000);
+        bill.setDemographicName("TEST,ALPHA");
+        bill.setBillingtype(type);
+        bill.setStatus(status);
+        em.persist(bill);
+        return bill;
+    }
+
+    private Billingmaster line(Billing invoice, int index, int units, int amount, String status) {
+        int type = index % 10;
+        int example = index % 50;
+        boolean newborn = type == 4 || example == 22;
+        Billingmaster row = new Billingmaster();
+        row.setBillingNo(invoice.getId());
+        row.setDemographicNo(710000);
+        row.setBillingstatus(status);
+        row.setDatacenter(CENTRE);
+        row.setClaimcode("C02");
+        row.setPractitionerNo(invoice.getProviderOhipNo());
+        row.setPayeeNo(PAYEE);
+        row.setServiceDate(new Date(invoice.getBillingDate().getTime()).toLocalDate()
+                .format(DateTimeFormatter.BASIC_ISO_DATE));
+        row.setPhn("9012372173"); // §1.14.2 worked example
+        row.setNameVerify("ABTE");
+        row.setDependentNum(newborn ? "66" : "00");
+        row.setBillingUnit(Integer.toString(units));
+        row.setAfterHour(type == 6 ? "E" : "0");
+        row.setBillingCode(FEES[type]);
+        row.setBillAmount(BigDecimal.valueOf(amount, 2).toPlainString());
+        row.setSubmissionCode("0");
+        row.setDxCode1("010");
+        row.setServiceLocation("E");
+        row.setBirthDate(newborn ? "20260401" : "19800229");
+        row.setCorrespondenceCode(type == 1 ? "N" : type == 5 ? "B" : "0");
+        row.setClaimComment(type == 0 ? "TEST COMMENT" : "");
+        row.setMvaClaimCode(type == 3 ? "Y" : "N");
+        if (type == 3) {
+            row.setIcbcClaimNo("LU005213"); // §1.14.5
+        }
+        if (type == 6 || type == 9) {
+            row.setReferralFlag1("T");
+            row.setReferralNo1("99996");
+        }
+        if (type == 2 || type == 7) {
+            // Include a local reprocessed PP claim, a newborn and a WC registration.
+            String insurer = switch (example) {
+                case 12, 22 -> "PP";
+                case 32 -> "WC";
+                default -> type == 2 ? "AB" : "NU";
+            };
+            boolean local = insurer.equals("PP") || insurer.equals("WC");
+            row.setOinInsurerCode(insurer);
+            row.setOinRegistrationNo(local ? (example == 12 ? "" : "9012372173") : "12345678");
+            row.setOinBirthdate(row.getBirthDate());
+            row.setOinFirstName("ALPHA");
+            row.setOinSurname("TEST");
+            row.setOinSexCode("F");
+            row.setOinAddress("1 TEST ST");
+            row.setOinAddress3("TEST CITY");
+            row.setOinAddress4(local ? "BC" : type == 2 ? "ALBERTA" : "NUNAVUT");
+            row.setOinPostalcode(local ? "V8V8V8" : type == 2 ? "T2T2T2" : "X0A0H0");
+        }
+        em.persist(row);
+        return row;
+    }
+
+    private static int verifyFile(Path file, Map<Integer, PlannedClaim> expected, String practitioner,
+                                  String stamp, int last) throws Exception {
+        String[] records = Files.readString(file, StandardCharsets.US_ASCII).split("\\r\\n", -1);
+        assertThat(records.length).as("record count including final CRLF").isEqualTo(2 + expected.size() + expected.size() / 5);
+        assertThat(records[records.length - 1]).as("final CRLF").isEmpty();
+        int sequence = last % 9_999_999 + 1;
+        String header = "VS1A1234" + digits(sequence) + "V6242OSCAR_MCMASTER" + " ".repeat(11)
+                + "V1.1      20030930OSCAR MCMASTER" + " ".repeat(26) + "(905) 575-1300 " + " ".repeat(82);
+        assertThat(records[0]).isEqualTo(header);
+        // The DAO does not guarantee invoice order. Use the returned P54 folio exactly once.
+        for (int i = 1; i < records.length - 1; i++) {
+            String record = records[i];
+            assertThat(record).as("record %d", i).hasSize(424);
+            int folio = Integer.parseInt(record.substring(139, 146));
+            PlannedClaim claim = expected.remove(folio);
+            assertThat(claim).as("eligible, unique folio at record %d", i).isNotNull();
+            sequence = sequence % 9_999_999 + 1;
+            assertThat(record).as("C02 record %d", i).isEqualTo("C02A1234" + digits(sequence)
+                    + PAYEE + practitioner + claim.fields(stamp, folio));
+            if (!claim.note().isEmpty()) {
+                sequence = sequence % 9_999_999 + 1;
+                assertThat(records[++i]).as("N01 at record %d", i).isEqualTo("N01A1234" + digits(sequence)
+                        + PAYEE + practitioner + "A" + pad(claim.note(), 400));
+            }
+        }
+        assertThat(expected).isEmpty();
+        return sequence;
+    }
+
+    private static String pad(String text, int width) {
+        return text + " ".repeat(width - text.length());
+    }
+
+    private static String digits(int value) {
+        return String.format(Locale.ROOT, "%07d", value);
+    }
+
+    private record PlannedClaim(int index, int units, int cents, String note) {
+        String fields(String stamp, int folio) {
+            int type = index % 10;
+            boolean reciprocal = type == 2 || type == 7;
+            String birthDate = type == 4 || index % 50 == 22 ? "20260401" : "19800229";
+            String registration = switch (index % 50) {
+                case 12 -> "PP901237217300";
+                case 22 -> "PP901237217366";
+                case 32 -> "WC901237217300";
+                default -> (type == 2 ? "AB" : "NU") + "000012345678";
+            };
+            boolean bc = registration.startsWith("PP") || registration.startsWith("WC");
+            String identity = reciprocal ? "0".repeat(16) : "9012372173ABTE" + (type == 4 ? "66" : "00");
+            String extension = reciprocal ? registration + birthDate
+                    + pad("ALPHA", 12) + " " + pad("TEST", 18) + "F"
+                    + pad("1 TEST ST", 25) + " ".repeat(25) + pad("TEST CITY", 25)
+                    + pad(bc ? "BC" : type == 2 ? "ALBERTA" : "NUNAVUT", 25) + (bc ? "V8V8V8" : type == 2 ? "T2T2T2" : "X0A0H0")
+                    : " ".repeat(160);
+            return identity + String.format(Locale.ROOT, "%03d", units) + "00  " + (type == 6 ? "E" : "0")
+                    + "00" + FEES[type] + digits(cents) + "0" + stamp + "000 " + pad("010", 30)
+                    + "E" + (type == 6 || type == 9 ? "T99996" : "000000") + "0".repeat(18)
+                    + birthDate + digits(folio)
+                    + (type == 1 ? "N" : type == 5 ? "B" : "0") + pad(type == 0 ? "TEST COMMENT" : "", 20)
+                    + (type == 3 ? "YLU005213" : "N00000000") + "0".repeat(30) + " ".repeat(58) + extension;
+        }
+    }
+}

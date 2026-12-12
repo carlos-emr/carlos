@@ -131,7 +131,12 @@ public class BillingHistoryDAO {
      * @param billMasterNo String - The BillingMaster record that the archive is associated with
      */
     public void createBillingHistoryArchive(String billMasterNo) {
-        BillHistory item = getCurrentBillItemState(billMasterNo);
+        createBillingHistoryArchive(billMasterNo, null);
+    }
+
+    /** Record the incoming Teleplan sequence verbatim, including leading zeros and rollover. */
+    public void createBillingHistoryArchive(String billMasterNo, String remittanceSequence) {
+        BillHistory item = getCurrentBillItemState(billMasterNo, remittanceSequence);
         if (item != null) {
             createBillingHistoryArchive(item);
         } else {
@@ -144,9 +149,10 @@ public class BillingHistoryDAO {
      * Returns null if no record exists for the supplied billingMaster number
      *
      * @param billMasterNo String
+     * @param remittanceSequence sequence from the current record, or null outside a remittance import
      * @return BillHistoryItem
      */
-    private BillHistory getCurrentBillItemState(String billMasterNo) {
+    private BillHistory getCurrentBillItemState(String billMasterNo, String remittanceSequence) {
         BillHistory history = null;
         BillingmasterDAO.BillStateRow values = SpringUtils.getBean(BillingmasterDAO.class).findCurrentBillState(billMasterNo);
         if (values != null) {
@@ -157,11 +163,10 @@ public class BillingHistoryDAO {
             history.setBillingStatus(values.status());
             history.setAmountText(values.amount());
             history.setPaymentTypeId(values.paymentMethod());
-            MSPReconcile rec = new MSPReconcile();
-            //don't waste resources if this is a private bill
-            if (!MSPReconcile.BILLTYPE_PRI.equals(history.getBillingtype())) {
-                String maxSeqNum = rec.getMaxSeqNum(billMasterNo);
-                history.setSeqNum(maxSeqNum);
+            if (remittanceSequence != null) {
+                history.setSeqNum(remittanceSequence);
+            } else if (!MSPReconcile.BILLTYPE_PRI.equals(history.getBillingtype())) {
+                history.setSeqNum(new MSPReconcile().getMaxSeqNum(billMasterNo));
             }
         }
         return history;
@@ -192,7 +197,7 @@ public class BillingHistoryDAO {
      * @param paymentType     int
      */
     public void createBillingHistoryArchive(String billingMasterNo, double amount, String paymentType) {
-        BillHistory item = this.getCurrentBillItemState(billingMasterNo);
+        BillHistory item = this.getCurrentBillItemState(billingMasterNo, null);
         if (item != null) {
             item.setAmountReceived(amount);
             item.setPaymentTypeId(paymentType);

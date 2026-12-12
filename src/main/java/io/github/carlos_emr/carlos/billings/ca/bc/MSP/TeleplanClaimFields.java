@@ -1,0 +1,162 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
+
+import io.github.carlos_emr.Misc;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import java.math.BigDecimal;
+
+/** Teleplan 4.8 claim fields shared by the writer, WorkSafeBC records and validation. */
+public final class TeleplanClaimFields {
+    private TeleplanClaimFields() {
+    }
+
+    /** Teleplan 4.8 P20 allows 001–999. Check the quantity before left padding can discard digits. */
+    static String roundedClaimUnits(String value) {
+        BigDecimal units = TeleplanAmount.knownDecimal(value == null ? null : value.strip());
+        if (units == null) {
+            throw new IllegalArgumentException("A valid Teleplan billing unit is required");
+        }
+        if (units.signum() <= 0 || units.compareTo(BigDecimal.valueOf(999)) > 0) {
+            throw new IllegalArgumentException("Teleplan billing units must be between 1 and 999");
+        }
+        return units.setScale(0, java.math.RoundingMode.UP).toPlainString();
+    }
+
+    /** Validate decimal dollars before fixed-width formatting can truncate or mis-scale them. */
+    static BigDecimal claimAmount(String source) {
+        if (source == null || !source.strip().matches("[0-9]++(?:\\.[0-9]*+)?+")) {
+            throw new IllegalArgumentException("A valid Teleplan claim amount is required");
+        }
+        BigDecimal amount;
+        try { amount = new BigDecimal(source.strip()).setScale(2, java.math.RoundingMode.UNNECESSARY); }
+        catch (ArithmeticException invalid) { throw new IllegalArgumentException("Teleplan claim amount must use whole cents"); }
+        if (amount.compareTo(new BigDecimal("99999.99")) > 0) {
+            throw new IllegalArgumentException("Teleplan claim amount exceeds the wire capacity");
+        }
+        return amount;
+    }
+
+    /** Seven decimal digits representing exact cents in a Teleplan claim record. */
+    public static String wireClaimAmount(String dollars) {
+        return Misc.forwardZero(claimAmount(dollars).movePointRight(2).toBigIntegerExact().toString(), 7);
+    }
+
+    /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */
+    static String patientFields(Billingmaster bm) {
+        if (!bm.getOinInsurerCode().isBlank()) {
+            return "0".repeat(16);
+        }
+        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(bm.getNameVerify(), 4)
+                + Misc.forwardSpace(bm.getDependentNum(), 2);
+    }
+
+    /** P54 is returned to the sender for matching. Never truncate it to another claim's ID. */
+    static String officeFolio(int number) {
+        if (number < 0 || number > 9999999) {
+            throw new IllegalArgumentException("Teleplan office folio must fit seven digits");
+        }
+        return Misc.forwardZero(Integer.toString(number), 7);
+    }
+
+    /** P58 and an accompanying N01 are mutually exclusive. Let the operator choose which to keep. */
+    static String shortComment(Billingmaster bm) {
+        String correspondence = bm.getCorrespondenceCode();
+        if (("N".equals(correspondence) || "B".equals(correspondence)) && !bm.getClaimComment().isBlank()) {
+            throw new IllegalArgumentException("Use either a Teleplan short comment or a note");
+        }
+        return Misc.backwardSpace(bm.getClaimComment(), 20);
+    }
+
+    /** Teleplan 4.8 §2.4.1, p. 61. Keep the full 424-column layout for regular MSP claims. */
+    static String otherInsurerFields(Billingmaster bm) {
+        if (bm.getOinInsurerCode().isBlank()) {
+            return " ".repeat(160);
+        }
+        return Misc.backwardSpace(bm.getOinInsurerCode(), 2)    //p100  2
+                + registrationNumber(bm)                            //p102 12
+                + Misc.backwardSpace(bm.getOinBirthdate(), 8)       //p104  8
+                + Misc.backwardSpace(bm.getOinFirstName(), 12)     //p106 12
+                + Misc.backwardSpace(bm.getOinSecondName(), 1)     //p108  1
+                + Misc.backwardSpace(bm.getOinSurname(), 18)        //p110 18
+                + Misc.backwardSpace(bm.getOinSexCode(), 1)        //p112  1
+                + Misc.backwardSpace(bm.getOinAddress(), 25)        //p114 25
+                + Misc.backwardSpace(bm.getOinAddress2(), 25)       //p116 25
+                + Misc.backwardSpace(bm.getOinAddress3(), 25)       //p118 25
+                + Misc.backwardSpace(bm.getOinAddress4(), 25)       //p120 25
+                + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
+    }
+
+    /** Show the same P102 on the report for BC registrations, including the newborn suffix. */
+    static String reportHealthNumber(Billingmaster bill) {
+        String insurer = bill.getOinInsurerCode().trim();
+        if (insurer.isEmpty()) {
+            return bill.getPhn();
+        }
+        if ("PP".equals(insurer) || "WC".equals(insurer)) {
+            return registrationNumber(bill);
+        }
+        return bill.getOinRegistrationNo();
+    }
+
+    /** §2.4.1 P102. Only a Pay Patient newborn can use the mother's PHN with suffix 66. */
+    private static String registrationNumber(Billingmaster bill) {
+        String insurer = bill.getOinInsurerCode().trim();
+        String registration = bill.getOinRegistrationNo().trim();
+        if (!"PP".equals(insurer) && !"WC".equals(insurer)) {
+            return Misc.forwardZero(bill.getOinRegistrationNo(), 12);
+        }
+
+        // The BC reprocessing form keeps the PHN in P14's source and clears the registration.
+        String phn = bill.getPhn().trim();
+        String identity = registration.isEmpty() ? phn : registration;
+        if (!identity.matches("9[0-9]{9}(00|66)?") || !new CheckBillingData().checkPHN(identity.substring(0, 10))) {
+            throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
+        }
+        // The two BC forms store either nine or ten zeroes when P14 is unused.
+        if (!registration.isEmpty() && !phn.isEmpty() && !phn.matches("0{9,10}")
+                && !phn.equals(identity.substring(0, 10))) {
+            throw new IllegalArgumentException("Teleplan P102 conflicts with the claim PHN");
+        }
+        String suffix = bill.getDependentNum().trim();
+        if (suffix.isEmpty()) {
+            suffix = identity.length() == 12 ? identity.substring(10) : "00";
+        }
+        if (!"00".equals(suffix) && !("PP".equals(insurer) && "66".equals(suffix))) {
+            throw new IllegalArgumentException("Teleplan P102 has an invalid dependent code");
+        }
+        if (identity.length() == 12 && !identity.endsWith(suffix)) {
+            throw new IllegalArgumentException("Teleplan P102 conflicts with the dependent code");
+        }
+        return identity.substring(0, 10) + suffix;
+    }
+}

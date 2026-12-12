@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchPublisher.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.44444444444444,
+    "instructions": 96.7948717948718,
+    "branches": 90.0,
+    "sourceBlob": "4fefeccbd06d1ee961b1a3dbfac3e4d984f6d3ea"
+  },
+  "evidenceSha256": "6e72d192a080bd20be281d9a99450ff5f1365fd53a4ff7849c2381898b715b69"
+}

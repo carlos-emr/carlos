@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0f01adc9292a57657f9f71a9c846abcd4a45f5c1"
+  },
+  "evidenceSha256": "4228a6a332674d95ee6170f1f34bd3a52a2a65bfc3b2f6128c5f29084b3a5a15"
+}

@@ -39,8 +39,8 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
     "BillingOnInvoiceBalanceMariaDbIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest",
-    "LegacyBcTeleplanExportMariaDbIntegrationTest":
-        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "TeleplanExportMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportMariaDbIntegrationTest",
     "IncomingDocumentQueuePreferenceIntegrationTest":
         "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
     "ScheduleDateOverrideServiceIntegrationTest":
@@ -108,7 +108,9 @@ REQUIRED_CASES = {
         "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
         "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
     },
-    "LegacyBcTeleplanExportMariaDbIntegrationTest": {
+    "TeleplanExportMariaDbIntegrationTest": {
+        "shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstExport",
+        "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
     },
     "BillingOnSiteVisibilityIntegrationTest": {
@@ -506,7 +508,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            STORED_UPLOAD_FAMILY: 1,
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
-                           "BcBillingNativeMariaDbIntegrationTest": 22,
+                           "BcBillingNativeMariaDbIntegrationTest": 44,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                            "ScheduleDateOverrideServiceIntegrationTest": 19,
                            "FormXmlImportServiceIntegrationTest": 7,
@@ -515,7 +517,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 4,
-                           "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
+                           "TeleplanExportMariaDbIntegrationTest": 41,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
                            "DemographicUpdateDaoTransactionIntegrationTest": 30,
@@ -547,6 +549,28 @@ BC_PHYSICAL_CASES = {
         'shouldReadPhysicalIdsAndEditVersions_beforeAcknowledgingNativeDaySheetRows',
         'shouldAcknowledgeOnlyRenderedVersions_whenRowsAreBookedOrEditedAfterPreview',),
     'io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest': (
+        'shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver',
+        'shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse',
+        'shouldNotInferANewSubmissionFromAnotherExplanation_whenAnOlderLogWasPurged',
+        'shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload',
+        'shouldReadTheCommittedReceipt_whenASettledClaimIsImportedFromOverlappingSnapshots',
+        'shouldRecoverFolioAndSequenceFromC02_whenOlderLegacyLogsLackMetadata',
+        'shouldArchiveTheIncomingSequence_whenAClaimHasAnOlderRemittance',
+        'shouldRollBackRenamedAdjustments_whenTheOriginalPayeeWasStoredOnlyOnTheSummary',
+        'shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence',
+        'shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries',
+        'shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments',
+        'shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim',
+        'shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention',
+        'shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection',
+        'shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection',
+        'shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide',
+        'shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches',
+        'shouldRetainSeparatePreEditExplanations_whenVendorTestRefusalsShareASequence',
+        'shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide',
+        'shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange',
+        'shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing',
+        'shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived',
         'shouldRetainNumericTimeRules_fromPhysicalTinyintFlags',
         'shouldPreserveCharacterStatusAndCallerWrites_whenReadingCurrentBillState'),
     'io.github.carlos_emr.carlos.commn.dao.AntenatalReportDaoIntegrationTest': (

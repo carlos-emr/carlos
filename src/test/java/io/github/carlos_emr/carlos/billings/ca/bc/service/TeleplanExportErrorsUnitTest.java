@@ -10,9 +10,9 @@ import static org.assertj.core.api.Assertions.*;
 class TeleplanExportErrorsUnitTest {
     @Test
     void shouldRecognizeBusinessRefusals_whenWrappedByATransaction() {
-        var failure = new IllegalStateException("transaction wrapper", new IllegalArgumentException("A provider has an invalid billing group"));
+        var failure = new IllegalStateException("transaction wrapper", new IllegalArgumentException("WCB form and claim fee codes do not match"));
         assertThat(TeleplanExportErrors.describe(failure)).isEqualTo(
-                new TeleplanExportErrors.Failure(400,"A provider has an invalid billing group"));
+                new TeleplanExportErrors.Failure(400,"WCB form and claim fee codes do not match"));
         assertThat(TeleplanExportErrors.describe(new IllegalStateException("Another Teleplan export is running; retry when it finishes")).status()).isEqualTo(409);
         assertThat(TeleplanExportErrors.describe(new java.io.IOException("Teleplan artifact changed; operator review is required")).status()).isEqualTo(503);
     }
@@ -28,5 +28,22 @@ class TeleplanExportErrorsUnitTest {
         assertThat(safe.getCause().getMessage()).contains("java.sql.SQLException").doesNotContain("SELECT","FAKE-PATIENT");
         assertThat(safe.getSuppressed()).hasSize(1);
         assertThat(safe.getSuppressed()[0].getMessage()).contains("java.io.IOException").doesNotContain("FAKE-PATIENT");
+    }
+
+    @Test
+    void shouldTerminateWithoutLeakingDetails_whenCausesAndSuppressedErrorsFormCycles() {
+        var first = new IllegalStateException();
+        var second = new IllegalArgumentException("FAKE-CLAIM", first);
+        first.initCause(second);
+        first.addSuppressed(second);
+        second.addSuppressed(first);
+
+        assertThat(TeleplanExportErrors.describe(first).status()).isEqualTo(500);
+        var safe = TeleplanExportErrors.diagnostic(first);
+        assertThat(safe.getMessage()).doesNotContain("FAKE-CLAIM");
+        assertThat(safe.getCause().getMessage()).doesNotContain("FAKE-CLAIM");
+        assertThat(safe.getCause().getCause()).isNull();
+        assertThat(safe.getSuppressed()).isEmpty();
+        assertThat(safe.getCause().getSuppressed()).isEmpty();
     }
 }

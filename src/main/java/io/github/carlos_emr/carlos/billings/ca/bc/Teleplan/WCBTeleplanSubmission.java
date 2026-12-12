@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.HtmlTeleplanHelper;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBean;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 
 import java.text.Format;
 import java.text.SimpleDateFormat;
@@ -64,10 +64,10 @@ public class WCBTeleplanSubmission {
 
     /**
      * Builds one encoded WCB claim row for the Teleplan submission report; delegates to
-     * {@link HtmlTeleplanHelper#htmlLine} so worker name, PHN and codes are HTML-encoded.
+     * {@link HtmlTeleplanHelper#wcbHtmlLine} so worker name, PHN and codes are HTML-encoded.
      */
     public String getHtmlLine(String billingMasterNo, String invNo, String demoName, String phn, String serviceDate, String billingCode, String billAmount, String dx1, String dx2, String dx3) {
-        return HtmlTeleplanHelper.htmlLine(billingMasterNo, invNo, demoName, phn, dateFormat(serviceDate), billingCode, billAmount, dx1, dx2, dx3);
+        return HtmlTeleplanHelper.wcbHtmlLine(billingMasterNo, invNo, demoName, phn, dateFormat(serviceDate), billingCode, billAmount, dx1, dx2, dx3);
     }
 
 
@@ -117,7 +117,7 @@ public class WCBTeleplanSubmission {
         }
 
 
-        return HtmlTeleplanHelper.adjustBillErrorRow("" + bm.getBillingmasterNo(), m.toString());
+        return HtmlTeleplanHelper.wcbCorrectionErrorRow("" + bm.getBillingmasterNo(), m.toString());
     }
 
 
@@ -279,7 +279,7 @@ public class WCBTeleplanSubmission {
         dLine.append(Misc.forwardZero(billingUnit, 3)); // SR#: 7153 v1.9 Section 6.1.1 SEQ P20
         dLine.append(Misc.zero(2 + 2 + 1 + 2)); //clarification
         dLine.append(Misc.forwardZero(feeitem, 5));
-        dLine.append(ExtractBean.wireClaimAmount(billedAmount));
+        dLine.append(TeleplanClaimFields.wireClaimAmount(billedAmount));
         dLine.append(Misc.zero(1));
         dLine.append(dateFormat(bm.getServiceDate()));
         dLine.append(Misc.zero(2));

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 /*
- * Issue #3950 regression: the BC billing simulation (billing/CA/BC/ViewBillingSim ->
- * ViewGenSimulation -> billingSim.jsp) prints server-built report HTML raw, so every
- * claim-record value must be encoded where ExtractBean/HtmlTeleplanHelper build the rows.
+ * Issue #3950 regression. TeleplanSimulation.jsp prints the server-built report.
+ * HtmlTeleplanHelper must encode each value where it builds the row.
  *
  * The check owns two throwaway providers (FAKE- marker, unique OHIP number, created through
  * Admin > Add Provider so the cached active-provider list is evicted) and one MSP claim
@@ -95,9 +94,6 @@ async function workflow(s) {
 
   await withProviderCleanup(async () => {
     async function createOwnedProvider(billingNumber) {
-      // Through the app, not SQL: genSimulation iterates ProviderDao.getActiveProviders(), which is
-      // @Cacheable (5-minute TTL). Only an app-side provider save evicts that cache, so a provider
-      // inserted behind the app's back would be invisible to the simulation on a warm install.
       await h.gotoApp(page, s.config.baseUrl, '/admin/ViewProviderAddARecordHtm');
       const form = page.locator('form[name="searchprovider"]');
       const providerNoInput = form.locator('input[name="provider_no"]').first();
@@ -145,18 +141,11 @@ async function workflow(s) {
     });
 
     await s.step('direct simulation requests handle omitted date fields explicitly', async () => {
-      const csrf = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-      const url = h.appUrl(s.config.baseUrl, '/billing/CA/BC/ViewGenSimulation');
-      const missingEnd = await s.context.request.post(url, {
-        headers: { 'CSRF-TOKEN': csrf }, form: { providers: ohipNo, 'CSRF-TOKEN': csrf },
-      });
-      h.assert(missingEnd.status() === 400, 'Missing end date was not rejected explicitly');
+      const url = h.appUrl(s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
+      const invalid = await s.context.request.get(url, { params: { providers: ohipNo, xml_vdate: 'invalid' } });
+      h.assert(invalid.status() === 400, 'Malformed billing dates must be rejected');
       const today = s.sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
-      const noStart = await s.context.request.post(url, {
-        headers: { 'CSRF-TOKEN': csrf }, form: {
-          providers: ohipNo, xml_appointment_date: today, verCode: 'V03', 'CSRF-TOKEN': csrf,
-        },
-      });
+      const noStart = await s.context.request.get(url, { params: { providers: ohipNo, xml_appointment_date: today } });
       h.assert(noStart.ok(), 'An omitted optional start date broke the simulation');
       const body = await noStart.text();
       h.assert(body.includes('Billing Invoice for Billing No.'), 'The direct request did not render its report');
@@ -165,11 +154,8 @@ async function workflow(s) {
 
     await s.step('patient-record markup renders as text in the simulation report', async () => {
       const today = s.sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
-      // The date inputs are readonly calendar targets; set them the way the popup would.
-      await page.evaluate(({ from, to }) => {
-        document.querySelector('input[name="xml_vdate"]').value = from;
-        document.querySelector('input[name="xml_appointment_date"]').value = to;
-      }, { from: today, to: today });
+      await page.locator('input[name="xml_vdate"]').fill(today);
+      await page.locator('input[name="xml_appointment_date"]').fill(today);
       await Promise.all([
         page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
         page.locator('input[type="submit"][value="Create Report"]').click(),
@@ -201,13 +187,13 @@ async function workflow(s) {
     });
 
     await s.step('all-provider simulation includes both owned providers', async () => {
-      await page.locator('select[name="providers"]').selectOption('%');
+      await page.locator('select[name="providers"]').selectOption('all');
       await Promise.all([
         page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
         page.locator('input[type="submit"][value="Create Report"]').click(),
       ]);
       await h.assertNotErrorPage(page, 'BC all-provider simulation report');
-      h.assert(await page.locator('select[name="providers"]').inputValue() === '%',
+      h.assert(await page.locator('select[name="providers"]').inputValue() === 'all',
         'Simulation lost the all-provider selection');
       const headings = await page.locator('td').filter({ hasText: /^Billing Invoice for Billing No\./ }).allInnerTexts();
       for (const [billingNumber] of s.sql.rows(`SELECT ohip_no FROM provider WHERE ${ownedProvider}`)) {

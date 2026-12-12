@@ -139,25 +139,14 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						</a>
 					</li>
 
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no" defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingSim"><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTeleplanGroupReport"><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-						defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-					</oscar:oscarPropertiesCheck>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewReconcileReports"><fmt:message key="admin.admin.reconciliationReports"/></a></li>
 					<li><a href='javascript:void(0);'

@@ -103,8 +103,10 @@ public class CheckBillingData {
                 if (checkOldPHN(m)) ret = "";
             }
         }
-        if (m != null && m.equals("") && ins != null && !ins.equals(""))
+        // Other insurers use P102. The form saves ten zeros and the formatter pads an empty P14.
+        if (ins != null && !ins.isBlank() && ("".equals(m) || "0000000000".equals(m))) {
             ret = "";
+        }
         return ret;
     }
 
@@ -171,18 +173,16 @@ public class CheckBillingData {
     }
 
     public String checkSrvUnits(String m) {
-        String ret = "C02:P20 Billed Srv Units Wrong! ";
-        if (m != null) ret = "";
-        return ret;
+        try {
+            TeleplanClaimFields.roundedClaimUnits(m);
+            return "";
+        } catch (IllegalArgumentException invalid) {
+            return "C02:P20 Billed Srv Units Wrong! ";
+        }
     }
 
     public String checkAfterHourIndicator(String m) {
-        String ret = "C02:P24 After Hours Service Indicator Wrong! ";
-        if (m != null && m.length() == 1) {
-            if (m.matches("[0ENW]")) ret = "";
-        }
-
-        return ret;
+        return m != null && m.matches("[0ENW ]?") ? "" : "C02:P24 After Hours Service Indicator Wrong! ";
     }
 
     public String checkFeeCode(String m) {
@@ -192,9 +192,12 @@ public class CheckBillingData {
     }
 
     public String checkBilledAmount(String m) {
-        String ret = "C02:P27 Billed Amount Wrong! ";
-        if (m != null && m.matches("[0-9]+\\.{1}[0-9]*")) ret = "";
-        return ret;
+        try {
+            TeleplanClaimFields.claimAmount(m);
+            return "";
+        } catch (IllegalArgumentException invalid) {
+            return "C02:P27 Billed Amount Wrong! ";
+        }
     }
 
     public String checkSubmissionCode(String m) {
@@ -204,11 +207,8 @@ public class CheckBillingData {
     }
 
     public String checkDxCode1(String m) {
-        String ret = "C02:P36 Diagnostic Code 1 Wrong! ";
-        if (m != null && m.length() > 2) {
-            if (m.matches("\\w+")) ret = "";
-        }
-        return ret;
+        return m != null && m.length() <= 5 && m.matches("[A-Za-z0-9]{3,5} *")
+                ? "" : "C02:P36 Diagnostic Code 1 Wrong! ";
     }
 
     public String checkSrvLocation(String m) {
@@ -244,11 +244,7 @@ public class CheckBillingData {
     }
 
     public String checkOfficeFolioNum(String m) {
-        String ret = "C02:P54 Office Folio Num Wrong! ";
-        if (m != null && m.matches("\\w+")) {
-            ret = "";
-        }
-        return ret;
+        return m != null && m.matches("[0-9]{1,7}") ? "" : "C02:P54 Office Folio Num Wrong! ";
     }
 
     public String checkCorrespondenceCode(String m) {
@@ -261,17 +257,36 @@ public class CheckBillingData {
 
     public String checkMVACode(String m) {
         String ret = "C02:P60 MVA Claim Code Wrong! ";
-        if (m != null && m.matches("[YN]")) {
+        if (m != null && m.matches("[YN0]")) {
             ret = "";
         }
         return ret;
+    }
+
+    /** Teleplan 4.8 §§1.14.4–1.14.5 and C02 edit Y9. Zero is the unused P62 default. */
+    private static String checkIcbcClaimNumber(String number) {
+        if (number == null || number.isBlank() || number.matches("0{1,8}")) {
+            return "";
+        }
+        String error = "C02:P62 ICBC Claim Number Wrong! ";
+        if (!number.matches("[A-Z][A-Z0-9][0-9]{6}")) {
+            return error;
+        }
+        int remainder = 0;
+        for (int i = 0; i < 7; i++) {
+            char c = number.charAt(i);
+            // A through I map to 1 through 9, J to 0, then the cycle repeats.
+            int digit = c >= 'A' ? (c - 'A' + 1) % 10 : c - '0';
+            remainder = (10 * remainder + digit) % 7;
+        }
+        return remainder == number.charAt(7) - '0' ? "" : error;
     }
 
     public String checkOinInsCode(String m) {
         String ret = "C02:P100 OIN Insurer Code Wrong! ";
         if (m != null
                 && (m.equals("") || m
-                .matches("AB|SK|MB|ON|NS|PE|NF|NL|NT|NB|YT|IN|PP|WC"))) {
+                .matches("AB|SK|MB|ON|NS|PE|NF|NL|NT|NB|YT|NU|IN|PP|WC"))) {
             ret = "";
         }
         return ret;
@@ -295,6 +310,14 @@ public class CheckBillingData {
         return ret;
     }
 
+    /** Validate P14 and P18 as transmitted. Other insurers carry the identity in P102. */
+    private String checkPatientFields(String phn, String dependent, String insurer) {
+        if (insurer != null && !insurer.isBlank()) {
+            return checkMSPPHN("0000000000", insurer) + checkDependentNum("00");
+        }
+        return checkMSPPHN(phn, insurer) + checkDependentNum(dependent);
+    }
+
     public String checkC02(String billingNo, ResultSet rs2) throws SQLException {
         String ret = checkLength(rs2.getString("claimcode"), 3,
                 "C02:P00 Rec Code In Wrong! "); //P00
@@ -309,12 +332,8 @@ public class CheckBillingData {
         ret += checkLength(rs2.getString("practitioner_no"), 5,
                 "C02:P08 Practitioner Num Wrong! "); //P08
         // 5
-        ret += checkMSPPHN(rs2.getString("phn"), rs2
-                .getString("oin_insurer_code")); //P14
-
-        // 10
-        //* + forwardSpace(rs2.getString("name_verify"), 4) //P16 4 +
-        ret += checkDependentNum(rs2.getString("dependent_num")); //P18 2 +
+        ret += checkPatientFields(rs2.getString("phn"), rs2.getString("dependent_num"),
+                rs2.getString("oin_insurer_code"));
         ret += checkSrvUnits(rs2.getString("billing_unit")); //P20 3 +
 
         /*
@@ -356,6 +375,7 @@ public class CheckBillingData {
         // 1 +
 
         ret += checkMVACode(rs2.getString("mva_claim_code")); //P60 1
+        ret += checkIcbcClaimNumber(rs2.getString("icbc_claim_no"));
         /*
          * space(20) //P58 20 + forwardSpace(rs2.getString("mva_claim_code"), 1)
          * //P60 1 + forwardZero(rs2.getString("icbc_claim_no"), 8) //P62 8 +
@@ -402,11 +422,7 @@ public class CheckBillingData {
         ret.append(checkLength(bm.getPractitionerNo(), 5,
                 "C02:P08 Practitioner Num Wrong! ")); //P08
         // 5
-        ret.append(checkMSPPHN(bm.getPhn(), bm.getOinInsurerCode())); //P14
-
-        // 10
-        //* + forwardSpace(rs2.getString("name_verify"), 4) //P16 4 +
-        ret.append(checkDependentNum(bm.getDependentNum())); //P18 2 +
+        ret.append(checkPatientFields(bm.getPhn(), bm.getDependentNum(), bm.getOinInsurerCode()));
         ret.append(checkSrvUnits(bm.getBillingUnit())); //P20 3 +
 
         /*
@@ -448,6 +464,7 @@ public class CheckBillingData {
         // 1 +
 
         ret.append(checkMVACode(bm.getMvaClaimCode())); //P60 1
+        ret.append(checkIcbcClaimNumber(bm.getIcbcClaimNo()));
         /*
          * space(20) //P58 20 + forwardSpace(rs2.getString("mva_claim_code"), 1)
          * //P60 1 + forwardZero(rs2.getString("icbc_claim_no"), 8) //P62 8 +

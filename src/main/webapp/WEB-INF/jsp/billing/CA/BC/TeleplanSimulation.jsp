@@ -47,46 +47,15 @@
 
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String user_no = (String) session.getAttribute("user");
 %>
 
 <%@ page
         import="java.util.*, io.github.carlos_emr.carlos.providers.data.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    now.add(Calendar.DAY_OF_YEAR, -1);
-    pageContext.setAttribute("yesterday", now.getTime());
-
-
-    String[] yearArray = new String[5];
-    String thisyear = (request.getParameter("year") == null || request.getParameter("year").compareTo("") == 0) ? String.valueOf(curYear) : request.getParameter("year");
-
-    String yearColor = "";
-    yearArray[0] = String.valueOf(curYear);
-    yearArray[1] = String.valueOf(curYear - 1);
-    yearArray[2] = String.valueOf(curYear - 2);
-    yearArray[3] = String.valueOf(curYear - 3);
-    yearArray[4] = String.valueOf(curYear - 4);
-
-    if (thisyear.compareTo(yearArray[0]) == 0) yearColor = "#B1D3EF";
-    if (thisyear.compareTo(yearArray[1]) == 0) yearColor = "#BBBBBB";
-    if (thisyear.compareTo(yearArray[2]) == 0) yearColor = "#CCCCCC";
-    if (thisyear.compareTo(yearArray[3]) == 0) yearColor = "#DDDDDD";
-    if (thisyear.compareTo(yearArray[4]) == 0) yearColor = "#EEEEEE";
-
-    BillActivityDAO billActDAO = new BillActivityDAO();
-    List billList = billActDAO.getBillactivityByYear(Integer.parseInt(thisyear));
-    pageContext.setAttribute("billActivityList", billList);
-
-%>
-
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -106,35 +75,6 @@
             return true;
         }
 
-        function findObj(n, d) { //v4.0
-            var p, i, x;
-            if (!d) d = document;
-            if ((p = n.indexOf("?")) > 0 && parent.frames.length) {
-                d = parent.frames[n.substring(p + 1)].document;
-                n = n.substring(0, p);
-            }
-            if (!(x = d[n]) && d.all) x = d.all[n];
-            for (i = 0; !x && i < d.forms.length; i++) x = d.forms[i][n];
-            for (i = 0; !x && d.layers && i < d.layers.length; i++) x = findObj(n, d.layers[i].document);
-            if (!x && document.getElementById) x = document.getElementById(n);
-            return x;
-        }
-
-        function showHideLayers() { //v3.0
-            var i, p, v, obj, args = showHideLayers.arguments;
-            for (i = 0; i < (args.length - 2); i += 3) {
-                if ((obj = findObj(args[i])) != null) {
-                    v = args[i + 2];
-                    if (obj.style) {
-                        obj = obj.style;
-                        v = (v == 'show') ? 'visible' : (v = 'hide') ? 'hidden' : v;
-                    }
-                    obj.visibility = v;
-                }
-            }
-        }
-
-        //-->
     </script>
 
     <style>
@@ -150,8 +90,6 @@
 <h3><fmt:message key="admin.admin.simulateSubFile2"/></h3>
 <div class="container-fluid card card-body bg-body-tertiary noprint">
 
-    <h4>Simulate Teleplan Report - <carlos:encode value='<%= thisyear %>' context="html"/>
-    </h4>
     <c:if test="${!empty error}">${carlos:forHtml(error)}</c:if>
 
     <form action="${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile"
@@ -165,12 +103,17 @@
                 for (int i = 0; i < list.size(); i++) {
                     String provNo = (String) list.get(i);
                     ProviderData provider = new ProviderData(provNo);
+                    pageContext.setAttribute("practitioner", provider.getOhip_no());
             %>
-            <option value="<carlos:encode value='<%= provider.getOhip_no() %>' context="htmlAttribute"/>">
+            <option value="${carlos:forHtmlAttribute(practitioner)}"<c:if test="${param.providers eq practitioner}"> selected</c:if>>
                 <carlos:encode value='<%= provider.getLast_name() %>' context="html"/>,<carlos:encode value='<%= provider.getFirst_name() %>' context="html"/>
             </option>
             <%}%>
         </select>
+        <label for="billingFrom"><fmt:message key="billing.bc.teleplan.billingFrom"/></label>
+        <input id="billingFrom" type="date" name="xml_vdate" value="${carlos:forHtmlAttribute(param.xml_vdate)}">
+        <label for="billingThrough"><fmt:message key="billing.bc.teleplan.billingThrough"/></label>
+        <input id="billingThrough" type="date" name="xml_appointment_date" value="${carlos:forHtmlAttribute(param.xml_appointment_date)}">
         <input class="btn btn-primary" type="submit" name="Submit" value="Create Report">
     </form>
 

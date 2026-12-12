@@ -35,9 +35,9 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_billing" rights="r" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
+    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing&type=_admin.billing");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -321,10 +321,11 @@
     </div>
 
 
-    <h4>Teleplan Group Report - <carlos:encode value='<%= thisyear %>' context="html"/>
+    <h4>Teleplan Report - <carlos:encode value='<%= thisyear %>' context="html"/>
     </h4>
     <c:if test="${!empty error}">${carlos:forHtml(error)}</c:if>
 
+    <% if (generateScope.unrestricted() || !generateScope.allowedOhipNos().isEmpty()) { %>
     <form action="${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile" method="post" onsubmit="return checkSubmit();"
                class="d-flex flex-wrap align-items-center gap-2">
 
@@ -349,6 +350,7 @@
         </select>
         <input class="btn btn-primary" type="submit" name="Submit" value="Create Report">
     </form>
+    <% } %>
 
     Activity List | <a href="#" onClick="showHideLayers('Layer2','','show');">Show Archive</a>
     <button class="btn float-end" type="button" value="Print" onclick="window.print()"/>

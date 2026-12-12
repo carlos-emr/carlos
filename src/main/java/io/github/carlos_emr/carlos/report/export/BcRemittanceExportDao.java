@@ -43,6 +43,7 @@ public final class BcRemittanceExportDao {
                        t.t_exp1, t.t_dataseq, bm.billing_code
                   FROM teleplanS00 t
                   JOIN billingmaster bm ON t.t_officeno = bm.billingmaster_no
+                       AND (t.t_s00type IS NULL OR t.t_s00type <> 'S00')
                   JOIN billing b ON bm.billing_no = b.billing_no
                   JOIN provider p ON p.ohip_no = t.t_practitionerno
                  WHERE t.s21_id = ? AND t.t_practitionerno <> '' AND t.t_payeeno = ?

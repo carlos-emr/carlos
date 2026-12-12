@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,6 +51,28 @@ public class TeleplanC12DaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private TeleplanC12Dao dao;
+
+    @jakarta.persistence.PersistenceContext(unitName = "entityManagerFactory")
+    private jakarta.persistence.EntityManager entityManager;
+
+    private String localFolio() {
+        Billingmaster claim = new Billingmaster();
+        claim.setPayeeNo("81234");
+        claim.setPractitionerNo("91234");
+        entityManager.persist(claim);
+        return String.format(java.util.Locale.ROOT, "%07d", claim.getBillingmasterNo());
+    }
+
+    private TeleplanC12 localRefusal(String folio, char status) throws Exception {
+        TeleplanC12 row = new TeleplanC12();
+        EntityDataGenerator.generateTestDataForModelClass(row);
+        row.setPayeeNo("81234");
+        row.setPractitionerNo("91234");
+        row.setOfficeFolioClaimNo(folio);
+        row.setStatus(status);
+        dao.persist(row);
+        return row;
+    }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
@@ -103,17 +126,16 @@ public class TeleplanC12DaoIntegrationTest extends CarlosTestBase {
         @Tag("read")
         @DisplayName("should return records with non-error status")
         void shouldReturnNonErrorRecords_whenQueried() throws Exception {
-            TeleplanC12 openRecord = new TeleplanC12();
-            EntityDataGenerator.generateTestDataForModelClass(openRecord);
-            openRecord.setStatus('O');
-            openRecord.setOfficeFolioClaimNo("CLM-100");
-            dao.persist(openRecord);
-
-            TeleplanC12 errorRecord = new TeleplanC12();
-            EntityDataGenerator.generateTestDataForModelClass(errorRecord);
-            errorRecord.setStatus('E');
-            errorRecord.setOfficeFolioClaimNo("CLM-101");
-            dao.persist(errorRecord);
+            String folio = localFolio();
+            int skipped = dao.countInvalidCurrentFolios();
+            localRefusal("ABC1234", 'O');
+            localRefusal("", 'O');
+            localRefusal("invalid", 'E');
+            assertThat(dao.countInvalidCurrentFolios()).isEqualTo(skipped + 2);
+            localRefusal(folio, 'O');
+            localRefusal(folio, 'E');
+            TeleplanC12 transferred = localRefusal(folio, 'O');
+            transferred.setPractitionerNo("54321");
 
             List<TeleplanC12> results = dao.findCurrent();
 
@@ -121,7 +143,7 @@ public class TeleplanC12DaoIntegrationTest extends CarlosTestBase {
             assertThat(results).extracting(TeleplanC12::getStatus)
                     .doesNotContain('E');
             assertThat(results).extracting(TeleplanC12::getOfficeFolioClaimNo)
-                    .contains("CLM-100");
+                    .containsOnlyOnce(folio);
         }
     }
 
@@ -166,23 +188,18 @@ public class TeleplanC12DaoIntegrationTest extends CarlosTestBase {
         @Tag("read")
         @DisplayName("should return records matching both status and claim number")
         void shouldReturnMatchingRecords_whenStatusAndClaimNoMatch() throws Exception {
-            TeleplanC12 entity = new TeleplanC12();
-            EntityDataGenerator.generateTestDataForModelClass(entity);
-            entity.setStatus('O');
-            entity.setOfficeFolioClaimNo("CLM-300");
-            dao.persist(entity);
+            String folio = localFolio();
+            localRefusal(folio, 'O');
+            localRefusal(folio, 'E');
+            TeleplanC12 transferred = localRefusal(folio, 'O');
+            transferred.setPayeeNo("54321");
 
-            TeleplanC12 differentStatus = new TeleplanC12();
-            EntityDataGenerator.generateTestDataForModelClass(differentStatus);
-            differentStatus.setStatus('E');
-            differentStatus.setOfficeFolioClaimNo("CLM-300");
-            dao.persist(differentStatus);
-
-            List<TeleplanC12> results = dao.select_c12_record("O", "CLM-300");
+            // The WCB correction page submits the unpadded local ID.
+            List<TeleplanC12> results = dao.select_c12_record("O", Integer.valueOf(folio).toString());
 
             assertThat(results).hasSize(1);
             assertThat(results.get(0).getStatus()).isEqualTo('O');
-            assertThat(results.get(0).getOfficeFolioClaimNo()).isEqualTo("CLM-300");
+            assertThat(results.get(0).getOfficeFolioClaimNo()).isEqualTo(folio);
         }
 
         @Test

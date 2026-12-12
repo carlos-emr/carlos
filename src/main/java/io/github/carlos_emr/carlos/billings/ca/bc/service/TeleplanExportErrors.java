@@ -13,25 +13,27 @@ import java.util.Map;
 public final class TeleplanExportErrors {
     public record Failure(int status, String message) { }
     private static final String GENERIC = "Teleplan export failed. Review the activity list before retrying.";
+    static final String SEQUENCE_REQUIRED = "Previous claims exist. Use Get Teleplan Sequence # in Manage Teleplan before generating a batch.";
     private static final Map<String, Failure> MESSAGES = Map.ofEntries(
-            entry("A valid billing month is required", 400),
-            entry("Select a provider", 400),
-            entry("Select a billing provider", 400),
+            entry(SEQUENCE_REQUIRED, 409),
             entry("No eligible claims in the selected Teleplan batch", 400),
-            entry("No billing providers matched the selection", 400),
-            entry("A provider has an invalid practitioner number", 400),
-            entry("Providers share a practitioner number; correct the billing setup", 400),
-            entry("A provider has an invalid billing group", 400),
             entry("A valid Teleplan claim amount is required", 400),
             entry("A valid Teleplan billing unit is required", 400),
+            entry("Teleplan billing units must be between 1 and 999", 400),
             entry("Teleplan claim amount exceeds the wire capacity", 400),
             entry("Teleplan claim amount must use whole cents", 400),
             entry("Teleplan claim record length is invalid", 400),
+            entry("Teleplan office folio must fit seven digits", 400),
+            entry("Teleplan P102 requires a valid ten-digit BC PHN", 400),
+            entry("Teleplan P102 has an invalid dependent code", 400),
+            entry("Teleplan P102 conflicts with the dependent code", 400),
+            entry("Teleplan P102 conflicts with the claim PHN", 400),
+            entry("Use either a Teleplan short comment or a note", 400),
             entry("A WCB invoice must have one open form and one eligible claim", 400),
             entry("WCB form and claim fee codes do not match", 400),
-            entry("WCB form and billing amounts differ", 400),
             entry("Another Teleplan export is running; retry when it finishes", 409),
-            entry("Monthly Teleplan batch capacity is exhausted", 409),
+            entry("Claim changed during Teleplan generation", 409),
+            entry("Invoice changed during Teleplan generation", 409),
             entry("Teleplan output filename is already in use", 409),
             entry("Teleplan output directory is unavailable", 503),
             entry("Invalid Teleplan staging directory", 503),
@@ -66,7 +68,6 @@ public final class TeleplanExportErrors {
     }
 
     private static Throwable diagnostic(Throwable failure, IdentityHashMap<Throwable, Throwable> seen) {
-        if (seen.containsKey(failure)) return seen.get(failure);
         String message = failure.getMessage();
         var safe = new IllegalStateException(failure.getClass().getName() + ": "
                 + (message != null && MESSAGES.containsKey(message) ? MESSAGES.get(message).message() : GENERIC));

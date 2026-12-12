@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "65bf307179fc2e80a1a93f11b4c8e3498427681e"
+  },
+  "evidenceSha256": "a706566050df44cc3961b297bffb56b432f80ae6f67f4929e1f6effb24334429"
+}

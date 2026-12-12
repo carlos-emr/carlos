@@ -381,9 +381,9 @@ public class MSPReconcile {
     public int getSkippedC12Count() { return skippedC12Count; }
 
     public Properties currentC12Records() {
-        skippedC12Count = 0;
         Properties p = new Properties();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
+        skippedC12Count = dao.countInvalidCurrentFolios();
 
         for (TeleplanC12 tc : dao.findCurrent()) {
 
@@ -471,7 +471,7 @@ public class MSPReconcile {
     public ArrayList<String> getSequenceNumbers(String billingNo) {
         ArrayList<String> retval = new ArrayList<String>();
         TeleplanC12Dao cDao = SpringUtils.getBean(TeleplanC12Dao.class);
-        for (TeleplanC12 c : cDao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 c : cDao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             retval.add(c.getDataSeq());
         }
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
@@ -493,6 +493,7 @@ public class MSPReconcile {
         HashMap<String, String> map = new HashMap<String, String>();
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
         for (TeleplanS00 s : sDao.findAll()) {
+            if ("S00".equals(s.getS00Type())) continue; // §3.2.5, not a local folio
             String value = s.getDataSeq() != null ? s.getDataSeq() : "";
             String key = s.getOfficeNo();
             map.put(key, value);
@@ -811,7 +812,7 @@ public class MSPReconcile {
         Properties p = new MspErrorCodes();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
 
-        for (TeleplanC12 t : dao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 t : dao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             String exp[] = t.getExps();
             String seq = t.getDataSeq();
 
@@ -1123,6 +1124,19 @@ public class MSPReconcile {
         if (b != null) {
             b.setBillingtype(billType);
             billingDao.merge(b);
+        }
+    }
+
+    /**
+     * Apply the S01–S04 status using the import transaction. A missing or settled
+     * claim keeps its remittance detail without an automatic status change.
+     * Archive failures must reach the transaction boundary.
+     */
+    void applyRemittanceStatus(String status, String billingNo, String sequence) {
+        Billingmaster claim = billingmasterDao.lockForRemittance(Integer.parseInt(billingNo));
+        if (claim != null && !SETTLED.equals(claim.getBillingstatus())) {
+            claim.setBillingstatus(status);
+            dao.createBillingHistoryArchive(billingNo, sequence);
         }
     }
 

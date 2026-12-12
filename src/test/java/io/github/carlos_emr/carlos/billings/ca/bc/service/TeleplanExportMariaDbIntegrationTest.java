@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
@@ -33,15 +35,14 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Live generator transaction and cross-entry-point lock contracts. @since 2026-11-09 */
+/** File writer, scoped publication, rollback and database generation lock contracts. @since 2026-11-09 */
 @Tag("integration") @Tag("dao") @Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named="CARLOS_TEST_MARIADB_DAO", matches="true")
 @EnabledIfEnvironmentVariable(named="CARLOS_TEST_MARIADB_SCHEMA", matches="flyway")
 @EnabledIfEnvironmentVariable(named="CARLOS_TEST_MARIADB_PROVINCE", matches="bc")
 @ContextConfiguration(inheritLocations=false, locations="classpath:test-bc-live-export-context.xml")
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
-class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
-    @Autowired LegacyBcTeleplanExportService service;
+class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired TeleplanExportCoordinator coordinator;
     @Autowired DataSource dataSource;
     @Autowired CacheManager cacheManager;
@@ -50,6 +51,11 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     String previousHome;
     String previousCenter;
     int wcbId;
+    private int batch;
+    private int previousLog;
+    private java.util.List<java.util.Map<String,Object>> sequences;
+    private static final String FIRST = "HK261101_120000_001";
+    private static final String SECOND = "HK261101_120000_002";
     private static final int BILL=9556001;
     private static final int MASTER=9556002;
     /** The scope of an unrestricted billing administrator; scoped refusals are tested separately. */
@@ -59,6 +65,9 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @BeforeEach
     void seedCommittedSource() {
         jdbc=new JdbcTemplate(dataSource);
+        previousLog = jdbc.queryForObject("SELECT COALESCE(MAX(log_no),0) FROM log_teleplantx", Integer.class);
+        sequences = jdbc.queryForList("SELECT id, value FROM property WHERE name='teleplan_sequence'");
+        new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO().saveUpdateSequence(400);
         cacheManager.getCache(io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS).clear();
         CarlosProperties properties=CarlosProperties.getInstance();
         previousHome=properties.getProperty("HOME_DIR"); previousCenter=properties.getProperty("dataCenterId");
@@ -67,13 +76,19 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 + "VALUES ('BC60','FAKE','Export','91234','81234','doctor','1','',NOW())");
         jdbc.update("INSERT INTO billing (billing_no,provider_no,provider_ohip_no,demographic_no,demographic_name,billingtype,status,billing_date,visitdate) "
                 + "VALUES (?,'BC60','91234',985560,'FAKE,Export','MSP','O','2026-11-01','2026-11-01')",BILL);
-        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','12.34','1','81234','91234','00001','00100','0')",MASTER,BILL);
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code,demographic_no,appointment_no,paymentMethod,claimcode) "
+                + "VALUES (?,?,'O','20261101','12.34','1','81234','91234','00001','00100','0',985560,0,1,'C02')",MASTER,BILL);
+        jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?",BILL);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=1,dx_code1='250',claimcode='C02' WHERE billingmaster_no=?",MASTER);
     }
 
     @AfterEach
     void removeCommittedSource() {
         if (jdbc != null) {
+            jdbc.update("DELETE FROM teleplan_submission_link WHERE billingmaster_no IN (?,?)", MASTER, MASTER+10);
+            jdbc.update("DELETE FROM log_teleplantx WHERE log_no>? AND (billingmaster_no IN (?,?) OR claim LIKE 'VS1%')", previousLog, MASTER, MASTER+10);
+            if (sequences.isEmpty()) jdbc.update("DELETE FROM property WHERE name='teleplan_sequence'");
+            else for (var row : sequences) jdbc.update("UPDATE property SET value=? WHERE id=?", row.get("value"), row.get("id"));
             jdbc.update("DELETE FROM billactivity WHERE creator='BC60'");
             jdbc.update("DELETE FROM wcb WHERE demographic_no=985560");
             jdbc.update("DELETE FROM billingservice WHERE description='FAKE-Wcb-6097'");
@@ -87,8 +102,14 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         if(previousCenter==null) properties.remove("dataCenterId"); else properties.setProperty("dataCenterId",previousCenter);
     }
 
-    private LegacyBcTeleplanExportService.Selection selection() {
-        return new LegacyBcTeleplanExportService.Selection("91234,BC60","K","V03","");
+    private int generate(BcTeleplanAccessValidator.Scope scope) throws Exception {
+        return coordinator.generate(() -> {
+            var submission = build(false);
+            BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
+            if (submission.getNumClaims()==0) return 0;
+            submission.commit(++batch == 1 ? FIRST : SECOND, directory.toString(), "K", String.valueOf(batch), "BC60");
+            return 1;
+        });
     }
 
     @Test
@@ -142,15 +163,15 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice() throws Exception {
         jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
-                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0')", MASTER + 10, BILL);
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code,demographic_no,appointment_no,paymentMethod,claimcode) "
+                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0',985560,0,1,'C02')", MASTER + 10, BILL);
 
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
 
         var dao = SpringUtils.getBean(BillActivityDao.class);
         int id = jdbc.queryForObject("SELECT id FROM billactivity WHERE creator='BC60'", Integer.class);
         var batch = dao.find(id);
-        assertThat(batch.getProviderOhipNo()).isEqualTo("91234");
+        assertThat(batch.getProviderOhipNo()).isEmpty();
         assertThat(batch.getTeleplanMspPractitioners()).containsExactly("91234", "91235");
         assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234", "91235");
         assertThat(Files.readString(directory.resolve(batch.getOhipFilename()))).contains("91234", "91235");
@@ -164,12 +185,12 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope() throws Exception {
         jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
-                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0')", MASTER + 10, BILL);
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code,demographic_no,appointment_no,paymentMethod,claimcode) "
+                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0',985560,0,1,'C02')", MASTER + 10, BILL);
         int logsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
         var headerOnly = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of("BC60"), java.util.Set.of("91234"));
 
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", headerOnly))
+        assertThatThrownBy(() -> generate(headerOnly))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
 
@@ -189,7 +210,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     void shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven() throws Exception {
         int logsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
 
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", null))
+        assertThatThrownBy(() -> generate(null))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
 
@@ -201,11 +222,11 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope() throws Exception {
         jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
-                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0')", MASTER + 10, BILL);
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code,demographic_no,appointment_no,paymentMethod,claimcode) "
+                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0',985560,0,1,'C02')", MASTER + 10, BILL);
         var both = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of("BC60"), java.util.Set.of("91234", "91235"));
 
-        assertThat(service.generate(selection(), "BC60", both)).isEqualTo(1);
+        assertThat(generate(both)).isEqualTo(1);
 
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("B");
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billingmaster WHERE billing_no=? ORDER BY billingmaster_no",
@@ -216,7 +237,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     void shouldRecordTheClaimAndHtmlOwnersSeparately_whenTheInvoiceHeaderDiffers() throws Exception {
         jdbc.update("UPDATE billingmaster SET practitioner_no='91235' WHERE billingmaster_no=?", MASTER);
 
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
 
         int id = jdbc.queryForObject("SELECT id FROM billactivity WHERE creator='BC60'", Integer.class);
         var batch = SpringUtils.getBean(BillActivityDao.class).find(id);
@@ -224,75 +245,106 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234", "91235");
     }
 
-    @Test
-    void shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired() throws Exception {
-        jdbc.update("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,billing_no,provider_type,status,comments,lastUpdateDate) "
-                + "VALUES ('BC61','FAKE','Second','91235','81234','doctor','1','',NOW())");
-        jdbc.update("INSERT INTO billing (billing_no,provider_no,provider_ohip_no,demographic_no,demographic_name,billingtype,status,billing_date,visitdate) "
-                + "VALUES (?,'BC61','91235',985561,'FAKE,Second','MSP','O','2026-11-01','2026-11-01')", BILL + 10);
-        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','12.34','1','81234','91235','00001','00100','0')", MASTER + 10, BILL + 10);
-        assertThat(service.generate(new LegacyBcTeleplanExportService.Selection("all", "K", "V03", ""), "BC60", CLINIC_WIDE)).isEqualTo(2);
-        var submittedFiles = jdbc.queryForList("SELECT DISTINCT ohipFilename FROM billactivity WHERE creator='BC60'", String.class);
-        assertThat(submittedFiles).hasSize(1);
-        String msp = submittedFiles.getFirst();
-        assertThat(Files.readString(directory.resolve(msp))).contains(String.valueOf(MASTER), String.valueOf(MASTER + 10));
-        jdbc.update("UPDATE billactivity SET status='D' WHERE creator='BC60' AND provideroHipNo='91235'");
-
-        var dao = SpringUtils.getBean(BillActivityDao.class);
-        var active = dao.findCurrentByFilename(msp);
-        assertThat(active).singleElement().satisfies(batch -> {
-            assertThat(batch.getTeleplanMspPractitioners()).containsExactly("91234", "91235");
-            assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234");
-        });
-        var firstOnly = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234"));
-        var both = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234", "91235"));
-        assertThat(BcTeleplanAccessValidator.permitsDownload(msp, active, BcTeleplanAccessValidator.ReportType.MSP, firstOnly)).isFalse();
-        assertThat(BcTeleplanAccessValidator.permitsDownload(msp, active, BcTeleplanAccessValidator.ReportType.MSP, both)).isTrue();
-        assertThat(BcTeleplanAccessValidator.permitsDownload(active.getFirst().getHtmlFilename(), active,
-                BcTeleplanAccessValidator.ReportType.HTML, firstOnly)).isTrue();
-    }
 
     @Test
     void shouldCommitCompleteFilesLogsAndStatuses_onceOnRetry() throws Exception {
-        int before=jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class);
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?",String.class,BILL)).isEqualTo("B");
-        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("B");
-        assertThat(jdbc.queryForObject("SELECT creator FROM billactivity WHERE providerohipno='91234' AND creator='BC60'",String.class)).isEqualTo("BC60");
-        assertThat(directory.resolve("HK81234.001")).isRegularFile();
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).contains("VS1","9556002");
-        assertThat(directory.resolve("HK91234_001.htm")).isRegularFile();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class)).isGreaterThan(before);
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE providerohipno='91234' AND creator='BC60'",Integer.class)).isEqualTo(1);
+        jdbc.update("UPDATE billingmaster SET claim_comment='TEST COMMENT' WHERE billingmaster_no=?",MASTER);
+        assertThat(generate(CLINIC_WIDE)).isOne();
+        assertThat(Files.readString(directory.resolve(FIRST))).startsWith("VS1000010000401")
+                .contains("C02000010000402","TEST COMMENT").endsWith("\r\n");
+        assertThat(directory.resolve(FIRST+".html")).isNotEmptyFile();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplan_submission_link WHERE billingmaster_no=?", Integer.class, MASTER)).isOne();
+        assertThat(generate(CLINIC_WIDE)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'", Integer.class)).isOne();
     }
 
     @Test
-    void shouldRollbackLogsAndStatuses_whenAllBatchNamesAreOccupied() throws Exception {
-        int before=jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class);
-        for (int batch=1; batch<=999; batch++) {
-            Files.writeString(directory.resolve(String.format(java.util.Locale.ROOT,"HK81234.%03d",batch)),"owned collision fixture");
+    void shouldRequireSequenceSync_whenUpgradingWithPreviousClaimsButNoCounter() throws Exception {
+        assertThat(generate(CLINIC_WIDE)).isOne();
+        jdbc.update("UPDATE billing SET status='O' WHERE billing_no=?",BILL);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?",MASTER);
+        jdbc.update("UPDATE property SET name='bc_test_previous_counter' WHERE name='teleplan_sequence'");
+        try {
+            assertThatThrownBy(() -> generate(CLINIC_WIDE)).hasMessage(TeleplanExportErrors.SEQUENCE_REQUIRED);
+            assertThat(directory.resolve(SECOND)).doesNotExist();
+            assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
+        } finally {
+            jdbc.update("UPDATE property SET name='teleplan_sequence' WHERE name='bc_test_previous_counter'");
         }
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRollBackActivityLogsAndStatuses_whenPublicationFails() throws Exception {
+        // An invalid activity ID forces staging to fail after the database writes.
+        var publisher = SpringUtils.getBean(TeleplanBatchPublisher.class);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
+        assertThatThrownBy(() -> publisher.publish(directory, FIRST, "C02", "report", () -> {
+            jdbc.update("UPDATE billing SET status='B' WHERE billing_no=?", BILL);
+            jdbc.update("INSERT INTO log_teleplantx (billingmaster_no,claim) VALUES (?, 'C02')",MASTER);
+            return 0;
+        })).hasRootCauseMessage("A batch activity identity is required");
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?",String.class,BILL)).isEqualTo("O");
-        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class)).isEqualTo(before);
-        assertThat(directory.resolve("HK81234.001")).hasContent("owned collision fixture");
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings={"claim","html","both"})
-    void shouldSkipPriorYearArtifacts_withoutOverwritingOrRequiringCurrentYearActivity(String occupied) throws Exception {
-        if (!"html".equals(occupied)) Files.writeString(directory.resolve("HK81234.001"),"prior-year claim");
-        if (!"claim".equals(occupied)) Files.writeString(directory.resolve("HK91234_001.htm"),"prior-year report");
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(directory.resolve("HK81234.002")).isRegularFile();
-        assertThat(directory.resolve("HK91234_002.htm")).isRegularFile();
-        if (!"html".equals(occupied)) assertThat(directory.resolve("HK81234.001")).hasContent("prior-year claim");
-        if (!"claim".equals(occupied)) assertThat(directory.resolve("HK91234_001.htm")).hasContent("prior-year report");
-        assertThat(jdbc.queryForObject("SELECT batchcount FROM billactivity WHERE creator='BC60'",Integer.class)).isEqualTo(2);
+    @org.junit.jupiter.params.provider.ValueSource(strings={"", ".html"})
+    void shouldLeaveAnExistingFileAlone_whenPublishingACollidingBatch(String suffix) throws Exception {
+        Path original = Files.writeString(directory.resolve(FIRST + suffix), "existing");
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).hasMessageContaining("already in use");
+        assertThat(original).hasContent("existing");
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
+    }
+
+    @Test
+    void shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstExport() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod=1 WHERE billingmaster_no=?", MASTER);
+        assertThat(generate(CLINIC_WIDE)).isOne();
+        jdbc.update("UPDATE billing SET status='O' WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        assertThat(generate(CLINIC_WIDE)).isOne();
+
+        String first = Files.readAllLines(directory.resolve(FIRST)).get(1);
+        String second = Files.readAllLines(directory.resolve(SECOND)).get(1);
+        assertThat(first.substring(8, 15)).isNotEqualTo(second.substring(8, 15));
+        for (String record : java.util.List.of(first, second)) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx"
+                    + " WHERE billingmaster_no=? AND sequence_no=? AND claim=?", Integer.class,
+                    MASTER, Integer.parseInt(record.substring(8, 15)), record)).isOne();
+        }
+        TeleplanC12 delayed = new TeleplanC12();
+        delayed.setDataCentre(first.substring(3, 8));
+        delayed.setDataSeq(first.substring(8, 15));
+        delayed.setPayeeNo(first.substring(15, 20));
+        delayed.setPractitionerNo(first.substring(20, 25));
+        delayed.setOfficeFolioClaimNo(first.substring(139, 146));
+        var refusals = SpringUtils.getBean(TeleplanC12Dao.class);
+        assertThatThrownBy(() -> refusals.applyRefusal(delayed))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",
+                String.class, MASTER)).isEqualTo("B");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits() {
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code,demographic_no,appointment_no,paymentMethod,claimcode) "
+                + "VALUES (?,?,'O','20261101','1.23','0','81234','91234','00001','00100','0',985560,0,1,'C02')", MASTER + 10, BILL);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
+
+        assertThatThrownBy(() -> generate(CLINIC_WIDE))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(failure -> assertThat(TeleplanExportErrors.describe(failure))
+                        .isEqualTo(new TeleplanExportErrors.Failure(400, "Teleplan billing units must be between 1 and 999")));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billingmaster WHERE billing_no=?", String.class, BILL))
+                .containsExactly("O", "O");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class)).isEqualTo(before);
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @Test
@@ -310,19 +362,6 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             return null;
         });
     }
-    @Test
-    void shouldSeparateBillingGroups_whenAllProvidersAreGenerated() throws Exception {
-        jdbc.update("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,billing_no,provider_type,status,comments,lastUpdateDate) "
-                + "VALUES ('BC61','FAKE','Second','91235','81235','doctor','1','',NOW()),('BC62','FAKE','Unrelated','bad','bad','doctor','1','',NOW())");
-        jdbc.update("INSERT INTO billing (billing_no,provider_no,provider_ohip_no,demographic_no,demographic_name,billingtype,status,billing_date,visitdate) "
-                + "VALUES (?,'BC61','91235',985561,'FAKE,Second','MSP','O','2026-11-01','2026-11-01')",BILL+10);
-        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
-                + "VALUES (?,?,'O','20261101','12.34','1','81235','91235','00001','00100','0')",MASTER+10,BILL+10);
-        assertThat(service.generate(new LegacyBcTeleplanExportService.Selection("all","K","V03",""), "BC60", CLINIC_WIDE)).isEqualTo(2);
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).startsWith("VS1").contains(String.valueOf(MASTER)).doesNotContain(String.valueOf(MASTER+10));
-        assertThat(Files.readString(directory.resolve("HK81235.001"))).startsWith("VS1").contains(String.valueOf(MASTER+10)).doesNotContain(String.valueOf(MASTER));
-    }
-
     private void makeWcbSource() {
         jdbc.update("UPDATE billing SET billingtype='WCB',status='W' WHERE billing_no=?",BILL);
         jdbc.update("INSERT INTO billingservice (service_code,description,value,billingservice_date,region) VALUES ('19950','FAKE-Wcb-6097','12.34','2026-01-01','BC')");
@@ -364,30 +403,13 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldUseTheActualClaimIdAndAmount_forWcbExport() throws Exception {
         makeWcbSource();
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).contains(String.valueOf(MASTER),"0001234");
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
+        assertThat(Files.readString(directory.resolve(FIRST))).contains(String.valueOf(MASTER),"0001234");
         assertThat(jdbc.queryForObject("SELECT total FROM billactivity WHERE creator='BC60'",String.class)).isEqualTo("12.34");
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("B");
     }
 
-    @Test
-    void shouldReadTheSameProductionWcbLink_inBothExportEngines() throws Exception {
-        makeWcbSource();
-        // The modern engine hydrates primitive entity fields which the legacy scalar fixture omits.
-        jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?",BILL);
-        jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,dx_code1='250' WHERE billingmaster_no=?",MASTER);
-        jdbc.update("UPDATE wcb SET w_duration=0 WHERE id=?",wcbId);
-        jdbc.update("UPDATE billingmaster SET bill_amount='12.3' WHERE billingmaster_no=?",MASTER);
-        jdbc.update("UPDATE wcb SET bill_amount='12.3' WHERE id=?",wcbId);
-        var submission=simulateModernBatch();
-        assertThat(submission.getNumClaims()).isEqualTo(1);
-        assertThat(submission.getMspFile()).contains(String.valueOf(MASTER),"0001230");
-        assertThat(submission.getBigTotal()).isEqualByComparingTo("12.30");
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
-    }
-
-    private io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission simulateModernBatch() throws Exception {
+    private io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission build(boolean preview) throws Exception {
         var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
         writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
@@ -398,7 +420,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         writer.setDemographicManager(patients);
         var provider=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
         org.mockito.Mockito.when(provider.getOhip_no()).thenReturn("91234");
-        return writer.getSubmission(null,true,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
+        return writer.getSubmission(null,preview,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
     }
 
     @Test
@@ -411,7 +433,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var statuses = "SELECT billingstatus FROM billingmaster WHERE billing_no=? ORDER BY billingmaster_no";
         var original = jdbc.queryForList(statuses, String.class, BILL);
         assertThat(original).containsExactly("W", "W");
-        assertThatThrownBy(this::simulateModernBatch).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> build(false)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A WCB invoice must have one open form and one eligible claim");
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
         assertThat(jdbc.queryForList(statuses, String.class, BILL)).isEqualTo(original);
@@ -422,7 +444,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         makeWcbSource();
         jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?", BILL);
         jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,billingstatus='B' WHERE billingmaster_no=?", MASTER);
-        var submission = simulateModernBatch();
+        var submission = build(true);
         assertThat(submission.getNumClaims()).isZero();
         assertThat(submission.getMspFile()).doesNotContain(String.valueOf(MASTER));
         // No section contributed a claim, so the HTML report names no practitioner either.
@@ -435,7 +457,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         makeWcbSource();
         jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?", BILL);
         jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,wcb_id=2147483647 WHERE billingmaster_no=?", MASTER);
-        assertThatThrownBy(this::simulateModernBatch).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> build(false)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A WCB invoice must have one open form and one eligible claim");
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("W");
@@ -444,10 +466,10 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepWcbClaimsPending_whenTheFormAndClaimFeeCodesDisagree() {
         makeWcbSource(); jdbc.update("UPDATE wcb SET w_feeitem='19951' WHERE id=?",wcbId);
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("W");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'",Integer.class)).isZero();
-        assertThat(directory.resolve("HK81234.001")).doesNotExist();
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @Test
@@ -455,8 +477,8 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         makeWcbSource();
         jdbc.update("UPDATE wcb SET billing_no=?,status='O' WHERE id=?",BILL,wcbId);
         jdbc.update("UPDATE billingmaster SET wcb_id=NULL WHERE billingmaster_no=?",MASTER);
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).contains(String.valueOf(MASTER),"0001234");
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
+        assertThat(Files.readString(directory.resolve(FIRST))).contains(String.valueOf(MASTER),"0001234");
     }
 
     @Test
@@ -466,9 +488,9 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         jdbc.update("UPDATE billingmaster SET wcb_id=0 WHERE billingmaster_no=?",MASTER);
         jdbc.update("INSERT INTO wcb (billing_no,demographic_no,provider_no,bill_amount,w_feeitem,status,formCreated,formEdited) "
                 + "VALUES (?,985560,'0',NULL,'19950','O',NOW(),NOW())",BILL);
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("W");
-        assertThat(directory.resolve("HK81234.001")).doesNotExist();
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @Test
@@ -476,26 +498,36 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         makeWcbSource();
         jdbc.update("UPDATE wcb SET billing_no=?,status='O' WHERE id=?",BILL,wcbId);
         jdbc.update("UPDATE billingmaster SET wcb_id=2147483647 WHERE billingmaster_no=?",MASTER);
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("W");
-        assertThat(directory.resolve("HK81234.001")).doesNotExist();
+        assertThat(directory.resolve(FIRST)).doesNotExist();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"closed", "other invoice", "blank fee"})
+    void shouldLeaveAnInvalidLinkedFormPending_whenTheClaimIsOpen(String problem) {
+        makeWcbSource();
+        switch (problem) {
+            case "closed" -> jdbc.update("UPDATE wcb SET status='B' WHERE id=?", wcbId);
+            case "other invoice" -> jdbc.update("UPDATE wcb SET billing_no=? WHERE id=?", BILL + 1, wcbId);
+            case "blank fee" -> jdbc.update("UPDATE billingmaster SET billing_code='' WHERE billingmaster_no=?", MASTER);
+        }
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("W");
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @Test
-    void shouldNotTreatAnOlderFilenameAsCommitEvidence_whenNewExportRollsBack() {
-        jdbc.update("INSERT INTO billactivity (monthCode,batchcount,groupno,providerohipno,ohipfilename,htmlfilename,creator,updatedatetime,status) "
-                + "VALUES ('K',1,'81234','91234','HK81234.001','HK91234_001.htm','BC60',DATE_SUB(NOW(),INTERVAL 1 YEAR),'D')");
-        jdbc.execute("CREATE TRIGGER FAKE_6097_export_failure BEFORE UPDATE ON billingmaster FOR EACH ROW "
-                + "BEGIN IF NEW.billingmaster_no=" + MASTER + " AND NEW.billingstatus='B' THEN "
-                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic export rollback'; END IF; END");
+    void shouldStartAtOne_whenThereIsNoPriorExportOrSequence() throws Exception {
+        jdbc.update("UPDATE property SET name='bc_test_previous_counter' WHERE name='teleplan_sequence'");
         try {
-            assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
-            assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?",String.class,BILL)).isEqualTo("O");
-            assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'",Integer.class)).isEqualTo(1);
-            assertThat(directory.resolve("HK81234.001")).doesNotExist();
-            assertThat(directory.resolve("HK91234_001.htm")).doesNotExist();
-        } finally { jdbc.execute("DROP TRIGGER FAKE_6097_export_failure"); }
+            assertThat(generate(CLINIC_WIDE)).isOne();
+            assertThat(Files.readString(directory.resolve(FIRST))).startsWith("VS1000010000001");
+            assertThat(jdbc.queryForObject("SELECT value FROM property WHERE name='teleplan_sequence'", String.class)).isEqualTo("2");
+        } finally {
+            jdbc.update("DELETE FROM property WHERE name='teleplan_sequence'");
+            jdbc.update("UPDATE property SET name='teleplan_sequence' WHERE name='bc_test_previous_counter'");
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -503,10 +535,10 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings={"bad", "12.345", "100000.00", "-1.00", "1e3"})
     void shouldRefuseUnrepresentableAmounts_withoutPublishingOrMarkingBilled(String amount) {
         jdbc.update("UPDATE billingmaster SET bill_amount=? WHERE billingmaster_no=?", amount, MASTER);
-        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'",Integer.class)).isZero();
-        assertThat(directory.resolve("HK81234.001")).doesNotExist();
+        assertThat(directory.resolve(FIRST)).doesNotExist();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -517,31 +549,27 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             jdbc.update("UPDATE wcb SET bill_amount='12.3' WHERE id=?",wcbId);
         }
         jdbc.update("UPDATE billingmaster SET bill_amount='12.3' WHERE billingmaster_no=?",MASTER);
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).contains("0001230");
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
+        assertThat(Files.readString(directory.resolve(FIRST))).contains("0001230");
         assertThat(jdbc.queryForObject("SELECT total FROM billactivity WHERE creator='BC60'",String.class)).isEqualTo("12.30");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings={"bad", "12.345", "100000.00"})
-    void shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String amount) {
+    void shouldListInvalidClaimsAndKeepSimulating_withoutMutatingBilling(String amount) throws Exception {
         jdbc.update("UPDATE billingmaster SET bill_amount=? WHERE billingmaster_no=?",amount,MASTER);
-        var extract = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBean();
-        extract.seteFlag("0"); extract.setProviderNo("91234");
-        extract.dbQuery();
-        assertThat(extract.getHtmlCode()).contains("Claim cannot be exported",String.valueOf(MASTER));
+        var preview = build(true);
+        assertThat(preview.getHtmlFile()).contains(String.valueOf(MASTER));
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
-        assertThat(extract.getMasterIdsToMark()).isEmpty();
+        assertThat(preview.getNumClaims()).isZero();
     }
 
     @Test
-    void shouldListWcbLinkProblemsInSimulation_withoutAbortingThePreview() {
+    void shouldListWcbLinkProblemsInSimulation_withoutAbortingThePreview() throws Exception {
         makeWcbSource();
         jdbc.update("UPDATE billingmaster SET wcb_id=0 WHERE billingmaster_no=?",MASTER);
-        var extract = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBean();
-        extract.seteFlag("0"); extract.setProviderNo("91234");
-        extract.dbQuery();
-        assertThat(extract.getHtmlCode()).contains("WCB invoice " + BILL,"cannot be exported");
+        var preview = build(true);
+        assertThat(preview.getHtmlFile()).contains("one open form");
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("W");
     }
 
@@ -550,10 +578,11 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         makeWcbSource();
         jdbc.update("UPDATE wcb SET w_extrafeeitem='19951',formNeeded=1 WHERE id=?",wcbId);
         jdbc.update("UPDATE billingmaster SET billing_code='19951',bill_amount='7.25' WHERE billingmaster_no=?",MASTER);
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        String file=Files.readString(directory.resolve("HK81234.001"));
+        assertThat(generate(CLINIC_WIDE)).isEqualTo(1);
+        String file=Files.readString(directory.resolve(FIRST));
         assertThat(file).contains("19951","0000725").doesNotContain("N01");
         assertThat(jdbc.queryForObject("SELECT total FROM billactivity WHERE creator='BC60'",String.class)).isEqualTo("7.25");
     }
+
 
 }

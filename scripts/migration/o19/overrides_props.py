@@ -271,7 +271,7 @@ KEYS = {
     "ENABLE_CONFORMANCE_ONLY_FEATURES": {"d": "carry"},
     "FILTER_ON_FACILITY": {"d": "carry"},
     "FIRST_NATIONS_MODULE": {"d": "carry"},
-    "NEW_BC_TELEPLAN": {"d": "carry"},
+    "NEW_BC_TELEPLAN": {"d": "dropped-flag", "advisory": "misc"},
     "NEW_USER_PIN_CONTROL": {"d": "carry"},
     "PREVENTION_CLASSIC_VIEW": {"d": "carry"},
     "RX_INTERACTION_LOCAL_DRUGREF_REGIONAL_IDENTIFIER": {"d": "carry"},

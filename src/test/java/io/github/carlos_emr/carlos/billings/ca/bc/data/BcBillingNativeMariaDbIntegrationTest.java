@@ -1,6 +1,19 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.entities.MSPBill;
@@ -13,6 +26,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.transaction.TestTransaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,6 +41,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_PROVINCE", matches = "bc")
 class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO dao;
+    @Autowired private TeleplanC12Dao refusals;
+    @Autowired private TeleplanS21Dao summaries;
+    @Autowired private PlatformTransactionManager transactions;
+    @TempDir private Path documents;
     @Autowired private BillingServiceDao billingServiceDao;
     @Autowired private DataSource dataSource;
     @Autowired private io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao historyDao;
@@ -133,6 +152,656 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 95546, String.valueOf(MASTER), "91234", "81234", paymentDate, paid, "0000042");
     }
 
+    private static String summary(String payee) {
+        return "S21T99990000001202610161" + payee + "999999" + " ".repeat(25) + "0".repeat(45) + " ".repeat(61);
+    }
+
+    private void upload(String... records) throws Exception {
+        assertThat(processFile("test-refusals.txt", records).getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse processFile(String filename, String... records) throws Exception {
+        return processFile(filename, summaries, records);
+    }
+
+    private MockHttpServletResponse processFile(String filename, TeleplanS21Dao headers, String... records) throws Exception {
+        var response = new MockHttpServletResponse();
+        Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
+        request.setAttribute("filename", filename);
+        var properties = CarlosProperties.getInstance();
+        Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
+        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            var importer = new GenTa2Action();
+            org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
+            importer.execute();
+            return response;
+        } finally {
+            if (previous == null) properties.remove("DOCUMENT_DIR");
+            else properties.put("DOCUMENT_DIR", previous);
+        }
+    }
+
+    @Test
+    void shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide() throws Exception {
+        String folio = String.valueOf(MASTER);
+        String moved = "S00A1234000000220261016P8123412345691234"
+                + "20260422ABTEST" + " ".repeat(14) + "9012372173002026042100"
+                + "00201001000023467" + "0010200101" + "0012345" + folio
+                + "HS" + " ".repeat(12 + 63 + 10) + "O00000000" + " ".repeat(2 + 8 + 31);
+        upload(summary("81234"), moved);
+        String header = jdbc.queryForObject("SELECT s21_id FROM teleplanS00 WHERE t_officeno=? AND t_s00type='S00'",
+                String.class, folio);
+        var reconcile = new MSPReconcile(true);
+        assertThat(reconcile.getAmountPaid(folio, "MSP")).isZero();
+        assertThat(reconcile.getAmountOwing(folio, "10.00", "MSP")).isEqualTo(10.0);
+        assertThat(reconcile.getS00Map()).doesNotContainKey(folio);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, true, false)).isEmpty();
+        assertThat(dao.findBcRemittance("81234", header)).isEmpty();
+
+        remittance("0000321", "20261016");
+        jdbc.update("UPDATE teleplanS00 SET t_s00type='S02' WHERE s21_id=95546 AND t_paidamt='0000321'");
+        assertThat(reconcile.getAmountPaid(folio, "MSP")).isEqualTo(3.21);
+        assertThat(reconcile.getAmountOwing(folio, "10.00", "MSP")).isEqualTo(6.79);
+        assertThat(reconcile.getS00Map()).containsEntry(folio, "0000042");
+        assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, true, false)).hasSize(1);
+        assertThat(dao.findBcRemittance("81234", "95546")).hasSize(1);
+    }
+
+    private static TeleplanC12 refusal(int master, String sequence) {
+        var row = new TeleplanC12();
+        row.setS21Id(95546);
+        row.setFileName("test-refusals.txt");
+        row.setDataCentre("T9999");
+        row.setDataSeq(sequence);
+        row.setPayeeNo("81234");
+        row.setPractitionerNo("91234");
+        row.setExp1("HA");
+        row.setExp2("DR");
+        row.setExp3("FX");
+        row.setExp4("AB");
+        row.setExp5("CD");
+        row.setExp6("XY");
+        row.setExp7("ZZ");
+        row.setFiller(" ".repeat(24));
+        row.setOfficeFolioClaimNo(String.valueOf(master));
+        return row;
+    }
+
+    @Test
+    void shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        upload(summary("54321"));
+        String refusalLine = "C12T999900000058123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        String[] mixed = {summary("81234"), summary("54321"), refusalLine};
+        upload(mixed);
+        assertThat(jdbc.queryForList("SELECT s.t_payeeno FROM teleplanC12 c JOIN teleplanS21 s ON s.s21_id=c.s21_id"
+                + " WHERE c.t_officefolioclaimno=?", String.class, String.valueOf(MASTER))).containsExactly("81234");
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        upload(mixed);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
+        refusals.applyRefusal(refusal(MASTER, "0000006"));
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,?)";
+        String prefix = "T999900000058123491234";
+        jdbc.update(insert, MASTER, "C02" + prefix);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update(insert, MASTER, "N01" + prefix);
+        var renamed = refusal(MASTER, "0000005");
+        renamed.setFileName("renamed.txt");
+        refusals.applyRefusal(renamed);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        var additional = refusal(MASTER, "0000005");
+        additional.setFileName("extra.txt");
+        additional.setExp7("BG");
+        refusals.applyRefusal(additional);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        // A reused sequence is distinguishable when the originating centre changes.
+        jdbc.update(insert, MASTER, "C02" + prefix.replace("T9999", "T9998"));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var later = refusal(MASTER, "0000005");
+            later.setDataCentre("T9998");
+            later.setExp1("DR");
+            later.setExp2("  ");
+            refusals.applyRefusal(later);
+        }
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        jdbc.update("DELETE FROM log_teleplantx WHERE billingmaster_no=?", MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(3);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED, MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,'C02T999900000058123491234')";
+        jdbc.update(insert, MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update(insert, MASTER);
+        var delayed = refusal(MASTER, "0000005");
+        delayed.setFileName("delayed-copy.txt");
+        assertThatThrownBy(() -> refusals.applyRefusal(delayed))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldNotInferANewSubmissionFromAnotherExplanation_whenAnOlderLogWasPurged() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,'C02T999900000058123491234')";
+        jdbc.update(insert, MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update("DELETE FROM log_teleplantx WHERE billingmaster_no=?", MASTER);
+        jdbc.update(insert, MASTER);
+        var extra = refusal(MASTER, "0000005");
+        extra.setExp7("BG");
+        assertThatThrownBy(() -> refusals.applyRefusal(extra))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+    }
+
+    private static String payment(int master) {
+        return "S02T9999000000420261016P812341234569123420260424"
+                + " ".repeat(69) + "0000050" + master + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
+    }
+
+    @Test
+    void shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        master(MASTER + 1, "O", "20261015", "10.00");
+        master(MASTER + 3, "O", "20261015", "10.00");
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER + 3);
+        var legacy = refusal(MASTER + 1, "0000005");
+        refusals.persist(legacy);
+        String accepted = "C12T999900000038123491234HADRFXABCDXYZZ" + (MASTER + 3) + " ".repeat(24);
+        String detail = payment(MASTER);
+        String conflict = "C12T999900000058123491234HADRFXABCDXYZZ" + (MASTER + 1) + " ".repeat(24);
+        var response = processFile("mixed.txt", summary("81234"), detail, accepted, conflict, payment(MASTER + 2));
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("No records from this file");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(status.isRollbackOnly()).isTrue());
+        // Prove the first C12 and its receipt were actually written before the later conflict.
+        int acceptedId = jdbc.queryForObject("SELECT c12_id FROM teleplanC12 WHERE filename='mixed.txt'"
+                + " AND t_officefolioclaimno=?", Integer.class, String.valueOf(MASTER + 3));
+        String acceptedReceipt = "C12:" + acceptedId;
+        assertThat(jdbc.queryForObject("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, acceptedReceipt)).isEqualTo("C12_RECORDED");
+        assertThat(dao.findBillStatus(String.valueOf(MASTER + 3))).isEqualTo(MSPReconcile.REJECTED);
+        String conflictReceipt = "C12:" + legacy.getId();
+        TestTransaction.end();
+        TestTransaction.start();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='mixed.txt'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE filename='mixed.txt'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanC12 WHERE t_officefolioclaimno IN (?,?)",
+                Integer.class, String.valueOf(MASTER + 1), String.valueOf(MASTER + 3))).isZero();
+        // Check the saved receipt IDs directly so an orphan would also fail the test.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplan_response_log WHERE transaction_no IN (?,?)",
+                Integer.class, acceptedReceipt, conflictReceipt)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no BETWEEN ? AND ?",
+                Integer.class, MASTER, MASTER + 3)).isZero();
+
+        // Model an operator reconciling the ambiguous detail, then retrying under a fresh name.
+        seedOwnedBcRows();
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        master(MASTER + 1, MSPReconcile.SETTLED, "20261015", "10.00");
+        master(MASTER + 2, "O", "20261015", "10.00");
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER + 2);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var retried = processFile("reconciled.txt", summary("81234"), detail, conflict, payment(MASTER + 2),
+                    payment(MASTER + 1), payment(MASTER + 3));
+            assertThat(retried.getStatus()).isEqualTo(200);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='reconciled.txt'", Integer.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE filename='reconciled.txt'", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no BETWEEN ? AND ?",
+                String.class, MASTER, MASTER + 3)).containsExactly(MSPReconcile.PAIDWITHEXP, MSPReconcile.PAIDWITHEXP);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER + 1))).isEqualTo(MSPReconcile.SETTLED);
+    }
+
+    @Test
+    void shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection() {
+        refusals.persist(refusal(MASTER, "0000005"));
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+    }
+
+    @Test
+    void shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection() {
+        var old = refusal(MASTER, "0000005");
+        old.setFileName("old.txt");
+        refusals.persist(old);
+        jdbc.update("INSERT INTO billing_history (billingmaster_no, billingstatus, seqNum) VALUES (?,?,'0000005')",
+                MASTER, MSPReconcile.REJECTED);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + old.getId())).containsExactly("C12_RECORDED");
+    }
+
+    @Test
+    void shouldReadTheCommittedReceipt_whenASettledClaimIsImportedFromOverlappingSnapshots() throws Exception {
+        // Let the action open its production transaction instead of joining the test's.
+        TestTransaction.end();
+        int masterId = MASTER + 18;
+        String folio = String.valueOf(masterId);
+        String filename = "second-refusal.txt";
+        var separate = new TransactionTemplate(transactions);
+        separate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        separate.executeWithoutResult(status -> master(masterId, MSPReconcile.SETTLED, "20261015", "10.00"));
+        try {
+            // Deterministically commit one upload on a second connection between the
+            // real S21 lookup and the first C12 of the file under test.
+            var headers = Mockito.mock(TeleplanS21Dao.class, org.mockito.AdditionalAnswers.delegatesTo(summaries));
+            Mockito.doAnswer(call -> {
+                var rows = summaries.findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+                Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+                separate.executeWithoutResult(first -> {
+                    assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(connection);
+                    refusals.applyRefusal(refusal(masterId, "0000005"));
+                });
+                return rows;
+            }).when(headers).findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+            String line = "C12T999900000058123491234HADRFXABCDXYZZ" + folio + " ".repeat(24);
+            assertThat(processFile(filename, headers, summary("81234"), line, line.replace("XYZZ", "XYBG"))
+                    .getStatus()).isEqualTo(200);
+            Mockito.verify(headers).findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+            separate.executeWithoutResult(check -> {
+                assertThat(refusals.findByOfficeClaimNo(folio)).extracting(TeleplanC12::getExp7)
+                        .containsExactlyInAnyOrder("ZZ", "BG");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM teleplan_response_log r JOIN teleplanC12 c"
+                        + " ON r.transaction_no=CONCAT('C12:', c.c12_id) WHERE c.t_officefolioclaimno=?",
+                        Integer.class, folio)).isEqualTo(2);
+                assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",
+                        String.class, masterId)).isEqualTo(MSPReconcile.SETTLED);
+            });
+        } finally {
+            separate.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE r FROM teleplan_response_log r JOIN teleplanC12 c ON r.transaction_no=CONCAT('C12:', c.c12_id)"
+                        + " WHERE r.result='C12_RECORDED' AND c.t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanC12 WHERE t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename=?", filename);
+                jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no=?", masterId);
+            });
+            TestTransaction.start();
+        }
+    }
+
+    @Test
+    void shouldKeepTheCurrentSubmissionOpen_whenTheFirstRefusalTargetsAnOlderSequence() throws Exception {
+        // The transmission ID, not the seven-digit sequence, orders claims across rollover.
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,?,?)";
+        jdbc.update(insert, MASTER, 9999999, "C02T999999999998123491234");
+        jdbc.update(insert, MASTER, 1, "C02T999900000018123491234");
+        jdbc.update(insert, MASTER, 2, "N01T999900000028123491234");
+        String old = "C12T999999999998123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        var response = processFile("late-first.txt", old);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("Review the claim history");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?",
+                Integer.class, MASTER)).isZero();
+        // The note following the current C02 must not prevent a genuine refusal.
+        upload(old.substring(0, 8) + "0000001" + old.substring(15));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+    }
+
+    @Test
+    void shouldRecoverFolioAndSequenceFromC02_whenOlderLegacyLogsLackMetadata() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String suffix = " ".repeat(114) + MASTER + " ".repeat(278);
+        String older = "T999900000428123491234";
+        String newer = "T999900000458123491234";
+        jdbc.update("INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES"
+                + " (0,0,?), (NULL,NULL,?), (0,0,?)", "C02" + older + suffix, "C02" + newer + suffix,
+                "C02" + newer + suffix.replace(String.valueOf(MASTER), String.valueOf(MASTER + 1)));
+        String tail = "HADRFXABCDXYZZ" + MASTER + " ".repeat(24);
+        assertThat(processFile("late.txt", "C12" + older + tail).getStatus()).isEqualTo(409);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(processFile("current.txt", "C12" + newer + tail).getStatus()).isEqualTo(200);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        assertThat(jdbc.queryForObject("SELECT r.msgs FROM teleplan_response_log r JOIN teleplanC12 c"
+                + " ON r.transaction_no=CONCAT('C12:',c.c12_id) WHERE c.filename='current.txt'", String.class))
+                .isEqualTo(jdbc.queryForObject("SELECT CONCAT('log_teleplantx:',log_no) FROM log_teleplantx"
+                        + " WHERE claim=?", String.class, "C02" + newer + suffix));
+    }
+
+    @Test
+    void shouldArchiveTheIncomingSequence_whenAClaimHasAnOlderRemittance() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO teleplanS00 (s21_id,t_officeno,t_s00type,t_practitionerno,t_payeeno,t_dataseq)"
+                + " VALUES (123,?,'S03','91234','81234','0000042')", String.valueOf(MASTER));
+        upload("C12T999900000458123491234HADRFXABCDXYZZ" + MASTER + " ".repeat(24));
+        assertThat(jdbc.queryForObject("SELECT seqNum FROM billing_history WHERE billingmaster_no=?"
+                + " AND billingstatus='R'", String.class, MASTER)).isEqualTo("0000045");
+        // A subsequent payment can roll over to a smaller sequence.
+        assertThat(processFile("paid.txt", summary("81234"), payment(MASTER)).getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT seqNum FROM billing_history WHERE billingmaster_no=?"
+                + " AND billingstatus=?", String.class, MASTER, MSPReconcile.PAIDWITHEXP)).isEqualTo("0000004");
+    }
+
+    private static String[] splitAdjustments() {
+        String first = summary("81234");
+        String second = first.substring(0, 8) + "0000002" + first.substring(15);
+        String amounts = "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
+                + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
+        return new String[]{first, "S23T9999000000320261016A8123412345605123456789012" + amounts,
+                second, "S24T9999000000420261016S8123412345606999999999999" + amounts};
+    }
+
+    @Test
+    void shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries() throws Exception {
+        String filename = "legacy-adjustments.txt";
+        String[] records = splitAdjustments();
+        // Previously the importer reused the first header and kept writing both groups.
+        assertThat(processFile(filename, records[0], records[1], records[3]).getStatus()).isEqualTo(200);
+        jdbc.update("UPDATE teleplanS23 SET t_payeeno=NULL WHERE filename=?", filename);
+        var response = processFile(filename, records);
+        assertThat(jdbc.queryForList("SELECT t_s23type FROM teleplanS23 WHERE filename=? ORDER BY s23_id",
+                String.class, filename)).containsExactly("S23", "S24");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename=?",
+                Integer.class, filename)).isOne();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("Review the split summaries");
+    }
+
+    @Test
+    void shouldRollBackRenamedAdjustments_whenTheOriginalPayeeWasStoredOnlyOnTheSummary() throws Exception {
+        TestTransaction.end();
+        try {
+            String[] records = splitAdjustments();
+            assertThat(processFile("original.txt", records).getStatus()).isEqualTo(200);
+            jdbc.update("UPDATE teleplanS23 SET t_payeeno=NULL WHERE filename='original.txt'");
+            String extra = records[1].replace("123456789012", "123456789013");
+            for (String repeated : java.util.List.of(records[1], records[3])) {
+                // Even a conflict after a new adjustment must roll back the entire attempt.
+                var response = processFile("copy.txt", records[0], extra, repeated);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getErrorMessage()).contains("adjustment is already recorded");
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename='copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(processFile("distinct.txt", records[0], extra).getStatus()).isEqualTo(200);
+            assertThat(processFile("later.txt", records[0].replace("20261016", "20261017"),
+                    records[1].replace("20261016", "20261017")).getStatus()).isEqualTo(200);
+        } finally {
+            jdbc.update("DELETE FROM teleplanS23 WHERE filename IN ('original.txt','copy.txt','distinct.txt','later.txt')");
+            jdbc.update("DELETE FROM teleplanS21 WHERE filename IN ('original.txt','copy.txt','distinct.txt','later.txt')");
+            TestTransaction.start();
+        }
+    }
+
+    @Test
+    void shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments() throws Exception {
+        TestTransaction.end();
+        String filename = "parallel-summary.txt";
+        String[] records = splitAdjustments();
+        var writer = new TransactionTemplate(transactions);
+        writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        try {
+            var competing = writer.execute(firstTx -> {
+                try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
+                    // The first action finished reading but its two summaries are not committed yet.
+                    var renamed = workers.submit(() -> processFile("parallel-copy.txt", records))
+                            .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                    assertThat(renamed.getStatus()).isEqualTo(409);
+                    assertThat(renamed.getErrorMessage()).contains("Another import");
+                    return workers.submit(() -> processFile(filename, records))
+                            .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename=?",
+                    Integer.class, filename)).isEqualTo(2);
+            assertThat(competing.getStatus()).isEqualTo(409);
+            assertThat(competing.getErrorMessage()).contains("Another import");
+            var duplicate = processFile("parallel-copy.txt", records);
+            assertThat(duplicate.getStatus()).isEqualTo(409);
+            assertThat(duplicate.getErrorMessage()).contains("adjustment is already recorded");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='parallel-copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS23 WHERE filename='parallel-copy.txt'",
+                    Integer.class)).isZero();
+            assertThat(processFile(filename, records).getStatus()).isEqualTo(200);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename=?",
+                    Integer.class, filename)).isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT t_s23type FROM teleplanS23 WHERE filename=? ORDER BY s21_id",
+                    String.class, filename)).containsExactly("S23", "S24");
+        } finally {
+            writer.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE FROM teleplanS23 WHERE filename IN (?, 'parallel-copy.txt')", filename);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN (?, 'parallel-copy.txt')", filename);
+            });
+            TestTransaction.start();
+        }
+    }
+
+    @Test
+    void shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim() throws Exception {
+        verifyOverlappingUploads(false);
+    }
+
+    @Test
+    void shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention() throws Exception {
+        verifyOverlappingUploads(true);
+    }
+
+    private void verifyOverlappingUploads(boolean mixed) throws Exception {
+        TestTransaction.end();
+        String folio = String.valueOf(MASTER + 19);
+        String line = "C12T999900000058123491234HADRFXABCDXYZZ" + folio + " ".repeat(24);
+        String extra = line.replace("XYZZ", "XYBG");
+        String[] original = mixed ? new String[]{summary("81234"), line, payment(MASTER)}
+                : new String[]{summary("81234"), line};
+        String[] replay = mixed ? original : new String[]{summary("81234"), line, extra};
+        var writer = new TransactionTemplate(transactions);
+        writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        try {
+            writer.executeWithoutResult(first -> {
+                if (mixed) {
+                    seedOwnedBcRows();
+                    jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+                }
+                Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+                try {
+                    assertThat(processFile("first-unmatched.txt", original).getStatus()).isEqualTo(200);
+                    // The first action has returned but its surrounding transaction still owns the lock.
+                    try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                        var headers = Mockito.mock(TeleplanS21Dao.class, org.mockito.AdditionalAnswers.delegatesTo(summaries));
+                        Mockito.doAnswer(call -> {
+                            assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(connection);
+                            return summaries.findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        }).when(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        var other = workers.submit(() -> processFile("parallel.txt", headers, replay))
+                                .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                        Mockito.verify(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        assertThat(other.getStatus()).isEqualTo(409);
+                        assertThat(other.getErrorMessage()).contains("No records", "retry");
+                    }
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='parallel.txt'",
+                    Integer.class)).isZero();
+            var retry = processFile("retry-unmatched.txt", replay);
+            if (mixed) {
+                // A changed amount does not establish a second payment. The new
+                // refusal in the same file must roll back together with that attempt.
+                var changed = processFile("changed-mixed.txt", summary("81234"), extra,
+                        payment(MASTER).replace("0000050", "0000060"));
+                assertThat(changed.getStatus()).isEqualTo(409);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE t_officeno=?",
+                        Integer.class, String.valueOf(MASTER))).isOne();
+                assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?",
+                        String.class, MASTER)).containsExactly(MSPReconcile.PAIDWITHEXP);
+                assertThat(new MSPReconcile(true).getAmountOwing(String.valueOf(MASTER), "10.00", "MSP")).isEqualTo(9.50);
+                assertThat(retry.getStatus()).isEqualTo(409);
+                assertThat(retry.getErrorMessage()).contains("already", "payment");
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='retry-unmatched.txt'",
+                        Integer.class)).isZero();
+            } else {
+                assertThat(retry.getStatus()).isEqualTo(200);
+            }
+            assertThat(refusals.findByOfficeClaimNo(folio)).extracting(TeleplanC12::getExp7)
+                    .containsExactlyInAnyOrder(mixed ? new String[]{"ZZ"} : new String[]{"ZZ", "BG"});
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM teleplan_response_log r JOIN teleplanC12 c"
+                    + " ON r.transaction_no=CONCAT('C12:', c.c12_id) WHERE c.t_officefolioclaimno=?",
+                    Integer.class, folio)).isEqualTo(mixed ? 1 : 2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?",
+                    Integer.class, folio)).isZero();
+            if (mixed) {
+                String nextDate = "20261017";
+                assertThat(processFile("next-payment.txt", summary("81234").replace("20261016", nextDate),
+                        payment(MASTER).replace("20261016", nextDate)).getStatus()).isEqualTo(200);
+                assertThat(new MSPReconcile(true).getAmountOwing(String.valueOf(MASTER), "10.00", "MSP")).isEqualTo(9.00);
+            }
+        } finally {
+            writer.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE r FROM teleplan_response_log r JOIN teleplanC12 c ON r.transaction_no=CONCAT('C12:', c.c12_id)"
+                        + " WHERE r.result='C12_RECORDED' AND c.t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanC12 WHERE t_officefolioclaimno=?", folio);
+                if (mixed) {
+                    jdbc.update("DELETE FROM teleplanS00 WHERE t_officeno=?", String.valueOf(MASTER));
+                    jdbc.update("DELETE FROM billing_history WHERE billingmaster_no=?", MASTER);
+                    jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no=?", MASTER);
+                    jdbc.update("DELETE FROM billing WHERE billing_no=?", BILL);
+                    jdbc.update("DELETE FROM demographic WHERE demographic_no=985546");
+                    jdbc.update("DELETE FROM provider WHERE provider_no IN ('BC54','BC55')");
+                }
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN "
+                        + "('first-unmatched.txt','parallel.txt','retry-unmatched.txt','changed-mixed.txt','next-payment.txt')");
+            });
+            TestTransaction.start();
+        }
+    }
+
+    @Test
+    void shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing() {
+        jdbc.update("UPDATE billingmaster SET billingstatus=? WHERE billingmaster_no=?", MSPReconcile.SETTLED, MASTER);
+        // The settled claim has a pre-receipt detail. There is no rejection to restore.
+        refusals.persist(refusal(MASTER, "0000005"));
+        for (int master : new int[]{MASTER, MASTER + 1}) {
+            refusals.applyRefusal(refusal(master, "0000005"));
+            refusals.applyRefusal(refusal(master, "0000005"));
+            assertThat(refusals.findByOfficeClaimNo(String.valueOf(master))).hasSize(1);
+        }
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.SETTLED);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER)).isZero();
+    }
+
+    @Test
+    void shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches() {
+        TeleplanC12 otherPayee = refusal(MASTER, "0000007");
+        otherPayee.setPayeeNo("54321");
+        TeleplanC12 otherPractitioner = refusal(MASTER, "0000008");
+        otherPractitioner.setPractitionerNo("98765");
+        for (var row : java.util.List.of(otherPayee, otherPractitioner)) {
+            refusals.applyRefusal(row);
+            assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        }
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER))
+                .isZero();
+    }
+
+    @Test
+    void shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide() throws Exception {
+        String folio = String.valueOf(MASTER);
+        String suffix = " ".repeat(12) + folio + " ".repeat(24);
+        String otherPayee = "C12T999900000075432191234HA" + suffix;
+        String otherPractitioner = "C12T999900000088123498765DR" + suffix;
+        upload(otherPayee, otherPractitioner);
+        var reconcile = new MSPReconcile(true);
+        assertThat(refusals.findByOfficeClaimNo(folio)).hasSize(2);
+        jdbc.update("INSERT INTO teleplanC12 (t_officefolioclaimno) VALUES ('BAD1234')");
+        assertThat(reconcile.currentC12Records()).doesNotContainKey(folio);
+        assertThat(reconcile.getSkippedC12Count()).isOne();
+        assertThat(reconcile.getSequenceNumbers(folio)).isEmpty();
+        assertThat(reconcile.getAllC12Records(folio)).isEmpty();
+        assertThat(refusals.findRejected()).isEmpty();
+        assertThat(refusals.select_c12_record("O", folio)).isEmpty();
+        jdbc.update("UPDATE billingmaster SET demographic_no=985546 WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO wcb (billing_no, demographic_no) VALUES (?,985546)", BILL);
+        // The report DAO normally starts a separate transaction. Read the uncommitted fixtures here.
+        BillingmasterDAO reports = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(dao);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row -> assertThat(row[18]).isNull());
+
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear(); // Reload JDBC fixture changes before the rejection updates the mapped claim.
+        upload("C12T999900000098123491234FX" + suffix);
+        entityManager.clear();
+        assertThat(reconcile.currentC12Records()).containsEntry(folio, "FX ");
+        assertThat(reconcile.getSequenceNumbers(folio)).containsExactly("0000009");
+        assertThat(reconcile.getAllC12Records(folio)).singleElement().asString().contains("FX");
+        assertThat(refusals.findRejected()).hasSize(1);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row -> assertThat(row[18]).isEqualTo("0000009"));
+        assertThat(refusals.select_c12_record("O", folio)).extracting(TeleplanC12::getExp1).containsExactly("FX");
+    }
+
+    @Test
+    void shouldRetainSeparatePreEditExplanations_whenVendorTestRefusalsShareASequence() throws Exception {
+        // §1.12 returns one C12 per error in vendor testing. SQL CHAR fields lose trailing spaces.
+        String prefix = "C12T999900000058123491234";
+        String suffix = " ".repeat(12) + MASTER + " ".repeat(24);
+        String[] lines = {prefix + "HA" + suffix, prefix + "DR" + suffix, prefix + "FX" + suffix};
+        upload(lines);
+        entityManager.clear();
+        upload(lines);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER)))
+                .extracting(TeleplanC12::getExp1).containsExactlyInAnyOrder("HA", "DR", "FX");
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived() {
+        // Remove the parent so the history lookup fails after the refusal and status have been flushed.
+        jdbc.update("DELETE FROM billing WHERE billing_no=?", BILL);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(status.isRollbackOnly()).isFalse();
+            assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
+                    .hasMessageContaining("Archive Not Created");
+            assertThat(status.isRollbackOnly()).isTrue();
+            status.setRollbackOnly();
+        });
+    }
+
     @Test
     void shouldKeepOverpunchedRefundsAndProviderRestriction_forPayments() {
         remittance("000123M", "20261016");
@@ -174,21 +843,11 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRetainExtractOhipAndStatusRestriction_withBoundDates() {
-        assertThat(dao.findBcExtractBills("91234", "and billing_date >= ? and visitdate <= ?",
-                new String[]{"2026-10-15", "2026-10-15"})).hasSize(1);
-        assertThat(dao.findBcExtractBills("BC54", "", new String[0])).isEmpty();
-        jdbc.update("update billingmaster set demographic_no=NULL, appointment_no=NULL where billingmaster_no=?", MASTER);
-        assertThat(dao.findBcExtractClaims(BILL)).singleElement().satisfies(row -> {
-            assertThat(row.billingmasterNo()).isEqualTo(MASTER);
-            assertThat(row.billAmount()).isEqualTo("10.00");
-        });
+    void shouldRefuseToMarkAnAlreadyBilledClaim_whenPublishingTwice() {
         dao.markBcMasterBilled(MASTER);
         dao.markBcBillBilled(BILL);
-        assertThat(dao.findBcExtractClaims(BILL)).isEmpty();
-        assertThat(dao.findBcExtractBills("91234", "", new String[0])).isEmpty();
-        assertThatThrownBy(() -> dao.findBcExtractBills("91234", "or 1=1", new String[0]))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.markBcMasterBilled(MASTER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Claim changed");
     }
 
     @Test

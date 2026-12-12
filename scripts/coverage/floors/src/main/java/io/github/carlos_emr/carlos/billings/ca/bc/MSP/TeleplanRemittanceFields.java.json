@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceFields.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "068bab9cdb0f63776cf0da67d23b01e6c319685d"
+  },
+  "evidenceSha256": "438ec8c42ca930bfd4fbc9cdd473752ab60a7c15ad1926e98c6d99c04473e5b6"
+}
