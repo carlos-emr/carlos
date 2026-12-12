@@ -231,7 +231,7 @@
 109	6	src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
 305	3	src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp
 54	4	src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp
-56	2	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp
+55	1	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printAddressLabel.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printClientLabLabel.jsp

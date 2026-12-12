@@ -53,19 +53,26 @@ public class MasterRecordViewModelAssembler {
         this.preferences = preferences;
     }
 
+    /** No canonical record can be identified in the active merge graph. */
+    static final class UnresolvedChartException extends IllegalStateException {
+        UnresolvedChartException() {
+            super("Cannot determine the primary chart for this Master Record");
+        }
+    }
+
     /** Never expose an inaccessible source ID or grant edit based on the filtered list. */
     public MasterRecordViewModel assemble(LoggedInInfo login, Demographic patient, Locale locale, String birthDate) {
         int current = patient.getDemographicNo();
         Integer head = merges.findHead(current);
         if (head == null) {
-            throw new IllegalStateException("Cannot determine the primary chart for this Master Record");
+            throw new UnresolvedChartException();
         }
         var charts = new ArrayList<MasterRecordViewModel.Chart>();
         var numbers = merges.getTail(head);
         numbers.add(0, head.toString());
         for (String value : numbers) {
             int number = Integer.parseInt(value);
-            if (number == current || (access.hasPrivilege(login, "_demographic", "r", number)
+            if (number == current || (access.hasPrivilegeReadOnly(login, "_demographic", "r", value)
                     && access.isAllowedAccessToPatientRecord(login, number))) {
                 charts.add(new MasterRecordViewModel.Chart(number, number != current || current == head));
             }
@@ -80,10 +87,19 @@ public class MasterRecordViewModelAssembler {
             MiscUtils.getLogger().warn("Master Record appointment lookup failed ({})", failure.getClass().getSimpleName());
             unavailable = true;
         }
-        UserProperty browser = preferences.getProp(login.getLoggedInProviderNo(), UserProperty.EDOC_BROWSER_IN_MASTER_FILE);
         return new MasterRecordViewModel(patient.getLastName(), patient.getFirstName(),
                 DemographicEditHelper.getGenderDisplayText(locale, patient.getSex()),
                 patient.getAgeAsOf(new Date(), locale), birthDate, patient.getHin(), patient.getVer(),
-                appointment, unavailable, current == head, browser != null && "yes".equals(browser.getValue()), charts);
+                appointment, unavailable, current == head, showDocumentBrowser(login), charts);
+    }
+
+    private boolean showDocumentBrowser(LoggedInInfo login) {
+        try {
+            UserProperty browser = preferences.getProp(login.getLoggedInProviderNo(), UserProperty.EDOC_BROWSER_IN_MASTER_FILE);
+            return browser != null && "yes".equals(browser.getValue());
+        } catch (DataAccessException failure) {
+            MiscUtils.getLogger().warn("Master Record document preference unavailable ({})", failure.getClass().getSimpleName());
+            return false;
+        }
     }
 }

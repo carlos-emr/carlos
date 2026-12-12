@@ -196,8 +196,8 @@ class MasterRecordEditPageJspIntegrationTest {
         when(merged.findCurrentByMergedTo(1001)).thenReturn(List.of(readable, restricted));
         when(merged.findCurrentByMergedTo(1002)).thenReturn(List.of(nested));
         var access = mock(SecurityInfoManager.class);
-        when(access.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt()))
-                .thenAnswer(call -> !Integer.valueOf(1004).equals(call.getArgument(3)));
+        when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), any(String.class)))
+                .thenAnswer(call -> !"1004".equals(call.getArgument(3)));
         when(access.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");

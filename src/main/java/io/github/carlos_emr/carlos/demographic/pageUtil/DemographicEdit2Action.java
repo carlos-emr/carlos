@@ -437,8 +437,12 @@ public class DemographicEdit2Action extends ActionSupport {
         if (pages == null) {
             pages = SpringUtils.getBean(MasterRecordViewModelAssembler.class);
         }
-        request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
-                String.join("-", birthYear, birthMonth, birthDate)));
+        try {
+            request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
+                    String.join("-", birthYear, birthMonth, birthDate)));
+        } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
+            return refuse(HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
+        }
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);

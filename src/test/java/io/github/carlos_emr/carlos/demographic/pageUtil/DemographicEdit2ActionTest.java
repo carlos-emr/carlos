@@ -513,6 +513,18 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should refuse a chart with cyclic merge links without rendering the form")
+        void shouldReturnConflict_whenThereIsNoPrimaryChart() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15")))
+                    .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
+            action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockRequest.getAttribute("masterRecord")).isNull();
+        }
+
+        @Test
         @DisplayName("should set demographic and demographic_no request attributes on success")
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
             var pages = mock(MasterRecordViewModelAssembler.class);

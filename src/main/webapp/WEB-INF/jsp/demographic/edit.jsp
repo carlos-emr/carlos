@@ -390,8 +390,10 @@
 		String skip = CarlosProperties.getInstance().getProperty("SKIP_REFERRAL_NO_CHECK","false");
 		if(!skip.equals("true")) {
 	%>
-                var referralNo = document.updatedelete.r_doctor_ohip.value;
-                if (document.updatedelete.hc_type.value == 'ON' && referralNo.length > 0 && referralNo.length != 6) {
+                // The clinic status module owns the referral field and can be disabled.
+                const referralNo = document.updatedelete.r_doctor_ohip?.value;
+                if (!referralNo) return;
+                if (document.updatedelete.hc_type?.value === 'ON' && referralNo.length !== 6) {
                     showAlert(i18n.msgWrongReferral);
                 }
 
@@ -935,7 +937,7 @@
                         <c:if test="${not empty masterRecord.hin}">
                             <span class="patient-header-hin">
                                 <fmt:message key="demographic.patient.context.hin"/>: <carlos:encode value="${masterRecord.hin}" context="html"/>
-                                <carlos:encode value="${masterRecord.version}" context="html"/>
+                                <c:if test="${not empty masterRecord.version}">&nbsp;<carlos:encode value="${masterRecord.version}" context="html"/></c:if>
                             </span>
                         </c:if>
                         <span class="patient-header-appt">
@@ -1257,9 +1259,9 @@
                                                                     <c:url var="recordUrl" value="/demographic/DemographicEdit">
                                                                         <c:param name="demographic_no" value="${chart.number}"/>
                                                                     </c:url>
-                                                                    <a href="${carlos:forHtmlAttribute(recordUrl)}">#<c:out value="${chart.number}"/></a>
+                                                                    <a href="${carlos:forHtmlAttribute(recordUrl)}">#<carlos:encode value="${chart.number}" context="html"/></a>
                                                                 </c:when>
-                                                                <c:otherwise>#<c:out value="${chart.number}"/></c:otherwise>
+                                                                <c:otherwise>#<carlos:encode value="${chart.number}" context="html"/></c:otherwise>
                                                             </c:choose>
                                                         </c:forEach>
                                                         <c:if test="${masterRecord.charts.size() gt 1}">
@@ -1277,7 +1279,7 @@
                                                             aria-controls="viewDemographics2" aria-expanded="false" hidden
                                                             data-show-text="${carlos:forHtmlAttribute(showFields)}" data-hide-text="${carlos:forHtmlAttribute(hideFields)}">
                                                         <i class="fa-solid fa-list" aria-hidden="true"></i>
-                                                        <span><c:out value="${showFields}"/></span>
+                                                        <span><carlos:encode value="${showFields}" context="html"/></span>
                                                     </button>
                                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
                                                         <c:if test="${masterRecord.head}">

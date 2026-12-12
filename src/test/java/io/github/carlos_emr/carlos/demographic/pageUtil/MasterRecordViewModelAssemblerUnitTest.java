@@ -43,12 +43,13 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** Pin the authorization, graph and error contracts separately from the markup. */
 @Tag("unit")
 @Tag("demographic")
-class MasterRecordViewModelAssemblerUnitTest {
+class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final AppointmentManager appointments = mock(AppointmentManager.class);
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
@@ -96,8 +97,8 @@ class MasterRecordViewModelAssemblerUnitTest {
         var source = source(2, 1);
         when(merges.findCurrentByDemographicNo(2)).thenReturn(List.of(source));
         when(merges.findCurrentByMergedTo(1)).thenReturn(List.of(source, source(3, 1), source(4, 1), source));
-        when(security.hasPrivilege(login, "_demographic", "r", 1)).thenReturn(true);
-        when(security.hasPrivilege(login, "_demographic", "r", 3)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(login, "_demographic", "r", "3")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
         when(appointments.getNextAppointmentDate(2)).thenReturn("");
         var page = render(2);
@@ -126,9 +127,18 @@ class MasterRecordViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldKeepTheRecordWithoutBrowserLink_whenPreferenceStorageFails() {
+        when(properties.getProp("99", UserProperty.EDOC_BROWSER_IN_MASTER_FILE))
+                .thenThrow(new DataAccessResourceFailureException("test"));
+        var page = render(1);
+        assertThat(page.documentBrowser()).isFalse();
+        assertThat(page.head()).isTrue();
+    }
+
+    @Test
     void shouldStopBeforeCalendarRead_whenMergeHasNoHead() {
         when(merges.findCurrentByDemographicNo(1)).thenReturn(List.of(source(1, 1)));
-        assertThatThrownBy(() -> render(1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> render(1)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
         verifyNoInteractions(appointments);
     }
 }
