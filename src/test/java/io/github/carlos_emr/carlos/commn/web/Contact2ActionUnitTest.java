@@ -1163,8 +1163,9 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     private void withStaticWriteDependencies(Runnable scenario) {
-        // The legacy action caches these beans in static fields on first load, so
+        // The action and specialist copier cache these beans in static fields on first load, so
         // point them at this test's mocks for the scenario and put them back after.
+        Object previousSecurity = ReflectionTestUtils.getField(DemographicContactCreator.class, "securityInfoManager");
         String[] fields = {"contactDao", "proContactDao", "professionalSpecialistDao", "demographicManager", "contactSpecialtyDao"};
         Object[] mocks = {mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
                 mockDemographicManager, mockContactSpecialtyDao};
@@ -1174,8 +1175,10 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             ReflectionTestUtils.setField(Contact2Action.class, fields[i], mocks[i]);
         }
         try {
+            ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", mockSecurityInfoManager);
             withContactDao(scenario);
         } finally {
+            ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", previousSecurity);
             for (int i = 0; i < fields.length; i++) {
                 ReflectionTestUtils.setField(Contact2Action.class, fields[i], previous[i]);
             }
