@@ -51,22 +51,43 @@ async function message(input, key) {
   h.assert(matches && await input.getAttribute('aria-invalid') === 'true', 'Missing localized phone refusal: ' + key);
 }
 
-async function withoutReader(page, fn, target = 'page') {
+async function withoutReader(page, fn, target = 'page', recorder = null) {
   // Return an empty script so the strict harness still fails on any unrelated
   // script or network error. Verify that the real request was intercepted.
   let blocked = 0;
+  // Chromium correctly refuses the fixture's empty bytes on SRI-pinned pages. Account
+  // for exactly that digest, URL and response while keeping the strict harness active.
+  const emptyDigest = require('node:crypto').createHash('sha384').digest('base64');
+  const expected = [];
+  const firstIssue = recorder?.consoleIssues.length;
+  let refused = 0;
+  const onConsole = message => {
+    const index = expected.indexOf(message.text());
+    if (index < 0 || message.type() !== 'error') return;
+    const issue = recorder.consoleIssues.findIndex((entry, i) =>
+      i >= firstIssue && entry.type === 'error' && entry.text === message.text());
+    if (issue < 0) return;
+    expected.splice(index, 1);
+    recorder.consoleIssues.splice(issue, 1);
+    refused++;
+  };
   const block = route => {
     blocked++;
+    if (recorder) expected.push(`Failed to find a valid digest in the 'integrity' attribute for resource '${route.request().url()}' `
+      + `with computed SHA-384 integrity '${emptyDigest}'. The resource has been blocked.`);
     return route.fulfill({ contentType: 'application/javascript', body: '' });
   };
   await page.route(READER, block);
+  if (recorder) page.on('console', onConsole);
   try {
     await page.reload({waitUntil: 'load'});
     if (target === 'page') h.assert(blocked > 0 && await page.evaluate(() => !window.carlosPhoneInput),
       'The telephone reader was still active in a server-only test');
+    if (recorder) h.assert(refused > 0, 'The Master Record did not reject the empty phone reader');
     await fn();
     h.assert(blocked > 0, 'The reader was never requested');
   } finally {
+    if (recorder) page.off('console', onConsole);
     await page.unroute(READER, block);
   }
 }
@@ -193,7 +214,7 @@ async function patientEntry(s) {
       h.assert(stored('phone') === '+14165550106' && stored('phone2') === '+14165550107',
         'The corrected postback could not be saved');
     });
-  });
+  }, 'page', s.recorder);
 }
 
 function isPharmacyWrite(request) {
