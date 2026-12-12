@@ -141,6 +141,52 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseLastStoredMinute_whenElapsedTimeIncludesTheRepeatedHour() {
+        var original = java.util.TimeZone.getDefault();
+        var zone = java.time.ZoneId.of("America/Toronto");
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone));
+            when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+            when(demographic.getProviderNo()).thenReturn("111");
+            when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                    .thenReturn(Map.of(provider, new Character[]{'A'}));
+            when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+            when(provider.getProviderNo()).thenReturn("200");
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(120);
+
+            for (var day : List.of(java.time.LocalDate.of(2026, 10, 31), java.time.LocalDate.of(2026, 11, 1))) {
+                var midnight = GregorianCalendar.from(day.atStartOfDay(zone));
+                var schedule = new DayWorkSchedule();
+                schedule.setTimeSlotDurationMin(15);
+                for (int minute = 30; minute < 150; minute += 15) {
+                    var wall = day.atStartOfDay().plusMinutes(minute);
+                    schedule.getTimeSlots().put(GregorianCalendar.from(wall.atZone(zone).withLaterOffsetAtOverlap()), 'A');
+                }
+                var occupied = new BitSet();
+                occupied.set(120, 150);
+                when(scheduleManager.getDayWorkSchedule("200", midnight)).thenReturn(schedule);
+                when(scheduleManager.getOccupiedMinutes("200", midnight.getTime())).thenReturn(occupied);
+                var first = schedule.getTimeSlots().firstKey();
+                for (var name : List.of("", "SufficientContiguousTime", "MultiUnit")) {
+                    var filter = new FilterDefinition();
+                    filter.setFilterClassName(name);
+                    when(provider.getFilter()).thenReturn(name.isEmpty() ? List.of() : List.of(filter));
+                    var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, midnight);
+                    assertThat(offered.stream().anyMatch(slot -> slot.getAvailableApptTime().equals(first)))
+                            .as("%s with filter %s", day, name).isEqualTo(day.getMonthValue() == 11);
+                }
+                // On the change day 00:30 + 120 elapsed minutes stores 01:29 as the final minute.
+                occupied.set(89);
+                when(provider.getFilter()).thenReturn(List.of());
+                assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, midnight))
+                        .noneMatch(slot -> slot.getAvailableApptTime().equals(first));
+            }
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
     void shouldExcludeOnlyIntervalsCrossingTheGap_whenOfferingSpringAppointments() {
         var original = java.util.TimeZone.getDefault();
         try {
@@ -174,7 +220,7 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
             // One long grid slot can span the entire missing hour without a gap between starts.
             var spring = new GregorianCalendar(2026, Calendar.MARCH, 8);
             var longSlot = new DayWorkSchedule();
-            longSlot.setTimeSlotDurationMin(180);
+            longSlot.setTimeSlotDurationMin(240);
             longSlot.getTimeSlots().put(spring, 'A');
             when(scheduleManager.getDayWorkSchedule("200", spring)).thenReturn(longSlot);
             when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(120, 121);

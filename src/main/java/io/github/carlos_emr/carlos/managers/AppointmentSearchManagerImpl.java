@@ -188,16 +188,14 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                 // Filters select possible starts. A visit may use several eligible codes,
                 // and an existing visit can occupy minutes between two grid starts.
                 if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
-                BitSet free = freeMinutes(eligible, dayWorkSchedule.getTimeSlotDurationMin(), occupied);
+                BitSet free = freeMinutes(eligible, dayWorkSchedule.requireTimeSlotDurationMin(), occupied);
                 for (TimeSlot slot : providerAppointments) {
                     Integer duration = config.getAppointmentDuration(mrp, provider.getProviderNo(), appointmentTypeId, slot.getCode());
-                    if (duration == null || duration < 1 || duration > 24 * 60) {
-                        throw new AppointmentSearchManager.AppointmentSearchException("Invalid appointment duration");
-                    }
-                    var start = slot.getAvailableApptTime().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
-                    var end = start.plusMinutes(duration);
+                    var start = slot.clockStart();
+                    int minutes = slot.occupiedClockMinutes(duration);
                     int first = start.toLocalTime().toSecondOfDay() / 60;
-                    if (free.nextClearBit(first) >= first + duration && !ScheduleManagerImpl.crossesClockGap(start, end)) {
+                    if (free.nextClearBit(first) >= first + minutes
+                            && !ScheduleManagerImpl.crossesClockGap(start, start.plusMinutes(minutes))) {
                         appointments.add(slot);
                     }
                 }
@@ -221,10 +219,7 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
         }
     }
 
-    private static BitSet freeMinutes(List<TimeSlot> eligible, Integer slotMinutes, BitSet occupied) {
-        if (slotMinutes == null || slotMinutes < 1 || slotMinutes > 24 * 60) {
-            throw new AppointmentSearchException("Invalid schedule grid");
-        }
+    private static BitSet freeMinutes(List<TimeSlot> eligible, int slotMinutes, BitSet occupied) {
         BitSet free = new BitSet(24 * 60);
         for (TimeSlot slot : eligible) {
             Calendar start = slot.getAvailableApptTime();

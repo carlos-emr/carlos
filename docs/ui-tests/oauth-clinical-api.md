@@ -121,7 +121,14 @@ a missing local time during the spring clock change is unavailable. The check do
 On the autumn clock change, a repeated local time is offered once, at its later
 offset. The appointment table stores a local date and time without an offset and
 cannot distinguish two bookings for the repeated time. The later occurrence
-keeps consecutive slots through the end of the repeated hour.
+keeps consecutive slots through the end of the repeated hour. Visit lengths
+use elapsed minutes. In Toronto a two-hour visit starting at 00:30 on the
+autumn change date ends at 01:30 standard time.
+
+An existing visit from 23:30 through 00:29 occupies the final 30 minutes of
+its start date and the first 30 minutes of the next date. Search, reservation
+and the availability check include visits carried over from the previous day.
+New SOAP offers still have to fit within one schedule day.
 
 SOAP search and reservation require an active provider and apply the same
 cancellation and no-show rules.

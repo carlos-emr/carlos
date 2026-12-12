@@ -45,6 +45,8 @@ class OscarAppointmentDaoImplUnitTest {
     void shouldRefuseUnsupportedQueries_whenExtensionHasNoAvailabilityOrPagingImplementation() {
         OscarAppointmentDao extension = mock(OscarAppointmentDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         var day = java.sql.Date.valueOf("2026-08-03");
+        assertThatThrownBy(() -> extension.findDayForAvailability("999001", day))
+                .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> extension.findDayForBooking("999001", day))
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> extension.hasBooking("999001", day, java.sql.Time.valueOf("09:00:00"),
@@ -61,6 +63,17 @@ class OscarAppointmentDaoImplUnitTest {
         entityManager = mock(EntityManager.class);
         query = mock(Query.class);
         dao.entityManager = entityManager;
+    }
+
+    @Test
+    void shouldReserveProviderLockForAssignedAppointments_whenDelegatingOtherInserts() {
+        Appointment unassigned = new Appointment();
+        var archived = mock(io.github.carlos_emr.carlos.commn.model.AppointmentArchive.class);
+        dao.persist(unassigned);
+        dao.persist(archived);
+        verify(entityManager, never()).createNativeQuery(any(String.class));
+        verify(entityManager).persist(unassigned);
+        verify(entityManager).persist(archived);
     }
 
     @Test

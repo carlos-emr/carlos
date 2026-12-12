@@ -1184,6 +1184,9 @@ class CdsExportSelectionIntegrationTest {
                                                                     .CdsExportPatientTableReadSupport
                                                                     .Plan.APPOINTMENTS
                                                                     .columns()));
+                                    assertThat(source.readCdsExportReceiptColumns())
+                                            .extracting(column -> column.name())
+                                            .contains("appointment_no", "appointment_date", "start_time", "end_time");
                                     assertThat(source.countCdsExportRows(first)).isEqualTo(34);
                                     var page = source.findCdsExportRowsAfter(first, null, 32);
                                     assertThat(page).hasSize(32);

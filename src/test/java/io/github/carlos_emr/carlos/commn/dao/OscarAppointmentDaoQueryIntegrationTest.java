@@ -185,6 +185,28 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     @Test
     @Tag("read")
     @Tag("query")
+    void shouldCheckOnlyTheOccupiedPortionsOfEachDay_whenAVisitCrossesMidnight() {
+        var overnight = createAndPersistWithTimes(today, PROVIDER_NO, 1, "t",
+                java.sql.Time.valueOf("23:30:00"), java.sql.Time.valueOf("00:29:00"));
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO_2, 1, "t",
+                java.sql.Time.valueOf("23:30:00"), java.sql.Time.valueOf("01:29:00"));
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, java.sql.Time.valueOf("23:30:00"))).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1300, java.sql.Time.valueOf("23:31:00"))).isTrue();
+        var after = java.sql.Time.valueOf("00:30:00");
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, tomorrow, java.sql.Time.valueOf("00:29:00"), after)).isTrue();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, tomorrow, after, time1100)).isFalse();
+        assertThat(oscarAppointmentDao.findDayForAvailability(PROVIDER_NO, tomorrow)).extracting(Appointment::getId)
+                .containsExactly(overnight.getId());
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, tomorrow)).extracting(Appointment::getId)
+                .containsExactly(overnight.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
     void shouldIgnoreUppercaseCancelledAndNoShowStatuses_whenCheckingAvailability() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CS", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CV", time1100, time1200);

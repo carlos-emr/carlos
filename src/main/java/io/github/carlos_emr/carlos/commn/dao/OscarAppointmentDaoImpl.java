@@ -185,14 +185,28 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         super.persist(row);
     }
 
+    private static java.sql.Date previousDay(Date day) {
+        return java.sql.Date.valueOf(new java.sql.Date(day.getTime()).toLocalDate().minusDays(1));
+    }
+
+    private TypedQuery<Appointment> providerDay(String providerNo, Date day) {
+        return entityManager.createQuery("select a from Appointment a where a.providerNo = :provider "
+                        + "and (a.appointmentDate = :day or (a.appointmentDate = :previous and a.endTime < a.startTime)) "
+                        + "order by a.id", Appointment.class)
+                .setParameter("provider", providerNo).setParameter("day", day)
+                .setParameter("previous", previousDay(day));
+    }
+
+    @Override
+    public List<Appointment> findDayForAvailability(String providerNo, Date day) {
+        return providerDay(providerNo, day).getResultList();
+    }
+
     @Override
     public List<Appointment> findDayForBooking(String providerNo, Date day) {
         // Use a current, locking read. An ordinary read can miss a booking committed
         // while this transaction waited for the provider lock at REPEATABLE READ.
-        return entityManager.createQuery("select a from Appointment a where a.providerNo = :provider "
-                        + "and a.appointmentDate = :day order by a.id", Appointment.class)
-                .setParameter("provider", providerNo).setParameter("day", day)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        return providerDay(providerNo, day).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     @Override
@@ -202,9 +216,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         // Compare the first byte so a custom lowercase status still blocks on a case-insensitive
         // database. Include unclassified rows without loading patient records.
         return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
-                        + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) not in (:cancelled, :noShow) "
-                        + "and (a.startTime is null or a.endTime is null or a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
-                .setParameter("provider", providerNo).setParameter("day", day)
+                        + "and coalesce(ascii(a.status), 0) not in (:cancelled, :noShow) "
+                        + "and ((a.appointmentDate = :day and (a.startTime is null or a.endTime is null "
+                        + "or (a.startTime < :end and (a.endTime < a.startTime or a.endTime >= :start)))) "
+                        + "or (a.appointmentDate = :previous and a.endTime < a.startTime and a.endTime >= :start))", Integer.class)
+                .setParameter("provider", providerNo).setParameter("day", day).setParameter("previous", previousDay(day))
                 .setParameter("noShow", AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW.codePointAt(0))
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED.codePointAt(0))
                 .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();

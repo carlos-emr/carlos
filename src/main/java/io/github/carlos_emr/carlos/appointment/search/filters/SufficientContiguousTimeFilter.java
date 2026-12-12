@@ -40,65 +40,35 @@ import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 
 public class SufficientContiguousTimeFilter implements AvailableTimeSlotFilter {
 
-    public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
-        // check for enough contiguous time
-        ArrayList<TimeSlot> allowedTimesFilteredByContiguousDuration = new ArrayList<TimeSlot>();
-        if (dayWorkScheduleTransfer != null) {
-            long workScheduleTimeSlotDurationMs = dayWorkScheduleTransfer.getTimeSlotDurationMin() * 60 * 1000;
-            for (int i = 0; i < currentlyAllowedTimeSlots.size(); i++) {
-                long requireTimeMillisSeconds = (clinic.getAppointmentDuration(mrp, providerId, appointmentTypeId, currentlyAllowedTimeSlots.get(i).getCode()) * 60 * 1000);
-                if (hasEnoughContiguousTime(i, currentlyAllowedTimeSlots, workScheduleTimeSlotDurationMs, requireTimeMillisSeconds)) {
-                    allowedTimesFilteredByContiguousDuration.add(currentlyAllowedTimeSlots.get(i));
-                }
+    @Override
+    public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId,
+            Long appointmentTypeId, DayWorkSchedule schedule, List<TimeSlot> slots, Calendar date, Map<String, String> params) {
+        List<TimeSlot> results = new ArrayList<>();
+        if (schedule == null) return results;
+        int slotMinutes = schedule.requireTimeSlotDurationMin();
+        for (int i = 0; i < slots.size(); i++) {
+            TimeSlot slot = slots.get(i);
+            Integer duration = clinic.getAppointmentDuration(mrp, providerId, appointmentTypeId, slot.getCode());
+            if (lastSlot(slots, i, slotMinutes, duration) >= 0) {
+                results.add(slot);
             }
         }
-
-        return allowedTimesFilteredByContiguousDuration;
+        return results;
     }
 
-
-    /**
-     * @param index                                      is the entry in allowedTimesFilteredByExistingAppointments we are checking
-     * @param duration
-     * @param allowedTimesFilteredByExistingAppointments
-     * @return
-     */
-    private static boolean hasEnoughContiguousTime(int index, List<TimeSlot> allowedTimesFilteredByExistingAppointments, long timeSlotDurationMs, long requiredTimeMs) {
-        // algorithm
-        //----------
-        // slots         |-A-|-B-|-C-|-D-|-E-|
-        // desired           |----X----|
-        //
-        // given a desired time frame X,
-        // we must check each subsequent time slot until endTime<=timeSlot.startTime (B,C,D)
-        // must check that each subsequent time slot must start when the previous one ended (as there can be gaps in the list from existing appointments or lunch break etc).
-
-        Calendar startTime = allowedTimesFilteredByExistingAppointments.get(index).getAvailableApptTime();
-        long startMs = startTime.getTimeInMillis();
-        long endRequiredTimeMs = startMs + requiredTimeMs;
-        // Adjacent instants can straddle a missing local hour. Check the last occupied
-        // instant so a visit ending exactly at the transition remains eligible.
-        var zone = startTime.getTimeZone();
-        if (zone.getOffset(endRequiredTimeMs - 1) > zone.getOffset(startMs)) return false;
-
-        // we start processing from that time onwards, no point in looking at earlier time slots
-        for (int i = index; i < allowedTimesFilteredByExistingAppointments.size(); i++) {
-            Calendar timeSlotStart = allowedTimesFilteredByExistingAppointments.get(i).getAvailableApptTime();
-
-            // if it ends in the time slot we're inspecting then we've got enough time
-            long endTimeSlotMs = timeSlotStart.getTimeInMillis() + timeSlotDurationMs;
-            if (endRequiredTimeMs <= endTimeSlotMs) return (true);
-
-            // check if we've hit the end of the list of slots
-            if (i + 1 >= allowedTimesFilteredByExistingAppointments.size()) return (false);
-
-            // if the next time slot doesn't follow from the current ones end time, then there's a gap and it's no good.
-            Calendar nextTimeSlotStart = allowedTimesFilteredByExistingAppointments.get(i + 1).getAvailableApptTime();
-            long nextTimeSlotStartMs = nextTimeSlotStart.getTimeInMillis();
-            if (endTimeSlotMs != nextTimeSlotStartMs) return (false);
+    /** Return the final required grid index, or -1 if the visit would cross a gap. */
+    static int lastSlot(List<TimeSlot> slots, int first, int slotMinutes, Integer duration) {
+        TimeSlot start = slots.get(first);
+        int minutes = start.occupiedClockMinutes(duration);
+        // Skip spring gaps and intervals that cannot be stored as increasing clock times.
+        if (minutes < 1 || minutes > duration) return -1;
+        int last = first + (minutes - 1) / slotMinutes;
+        if (last >= slots.size()) return -1;
+        var expected = start.clockStart();
+        for (int i = first + 1; i <= last; i++) {
+            expected = expected.plusMinutes(slotMinutes);
+            if (!expected.equals(slots.get(i).clockStart())) return -1;
         }
-
-        return false;
+        return last;
     }
-
 }

@@ -260,10 +260,10 @@ public class ScheduleManagerImpl implements ScheduleManager {
             return blocked;
         }
         // Read all statuses. SQL comparisons can discard NULL and case-sensitive custom statuses.
-        return occupiedMinutes(oscarAppointmentDao.findByProviderAndDate(providerNo, day));
+        return occupiedMinutes(oscarAppointmentDao.findDayForAvailability(providerNo, day), day);
     }
 
-    private static BitSet occupiedMinutes(List<Appointment> appointments) {
+    private static BitSet occupiedMinutes(List<Appointment> appointments, Date day) {
         BitSet occupied = new BitSet(MINUTES_PER_DAY);
         // UI, REST, HL7 and BookingWs store the last occupied minute. A 09:00 half hour
         // occupies 09:00 through 09:29, leaving 09:30 free.
@@ -275,17 +275,24 @@ public class ScheduleManagerImpl implements ScheduleManager {
             }
             int from = clinicTime(appointment.getStartTime()).toSecondOfDay() / 60;
             int through = clinicTime(appointment.getEndTime()).toSecondOfDay() / 60;
-            if (through < from) {
+            if (through >= from) {
+                occupied.set(from, through + 1);
+            } else if (appointment.getAppointmentDate() == null) {
                 occupied.set(0, MINUTES_PER_DAY);
                 break;
+            } else if (new java.sql.Date(appointment.getAppointmentDate().getTime()).toLocalDate()
+                    .equals(new java.sql.Date(day.getTime()).toLocalDate())) {
+                // A visit ending before its start clock continues into the next day.
+                occupied.set(from, MINUTES_PER_DAY);
+            } else {
+                occupied.set(0, through + 1);
             }
-            occupied.set(from, through + 1);
         }
         return occupied;
     }
 
     private boolean isUnoccupied(String providerNo, Date date, LocalTime start, LocalTime last) {
-        BitSet occupied = occupiedMinutes(oscarAppointmentDao.findDayForBooking(providerNo, date));
+        BitSet occupied = occupiedMinutes(oscarAppointmentDao.findDayForBooking(providerNo, date), date);
         int next = occupied.nextSetBit(start.toSecondOfDay() / 60);
         return next < 0 || next > last.toSecondOfDay() / 60;
     }

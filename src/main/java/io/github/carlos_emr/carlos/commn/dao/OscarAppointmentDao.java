@@ -52,6 +52,11 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public boolean checkForConflict(Appointment appt);
 
+    /** Read the provider's day, including the previous day's overnight visits. */
+    default List<Appointment> findDayForAvailability(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This DAO cannot read provider availability");
+    }
+
     /** Lock the provider's day while a reservation checks for existing bookings and blocks. */
     default List<Appointment> findDayForBooking(String providerNo, Date day) {
         throw new UnsupportedOperationException("This DAO cannot reserve appointments");
