@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.phone.PhoneConversionStateLoader;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
+import io.github.carlos_emr.carlos.phone.PhoneStorageState;
+import io.github.carlos_emr.carlos.phone.PhoneStorageStateTestSupport;
 import io.github.carlos_emr.carlos.phone.PhoneStorageCheck;
 import io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversion.Mode;
 import io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversion.Options;
@@ -30,9 +33,12 @@ import java.util.LinkedHashSet;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @Tag("integration")
 @Tag("flyway-schema")
@@ -129,6 +135,44 @@ class PhoneNumberConversionMariaDbIntegrationTest extends CarlosTestBase {
     private static JsonNode convert(Connection db, Mode mode) throws Exception {
         return JSON.readTree(PhoneNumberConversion.run(db, new Options(mode, "operator-command", "604",
                 null, List.of())).toJson());
+    }
+
+    @Test
+    @ResourceLock(PhoneStorageStateTestSupport.LOCK)
+    void shouldActivatePhoneStorage_afterAFlywayUpgradeAndRestart() throws Exception {
+        withScratch((db, schema) -> {
+            execute(db, "INSERT INTO demographic(demographic_no, phone) VALUES(11, '416-555-0100 x0022')");
+            var login = credentials();
+            var source = new DriverManagerDataSource(serverUrl() + schema, login);
+            var previous = PhoneStorageState.status();
+            long waiting = PhoneStorageState.waitingCount();
+            String archiveSize = null;
+            try {
+                for (int pass = 0; pass < 2; pass++) {
+                    // The copied tables already have the .71.1 layout. Require Flyway to discover
+                    // the Java migration from the same common location used by the installer.
+                    var result = Flyway.configure().dataSource(source).locations("classpath:db/migration/common")
+                            .failOnMissingLocations(true).baselineOnMigrate(true).baselineVersion("1.0.59.71.1")
+                            .target("1.0.59.72").load().migrate();
+                    assertThat(result.migrationsExecuted).isEqualTo(1 - pass);
+                    PhoneStorageStateTestSupport.reset();
+                    new PhoneConversionStateLoader(source).load();
+                    assertThat(PhoneStorageState.status()).isEqualTo(PhoneStorageState.Status.ACTIVE);
+                    assertThat(scalar(db, "SELECT phone FROM demographic WHERE demographic_no=11"))
+                            .isEqualTo("+14165550100;ext=0022");
+                    assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE kind='run'"
+                            + " AND route='migration' AND detail IS NOT NULL")).isEqualTo("1");
+                    assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE table_name='demographic'"
+                            + " AND field_name='phone' AND row_key='11' AND BINARY value_before='416-555-0100 x0022'"
+                            + " AND BINARY value_after='+14165550100;ext=0022'")).isEqualTo("1");
+                    String count = scalar(db, "SELECT count(*) FROM phone_number_original");
+                    if (pass == 0) archiveSize = count;
+                    else assertThat(count).isEqualTo(archiveSize);
+                }
+            } finally {
+                PhoneStorageStateTestSupport.set(previous, waiting);
+            }
+        });
     }
 
     @Test

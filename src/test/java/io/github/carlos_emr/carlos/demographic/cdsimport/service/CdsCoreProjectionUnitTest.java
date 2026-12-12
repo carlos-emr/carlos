@@ -511,6 +511,22 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNormalizeBothLocalFormats_whenCdsSuppliesAnAreaCode() throws Exception {
+        String phones =
+                "<PhoneNumber phoneNumberType='R'><cdsd:areaCode>604</cdsd:areaCode>"
+                        + "<cdsd:number>5550123</cdsd:number><cdsd:extension>0022</cdsd:extension></PhoneNumber>"
+                        + "<PhoneNumber phoneNumberType='W'><cdsd:areaCode>604</cdsd:areaCode>"
+                        + "<cdsd:number>0123</cdsd:number><cdsd:exchange>555</cdsd:exchange></PhoneNumber>";
+        demographics.prepare("run", 1, "unit", parse("", phones), command);
+
+        var dto = captured(CdsDemographicNativeDto.class);
+        assertThat(dto.home().number()).isEqualTo("+16045550123");
+        assertThat(dto.home().extension()).isEqualTo("0022");
+        assertThat(dto.work().number()).isEqualTo(dto.home().number());
+        assertThat(dto.work().extension()).isNullOrEmpty();
+    }
+
+    @Test
     void shouldCombineOnlyUnambiguousCompleteTelephoneComponents_withoutDuplicatedExchange()
             throws Exception {
         assertThat(

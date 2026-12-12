@@ -5486,6 +5486,10 @@
           "check": "java-native-flyway",
           "cases": [
             {
+              "name": "shouldActivatePhoneStorage_afterAFlywayUpgradeAndRestart",
+              "container": ""
+            },
+            {
               "name": "rollbackRepeatOriginalsAndPatientHistory",
               "container": ""
             },
@@ -5779,7 +5783,7 @@
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
-        "PhoneNumberConversionMariaDbIntegrationTest": 7,
+        "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
@@ -5868,7 +5872,7 @@
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
-        "PhoneNumberConversionMariaDbIntegrationTest": 7,
+        "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
@@ -8598,7 +8602,7 @@
         "CdsClinicalSyntheticDatesUnitTest": 7,
         "CdsContractCorpusUnitTest": 1,
         "CdsControlPollBackoffUnitTest": 3,
-        "CdsCoreProjectionUnitTest": 72,
+        "CdsCoreProjectionUnitTest": 83,
         "CdsCorrectionLookupServiceUnitTest": 1,
         "CdsDemographicRelationsServiceUnitTest": 10,
         "CdsDemographicStorageMariaDbIntegrationTest": 1,

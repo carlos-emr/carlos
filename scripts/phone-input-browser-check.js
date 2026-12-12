@@ -198,6 +198,11 @@ async function main() {
         });
         const dynamic = page.locator('#dynamic');
         assert.equal(await dynamic.inputValue(), '250-555-0101');
+        await dynamic.fill('000-000-0000');
+        await dynamic.blur();
+        assert.equal(await dynamic.inputValue(), '');
+        assert.equal(await page.evaluate(() => carlosPhoneInput.check(document.forms[0])), true);
+        assert.equal(await dynamic.inputValue(), '');
         await dynamic.fill('555-0101');
         await page.locator('#save').click();
         assert.equal(await dynamic.evaluate(input => document.activeElement === input), true);
