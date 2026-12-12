@@ -415,12 +415,16 @@ test('chart startup preserves the text of every nested label declared by the JSP
   const source = fs.readFileSync(path.join(web, 'js/chartspace/chartspace-init.js'), 'utf8');
   require('node:vm').runInNewContext(source, {document, window});
   assert.equal(i18n.header.labels.name, 'R&D • header.labels.name');
-  for (const element of labels) {
-    let group = i18n;
-    for (const key of element.dataset.label.split('.')) {
-      assert.equal(Object.getPrototypeOf(group), null);
-      group = group[key];
+  const rendered = new Map();
+  function collectLabels(group, prefix) {
+    assert.equal(Object.getPrototypeOf(group), null);
+    for (const [key, value] of Object.entries(group)) {
+      const name = prefix + key;
+      if (typeof value === 'string') rendered.set(name, value);
+      else collectLabels(value, name + '.');
     }
-    assert.equal(group, element.textContent);
   }
+  collectLabels(i18n, '');
+  assert.equal(rendered.size, labels.length);
+  assert.deepEqual(rendered, new Map(labels.map(element => [element.dataset.label, element.textContent])));
 });
