@@ -392,6 +392,19 @@ test('legacy dispense calculation rounds an exact decimal course once', () => {
   assert.equal(context.ceilDispenseQuantity('1/2', 3, 10, 'TID'), undefined);
 });
 
+test('periodic courses supply a full first dose and count any remaining administrations', () => {
+  const context = {};
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function quantitySuggestionUnavailable('), context);
+  const calculate = context.ceilDispenseQuantity;
+  assert.equal(calculate('1', 1 / 14, 1, 'Q2Week', 'W', undefined, 2), 2);
+  assert.equal(calculate('2', 1 / 14, 14, 'Q2Week', 'D'), 2);
+  assert.equal(calculate('2', 1 / 14, 15, 'Q2Week', 'D'), 4);
+  assert.equal(calculate('2', 1 / 7, 30, 'Q1Week', 'D'), 10);
+  assert.equal(calculate('3', 1 / 30, 31, 'Q1Month', 'D'), 6);
+  assert.equal(calculate('1.5', 1 / 7, 8, 'Q1Week', 'D', '3/2'), 3);
+  assert.equal(calculate('2', 2 / 7, 8, 'twice weekly', 'D'), 6);
+});
+
 test('legacy redraw keeps the package description and reads repeats from its own line or single-line trailer', () => {
   const frm = {quantity: {value: '1'}, unitName: {value: 'bottle (120 mL)'}, txtRepeat: {value: '2'},
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'}};

@@ -860,6 +860,9 @@ public class RxUtil {
         if (frequency == null || durationUnit == null) {
             return null;
         }
+        if (periodicFrequency(frequency) != null) {
+            return wholeDurationUnits(new BigDecimal(quantity), dose.numerator(), dose.denominator(), frequency, durationUnit);
+        }
         ExactAmount required = exactDispenseTotal(dose, "1", durationUnit, frequency);
         if (required.numerator().signum() <= 0) {
             return null;
@@ -1097,9 +1100,11 @@ public class RxUtil {
         BigDecimal unitsPerDurationUnit;
         PeriodicFrequency period = periodicFrequency(frequency);
         if (period != null) {
-            effectiveQuantity = effectiveQuantity.multiply(BigDecimal.valueOf(period.days()));
-            unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nDays))
-                    .multiply(BigDecimal.valueOf(period.doses()));
+            // A remainder smaller than one administration cannot fund another dosing interval.
+            BigDecimal administrations = effectiveQuantity.divide(doseNumerator, 0, RoundingMode.FLOOR);
+            return administrations.multiply(BigDecimal.valueOf(period.days()))
+                    .divide(BigDecimal.valueOf((long) nDays * period.doses()), 0, RoundingMode.FLOOR)
+                    .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
         } else {
             double nPerDay = findNPerDay(frequency);
             if (nPerDay == 0d) {
@@ -2154,19 +2159,16 @@ public class RxUtil {
      * rounding. Periodic frequencies use exact day intervals.
      */
     private static ExactAmount exactDispenseTotal(ExactAmount maximumDose, String duration, String durationUnit, String frequency) {
-        BigDecimal total = maximumDose.numerator().multiply(new BigDecimal(duration))
-                .multiply(BigDecimal.valueOf(findNDays(durationUnit)));
-        BigDecimal divisor = maximumDose.denominator();
-        // Use exact day intervals instead of the approximate daily frequency for
-        // weekly/monthly prescriptions, so an exact total does not round up twice.
+        BigDecimal days = new BigDecimal(duration).multiply(BigDecimal.valueOf(findNDays(durationUnit)));
         PeriodicFrequency period = periodicFrequency(frequency);
-        if (period == null) {
-            total = total.multiply(BigDecimal.valueOf(findNPerDay(frequency)));
-        } else {
-            total = total.multiply(BigDecimal.valueOf(period.doses()));
-            divisor = divisor.multiply(BigDecimal.valueOf(period.days()));
-        }
-        return new ExactAmount(total, divisor);
+        // Weekly and monthly schedules start with a complete administration. A seven-day
+        // course at one drop per eye every fourteen days still needs both drops on day one.
+        // Keep the dose itself exact through summation of all taper steps.
+        BigDecimal administrations = period == null
+                ? days.multiply(BigDecimal.valueOf(findNPerDay(frequency)))
+                : days.multiply(BigDecimal.valueOf(period.doses()))
+                        .divide(BigDecimal.valueOf(period.days()), 0, RoundingMode.CEILING);
+        return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());
     }
 
     // A daily ceiling can be lower than the maximum suggested by a PRN dose and interval.

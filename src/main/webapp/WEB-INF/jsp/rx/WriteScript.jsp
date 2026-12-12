@@ -406,8 +406,16 @@
                 const visits = interval ? [code === 'TWICE WEEKLY' ? 2n : 1n, 1n] : decimal(daily, false);
                 const course = decimal(duration, false);
                 if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
-                const numerator = BigInt(sites) * durationScale * top[0] * bottom[1] * visits[0] * course[0];
-                const denominator = (interval || 1n) * top[1] * bottom[0] * visits[1] * course[1];
+                // A weekly/monthly course includes a full administration on the first day.
+                // Keep fractional doses exact, even when the course ends between administrations.
+                let administrations = durationScale * visits[0] * course[0];
+                let scale = (interval || 1n) * visits[1] * course[1];
+                if (interval) {
+                    administrations = (administrations + scale - 1n) / scale;
+                    scale = 1n;
+                }
+                const numerator = BigInt(sites) * top[0] * bottom[1] * administrations;
+                const denominator = top[1] * bottom[0] * scale;
                 var result = Number((numerator + denominator - 1n) / denominator);
                 return Number.isSafeInteger(result) && result > 0 ? result : undefined;
             }

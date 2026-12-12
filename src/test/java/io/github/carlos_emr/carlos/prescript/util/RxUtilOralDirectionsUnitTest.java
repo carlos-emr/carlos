@@ -195,4 +195,25 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         assertThat(RxUtil.wholeDurationUnits("14", rx, "D")).isNull();
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 2 tablets every two weeks for 7 days  | 2 | 14",
+            "Take 2 tablets every two weeks for 14 days | 2 | 14",
+            "Take 2 tablets every two weeks for 15 days | 4 | 28",
+            "Take 2 tablets weekly for 30 days         | 10 | 35",
+            "Take 3 tablets monthly for 31 days         | 6 | 60",
+            "Take 1 1/2 tablets weekly for 8 days       | 3 | 14",
+            "Take 2 tablets twice weekly for 8 days     | 6 | 10"
+    })
+    void shouldCountWholeAdministrations_whenCourseEndsBetweenScheduledDoses(
+            String text, String quantity, String daysCovered) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+        assertThat(RxUtil.wholeDurationUnits(quantity, rx, "D")).isEqualTo(daysCovered);
+        assertThat(RxUtil.wholeDurationUnits("1", rx, "D")).isEqualTo("0");
+        assertThat(RxUtil.wholeDurationUnits("1", rx.getTakeMax(), rx.getFrequencyCode(), "D")).isEqualTo("0");
+    }
 }

@@ -27,7 +27,7 @@ The parser checks frequency alternatives before matching a single frequency. “
 
 ## Converting a dose into a quantity
 
-For a supported single step, multiply the maximum dose by the number of sites, the number of days and the administrations per day. Keep the amount as a fraction through the calculation. `exactDispenseTotal` uses exact intervals for periodic schedules. Twice weekly is two administrations in seven days. Round the final quantity up once.
+For a supported single step, multiply the maximum dose by the number of sites and the number of administrations. Daily rates use the stated number of days. For a weekly or monthly interval, `exactDispenseTotal` counts whole administrations starting on day one. Twice weekly uses two evenly spaced administrations per seven days. One drop in each eye every two weeks for seven days still requires two drops for the first dose. Keep fractional dose amounts exact until rounding up the final quantity.
 
 The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
 
@@ -41,7 +41,7 @@ The route alone does not determine the multiplier. `dispensingSites` uses the wr
 
 `sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
 
-For a quantity edit, `wholeDurationUnits` uses the same site count and rounds down to whole duration units. The example above yields four weeks from 16 drops. A stated course takes precedence over this estimate. The card skips the ordinary count-based estimate for as-needed orders, a dispensing unit or incomplete dose bounds.
+For a quantity edit, `wholeDurationUnits` uses the same site count and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration. The example above yields four weeks from 16 drops. A stated course takes precedence over this estimate. The card skips the ordinary count-based estimate for as-needed orders, a dispensing unit or incomplete dose bounds.
 
 ## Reopening and saving
 
