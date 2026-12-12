@@ -250,6 +250,36 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches() {
+        TeleplanC12 otherPayee = refusal(MASTER, "0000007");
+        otherPayee.setPayeeNo("54321");
+        TeleplanC12 otherPractitioner = refusal(MASTER, "0000008");
+        otherPractitioner.setPractitionerNo("98765");
+        for (var row : java.util.List.of(otherPayee, otherPractitioner)) {
+            refusals.applyRefusal(row);
+            assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        }
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER))
+                .isZero();
+    }
+
+    @Test
+    void shouldRetainSeparatePreEditExplanations_whenVendorTestRefusalsShareASequence() throws Exception {
+        // §1.12 returns one C12 per error in vendor testing. SQL CHAR fields lose trailing spaces.
+        String prefix = "C12T999900000058123491234";
+        String suffix = " ".repeat(12) + MASTER + " ".repeat(24);
+        String[] lines = {prefix + "HA" + suffix, prefix + "DR" + suffix, prefix + "FX" + suffix};
+        upload(lines);
+        entityManager.clear();
+        upload(lines);
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER)))
+                .extracting(TeleplanC12::getExp1).containsExactlyInAnyOrder("HA", "DR", "FX");
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
     void shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived() {
         // Remove the parent so the history lookup fails after the refusal and status have been flushed.
         jdbc.update("DELETE FROM billing WHERE billing_no=?", BILL);

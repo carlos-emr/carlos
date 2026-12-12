@@ -405,6 +405,26 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExplainP102WithoutEchoingPatientData_whenAnIdentityIsInvalid() throws Exception {
+        Billingmaster invalid = claim();
+        invalid.setOinInsurerCode("PP");
+        invalid.setOinRegistrationNo("INVALID-PHN");
+        Billingmaster valid = claim();
+        valid.setBillingmasterNo(124);
+        var preview = submission(true, invalid, valid);
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "P102", "ten-digit BC PHN")
+                .doesNotContain("INVALID-PHN", "Teleplan export failed");
+        assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "0000124");
+        invalid.setOinRegistrationNo("901237217366");
+        assertThat(submission(true, invalid).getHtmlFile()).contains("P102 conflicts with the dependent code");
+        invalid.setOinInsurerCode("WC");
+        invalid.setDependentNum("66");
+        assertThatThrownBy(() -> submission(false, invalid)).satisfies(failure ->
+                assertThat(TeleplanExportErrors.describe(failure)).isEqualTo(new TeleplanExportErrors.Failure(
+                        400, "Teleplan P102 has an invalid dependent code")));
+    }
+
+    @Test
     void shouldRefuseTheWholeInvoiceWithAnActionableError_whenExportingMixedClaims() {
         Billingmaster invalid = claim();
         invalid.setBillingmasterNo(124);
@@ -473,7 +493,12 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview) throws Exception {
+        return compensation(fee, units, folio, preview, "234.67");
+    }
+
+    private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview, String amount) throws Exception {
         Billingmaster row = claim();
+        row.setBillAmount(amount);
         row.setWcbId(12);
         row.setBillingCode(fee);
         row.setBillingUnit(units);
@@ -546,6 +571,18 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAnOversizedWorkSafeFolio_beforeExportingTheForm() {
         assertThatThrownBy(() -> compensation("19937", "1", 10_000_001, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("office folio");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"19937", "19950"})
+    void shouldValidateWorkSafeAmountsBeforeAdvancingTheSequence_whenCentsAreFractional(String fee) throws Exception {
+        var preview = compensation(fee, "1", 123, true, "12.345");
+        assertThat(preview.getNumClaims()).isZero();
+        assertThat(preview.getBigTotal()).isZero();
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "whole cents");
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThatThrownBy(() -> compensation(fee, "1", 123, false, "12.345"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole cents");
     }
 
     @Test
