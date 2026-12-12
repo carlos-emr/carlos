@@ -1632,7 +1632,8 @@
                                             name="applySuggestedQuantity" value="<<" onclick="javascript:useQtyMax();"/>
                                         (<fmt:message key="WriteScript.msgCalculated"/>:&nbsp;<span id="lblSugQty"
                                                                                                      style="font-weight: bold"></span>&nbsp;
-                                        )&nbsp;<input type="text" name="unitName" size="5" oninput="refreshSuggestedQuantity();"
+                                        )&nbsp;<label class="rx-visually-hidden" for="legacyDispensingUnit"><fmt:message key="WriteScript.dispensingUnit"/></label>
+                                        <input type="text" name="unitName" id="legacyDispensingUnit" size="5" oninput="refreshSuggestedQuantity();"
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
                                                 type=hidden name="sugQtyMin"/> <input type=hidden
                                                                                       name="sugQtyMax"/>

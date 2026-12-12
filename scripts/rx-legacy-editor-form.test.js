@@ -929,10 +929,16 @@ test('the legacy dosing selectors have distinct labels and keep their form names
   assert.match(hidden, /clip-path:\s*inset\(50%\)/);
   assert.doesNotMatch(hidden, /display:\s*none|visibility:\s*hidden/);
   assert.equal((jsp.match(/<label class="rx-visually-hidden" for="legacyDose/g) || []).length, controls.length);
+  assert.match(jsp, /<label class="rx-visually-hidden" for="legacyDispensingUnit"><fmt:message key="WriteScript\.dispensingUnit"\/><\/label>/);
+  assert.equal(jsp.split('id="legacyDispensingUnit"').length - 1, 1);
+  assert.match(jsp, /<input type="text" name="unitName" id="legacyDispensingUnit"/);
   const bundles = path.join(__dirname, '../src/main/resources');
   for (const file of fs.readdirSync(bundles).filter(name => /^oscarResources_.*\.properties$/.test(name))) {
     const translation = fs.readFileSync(path.join(bundles, file), 'utf8');
     assert.match(translation, /^WriteScript\.doseUnit=\S.+$/m, file + ' needs a dispensing-independent dose unit label');
+    const dispensingLabel = /^WriteScript\.dispensingUnit=(\S.+)$/m.exec(translation);
+    assert.ok(dispensingLabel, file + ' needs a dispensing unit label');
+    assert.notEqual(dispensingLabel[1], /^WriteScript\.doseUnit=(.+)$/m.exec(translation)[1]);
   }
 });
 
