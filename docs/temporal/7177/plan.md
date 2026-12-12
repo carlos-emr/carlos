@@ -44,7 +44,9 @@ The import counts match physical table and column names to each shipped profileâ
 
 ### How to use the field and reader inventories
 
-The field inventory has 2,603 provincial entries. Filter `discovery` to `typed` for all 2,122 physical date and time columns across the two contracts, or 1,295 distinct table and column pairs after deduplication. The remaining entries are 473 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
+The [field inventory](CARLOS-2026.08-temporal-fields.csv) has 2,603 provincial entries. The release baseline above contains 2,104 typed fields. The seven rehearsal tables add nine typed fields per province, bringing Ontario to 863 and BC to 1,259. The ChartSpace layout update records a display preference and stays outside clinical filing.
+
+Filter `discovery` to `typed` for all 2,122 physical date and time columns across the two contracts, or 1,295 distinct table and column pairs after deduplication. The remaining entries are 473 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
 
 The code search covers 1,133 distinct paths under `src/main` and 1,718 path and rule combinations. Each entry links to the first match and lists line numbers from up to 20 matches. Start with the lab rules and trace actual call sites. The scan includes comments, generated code and vendor files, can miss indirect access, and does not cover SQL written at clinics.
 
