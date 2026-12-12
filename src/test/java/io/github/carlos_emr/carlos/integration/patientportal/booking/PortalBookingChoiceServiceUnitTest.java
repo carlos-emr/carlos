@@ -96,6 +96,7 @@ class PortalBookingChoiceServiceUnitTest {
         offer.setStatus(PortalBookingOffer.OFFERED);
         when(offers.find("slot-a")).thenReturn(offer);
         when(offers.findForUpdate("slot-a")).thenReturn(offer);
+        when(offers.findFreshForUpdate("slot-a")).thenReturn(offer);
         when(offers.lockProvider("101")).thenReturn(true);
         when(loader.isOpen(eq("101"), any(), eq(15), eq(SETTINGS), any())).thenReturn(true);
         doAnswer(call -> {
@@ -110,12 +111,36 @@ class PortalBookingChoiceServiceUnitTest {
     }
 
     @Test
+    void shouldRefuse_whenPromptBindingChangesBeforeTheLock() {
+        offer.setPromptId(null);
+        PortalBookingOffer refreshed = new PortalBookingOffer();
+        refreshed.setProviderNo("101");
+        refreshed.setDemographicNo(123);
+        refreshed.setPromptId(8L);
+        when(offers.findFreshForUpdate("slot-a")).thenReturn(refreshed);
+        assertThat(service.book(CHOICE, KID, SETTINGS).outcome())
+                .isEqualTo(PortalBookingChoiceService.Outcome.UNKNOWN);
+        verify(appointments, never()).persist(any());
+    }
+
+    @Test
+    void shouldNotRebook_whenAConfirmedChoiceWasClosed() {
+        offer.setStatus(PortalBookingOffer.CLOSED);
+        offer.setChoiceId(11L);
+        offer.setAppointmentNo(55);
+        assertThat(service.book(CHOICE, KID, SETTINGS).outcome())
+                .isEqualTo(PortalBookingChoiceService.Outcome.CLOSED);
+        verify(appointments, never()).persist(any());
+        verify(loader, never()).isOpen(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
     void shouldBookUnderProviderLock_whenTheTimeIsStillOpen() {
         var result = service.book(CHOICE, KID, SETTINGS);
         assertThat(result.outcome()).isEqualTo(PortalBookingChoiceService.Outcome.BOOKED);
         var order = inOrder(offers, loader, appointments);
         order.verify(offers).lockProvider("101");
-        order.verify(offers).findForUpdate("slot-a");
+        order.verify(offers).findFreshForUpdate("slot-a");
         order.verify(loader).isOpen(eq("101"), any(), eq(15), eq(SETTINGS), any());
         ArgumentCaptor<Appointment> saved = ArgumentCaptor.forClass(Appointment.class);
         order.verify(appointments).persist(saved.capture());
