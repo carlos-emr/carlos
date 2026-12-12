@@ -19,6 +19,7 @@ const types = {
   'pageUtil.InsideLabUpload2Action': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
     causes: ['java.lang.RuntimeException', ...labCauses]},
   'app.CarlosExceptionMappingInterceptor': {role: 'cpp-rollback', causes: cppCauses},
+  'pageUtil.EctConsultationFormFax2Action': {role: 'consultation-no-sender'},
   'core.FaxSender': {role: 'fax-relay-refusal', causes: ['io.github.carlos_emr.carlos.fax.provider.FaxProviderException']},
 };
 const cmlRules = [
@@ -48,6 +49,12 @@ function recognizedCmlEvent(event, message, stack) {
 function recognizedEvent(event) {
   if (event.level !== 'ERROR') return null;
   const [first, ...rest] = event.text.split('\n');
+  if (event.logger === 'pageUtil.EctConsultationFormFax2Action') {
+    // Only the empty or omitted account from an observed cover-page submission.
+    const match = / \(EctConsultationFormFax2Action\.java:242\) - Consultation fax aborted: no active fax account configured for the sender fax number(?: (null)?)?$/.exec(first);
+    if (!match || rest.some(line => line.trim())) return null;
+    return {role: types[event.logger].role, sender: match[1] ?? '', digest: createHash('sha256').update(first).digest('hex')};
+  }
   const body = first.slice(first.indexOf(') - ') + 4).trim();
   const prefix = uploadPrefix.exec(body);
   const reference = prefix?.[1];
@@ -84,7 +91,7 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
   if (!directory) return null;
   const log = serverLogFromEnvironment(env);
   if (!log.configured) throw new Error('Installed fault observation requires a readable application log');
-  if (!['invalid-lab', 'cpp-rollback', 'fax-relay-refusal'].includes(scenario)) throw new Error('Unknown installed fault scenario');
+  if (!['invalid-lab', 'cpp-rollback', 'fax-relay-refusal', 'consultation-no-sender'].includes(scenario)) throw new Error('Unknown installed fault scenario');
   const mark = log.mark();
   const {timeoutMs = 15000, intervalMs = 500, settleMs = 1000} = timing;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -95,8 +102,12 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
     if (scenario === 'fax-relay-refusal' && (typeof evidence !== 'string' || !/^[1-9]\d*$/.test(evidence))) {
       throw new Error('The refused relay send did not identify its owned fax job');
     }
+    if (scenario === 'consultation-no-sender' && evidence !== '' && evidence !== null) {
+      throw new Error('The refused consultation included a sender account');
+    }
     function read() {
       const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
+      if (scenario === 'consultation-no-sender') return records.filter(record => record.role === scenario && record.sender === String(evidence));
       if (scenario === 'fax-relay-refusal') return records.filter(record => record.role === scenario && record.faxId === evidence);
       return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-') && record.reference === reference)
         : records.filter(record => record.role === 'cpp-rollback' && record.incident === incident);
@@ -120,6 +131,9 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
       sawEvent ||= selected.length > 0;
     }
     if (sawEvent && !selected.length) throw new Error('The application log lost a previously observed fault');
+    if (scenario === 'consultation-no-sender' && !selected.length) {
+      throw new Error('No matching consultation sender refusal was observed');
+    }
     if (scenario === 'fax-relay-refusal' && !selected.length) {
       throw new Error('No matching middleware refusal was observed for the owned fax job');
     }
