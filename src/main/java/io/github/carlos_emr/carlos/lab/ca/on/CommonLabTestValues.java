@@ -207,7 +207,7 @@ public class CommonLabTestValues {
 
     public static ArrayList<Hashtable<String, Serializable>> findUniqueLabsForPatientHL7Text(String demographic,
             Map<LabTestKey, List<PendingObservation>> pendingNotes, IntPredicate readableReport) {
-        Integer patient = ConversionUtils.fromIntString(demographic);
+        int patient = ConversionUtils.fromIntString(demographic);
         Set<Integer> visited = new HashSet<>();
         ArrayList<Hashtable<String, Serializable>> labList = new ArrayList<Hashtable<String, Serializable>>();
 
@@ -229,7 +229,7 @@ public class CommonLabTestValues {
                     t.put("title", ""); //TODO... not sure what title should be
                     t.put("identCode", h.getOBXIdentifier(i, j));
                     if (!labList.contains(t)) labList.add(t);
-                    if (pendingNotes != null && patient != null && patient > 0
+                    if (pendingNotes != null && patient > 0
                             && Hl7textResultsData.isFinalPendingResult(h.getOBXResult(i, j), status) && !h.isTestResultBlocked(i, j)) {
                         if (mayReadPending == null) mayReadPending = readableReport.test(p.getLabNo());
                         if (!mayReadPending) continue;
@@ -548,7 +548,7 @@ public class CommonLabTestValues {
                                 // A legacy measurement with no position can confirm this source row only if
                                 // both its stored code/value match and the code identifies just one observation.
                                 if (!filed.unpositionedPendingCodes.contains(identCode.trim())) continue;
-                                if (uniqueCode == null) uniqueCode = hasSingleObservation(handler, identCode);
+                                if (uniqueCode == null) uniqueCode = !hasRepeatedObservation(handler, identCode);
                                 if (!uniqueCode) continue;
                             }
                         }
@@ -617,14 +617,14 @@ public class CommonLabTestValues {
         return row != null && MeasurementsExt.TEXT_VALUE_TYPE.equals(row.get(VALUE_TYPE));
     }
 
-    private static boolean hasSingleObservation(MessageHandler handler, String code) {
+    private static boolean hasRepeatedObservation(MessageHandler handler, String code) {
         int matches = 0;
         for (int i = 0; i < handler.getOBRCount(); i++) {
             for (int j = 0; j < handler.getOBXCount(i); j++) {
-                if (code.equals(handler.getOBXIdentifier(i, j)) && ++matches > 1) return false;
+                if (code.equals(handler.getOBXIdentifier(i, j)) && ++matches > 1) return true;
             }
         }
-        return matches == 1;
+        return false;
     }
 
     /** Position is authoritative. Rows predating that field can only be ruled out by their identifier. */
