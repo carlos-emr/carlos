@@ -45,8 +45,10 @@ import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 
 import java.io.InputStream;
 import java.util.List;
@@ -73,6 +75,11 @@ public final class HandlerClassFactory {
         if (type == null || type.equals("")) {
             logger.debug("Type not specified using Default Handler");
             return (new DefaultHandler());
+        }
+        // DefaultHandler loses the requested type and splits the file before routing.
+        // Keep the complete envelope even if the upload mapping is missing or stale.
+        if ("EPSILON".equals(type) && TemporalRehearsal.enabled()) {
+            return new EpsilonHandler();
         }
         // ExcellerisON is built in: an unreadable or edited message_config.xml must not route its XML
         // envelopes to DefaultHandler, which would read the envelope as one HL7 message.
