@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.ResultSet;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -187,6 +189,76 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         field(line, "P118", 369, "TEST CITY" + " ".repeat(16));
         field(line, "P120", 394, "ALBERTA" + " ".repeat(18));
         field(line, "P122", 419, "T2T2T2");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers(Writer writer) {
+        // §2.4.1 P14, P16 and P18 override the patient's local identifiers for other insurers.
+        for (String insurer : List.of("NU", "IN", "PP", "WC")) {
+            Billingmaster bill = claim();
+            bill.setDependentNum("66");
+            bill.setOinInsurerCode(insurer);
+            bill.setOinRegistrationNo("12345678");
+            String line = format(writer, bill);
+            field(line, "P14–P18 " + insurer, 26, "0".repeat(16));
+            field(line, "P100–P102", 265, insurer + "000012345678");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldKeepMothersPhnAndDependentCode_forAnUnregisteredNewborn(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setDependentNum("66");
+        bill.setBirthDate("20260401");
+        String line = format(writer, bill);
+        field(line, "P14–P18", 26, "9012372173ABTE66");
+        field(line, "P52", 132, "20260401");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldNeverTruncateTheFolioIntoAnotherClaimsIdentifier_whenFormattingP54(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setBillingmasterNo(9999999);
+        field(format(writer, bill), "P54", 140, "9999999");
+        for (int invalid : List.of(-1, 10000123)) {
+            bill.setBillingmasterNo(invalid);
+            assertThatThrownBy(() -> format(writer, bill)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("folio");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldRejectSimultaneousP58AndN01Text_whenBothAreRequested(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setClaimComment("SHORT COMMENT");
+        for (String code : List.of("N", "B")) {
+            bill.setCorrespondenceCode(code);
+            assertThatThrownBy(() -> format(writer, bill)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("comment");
+        }
+        bill.setCorrespondenceCode("C");
+        field(format(writer, bill), "P58", 148, "SHORT COMMENT       ");
+    }
+
+    /** §§1.13.2 Y9 and 1.14.4–1.14.5. L and LU are both Ministry examples. */
+    @ParameterizedTest
+    @CsvSource({"L1005213,true", "LU005213,true", "00000000,true", "'',true", ",true",
+            "L1005214,false", "LU005214,false", "LU00521-3,false", "12345678,false",
+            "A10052X3,false", "LLL05213,false", "l1005213,false", "L100521,false"})
+    void shouldCheckNonzeroIcbcClaimNumbers_forBothP62ValidationPaths(String number, boolean valid) throws Exception {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        Billingmaster bill = claim();
+        bill.setIcbcClaimNo(number);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getString("icbc_claim_no")).thenReturn(number);
+        CheckBillingData checks = new CheckBillingData();
+        for (String result : List.of(checks.checkC02("123", bill), checks.checkC02("123", row))) {
+            assertThat(result.contains("C02:P62")).as("P62 validation of %s", number).isEqualTo(!valid);
+        }
     }
 
     @ParameterizedTest

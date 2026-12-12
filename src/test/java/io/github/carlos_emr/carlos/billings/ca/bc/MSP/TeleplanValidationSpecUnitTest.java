@@ -126,6 +126,73 @@ class TeleplanValidationSpecUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"0", "D", "E", "R", "A", "C", "I", "W", "X"})
+    void shouldAcceptRegularAndLateSubmissionCodes_forP34(String code) {
+        assertThat(checker.checkSubmissionCode(code)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"1", "N", "DE"})
+    void shouldFlagAnUnknownSubmissionCode_forP34(String code) {
+        assertThat(checker.checkSubmissionCode(code)).contains("C02:P34");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0000000", "123", "9999999"})
+    void shouldAcceptNumericOfficeFolios_forP54(String folio) {
+        assertThat(checker.checkOfficeFolioNum(folio)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"10000123", "-12", "12_34", "LAB1234"})
+    void shouldFlagUnrepresentableOfficeFolios_forP54(String folio) {
+        assertThat(checker.checkOfficeFolioNum(folio)).contains("C02:P54");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "C", "N", "B"})
+    void shouldRecognizePaperAndElectronicCorrespondence_forP56(String code) {
+        assertThat(checker.checkCorrespondenceCode(code)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"1", "X", "CN"})
+    void shouldFlagAnUnknownCorrespondenceCode_forP56(String code) {
+        assertThat(checker.checkCorrespondenceCode(code)).contains("C02:P56");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "12", "12.3", "12.340", "99999.99"})
+    void shouldAcceptExactlyRepresentableDollarValues_whenCheckingP27(String dollars) {
+        assertThat(checker.checkBilledAmount(dollars)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.001", "100000.00", "-1.00", "1e2", "1,200.00"})
+    void shouldReportAnInvalidAmount_beforeGeneratingP27(String dollars) {
+        assertThat(checker.checkBilledAmount(dollars)).contains("C02:P27");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"00000J1", "000001A", "00001.2", "1234RRR", "0000+12"})
+    void shouldKeepMalformedAmountsDistinctFromZero_whenReadingSignedCents(String field) {
+        assertThatThrownBy(() -> TeleplanAmount.decode(field)).isInstanceOf(NumberFormatException.class);
+        assertThat(TeleplanAmount.known(field)).isNull();
+        assertThat(TeleplanAmount.unparsedCount("0000000", field, "000000J")).isOne();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"000000J,-0.01", "999999R,-99999.99", "99999999R,-9999999.99", "0000000,0.00",
+            "9999999,99999.99", "999999999,9999999.99"})
+    void shouldPreserveCentsAndSign_atDetailAndSummaryLimits(String field, String amount) {
+        assertThat(TeleplanAmount.known(field)).isEqualByComparingTo(amount);
+        assertThat(TeleplanAmount.isUnparsed(field)).isFalse();
+    }
+
+    @ParameterizedTest
     @CsvSource({"150},-15.00", "150J,-15.01", "150K,-15.02", "150L,-15.03", "150M,-15.04",
             "150N,-15.05", "150O,-15.06", "150P,-15.07", "150Q,-15.08", "150R,-15.09", "01202548,12025.48"})
     void shouldDecodeSignedCents_forThePublishedOverpunchTable(String encoded, String dollars) {

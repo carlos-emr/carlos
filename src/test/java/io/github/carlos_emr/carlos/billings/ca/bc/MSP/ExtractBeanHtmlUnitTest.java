@@ -103,6 +103,20 @@ class ExtractBeanHtmlUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCompleteTheFinalCrLf_whenSavingALegacyBatch() throws Exception {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("HOME_DIR")).thenReturn(outputDirectory.toString());
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            ExtractBean bean = new ExtractBean();
+            bean.setOhipFilename("HK81234.001");
+            String batch = "VS1" + " ".repeat(197) + "\r\nC02" + " ".repeat(421) + "\r";
+            bean.writeFile(batch);
+            assertThat(Files.readString(outputDirectory.resolve("HK81234.001"))).isEqualTo(batch + "\n");
+        }
+    }
+
+    @Test
     void shouldPropagateAFileError_whenALegacyClaimCannotBeWritten() throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("HOME_DIR")).thenReturn(outputDirectory.toString());

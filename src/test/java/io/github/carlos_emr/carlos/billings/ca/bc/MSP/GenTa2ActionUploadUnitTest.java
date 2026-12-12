@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -36,6 +37,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -49,6 +51,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -57,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -87,6 +93,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     private MockedConstruction<MSPReconcile> mspReconcileConstruction;
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
     private TeleplanS21Dao s21Dao;
+    private TeleplanS00Dao s00Dao;
     private Path documentDir;
     private String originalDocumentDir;
     private boolean originalDocumentDirPresent;
@@ -96,7 +103,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
         s21Dao = createAndRegisterMock(TeleplanS21Dao.class);
-        createAndRegisterMock(TeleplanS00Dao.class);
+        s00Dao = createAndRegisterMock(TeleplanS00Dao.class);
         createAndRegisterMock(TeleplanS23Dao.class);
         createAndRegisterMock(TeleplanS25Dao.class);
         createAndRegisterMock(TeleplanS22Dao.class);
@@ -138,6 +145,73 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
                 + "000012345" + "000012345" + "000000000" + "000012345" + "000000000" + " ".repeat(60);
         assertThat(line).hasSize(165);
         return line;
+    }
+
+    /** Teleplan 4.8 §§3.2.5 and 3.8. A moved payee can reuse another centre's local folio. */
+    @ParameterizedTest
+    @ValueSource(strings = {"S00", "S02", "S03"})
+    void shouldStoreFullDetailAndOnlyMatchLocalClaims_whenProcessingARemittance(String type) throws Exception {
+        doAnswer(call -> {
+            call.getArgument(0, TeleplanS21.class).setId(42);
+            return null;
+        }).when(s21Dao).persist(any(TeleplanS21.class));
+        String centre = type.equals("S00") ? "A1234" : "T9999";
+        String code = type.equals("S03") ? "R" : "P";
+        String amount = type.equals("S03") ? "0000000" : "0012345";
+        String detail = type + centre + "0000002" + PAYMENT + code + PAYEE + "123456" + "91234"
+                + "20260422" + "AB" + "TEST" + " ".repeat(14) + "9012372173" + "00" + "20260421" + "00"
+                + "00201001000023467" + "0010200101" + amount + "0000123"
+                + " ".repeat(14 + 63 + 10) + "O" + "00000000" + " ".repeat(2 + 8 + 31);
+        assertThat(detail).hasSize(268);
+        Files.writeString(documentDir.resolve(FILE_NAME), s21Line() + " \r\n" + detail + "\r\n",
+                StandardCharsets.US_ASCII);
+        request.setAttribute("filename", FILE_NAME);
+
+        assertThat(new GenTa2Action().execute()).isEqualTo("S21");
+
+        var saved = ArgumentCaptor.forClass(TeleplanS00.class);
+        verify(s00Dao).persist(saved.capture());
+        assertThat(saved.getValue().getS21Id()).isEqualTo(42);
+        assertThat(saved.getValue().getS00Type()).isEqualTo(type);
+        assertThat(saved.getValue().getDataCentre()).isEqualTo(centre);
+        assertThat(saved.getValue().getOfficeNo()).isEqualTo("0000123");
+        assertThat(saved.getValue().getPaidAmount()).isEqualTo(amount);
+        MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
+        if (type.equals("S00")) {
+            verifyNoInteractions(reconciliation);
+        } else {
+            verify(reconciliation).updateStat(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123");
+        }
+    }
+
+    @Test
+    void shouldAvoidAutomaticMatching_whenTheUploadPageReceivesAMovedPayee() throws IOException {
+        assertThat(Files.readString(GEN_TA_JSP)).doesNotContain("MSPReconcile.DATACENTERCHANGED")
+                .contains("MSPReconcile.PAIDWITHEXP", "MSPReconcile.REFUSED");
+    }
+
+    @Test
+    void shouldKeepBothSummaryRecordsExactlyOnce_whenAnS21TotalExceedsNineDigits() throws Exception {
+        // §3.2.4 splits $10,000,000.00 into $9,999,999.99 and $0.01 for the same payee.
+        List<TeleplanS21> stored = new ArrayList<>();
+        when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(stored);
+        doAnswer(call -> {
+            TeleplanS21 row = call.getArgument(0);
+            row.setId(stored.size() + 1);
+            stored.add(row);
+            return null;
+        }).when(s21Dao).persist(any(TeleplanS21.class));
+        String first = s21Line().replace("000012345", "999999999") + " ";
+        String second = s21Line().replace("000012345", "000000001") + " ";
+        Files.writeString(documentDir.resolve(FILE_NAME), first + "\r\n" + second + "\r\n",
+                StandardCharsets.US_ASCII);
+        request.setAttribute("filename", FILE_NAME);
+
+        assertThat(new GenTa2Action().execute()).isEqualTo("S21");
+        assertThat(stored).extracting(TeleplanS21::getAmountPaid).containsExactly("999999999", "000000001");
+        // genTA.jsp forwards the same upload to this action. Re-reading it must be idempotent.
+        assertThat(new GenTa2Action().execute()).isEqualTo("S21");
+        assertThat(stored).hasSize(2);
     }
 
     @Test
