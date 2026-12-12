@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileSettings.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.0,
+    "instructions": 89.34426229508196,
+    "branches": 57.89473684210526,
+    "sourceBlob": "6702f547029ede9edbe06323338d1df6c2bfca85"
+  },
+  "evidenceSha256": "01b306fa92c8e184301ecab54e2d07b6f9890580bd276d9cfda07771159999f9"
+}

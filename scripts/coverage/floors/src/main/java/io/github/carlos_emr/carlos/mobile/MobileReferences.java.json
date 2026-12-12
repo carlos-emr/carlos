@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileReferences.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.77777777777777,
+    "instructions": 86.5979381443299,
+    "branches": 73.07692307692308,
+    "sourceBlob": "4b658a844e19dd378e47861addf452dc3e393238"
+  },
+  "evidenceSha256": "01b306fa92c8e184301ecab54e2d07b6f9890580bd276d9cfda07771159999f9"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAuthorizations.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.72164948453609,
+    "instructions": 86.51079136690647,
+    "branches": 57.77777777777778,
+    "sourceBlob": "4896d8524f147e8b77c05fb43ab10e4cf3aa31da"
+  },
+  "evidenceSha256": "01b306fa92c8e184301ecab54e2d07b6f9890580bd276d9cfda07771159999f9"
+}

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bd92dabab7ab041e8218b6b751ad5e191b2b5890",
+  "comparisonSha256": "08ec575f5bbb57af33dcc3f03256e639afa26a39c2054681da2271465c9d85b2",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "fadf125dae122af1c54aa666551ee606eb24ddec",
+  "baselineSourceTree": "bd92dabab7ab041e8218b6b751ad5e191b2b5890",
+  "baselineReportSha256": "e7d0d5cdcf1cedd9521bb5ce6cf0bd7f31b2104c8d391106139d771c4bd5241c",
+  "baselineLane": "CARLOS #7217 focused Surefire and JaCoCo run covering staff authentication, permission, appointment, export, configuration and mobile tests. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 623,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "37c8e77f1ebc7873987202a61745ee6c9fe21077435b7b1bfaf611d62216d71c",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "fadf125dae122af1c54aa666551ee606eb24ddec",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "lines": 95.26627218934911,
+      "instructions": 96.79075738125802,
+      "branches": 95.74468085106383,
+      "sourceBlob": "33782f9d56fc25fdbf5026138340da1c7371fb54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "10f74971a394742a64122740de670b5b4d8ed01a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 10.638297872340425,
+      "instructions": 15.241635687732343,
+      "branches": 18.181818181818183,
+      "sourceBlob": "d3fa0a16f7722ecf911ac5e681577a2dc4e1ba16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "lines": 88.46153846153847,
+      "instructions": 93.16239316239316,
+      "branches": 79.16666666666667,
+      "sourceBlob": "dbc75dd514fa26fd8dbfb8f1f2bfdc2d372907d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 98.26589595375722,
+      "instructions": 97.50982961992136,
+      "branches": 92.6829268292683,
+      "sourceBlob": "f16ac1bcc727dc1cf279bdc5c8482429744968d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java": {
+      "lines": 87.09677419354838,
+      "instructions": 90.08264462809917,
+      "branches": 91.66666666666667,
+      "sourceBlob": "e10879a56fc992d99fececb860893f5753381fb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "19572b697321bc4e208b011530dad393a37fb4d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "09b503aaf6ebfc8a1740738458ddcb5b4eef7be0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentPatientAccess.java": {
+      "lines": 95.23809523809524,
+      "instructions": 86.57718120805369,
+      "branches": 76.47058823529412,
+      "sourceBlob": "38ac6993b28e3c8e9ab489a2ae26ec94ccd13eaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 68.75,
+      "instructions": 66.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "cab68cdc90f31dab0d5d0426bbf90c5ae2d7ff87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 86.86131386861314,
+      "instructions": 87.76009791921665,
+      "branches": 97.05882352941177,
+      "sourceBlob": "9f2a3259ec2d6ff48e91a6c32b847b6bc7c22c8e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministration.java": {
+      "lines": 81.81818181818181,
+      "instructions": 85.24945770065077,
+      "branches": 58.333333333333336,
+      "sourceBlob": "036dd01a3b868b08534c72abae69ede354673913"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAuthorizations.java": {
+      "lines": 90.72164948453609,
+      "instructions": 86.51079136690647,
+      "branches": 57.77777777777778,
+      "sourceBlob": "4896d8524f147e8b77c05fb43ab10e4cf3aa31da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java": {
+      "lines": 100.0,
+      "instructions": 97.6,
+      "branches": 92.85714285714286,
+      "sourceBlob": "0370e29d883a3f03f8a6e26ed6467315b9278e00"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileClinical.java": {
+      "lines": 61.8421052631579,
+      "instructions": 52.782931354359924,
+      "branches": 32.6530612244898,
+      "sourceBlob": "0983f481a857e3e186e61b479f5c5a68aa19b068"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 100.0,
+      "instructions": 98.35526315789474,
+      "branches": 75.0,
+      "sourceBlob": "5ccd4d5ff26c5e1ee8c53a348e777d8010342b11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileError.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5406d3afa7aebca9fec2e886656491db33506a77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrants.java": {
+      "lines": 89.2156862745098,
+      "instructions": 82.28571428571429,
+      "branches": 55.12820512820513,
+      "sourceBlob": "6200c40f842efe536e66b32e216bce85aa3be48b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileIdentity.java": {
+      "lines": 83.33333333333333,
+      "instructions": 83.90243902439025,
+      "branches": 47.72727272727273,
+      "sourceBlob": "d4af3ef73b3c0ec259ed110a94de0ec118434f60"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProof.java": {
+      "lines": 85.29411764705883,
+      "instructions": 92.46231155778895,
+      "branches": 65.21739130434783,
+      "sourceBlob": "d290ea38248d53343283429d50c40fd5e3d09ac8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java": {
+      "lines": 39.849624060150376,
+      "instructions": 27.884615384615383,
+      "branches": 14.0625,
+      "sourceBlob": "682485253c40f2ce3c64fc8f3e6bf6fe92bdcb01"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileRedirect.java": {
+      "lines": 100.0,
+      "instructions": 99.04761904761905,
+      "branches": 64.28571428571429,
+      "sourceBlob": "e206dc2a3af7e1202972f4f64e85170f818ec0a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileReferences.java": {
+      "lines": 77.77777777777777,
+      "instructions": 86.5979381443299,
+      "branches": 73.07692307692308,
+      "sourceBlob": "4b658a844e19dd378e47861addf452dc3e393238"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileSettings.java": {
+      "lines": 90.0,
+      "instructions": 89.34426229508196,
+      "branches": 57.89473684210526,
+      "sourceBlob": "6702f547029ede9edbe06323338d1df6c2bfca85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 19.23076923076923,
+      "instructions": 13.874788494077833,
+      "branches": 1.3888888888888888,
+      "sourceBlob": "6a6bbce2bbe561126971af5b75c050ac0bd4273a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileVisits.java": {
+      "lines": 98.50746268656717,
+      "instructions": 92.92730844793714,
+      "branches": 70.0,
+      "sourceBlob": "c4cc15fe2144fecd4d9067bcfbc3edaa374e245e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "instructions": 92.89617486338798,
+      "branches": 75.5813953488372,
+      "sourceBlob": "2344f0797a90da55304373baa106cf68c1fc1607"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 96.60194174757281,
+      "instructions": 95.37126325940213,
+      "branches": 68.1159420289855,
+      "sourceBlob": "51e5d334602ea2acb6ab9d23130494e5492999d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 97.67441860465117,
+      "instructions": 96.75675675675676,
+      "branches": 91.17647058823529,
+      "sourceBlob": "09f1aef4969dc0dffdd5fce589528f837eba5638"
+    }
+  }
+}

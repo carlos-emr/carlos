@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentPatientAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.23809523809524,
+    "instructions": 86.57718120805369,
+    "branches": 79.16666666666667,
+    "sourceBlob": "38ac6993b28e3c8e9ab489a2ae26ec94ccd13eaf"
+  },
+  "evidenceSha256": "01b306fa92c8e184301ecab54e2d07b6f9890580bd276d9cfda07771159999f9"
+}
