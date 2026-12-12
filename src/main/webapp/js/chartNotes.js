@@ -1,4 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+// Shared state of the classic chart scripts. Declare it without resetting an open editor.
+var ctx, providerNo, demographicNo, case_program_id, caisiEnabled, requireIssue, requireObsDate, strToday;
+var notesIncrement, maxNcId, notesLastBatchSize, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;
+var tmpSaveNeeded, pendingEncounterMessage, reason, updatedNoteId, origObservationDate;
+
 /* The chart replaces its form on filter/save. Use the same initializer for
  * standalone navigation and replacement, without evaluating response text. */
 function initializeChartNotes(container) {

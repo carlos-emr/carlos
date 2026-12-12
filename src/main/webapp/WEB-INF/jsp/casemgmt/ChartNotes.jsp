@@ -723,7 +723,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-K8s5zeYcxECLkIFHkHVffmnHLtMUkvNG6uGtKp2Z0SCqHHiBbBA9nLeV0JP3D0NB"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-wRHf5xv6w5Liw3C7AirSG3t8CRF+khNVG1uf3/2aIZ1pSyoOFoojSC5zcQP6zWHb"></script>
 
 <%
     } catch (Exception e) {
