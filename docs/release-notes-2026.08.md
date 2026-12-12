@@ -681,6 +681,8 @@ instead of being left out. Custom expressions continue to exclude unmatched resu
 sets `HL7_LAB_FILE_TEXT_RESULTS=true` (also accepts `yes` or `on`). Set the switch to `false`, `no` or
 `off` to file only matches. Existing measurements are unchanged. A standalone final or corrected `Pending` stays
 in the source report. Cumulative Row Display identifies the observation when no measurement was filed.
+A filter match of zero characters now produces a warning and leaves the value in the source report.
+For example, a custom expression starting with `[0-9]*` may match nothing at the start of a word.
 
 ## Fixed Jasper report downloads
 
@@ -1340,9 +1342,9 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
     (`^\\b(no)\\b$` does not, `^\\b(no)\\b` does).
   - This rewrite and the one-time Help link rewrite (`resource_base_url`) change `carlos.properties`
     in place, under its lock: a symlink to a managed file stays a symlink, and the file keeps its
-    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (1.3.5 through 1.3.9) does not: each
-    setting it writes replaces the file with a new one that keeps only its owner, group and mode, as in
-    earlier releases. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
+    inode, owner, mode, ACLs and extended attributes. The separate `carlos-ctl` writer in versions
+    1.3.5 through 1.3.9 and the pinned 1.5.0 source at `81998cd6` replaces the file with a new
+    one that keeps only its owner, group and mode. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
     configure runs after these rewrites (`db-users` whenever MariaDB answers) and
     `carlos-emr-provision.service` runs at boot to finish an incomplete install, so a regular file
     loses its named ACL entries and extended attributes there, and other hard links to it keep the old
