@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 
 /**
  * CXF local-transport endpoint tests for {@link MeasurementService} using CXF local transport.
@@ -99,6 +100,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     private DemographicDao mockDemographicDao;
 
     private MeasurementService measurementService;
+
+    @Override
+    protected List<Object> additionalServerProviders() {
+        return List.of(new GeneralExceptionMapper());
+    }
 
     @Override
     protected Object getServiceBean() {
@@ -1455,6 +1461,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
             assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INTERNAL_ERROR");
             verify(mockMeasurementManager).addMeasurementUnlessStored(any(), any());
             verify(mockMeasurementManager, never()).addMeasurement(any(), any());
         }
