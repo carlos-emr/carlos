@@ -236,7 +236,7 @@ async function workflow(s) {
   let exportPage;
   await s.step('the master record opens the export page for this patient', async () => {
     exportPage = await s.popup(s.master,
-      s.master.locator('input[type="button"][onclick*="/demographic/DemographicExport?demographicNo="]').first(),
+      s.master.locator('input[type="button"][data-url*="/demographic/DemographicExport?demographicNo="]').first(),
       'cds-export-sections');
     await exportPage.locator('#DemographicExportForm').waitFor();
     h.assert(await exportPage.locator('#demographicNo').inputValue() === s.patient,
