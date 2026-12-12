@@ -83,7 +83,12 @@ function attach({ template, buttons = [], opener, extra } = {}) {
     ChartSpace: { edit, layout: layoutApi, header, widgets: require(path.join(JS_DIR, 'chartspace-widgets.js')) }
   };
   if (win.opener && win.opener.ChartSpace) {
-    win.opener.ChartSpace.applyLayout = (json, saved, keys) => {
+    // As on a chart (chartspace.js): what it was last told decides whether it shows the saved layout.
+    const chart = win.opener.ChartSpace;
+    let temporary = chart.temporary === true;
+    chart.chartShowsSaved = () => !temporary;
+    chart.applyLayout = (json, saved, keys) => {
+      temporary = !saved;
       const message = { layout: JSON.parse(json), saved };
       if (keys !== undefined) {
         message.widgetKeys = JSON.parse(keys);
@@ -365,8 +370,8 @@ test('a header item saved after the dialog is closed and the layout changed does
   assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 11);
 });
 
-function chartEditor() {
-  return attach({ template: { sample: 'some', from: 'echart' }, opener: { closed: false, ChartSpace: {} },
+function chartEditor({ temporary = false } = {}) {
+  return attach({ template: { sample: 'some', from: 'echart' }, opener: { closed: false, ChartSpace: { temporary } },
     buttons: ['cs-layout-keep', 'cs-layout-done', 'cs-layout-discard', 'cs-layout-save-clinic', 'cs-layout-reset-clinic'] });
 }
 
@@ -480,6 +485,76 @@ test('a failed provider save is still sent again by Done after the clinic defaul
   assert.equal(page.sent(2).method, 'save');
   assert.equal(page.sent(2).scope, 'provider');
   assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
+});
+
+test('from a chart, resetting the clinic default keeps the chart\'s unsaved preview, and Save stores it', async () => {
+  const page = chartEditor();
+  page.change();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).method, 'check', 'the change waiting for its timer is shown on the chart first');
+  const preview = JSON.parse(page.sent(0).layout);
+  assert.equal(preview.sizes.topRows, 11);
+  page.requests[0].resolve(OK(preview));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: preview, saved: false }]);
+  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).scope, 'clinic');
+  // The provider's saved layout, which is not what the chart shows.
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 11, 'the editor still shows what the chart shows');
+  assert.equal(page.told.length, 1, 'and the chart is not told anything else');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
+});
+
+test('from a chart, Discard after a clinic reset goes back to the saved layout the reset answered with', async () => {
+  const page = chartEditor();
+  page.change();
+  await page.tick();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  // A provider who follows the clinic default now has the reset clinic layout as their saved one.
+  const clinic = { version: 2, right: ['allergies'], sizes: { topRows: 8 } };
+  page.requests[1].resolve(OK(clinic));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 11);
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  assert.deepEqual(page.told[page.told.length - 1], { layout: clinic, saved: true });
+  assert.deepEqual(page.layout(), clinic);
+});
+
+test('from a chart that shows the saved layout, a clinic reset is shown on the chart and here', async () => {
+  const page = chartEditor();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).method, 'reset');
+  const clinic = { version: 2, right: ['allergies'], sizes: { topRows: 8 } };
+  page.requests[0].resolve(OK(clinic));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: clinic, saved: true }]);
+  assert.deepEqual(page.layout(), clinic);
+});
+
+test('an editor reopened over a chart that shows a layout for it alone keeps that layout through a clinic reset', async () => {
+  const page = chartEditor({ temporary: true });
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(OK({ version: 2, right: ['allergies'], sizes: { topRows: 8 } }));
+  await settle();
+  assert.deepEqual(page.told, [], 'the chart keeps its layout');
+  assert.deepEqual(page.layout(), START, 'and this page keeps showing it');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'save');
+  assert.deepEqual(JSON.parse(page.sent(1).layout), START);
 });
 
 test('a failed clinic save prevents immediate navigation', async () => {

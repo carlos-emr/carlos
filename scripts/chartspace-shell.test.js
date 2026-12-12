@@ -773,6 +773,7 @@ test('a chart shows the layout kept for it alone, and forgets one kept for anoth
   });
   assert.equal(kept.card.parentNode, kept.$('cs-left'), 'the kept layout, not the saved one');
   assert.equal(kept.$('cs-layout-temporary').hidden, false, 'marked as this chart only');
+  assert.equal(kept.window.ChartSpace.chartShowsSaved(), false, 'and reported as such to a template editor');
 
   const other = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '9', layout: MOVED }) });
   const fresh = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true }, { sessionStorage: other });
@@ -788,15 +789,18 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
   });
   const cs = shell.window.ChartSpace;
   assert.deepEqual(JSON.parse(cs.chartLayout()), OWN, 'the template editor starts from what the chart shows');
+  assert.equal(cs.chartShowsSaved(), true);
 
   cs.applyLayout(JSON.stringify(MOVED), false);
   assert.equal(shell.card.parentNode, shell.$('cs-left'));
   assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {} });
   assert.equal(shell.$('cs-layout-temporary').hidden, false);
   assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
+  assert.equal(cs.chartShowsSaved(), false, 'the editor is told the chart shows a layout for it alone');
 
   cs.applyLayout(JSON.stringify(Object.assign({}, MOVED, { widgets: { w1: { type: 'latestResult', title: 'FAKE', settings: {} } } })), true);
   assert.equal(storage.getItem(TEMPORARY_KEY), null, 'saved: nothing kept for the chart alone');
+  assert.equal(cs.chartShowsSaved(), true);
   assert.equal(shell.$('cs-layout-temporary').hidden, true);
   assert.equal(shell.$('cs-layout-reload').hidden, false, 'a widget with no box yet: the page offers a reload');
   cs.applyLayout('not json', false);

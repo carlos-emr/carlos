@@ -1477,6 +1477,11 @@
       cs.chartLayout = function () {
         return JSON.stringify(serverLayout);
       };
+      // Whether that layout is the provider's saved one, not one changed for this chart alone: a
+      // change to the saved layout made in the editor (a clinic reset) is shown here only then.
+      cs.chartShowsSaved = function () {
+        return !temporary;
+      };
       cs.applyLayout = applyLayout;
     } else if (options.canEdit) {
       startEditor(editorPage);

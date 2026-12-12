@@ -241,6 +241,20 @@
     }
 
     /**
+     * Whether the chart that opened this editor shows the provider's saved layout, not a change for
+     * it alone (its ChartSpace.chartShowsSaved). A chart that closed or cannot say counts as not:
+     * what this page shows may then be all that is left of the change.
+     */
+    function chartShowsSaved() {
+      try {
+        var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
+        return !!(chart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
+      } catch (e) {
+        return false;
+      }
+    }
+
+    /**
      * Where a changed layout goes: saved as the provider's own, or, opened from a chart, checked by
      * the server (nothing stored) and shown on that chart only.
      *
@@ -482,6 +496,12 @@
         queue(function () {
           return post({ method: 'reset', scope: 'clinic' });
         }, 'clinic').then(function (answer) {
+          if (forChart) {
+            // The provider's saved layout, which Discard goes back to: the clinic's new one when
+            // they have none of their own. Checks never change it, so this answer is the latest.
+            savedLayout = answer.layout;
+            showSource(answer.source, answer.customised);
+          }
           if (mine !== revision) {
             return;
           }
@@ -492,8 +512,16 @@
           if (saving || dirty || saveFailed) {
             return;
           }
+          if (!forChart) {
+            showSource(answer.source, answer.customised);
+          } else if (chartShowsSaved()) {
+            tellChart(answer.layout, true);
+          } else {
+            // The chart shows a change for it alone, and this page shows the same: Save still
+            // stores that change, and Discard goes back to the saved layout above.
+            return;
+          }
           // What this administrator now sees: unchanged when they have their own layout.
-          showSource(answer.source, answer.customised);
           showHere(answer.layout);
         }).catch(function () {
           if (mine === revision) {

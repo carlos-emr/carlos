@@ -30,7 +30,7 @@ The first usable choice in this list wins. A custom layout is a complete snapsho
 
 The presets are **Family practice**, **Eye care** and **Cardiology**. Available measurements vary by clinic. Saving a **different** preset choice in Preferences removes your custom layout. Saving the same preference keeps it. Switching presets inside the Preferences editor replaces your customization even if the chosen preset was its starting point.
 
-To follow the clinic again, use **Reset my layout** in the Preferences editor if you have a customization and select **Clinic default** in Preferences. Reset removes the custom layout and leaves the preset choice in place. **Reset clinic default** removes only the clinic customization. Check the result with a provider who follows the clinic.
+To follow the clinic again, use **Reset my layout** in the Preferences editor if you have a customization and select **Clinic default** in Preferences. Reset removes the custom layout and leaves the preset choice in place. **Reset clinic default** removes only the clinic customization. Your own unsaved changes are kept. From a chart, the chart and the editor keep any preview until you choose **Save** or **Discard**. **Discard** then returns to your saved layout, which is the new clinic default if you have no layout of your own. Check the result with a provider who follows the clinic.
 
 ## Arrange the page
 
