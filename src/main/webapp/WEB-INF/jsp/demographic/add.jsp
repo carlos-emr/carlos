@@ -5,7 +5,6 @@
 --%>
 <%@ page import="java.util.*" %>
 
-<%@ page import="java.util.Date" %>
 <%@ page import="java.util.ResourceBundle" %>
 
 <%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
