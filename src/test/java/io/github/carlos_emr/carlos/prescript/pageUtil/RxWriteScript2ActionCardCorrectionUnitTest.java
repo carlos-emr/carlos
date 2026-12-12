@@ -348,6 +348,12 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+            "Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days",
+            "Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days",
+            "Instill 2 drops in the left eye and 1 in the right BID x 7 days",
+            "Instill 2 drops left and 1 drop right eye BID x 7 days",
+            "Instill 1 drop right and 2 drops left BID x 7 days",
+            "Instill 1 drop OS and 2 OD x 7 days",
             "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days",
             "Instill 2 drops left eye and 1 drop right eye BID x 7 days",
             "1 drop OS and 1 drop OD x 7 days",
@@ -360,6 +366,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("instructions_1", directions);
+        // A quantity carried over from an earlier calculation must not override clarification.
+        request.setParameter("quantity_1", "14");
         action = spy(action);
 
         assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
@@ -370,6 +378,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"Take 1 tablet PO OD once daily x 7 days | 7",
+            "Instill 1 drop in the right eye and 1 in the left twice daily for 7 days | 28",
+            "Instill 1 drop in the right and 1 drop in the left eye twice daily for 7 days | 28",
+            "Instill one drop left eye and one drop right BID x 7 days | 28",
             "Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days | 28",
             "Instill 2 drops (1 drop into each eye) BID x 7 days | 28",
             "Instill 1 drop OD twice weekly x 4 weeks | 8",
