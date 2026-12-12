@@ -677,9 +677,15 @@ async function setUpRun(state) {
     [config.testUser],
   );
   if (!providerNo) throw new SkipCheck(`${config.testUser} has no security row; a real provider login is required`);
-  const admissionProgramId = sql.value('SELECT id FROM program ORDER BY id LIMIT 1');
+  // IncomingEncounter checks the patient's admission against the signed-in provider's programs.
+  // The first program on a seeded install can be an unrelated community service.
+  const admissionProgramId = sql.value(
+    'SELECT p.id FROM program p JOIN program_provider pp ON pp.program_id=p.id'
+      + ' WHERE pp.provider_no=? ORDER BY p.id LIMIT 1',
+    [providerNo],
+  );
   assert(/^[1-9]\d*$/.test(admissionProgramId),
-    'The install has no program to admit the synthetic demographic to');
+    'The test provider needs a program assignment for the synthetic patient admission');
 
   state.marker = marker;
   state.formName = formName;
@@ -1647,7 +1653,7 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     // Visible labels, like a real eForm: a page of bare fields has no body text, which the
     // harness rightly treats as a blank (failed) render.
     + '<h1>OAuth clinical API instance fixture</h1>'
-    + '<label>Summary <input type="text" name="ais_summary" value="template summary"></label>'
+    + '<label>Summary <INPUT type="TEXT" name="ais_summary" value="template summary"></label>'
     + '<label>Plan <textarea name="ais_plan">template plan</textarea></label>'
     + '<label>Kept <input type="text" name="ais_kept" value="template kept"></label>'
     + '</form></body></html>';

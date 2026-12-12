@@ -95,8 +95,10 @@ Set `BASE_URL` if the installation is not at
 refused unless `ALLOW_NON_LOCAL_BASE_URL=true` is also set, and must use
 `https`, because the check posts the test login to it. The login defaults to the devcontainer test
 account (`carlosdoc` / `carlos2026`, PIN `2026`); override with `TEST_USER`,
-`TEST_PASSWORD`, and `TEST_PIN` as appropriate. Set `MYSQL_PASSWORD`; optional
-database connection overrides are `MYSQL_HOST`, `MYSQL_USER`, and
+`TEST_PASSWORD`, and `TEST_PIN` as appropriate. The provider needs a program
+assignment. The check admits its synthetic patient to one of that provider's
+programs so the provider can open the eChart. Set `MYSQL_PASSWORD` and use
+the optional database connection overrides `MYSQL_HOST`, `MYSQL_USER`, and
 `MYSQL_DATABASE`. To test successful HL7 upload, also set
 `LAB_UPLOAD_DOCUMENT_STORE` to the server's `DOCUMENT_DIR`, mounted where this
 script can remove the uniquely named synthetic upload during cleanup. Database
