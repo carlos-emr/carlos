@@ -157,6 +157,18 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepCodingSystemsDistinct_whenTheTestNameIsMissing() throws Exception {
+        String first = FIRST.replace("HGB^Hemoglobin^Hemoglobin whole blood", "HGB^^L");
+        String next = first.replace("MSG1", "MSG4").replace("HGB^^L", "HGB^^LN").replace("|140|", "|135|");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(first)));
+        handler.init(next);
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("140");
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("135");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+        assertThat(handler.isCurrentMeasurement(1, 0)).isTrue();
+    }
+
+    @Test
     void shouldClearTheInboxFlag_whenACorrectionReplacesTheOnlyAbnormalObservation() throws Exception {
         String abnormal = FIRST.replace("|140|g/L|120-160|N", "|80|g/L|120-160|LL");
         when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(abnormal)));

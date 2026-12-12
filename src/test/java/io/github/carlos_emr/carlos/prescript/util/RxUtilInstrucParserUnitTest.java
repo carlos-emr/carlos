@@ -300,6 +300,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1 tab po Q1Week x 7 days | 1 | 1 | 1",
             "1 tab po Q2Week x 14 days | 1 | 1 | 1",
             "1 tab po Q1Month x 30 days | 1 | 1 | 1",
+            "1 tab po once a month x 90 days | 1 | 1 | 3",
             "1 tab po Q3Month x 90 days | 1 | 1 | 1",
             "1 tab po Q3Month x 3 months | 1 | 1 | 1",
             "2 mgtablets po tid x 7 days | 2 | 2 | 42"
@@ -1615,6 +1616,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take three times daily x 7 days",
             "apply 3 times daily x 7 days",
             "3 times daily x 7 days",
+            "3 times daily x 7 days, take with food",
             "2 x daily x 7 days",
             "3 times daily 1 tab x 7 days",
             "Take once daily 7 days",
