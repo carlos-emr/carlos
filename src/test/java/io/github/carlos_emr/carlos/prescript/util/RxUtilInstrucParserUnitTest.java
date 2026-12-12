@@ -836,6 +836,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop O.D. twice daily x 7 days | OD | BID | 14",
                 "1 drop OD (BID) x 7 days | OD | BID | 14",
                 "1 drop OD 3 times a day x 7 days | OD | TID | 21",
+                "1 drop OD 3 times every day x 7 days | OD | TID | 21",
+                "1 drop OD twice-daily x 7 days | OD | BID | 14",
+                "1 drop OD b.i.d. x 7 days | OD | BID | 14",
+                "1 drop OD BID x 7 days, follow up weekly | OD | BID | 14",
+                "1 drop OD BID x 7 days, test blood sugar daily | OD | BID | 14",
                 "1 drop OS BID x 7 days | OS | BID | 14",
                 "1 drop OS, BID x 7 days | OS | BID | 14",
                 "1 OS, (BID) x 7 days | OS | BID | 14",
@@ -849,6 +854,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "2 gtts per eye BID x 7 days | OU | BID | 56",
                 "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
                 "2 drops (one per eye) BID x 7 days | OU | BID | 28",
+                "2 drops (1 into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops (1 drop into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops, one drop to each eye BID x 7 days | OU | BID | 28",
+                "4 drops (2 in each eye) BID x 7 days | OU | BID | 56",
+                "Instill four drops (two drops in each eye) BID x 7 days | OU | BID | 56",
                 "Instill 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
                 "Instill two drops (one drop in each eye) BID x 7 days | OU | BID | 28",
                 "Instill a total of 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
@@ -880,8 +890,47 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop OD twice weekly x 4 weeks | twice weekly | 8",
+                "Instill 1 drop in the right eye twice a week for 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD twice per week for 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD 2x/week x 4 weeks | twice weekly | 8",
+                "2 times weekly instill 1 drop OD x 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD once weekly x 4 weeks | Q1Week | 4",
+                "Instill 1 drop OD Q2Week x 4 weeks | Q2Week | 2"
+        })
+        void shouldRoundTripWeeklySchedules_whenCalculatingQuantityAndDuration(
+                String text, String frequency, String quantity) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getRoute()).isEqualTo("OD");
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getDuration()).isEqualTo("4");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            assertThat(RxUtil.eyeDirectionClarification(text, null)).isNull();
+            assertThat(RxUtil.wholeDurationUnits(quantity, rx, "W")).isEqualTo("4");
+            assertThat(RxUtil.wholeDurationUnits(quantity, 1f, frequency, "D")).isEqualTo("28");
+        }
+
+        @Test
+        void shouldUseTheAllocatedTotal_whenInferringDurationOrCombiningWeeklySteps() {
+            var rx = prescriptionWithSpecial("Instill 2 drops (1 into each eye) twice weekly");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(RxUtil.wholeDurationUnits("16", rx, "W")).isEqualTo("4");
+            assertThat(RxUtil.findNPerDay(rx.getFrequencyCode())).isEqualTo(2.0 / 7);
+            rx.setSpecial("1 drop in each eye twice weekly x 4 weeks then 1 drop weekly x 2 weeks");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getDuration()).isEqualTo("42");
+            assertThat(rx.getQuantity()).isEqualTo("20");
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"1 drop OD x 7 days", "1 gtt O.D. x 7 days", "1 OD x 7 days",
                 "1 drop OD x 7 days; check pressure daily",
+                "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
                 "1 drop right eye (OD) x 7 days", "1 drop OD BID x 7 days then 1 drop OD x 3 days",
                 "1 drop OD BID x 7 days then 1 OD x 3 days"})
         void shouldRequestClarification_whenEyeDirectionsUseAmbiguousOd(String text) {
@@ -896,6 +945,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"1 drop OD 5 times daily x 7 days", "1 drop OS BID QID x 7 days",
+                "1 drop OD 2-3 times daily x 7 days", "1 drop OD two to three times daily x 7 days",
+                "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
+                "3 drops (1 into each eye) BID x 7 days",
                 "1 drop OU BID QID x 7 days", "1 drop in the left eye BID QID x 7 days",
                 "1 drop OD x 7 days and check pressure twice daily", "1 drop OD x 7 days; recheck pressure daily",
                 "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})

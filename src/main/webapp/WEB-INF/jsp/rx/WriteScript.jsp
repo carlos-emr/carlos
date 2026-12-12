@@ -363,10 +363,12 @@
 
             function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit, exactDose) {
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
-                var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n};
+                var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
                 var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || 'D').toUpperCase()] || 1n;
-                var interval = intervals[String(frequency).toUpperCase()];
-                if (!Number.isFinite(daily)) {
+                var code = String(frequency).toUpperCase();
+                var interval = intervals[code];
+                // A restored twice-weekly direction may be absent from the clinic's frequency list.
+                if (!interval && !Number.isFinite(daily)) {
                     return undefined;
                 }
                 function decimal(value, fromStage) {
@@ -383,7 +385,7 @@
                 if (ratio.length !== 2) return undefined;
                 const top = decimal(ratio[0], Boolean(exactDose));
                 const bottom = decimal(ratio[1], Boolean(exactDose));
-                const visits = decimal(interval ? 1 : daily, false);
+                const visits = interval ? [code === 'TWICE WEEKLY' ? 2n : 1n, 1n] : decimal(daily, false);
                 const course = decimal(duration, false);
                 if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
                 const numerator = durationScale * top[0] * bottom[1] * visits[0] * course[0];
@@ -538,7 +540,7 @@
                     /(^|[ \t]+)(?:PO|SL|IM|SC|PATCH|TOP\.?|INH|SUPP|O\.D\.|O\.S\.|O\.U\.)(?=[ \t]|$)/g,
                     current.routeText, 'route');
                 doseDetails = replaceField(doseDetails, 'frequencyCode',
-                    /(^|[ \t]+)(?:OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month)(?=[ \t]|$)/g,
+                    /(^|[ \t]+)(?:OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month|twice weekly)(?=[ \t]|$)/g,
                     current.frequencyCode, 'frequency');
                 if (changed('prn') && (!/^\s*(?:take|apply|rub(?: well)? in)\b/i.test(line)
                         || !/\b(?:OD|BID|TID|QID|Q\d+(?:-\d+)?H|QAM|QPM|QHS|Q\d+(?:Week|Month)|daily|weekly|monthly)\b/i.test(doseDetails)

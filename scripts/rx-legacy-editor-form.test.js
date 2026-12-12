@@ -1169,3 +1169,12 @@ test('clearing a repeat removes its label from both footer layouts while retaini
     assert.ok(!updated.includes('Repeats:'));
   }
 });
+
+test('restored twice weekly directions keep two administrations per week without a menu entry', () => {
+  const context = {};
+  vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function calcQuantity('), context);
+  assert.equal(context.ceilDispenseQuantity('1', undefined, 4, 'twice weekly', 'W'), 8);
+  assert.equal(context.ceilDispenseQuantity('1', 2 / 7, 28, 'twice weekly', 'D'), 8);
+  assert.equal(context.ceilDispenseQuantity('1', 1 / 14, 4, 'Q2Week', 'W'), 2);
+  assert.equal(context.ceilDispenseQuantity('1', undefined, 4, 'unknown', 'W'), undefined);
+});

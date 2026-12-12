@@ -159,32 +159,22 @@ public class RxUtil {
     /** More units than this per administration means the strength and the product do not match. */
     private static final BigDecimal MAX_UNITS_PER_DOSE = BigDecimal.valueOf(20);
     private static final Pattern CONCENTRATION_SEPARATOR = Pattern.compile("(?:/|per\\b)\\s*", Pattern.CASE_INSENSITIVE);
-    /**
-     * The tail of a written daily count: "x daily", "times a day", "times per day", "x/day". The
-     * optional separator carries its own trailing spaces, so no two space runs are adjacent (a
-     * run of spaces then has one parse and the pattern stays linear).
-     */
-    private static final String TIMES_A_DAY = "\\s*(?:x|times?)\\s*(?:(?:/|per|a)\\s*)?(?:daily|day)(?![a-z])";
-    /**
-     * Daily counts written out, one pattern per code so that "3 times daily" is TID rather than the
-     * "daily" it ends with: "3 times daily", "2x a day", "4 times per day", "3x/day", "once a day",
-     * "twice a day". Matched before the plain "daily" patterns.
-     */
-    private static final String DAILY_COUNT = "(?:once|twice|thrice)\\h*+(?:(?:/|per|a)\\h*+)?(?:daily|day)(?![a-z])"
-            + "|(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)" + TIMES_A_DAY;
-    /** The unambiguous schedules. OD is resolved separately because it can also name the eye. */
-    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s)(?:" + DAILY_COUNT + ")"
-            + "|(?:^|\\s)(?:BID|TID|QID|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
-            + "|weekly|monthly|(?:once |twice |[34]x )?daily|[34]x day)(?=$|[\\s,.;:])");
-    /** A separate monitoring or supply instruction can have its own frequency, e.g. "; check pressure daily". */
+    private static final String COUNT = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)";
+    private static final String PERIOD = "\\s*+(?:(?:/|per|a|every|-)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])";
+    // Consume the entire phrase before matching its last word ("twice weekly" is two doses per week).
+    private static final Pattern WRITTEN_FREQUENCY = Pattern.compile(
+            "(?:(once|twice|thrice)|(" + COUNT + ")\\s*+(?:x|times?))" + PERIOD, Pattern.CASE_INSENSITIVE);
+    private static final Pattern FREQUENCY_RANGE = Pattern.compile(
+            "(?i)\\b" + COUNT + "\\h*+(?:[-–]|to)\\h*+" + COUNT + "\\h*+(?:x|times?)" + PERIOD);
+    private static final String TWICE_WEEKLY = "twice weekly";
+    /** OD is resolved separately because it can also name the eye. */
+    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s)(?:" + WRITTEN_FREQUENCY.pattern()
+            + "|(?:[BTQ](?:ID|\\.I\\.D\\.?)|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
+            + "|weekly|monthly|daily)(?=$|[\\s,.;:]))");
+    /** Monitoring, follow-up and supply instructions can have their own frequency. */
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
-            + "(?:recheck|check|monitor|measure|record|dispense|disp|qty|quantity|supply|mitte)\\b");
-    /** The count word or figure that opens a written daily count, with the day word it ends with. */
-    private static final Pattern DAILY_COUNT_PHRASE = Pattern.compile(
-            "^(once|twice|thrice|zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)"
-            + "(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
-            Pattern.CASE_INSENSITIVE);
+            + "(?:recheck|check|monitor|measure|record|test|follow[ -]?up|dispense|disp|qty|quantity|supply|mitte)\\b");
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -214,9 +204,11 @@ public class RxUtil {
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
-    // "2 drops (one per eye)" gives the total followed by its allocation.
-    private static final Pattern ALLOCATED_PAIR = Pattern.compile(
-            "(?i)\\b(?:2|two)\\s*+(?:drops?|gtts?)\\b[\\s,(]*+(?:1|one)\\b(?:\\s++(?:drop|gtt))?(?:\\s++in)?\\s++(?:each|per)\\s++eye\\b");
+    // The first count is an administered total when the second allocates it across both eyes.
+    private static final Pattern ALLOCATED_DROPS = Pattern.compile(
+            "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(]*+"
+            + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
+    private static final String CLARIFY_ALLOCATION = "Check that the total drop count equals the sum of the doses for both eyes.";
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
     private static final String CLARIFY_TAPER = "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
     private static final Pattern INSTILL_METHOD = Pattern.compile("(?i)\\binstill(?![a-z])");
@@ -515,14 +507,9 @@ public class RxUtil {
             nPerDay = 1;
         } else if (frequency.equalsIgnoreCase("QHS")) {
             nPerDay = 1;
-        } else if (frequency.equalsIgnoreCase("Q1Week")) {
-            nPerDay = 0.14285714285714285;
-        } else if (frequency.equalsIgnoreCase("Q2Week")) {
-            nPerDay = 0.07142857142857142;
-        } else if (frequency.equalsIgnoreCase("Q1Month")) {
-            nPerDay = 0.03333333333333333;
-        } else if (frequency.equalsIgnoreCase("Q3Month")) {
-            nPerDay = 0.011111111111111112;
+        } else {
+            PeriodicFrequency period = periodicFrequency(frequency);
+            if (period != null) return (double) period.doses() / period.days();
         }
         return nPerDay;
     }
@@ -1009,10 +996,11 @@ public class RxUtil {
         }
         BigDecimal effectiveQuantity = quantity.multiply(doseDenominator);
         BigDecimal unitsPerDurationUnit;
-        int intervalDays = periodicIntervalDays(frequency);
-        if (intervalDays > 0) {
+        PeriodicFrequency period = periodicFrequency(frequency);
+        if (period != null) {
+            effectiveQuantity = effectiveQuantity.multiply(BigDecimal.valueOf(period.days()));
             unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nDays))
-                    .divide(BigDecimal.valueOf(intervalDays), MathContext.DECIMAL64);
+                    .multiply(BigDecimal.valueOf(period.doses()));
         } else {
             double nPerDay = findNPerDay(frequency);
             if (nPerDay == 0d) {
@@ -1026,16 +1014,17 @@ public class RxUtil {
                 .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
     }
 
-    /** The interval in days of a weekly or monthly frequency code, or 0 for a frequency given per day. */
-    // FindSecBugs IMPROPER_UNICODE: normalization of internal frequency codes, not a security or authorization decision. See docs/static-analysis-workflows.md.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "normalization of internal frequency codes, not a security or authorization decision")
-    private static int periodicIntervalDays(String frequency) {
-        return switch (frequency.strip().toUpperCase(Locale.ROOT)) {
-            case "Q1WEEK" -> 7;
-            case "Q2WEEK" -> 14;
-            case "Q1MONTH" -> 30;
-            case "Q3MONTH" -> 90;
-            default -> 0;
+    /** Keep the ratio exact in both directions, including two administrations in seven days. */
+    private record PeriodicFrequency(int doses, int days, String durationUnit) {}
+
+    private static PeriodicFrequency periodicFrequency(String frequency) {
+        return switch (lowerCase(frequency.strip())) {
+            case "q1week" -> new PeriodicFrequency(1, 7, "W");
+            case TWICE_WEEKLY -> new PeriodicFrequency(2, 7, "W");
+            case "q2week" -> new PeriodicFrequency(1, 14, "W");
+            case "q1month" -> new PeriodicFrequency(1, 30, "M");
+            case "q3month" -> new PeriodicFrequency(1, 90, "M");
+            default -> null;
         };
     }
 
@@ -1050,32 +1039,6 @@ public class RxUtil {
         rx.setPrn(false);
         rx.setQuantity(Integer.toString(0));
         rx.setSpecial("");
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String changeToStandardFrequencyCode(String str) {
-        String retVal = str;
-        if (str.equalsIgnoreCase("daily")) {
-            retVal = "OD";
-        } else if (str.equalsIgnoreCase("once daily")) {
-            retVal = "OD";
-        } else if (str.equalsIgnoreCase("twice daily")) {
-            retVal = "BID";
-        } else if (str.equalsIgnoreCase("3x day")) {
-            retVal = "TID";
-        } else if (str.equalsIgnoreCase("3x daily")) {
-            retVal = "TID";
-        } else if (str.equalsIgnoreCase("4x day")) {
-            retVal = "QID";
-        } else if (str.equalsIgnoreCase("4x daily")) {
-            retVal = "QID";
-        } else if (str.equalsIgnoreCase("weekly")) {
-            retVal = "Q1Week";
-        } else if (str.equalsIgnoreCase("monthly")) {
-            retVal = "Q1Month";
-        }
-        return retVal;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1115,41 +1078,44 @@ public class RxUtil {
         return retVal;
     }
 
-    /**
-     * Removes frequency wording that names a day ("3x day", "3 times a day") before the duration
-     * scan, so that its "day" is not read as the duration unit.
-     */
+    /** Exclude "a week" or "a day" in a frequency when reading the duration. */
     private static String checkInstructionStr(String str, String frequencyPhrase) {
-        String retVal = str;
-        if (str.contains("3x day")) {
-            retVal = retVal.replace("3x day", "");
-        } else if (str.contains("4x day")) {
-            retVal = retVal.replace("4x day", "");
-        }
-        if (!frequencyPhrase.isEmpty() && DAILY_COUNT_PHRASE.matcher(frequencyPhrase).matches()) {
-            retVal = retVal.replace(frequencyPhrase, " ");
-        }
-        return retVal;
+        return WRITTEN_FREQUENCY.matcher(frequencyPhrase).matches() ? str.replace(frequencyPhrase, " ") : str;
     }
 
-    /**
-     * Maps a written daily count ("3 times daily", "twice a day", "4x/day") to its frequency code;
-     * any other phrase goes through the legacy synonym table.
-     */
-    // FindSecBugs IMPROPER_UNICODE: case folding of a parsed frequency word, not a security or authorization decision.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case folding of a parsed frequency word, not a security or authorization decision")
     private static String frequencyCodeForPhrase(String phrase) {
-        Matcher count = DAILY_COUNT_PHRASE.matcher(phrase.trim());
-        if (count.matches()) {
-            return switch (count.group(1).toLowerCase(Locale.ROOT)) {
-                case "once", "one", "1" -> "OD";
-                case "twice", "two", "2" -> "BID";
-                case "thrice", "three", "3" -> "TID";
-                case "four", "4" -> "QID";
-                default -> "";
+        Matcher count = WRITTEN_FREQUENCY.matcher(phrase.trim());
+        if (!count.matches()) {
+            return switch (lowerCase(phrase)) {
+                case "daily" -> "OD";
+                case "weekly" -> "Q1Week";
+                case "monthly" -> "Q1Month";
+                default -> phrase.contains(".") ? phrase.replace(".", "").toUpperCase(Locale.ROOT) : phrase;
             };
         }
-        return changeToStandardFrequencyCode(phrase);
+        String times = lowerCase(count.group(1) == null ? count.group(2) : count.group(1));
+        int doses = switch (times) {
+            case "once", "one", "1" -> 1;
+            case "twice", "two", "2" -> 2;
+            case "thrice", "three", "3" -> 3;
+            case "four", "4" -> 4;
+            default -> 0;
+        };
+        return switch (lowerCase(count.group(3))) {
+            case "week", "weekly" -> switch (doses) {
+                case 1 -> "Q1Week";
+                case 2 -> TWICE_WEEKLY;
+                default -> "";
+            };
+            case "month", "monthly" -> doses == 1 ? "Q1Month" : "";
+            default -> switch (doses) {
+                case 1 -> "OD";
+                case 2 -> "BID";
+                case 3 -> "TID";
+                case 4 -> "QID";
+                default -> "";
+            };
+        };
     }
 
     private record DirectionSchedule(String route, MatchResult frequency, String clarification) {}
@@ -1188,6 +1154,8 @@ public class RxUtil {
         // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
         String route = readRoute(routeText);
+        if (eyeContext && dispensingSites(instructions) == 0) return new DirectionSchedule(route, null, CLARIFY_ALLOCATION);
+        if (FREQUENCY_RANGE.matcher(dosing).find()) return new DirectionSchedule(route, null, CLARIFY_FREQUENCY);
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
         String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
@@ -1226,7 +1194,8 @@ public class RxUtil {
     }
 
     /**
-     * A written dose for each eye is used twice per administration. A stated total already includes both eyes.
+     * Use a per-eye dose twice and an allocated total once. Zero flags contradictory amounts
+     * so neither a quantity nor a duration can be inferred.
      * A stored taper's structured dose describes the first step. Its individual steps use their own directions.
      */
     private static int dispensingSites(String directions) {
@@ -1235,8 +1204,12 @@ public class RxUtil {
         String dosing = dosingClause(nextStep.find() ? directions.substring(0, nextStep.start()) : directions);
         Matcher perEye = PER_EYE.matcher(dosing);
         if (!perEye.find()) return 1;
-        Matcher allocation = ALLOCATED_PAIR.matcher(dosing).region(0, perEye.end());
-        if (allocation.find() && !isLabelledNotADose(dosing, allocation.start())) return 1;
+        Matcher allocation = ALLOCATED_DROPS.matcher(dosing).region(0, perEye.end());
+        if (allocation.find() && !isLabelledNotADose(dosing, allocation.start())) {
+            ExactAmount total = ExactAmount.parse(convertWordToNumerical(allocation.group(1)));
+            ExactAmount each = ExactAmount.parse(convertWordToNumerical(allocation.group(2)));
+            return total.compareValueTo(each.times(2)) == 0 ? 1 : 0;
+        }
         // An administered total can introduce the allocation, e.g. "2 drops total (1 in each eye)".
         // A subsequent total explains the per-eye count or describes the pharmacy supply.
         Matcher total = TOTAL_DROPS.matcher(dosing).region(0, perEye.start());
@@ -1473,11 +1446,11 @@ public class RxUtil {
         //check if method is specified, if yes, check the number after method, which maybe the number to take for a frequency.
 		//if no, check if a number is specified at beginning.
 		if (!instructions.isEmpty()) {
-            // The count of a written daily frequency ("3 times daily", "2x a day") belongs to the
+            // The count of a written frequency ("3 times daily", "2x a day") belongs to the
             // frequency and is never read as the dose (review of #5077).
-            int dailyCountEnd = DAILY_COUNT_PHRASE.matcher(matchedFrequencyPhrase).matches() ? frequencyEnd : -1;
+            int frequencyCountEnd = WRITTEN_FREQUENCY.matcher(matchedFrequencyPhrase).matches() ? frequencyEnd : -1;
 			InstructionSegment instructionSegment = scanInstruction(instructions, methods, route, rx, frequencyStart,
-                    dailyCountEnd);
+                    frequencyCountEnd);
             // A strength describes the product, not a count of its units: it becomes units per
             // administration (issue #3876). A product-only lead (a concentration, a dose per body
             // size) supplies no amount, so nothing is assumed for it. Explicit amounts written
@@ -1636,46 +1609,11 @@ public class RxUtil {
             }
         }
 
-        //if durationUnit is not specified, deduce it
-        if (durationUnitSpec.equals("")) {
-            //    p("here?? if");
-            String[] freq1 = {"\\s*(?i)OD\\s*", "\\s*(?i)BID\\s*", "\\s*(?i)TID\\s*", "\\s*(?i)QID\\s*", "\\s*(?i)Q1H\\s*", "\\s*(?i)Q2H\\s*", "\\s*(?i)Q1-2H\\s*", "\\s*(?i)Q3-4H\\s*", "\\s*(?i)Q4H\\s*", "\\s*(?i)Q4-6H\\s*", "\\s*(?i)Q6H\\s*", "\\s*(?i)Q8H\\s*", "\\s*(?i)Q12H\\s*", "\\s*(?i)QAM\\s*", "\\s*(?i)QPM\\s*", "\\s*(?i)QHS\\s*", "\\s*(?i)once daily\\s*", "\\s*(?i)twice daily\\s*", "\\s*(?i)3x day\\s*", "\\s*(?i)4x day\\s*", "\\s*(?i)3x daily\\s*", "\\s*(?i)4x daily\\s*", "\\s*(?i)daily\\s*"// put at last because if frequency is 'twice daily', it will first be detected as 'daily'
-            }; //QPM is once a day in the evening, qhs once a day at night.
-            String[] freq2 = {"\\s*(?i)Q1Week\\s*", "\\s*(?i)Q2Week\\s*"};
-            String[] freq3 = {"\\s*(?i)Q1Month\\s*", "\\s*(?i)Q3Month\\s*"};
-            boolean found = false;
-            for (String f1 : freq1) {
-                Pattern p = Pattern.compile(f1);
-                Matcher m = p.matcher(frequency);
-                // p(f1);
-                // p(frequency);
-                if (m.find()) {
-
-                    durationUnit = "D";
-                    found = true;
-                }
-            }
-
-            if (!found) {
-                for (String f2 : freq2) {
-                    Pattern p2 = Pattern.compile(f2);
-                    Matcher m2 = p2.matcher(frequency);
-                    if (m2.find()) {
-                        durationUnit = "W";
-                        found = true;
-                    }
-                }
-            }
-
-            if (!found) {
-                for (String f3 : freq3) {
-                    Pattern p3 = Pattern.compile(f3);
-                    Matcher m3 = p3.matcher(frequency);
-                    if (m3.find()) {
-                        durationUnit = "M";
-                        found = true;
-                    }
-                }
+        // Only a recognized schedule can supply a missing duration unit.
+        if (durationUnitSpec.isEmpty()) {
+            if (!frequency.isEmpty()) {
+                PeriodicFrequency period = periodicFrequency(frequency);
+                durationUnit = period == null ? "D" : period.durationUnit();
             }
         } else {
 
@@ -1956,11 +1894,12 @@ public class RxUtil {
         BigDecimal divisor = maximumDose.denominator();
         // Use exact day intervals instead of the approximate daily frequency for
         // weekly/monthly prescriptions, so an exact total does not round up twice.
-        int intervalDays = periodicIntervalDays(frequency);
-        if (intervalDays == 0) {
+        PeriodicFrequency period = periodicFrequency(frequency);
+        if (period == null) {
             total = total.multiply(BigDecimal.valueOf(findNPerDay(frequency)));
         } else {
-            divisor = divisor.multiply(BigDecimal.valueOf(intervalDays));
+            total = total.multiply(BigDecimal.valueOf(period.doses()));
+            divisor = divisor.multiply(BigDecimal.valueOf(period.days()));
         }
         return new ExactAmount(total, divisor);
     }
@@ -2893,15 +2832,15 @@ public class RxUtil {
      *
      * @param frequencyStart where the parsed frequency starts, or -1 when none was found; a method
      *        word after it opens the dose only when nothing before it could be a dose
-     * @param dailyCountEnd where the frequency ends when it is a written daily count ("3 times
+     * @param frequencyCountEnd where the frequency ends when it is a written frequency count ("3 times
      *        daily"), or -1; its count is never read as the dose
      */
     private static InstructionSegment scanInstruction(String instructions, String[] methods, String route,
-            RxPrescriptionData.Prescription rx, int frequencyStart, int dailyCountEnd) {
+            RxPrescriptionData.Prescription rx, int frequencyStart, int frequencyCountEnd) {
         InstructionSegment segment = new InstructionSegment();
         segment.route = route;
         segment.frequencyStart = frequencyStart;
-        segment.dailyCountEnd = dailyCountEnd;
+        segment.frequencyCountEnd = frequencyCountEnd;
         // What the selected product is decides how an IU or gram amount with no route is read.
         segment.solidProductInInternationalUnits = isSolidProductInInternationalUnits(rx);
         segment.topicalProduct = isTopicalProduct(rx);
@@ -2943,9 +2882,9 @@ public class RxUtil {
         if (frequencyStart < 0 || methodStart < frequencyStart) {
             return true;
         }
-        int afterDailyCount = Math.clamp(segment.dailyCountEnd, frequencyStart, methodStart);
+        int afterFrequencyCount = Math.clamp(segment.frequencyCountEnd, frequencyStart, methodStart);
         Matcher number = DOSE_NUMBER.matcher(instructions);
-        return !number.region(0, frequencyStart).find() && !number.region(afterDailyCount, methodStart).find();
+        return !number.region(0, frequencyStart).find() && !number.region(afterFrequencyCount, methodStart).find();
     }
 
     private static void scanForFrequencyAndUpdateInstructionSegment(InstructionSegment segment, String instructions, String method, int methodEnd) {
@@ -2958,7 +2897,7 @@ public class RxUtil {
         }
         // "Take 3 times daily", "3 times daily x 7 days": the number is the count of the frequency,
         // and no dose is written here.
-        if (segment.inDailyCount(amountStart - segment.textOffset)) {
+        if (segment.inFrequencyCount(amountStart - segment.textOffset)) {
             return;
         }
         // "Take 30 min before meals 1 tab", "Take 2 1/2 hours before meals 1 tab": an amount
@@ -3290,8 +3229,8 @@ public class RxUtil {
         int textOffset;
         /** Where the parsed frequency starts in the original instructions, or -1 when none was found. */
         int frequencyStart = -1;
-        /** Where the frequency ends when it is a written daily count ("3 times daily"), or -1. */
-        int dailyCountEnd = -1;
+        /** Where the frequency ends when it is a written frequency count ("3 times daily"), or -1. */
+        int frequencyCountEnd = -1;
         /** True when the selected product is a tablet or capsule with one strength in IU, so it is taken by mouth. */
         boolean solidProductInInternationalUnits;
         /** True when the selected product is a cream, ointment, gel or similar, applied by the gram. */
@@ -3308,9 +3247,9 @@ public class RxUtil {
             return takeMin != null || amountMethod != null || amountFrequency != null;
         }
 
-        /** True when a position in the original instructions falls inside a written daily count. */
-        boolean inDailyCount(int position) {
-            return position >= frequencyStart && position < dailyCountEnd;
+        /** True when a position in the original instructions falls inside a written frequency count. */
+        boolean inFrequencyCount(int position) {
+            return position >= frequencyStart && position < frequencyCountEnd;
         }
     }
 

@@ -345,6 +345,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"1 drop OS BID QID x 7 days", "1 drop OU BID QID x 7 days",
             "1 drop OD 5 times daily x 7 days", "1 drop OD x 7 days and check pressure twice daily",
             "1 drop OD x 7 days; recheck pressure daily",
+            "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
+            "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
             "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
@@ -360,6 +362,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"Take 1 tablet PO OD once daily x 7 days | 7",
+            "Instill 2 drops (1 drop into each eye) BID x 7 days | 28",
+            "Instill 1 drop OD twice weekly x 4 weeks | 8",
             "Instill 1 drop OS BID x 7 days. Monitor glucose OD | 14"})
     void shouldSaveUnambiguousDirections_whenTheCardHasNotYetParsedThem(String directions, String quantity) throws Exception {
         request.setParameter("instructions_1", directions);
