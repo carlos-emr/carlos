@@ -26,8 +26,10 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
 import io.github.carlos_emr.carlos.appointment.search.filters.ExistingAppointmentFilter;
+import io.github.carlos_emr.carlos.appointment.search.filters.SufficientContiguousTimeFilter;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -971,6 +973,32 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                         LocalTime.of(1, 45), LocalTime.of(3, 15))).isFalse();
             } finally {
                 java.util.TimeZone.setDefault(original);
+            }
+        }
+
+        @Test
+        void shouldExcludeOnlyVisitsThatCrossTheSpringGap_whenCheckingContiguousSlots() {
+            var zone = java.time.ZoneId.of("America/Toronto");
+            var config = mock(SearchConfig.class);
+            when(config.getAppointmentDuration(TEST_PROVIDER, TEST_PROVIDER, 1L, 'A')).thenReturn(30);
+            var work = new DayWorkSchedule();
+            work.setTimeSlotDurationMin(15);
+            var filter = new SufficientContiguousTimeFilter();
+            for (int dayOfMonth : List.of(7, 8)) {
+                var first = LocalDate.of(2026, 3, dayOfMonth).atTime(1, 30).atZone(zone);
+                List<TimeSlot> slots = new ArrayList<>();
+                for (int offset : List.of(0, 15, 30, 45)) {
+                    slots.add(new TimeSlot(TEST_PROVIDER, null, java.util.GregorianCalendar.from(first.plusMinutes(offset)), 'A'));
+                }
+                var offers = filter.filterAvailableTimeSlots(config, TEST_PROVIDER, TEST_PROVIDER, 1L, work,
+                        slots, slots.getFirst().getAvailableApptTime(), Map.of());
+
+                if (dayOfMonth == 8) {
+                    // 01:30 ends at the transition. 01:45 would span the missing hour. 03:00 is free.
+                    assertThat(offers).containsExactly(slots.get(0), slots.get(2));
+                } else {
+                    assertThat(offers).containsExactlyElementsOf(slots.subList(0, 3));
+                }
             }
         }
 

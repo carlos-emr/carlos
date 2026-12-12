@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.appointment.service;
 
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -37,6 +38,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional
 class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Autowired private OscarAppointmentDao appointments;
+    @Autowired private ScheduleDateDao scheduleDates;
     @Autowired private AppointmentArchiveDao archives;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
@@ -58,7 +60,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     private RecurringAppointmentService proxied(OscarAppointmentDao dao) {
-        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security));
+        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security, scheduleDates));
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (RecurringAppointmentService) factory.getProxy();
     }

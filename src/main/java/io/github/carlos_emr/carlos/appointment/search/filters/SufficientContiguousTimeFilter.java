@@ -74,11 +74,16 @@ public class SufficientContiguousTimeFilter implements AvailableTimeSlotFilter {
         // must check that each subsequent time slot must start when the previous one ended (as there can be gaps in the list from existing appointments or lunch break etc).
 
         Calendar startTime = allowedTimesFilteredByExistingAppointments.get(index).getAvailableApptTime();
+        long startMs = startTime.getTimeInMillis();
+        long endRequiredTimeMs = startMs + requiredTimeMs;
+        // Adjacent instants can straddle a missing local hour. Check the last occupied
+        // instant so a visit ending exactly at the transition remains eligible.
+        var zone = startTime.getTimeZone();
+        if (zone.getOffset(endRequiredTimeMs - 1) > zone.getOffset(startMs)) return false;
 
         // we start processing from that time onwards, no point in looking at earlier time slots
         for (int i = index; i < allowedTimesFilteredByExistingAppointments.size(); i++) {
             Calendar timeSlotStart = allowedTimesFilteredByExistingAppointments.get(i).getAvailableApptTime();
-            long endRequiredTimeMs = startTime.getTimeInMillis() + requiredTimeMs;
 
             // if it ends in the time slot we're inspecting then we've got enough time
             long endTimeSlotMs = timeSlotStart.getTimeInMillis() + timeSlotDurationMs;

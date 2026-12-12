@@ -146,9 +146,9 @@ patient's care team. Under the provider lock, the start code must still match
 the offer and every slot must be working, free and eligible for that appointment
 type. A visit can span different codes when the type allows both.
 
-Direct appointment entries from the UI, REST and
-ScheduleWs take the same lock on insert. Staff can still intentionally enter
-overlapping appointments. The reservation check cannot prevent a subsequent
+Direct entries from the UI, REST and ScheduleWs take the same provider lock
+on insert. Adding repeats takes that lock before locking the original appointment
+and its series. Staff can still intentionally enter overlapping appointments. The reservation check cannot prevent a subsequent
 override or an import that writes directly to the database.
 
 ### Lab upload verification
