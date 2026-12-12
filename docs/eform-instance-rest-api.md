@@ -40,8 +40,9 @@ fills by inserting text into its markup, a checkbox value other than the box's o
 value the form never shows.
 
 `values` holds one value per field. A `<select multiple>` is stored, as in the browser save, with
-its first choice as its value; a PUT that sends that value back unchanged keeps every choice the
-revised instance had, and a PUT that changes it selects that one choice.
+its first choice as its value. GET returns `""` when that choice is blank and other choices
+were selected. Sending the first value back unchanged keeps all selections. Sending a different
+value selects that one choice. A dropdown with no explicit selection shows the first enabled option.
 
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank
 template default (a radio group whose checked choice has a blank value included), so sending the
@@ -64,8 +65,10 @@ A save through the API does what the browser save does, apart from the handoffs 
   API has no appointment. A PUT does not refresh them, as a browser re-save does not; GET returns
   them as stored values to send back.
 - **Chart actions.** Only the original template defines actions. Field values and the
-  subject are literal text in those actions. A patient document must belong to
-  the patient whose form is being saved. A failed mutation audit rolls back the save.
+  subject are literal text in those actions. The server escapes them in HTML bodies
+  and keeps plain-text fields such as tickler messages readable. A patient document
+  must belong to the patient whose form is being saved. A failed mutation audit rolls
+  back the save. A failed read audit prevents GET from returning the instance.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
@@ -102,9 +105,10 @@ that rule:
   opened one current, so a PUT built from an older read can still succeed and replace a clinician's
   later edit. For a template that shows only its latest form (`showLatestFormOnly`), the API refuses
   that case with **409** ("A newer form of this template exists for the patient"), because the
-  chart would otherwise show the revision and hide the clinician's form. Other templates list every
-  form, so both stay visible; re-read the patient's chart before revising a form a clinician may
-  also be editing.
+  chart would otherwise show the revision and hide the clinician's form. This also protects
+  newer rows that still carry the latest-only flag after it was disabled on the template.
+  The chart orders revisions by form date, form time and then `fdid` to break ties.
+  When both forms stay visible, re-read the chart before revising a form another clinician may be editing.
 - The revision is rebuilt from the template **as it is now** plus the submitted `values`, the same
   way a browser re-save works. PUT replaces all values: a field left out gets the template default,
   not its earlier value. To change one field, GET the instance and send back all of its `values`

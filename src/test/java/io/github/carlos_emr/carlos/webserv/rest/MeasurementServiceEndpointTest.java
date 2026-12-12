@@ -511,6 +511,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 Arguments.of("type longer than 50 characters",
                     "{\"type\":\"" + "T".repeat(51) + "\",\"dataField\":\"1\"}"),
                 Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}"),
+                Arguments.of("control-only dataField", "{\"type\":\"BP\",\"dataField\":\"\\u0000\"}"),
                 Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}"),
                 Arguments.of("dataField longer than the API ceiling",
                     "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}"),

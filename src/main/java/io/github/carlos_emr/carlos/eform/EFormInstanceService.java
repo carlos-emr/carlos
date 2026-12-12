@@ -33,6 +33,7 @@ import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -187,7 +188,7 @@ public class EFormInstanceService {
      *         {@link InstanceAccessDeniedException} when the refusal is for this instance's patient or role
      * @throws EFormInstanceException {@link EFormInstanceException.Reason#NOT_FOUND} when no row exists
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public Instance get(LoggedInInfo loggedInInfo, int fdid) {
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.READ, null);
         EFormData data = eFormDataDao.find(fdid);
@@ -203,9 +204,8 @@ public class EFormInstanceService {
         if (template != null) {
             addClearedDefaults(template.getFormHtml(), data.getFormData(), values);
         }
-        // In a transaction of its own: addLog falls back to writing in the caller's transaction when
-        // its executor is saturated, and this one is read-only, so that row would be lost.
-        LogAction.addLogSynchronousInNewTransaction(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
+        // Refuse to return chart data if the audit cannot be committed.
+        LogAction.addLogStrict(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
                 String.valueOf(data.getDemographicId()), null);
         return new Instance(data, values);
     }
@@ -332,14 +332,10 @@ public class EFormInstanceService {
         // to this caller: refuse plainly ("Access Denied") rather than answer "not found" to a caller
         // who can GET and DELETE the same fdid.
         requireRoleTypeAccess(loggedInInfo, template.getRoleType());
-        if (template.isShowLatestFormOnly()) {
-            // Locking the old row cannot stop a new row being inserted. Every save of a latest-only
-            // template (this one, create and the browser save, through
-            // EformDataManager.saveEformData) first locks the patient row, so a concurrent save either
-            // committed before this check or waits until this revision commits.
-            if (hasNewerCurrentForm(previous)) {
-                throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
-            }
+        // A newer instance may still be latest-only even after an administrator changed the
+        // template. The patient list checks the flag stored on each row it might hide.
+        if (hasNewerCurrentForm(previous, template.isShowLatestFormOnly())) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
         }
 
         String effectiveSubject = subject != null ? subject : previous.getSubject();
@@ -362,11 +358,25 @@ public class EFormInstanceService {
      * A locking read: under repeatable read a plain query would miss a row committed after this
      * transaction's first read, even once the patient lock is held.
      */
-    private boolean hasNewerCurrentForm(EFormData previous) {
+    private boolean hasNewerCurrentForm(EFormData previous, boolean latestOnly) {
         List<EFormData> current = eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(
                 previous.getDemographicId(), previous.getFormId());
         return current != null && current.stream()
-                .anyMatch(row -> row.getId() != null && row.getId() > previous.getId());
+                .filter(row -> latestOnly || row.isShowLatestFormOnly())
+                .anyMatch(row -> newerThan(row, previous));
+    }
+
+    /** Same order as the chart: form date, time on that date, then fdid for a tie. */
+    private static boolean newerThan(EFormData candidate, EFormData previous) {
+        if (candidate.getFormDate() != null && previous.getFormDate() != null) {
+            int date = candidate.getFormDate().compareTo(previous.getFormDate());
+            if (date != 0) return date > 0;
+            if (candidate.getFormTime() != null && previous.getFormTime() != null) {
+                int time = candidate.getFormTime().compareTo(previous.getFormTime());
+                if (time != 0) return time > 0;
+            }
+        }
+        return candidate.getId() != null && candidate.getId() > previous.getId();
     }
 
     /**
@@ -486,7 +496,7 @@ public class EFormInstanceService {
                 // A multiple select's value row holds only its first choice. Sent back unchanged, it
                 // keeps every choice the revised row had, as a browser re-save submits them all.
                 List<String> selections = inputs.multipleSelections().get(entry.getKey());
-                if (selections != null && entry.getValue().equals(previousValues.get(entry.getKey()))) {
+                if (selections != null && entry.getValue().equals(previousValues.getOrDefault(entry.getKey(), selections.getFirst()))) {
                     submittedSelections.put(entry.getKey(), selections);
                 }
             }
@@ -582,16 +592,17 @@ public class EFormInstanceService {
         for (Element control : filled.select("[" + marker + "][name]")) {
             String name = control.attr("name");
             boolean sent = values != null && values.get(name) != null;
-            if (sent || StringUtils.isBlank(name) || name.length() > FIELD_NAME_MAX_LENGTH || prefilled.containsKey(name)) {
+            if (sent || control.hasAttr("disabled") || StringUtils.isBlank(name) || name.length() > FIELD_NAME_MAX_LENGTH || prefilled.containsKey(name)) {
                 continue;
             }
             String value = switch (control.normalName()) {
                 case "textarea" -> control.wholeText();
-                case "select" -> {
-                    Element option = control.selectFirst("option[selected]");
-                    yield option == null ? "" : optionValue(option);
-                }
-                default -> control.attr("value");
+                case "select" -> EFormSelectMarkup.effectiveValue(control);
+                case "input" -> switch (EForm.submittedFieldType(control)) {
+                    case "checkbox", "radio" -> control.hasAttr("checked") ? checkboxValue(control) : null;
+                    default -> control.attr("value");
+                };
+                default -> null;
             };
             if (StringUtils.isNotBlank(value)) {
                 prefilled.put(name, value);
@@ -698,7 +709,7 @@ public class EFormInstanceService {
         if (!submitted && previousValues.isEmpty()) {
             return new ValuePlan(checkboxClears, carried, rendered, checkboxSelections);
         }
-        Document template = parse(templateHtml);
+        Map<String, Elements> template = controlsByName(parse(templateHtml));
         if (values != null) {
             for (Map.Entry<String, String> entry : values.entrySet()) {
                 String name = entry.getKey();
@@ -706,7 +717,7 @@ public class EFormInstanceService {
                 if (value == null) {
                     continue;
                 }
-                String type = template == null ? null : settableType(template, name);
+                String type = settableType(template, name);
                 boolean shown = type != null && applies(template, name, type, value, checkboxClears);
                 if (name.length() > FIELD_NAME_MAX_LENGTH) {
                     // Only an empty clear passes requireValidFieldNames with such a name. It is
@@ -732,7 +743,7 @@ public class EFormInstanceService {
             if (!omitted) {
                 continue;
             }
-            String type = template == null ? null : settableType(template, name);
+            String type = settableType(template, name);
             // Stored values are nonblank, so applies() records no checkbox clear here.
             if (type == null || !applies(template, name, type, stored.getValue(), new LinkedHashSet<>())) {
                 carry(name, stored.getValue(), type, carried, rendered, checkboxSelections);
@@ -753,7 +764,7 @@ public class EFormInstanceService {
     }
 
     /** Whether {@link EForm#setValues} shows this value in the named control of this type. */
-    private static boolean applies(Document template, String name, String type, String value,
+    private static boolean applies(Map<String, Elements> template, String name, String type, String value,
                                    Set<String> checkboxClears) {
         boolean blank = value.trim().isEmpty();
         return switch (type) {
@@ -764,16 +775,16 @@ public class EFormInstanceService {
                 }
                 // The renderer checks only the first box of a name, so a value for a group of
                 // boxes cannot say which one it means.
-                var boxes = namedControls(template, name);
+                var boxes = template.get(name);
                 yield boxes.size() == 1 && value.equals(checkboxValue(boxes.first()));
             }
-            case "radio" -> blank || namedControls(template, name).stream()
+            case "radio" -> blank || template.get(name).stream()
                     .anyMatch(radio -> value.equals(radio.attr("value")));
             case "select" -> {
                 // The renderer fills the first select of the name. A blank value selects only an
                 // option submitting exactly that value; with none, a list box shows nothing chosen,
                 // but a single-line select shows its first option, so the clear could not be seen.
-                Element select = namedControls(template, name).first();
+                Element select = template.get(name).first();
                 boolean matches = select.select("option").stream().anyMatch(option -> value.equals(optionValue(option)));
                 yield matches || (blank && !EFormSelectMarkup.isDropDown(select));
             }
@@ -800,16 +811,10 @@ public class EFormInstanceService {
      * from the saved form (the template has changed since) is not reported as a clear.
      */
     private static void addClearedDefaults(String templateHtml, String instanceHtml, Map<String, String> values) {
-        Document template = parse(templateHtml);
-        Document instance = parse(instanceHtml);
-        if (template == null || instance == null) {
-            return;
-        }
-        Set<String> names = new LinkedHashSet<>();
-        for (Element control : template.select("input[name], textarea[name], select[name]")) {
-            names.add(control.attr("name"));
-        }
-        for (String name : names) {
+        Map<String, Elements> template = controlsByName(parse(templateHtml));
+        Map<String, Elements> instance = controlsByName(parse(instanceHtml));
+        if (instance.isEmpty()) return;
+        for (String name : template.keySet()) {
             if (StringUtils.isBlank(name) || values.containsKey(name)) {
                 continue;
             }
@@ -817,15 +822,21 @@ public class EFormInstanceService {
             if (type == null || !type.equals(settableType(instance, name))) {
                 continue;
             }
-            if (hasValue(template, name, type) && !hasValue(instance, name, type)) {
+            // The browser stores no scalar row for a blank first choice. Report it so an
+            // unchanged PUT can replay all selected options, even with no template default.
+            Element saved = instance.get(name).first();
+            if ("select".equals(type) && saved.hasAttr("multiple") && saved.select("option[selected]").size() > 1
+                    && "".equals(EFormSelectMarkup.effectiveValue(saved))) {
+                values.put(name, "");
+            } else if (hasValue(template, name, type) && !hasValue(instance, name, type)) {
                 values.put(name, "");
             }
         }
     }
 
     /** Whether the named control shows a value, read the way {@link EForm#setValues} writes it. */
-    private static boolean hasValue(Document document, String name, String type) {
-        var controls = namedControls(document, name);
+    private static boolean hasValue(Map<String, Elements> document, String name, String type) {
+        var controls = document.get(name);
         return switch (type) {
             case "checkbox" -> controls.stream().anyMatch(control -> control.hasAttr("checked"));
             // A checked choice whose value is blank shows no value, like a select's placeholder: it is
@@ -833,17 +844,17 @@ public class EFormInstanceService {
             case "radio" -> controls.stream()
                     .anyMatch(control -> control.hasAttr("checked") && StringUtils.isNotBlank(control.attr("value")));
             // A selected placeholder (value="") shows no value; it is what a cleared select keeps.
-            case "select" -> controls.first().select("option[selected]").stream()
-                    .anyMatch(option -> StringUtils.isNotBlank(optionValue(option)));
+            case "select" -> StringUtils.isNotBlank(EFormSelectMarkup.effectiveValue(controls.first()));
             case "textarea" -> StringUtils.isNotBlank(controls.first().wholeText());
             default -> StringUtils.isNotBlank(controls.first().attr("value"));
         };
     }
 
     /** The one settable control type every element with this name has, or null if there is none. */
-    private static String settableType(Document document, String name) {
+    private static String settableType(Map<String, Elements> document, String name) {
         String found = null;
-        for (Element control : namedControls(document, name)) {
+        if (!document.containsKey(name)) return null;
+        for (Element control : document.get(name)) {
             String type = switch (control.normalName()) {
                 case "textarea", "select" -> control.normalName();
                 case "input" -> EForm.submittedFieldType(control);
@@ -858,15 +869,15 @@ public class EFormInstanceService {
         return found;
     }
 
-    /**
-     * The controls named exactly {@code name}. Not a {@code [name="..."]} selector: jsoup compares
-     * attribute values ignoring case and surrounding space, so it would also return the controls of a
-     * differently cased name, which a browser submits as a different field.
-     */
-    private static org.jsoup.select.Elements namedControls(Document document, String name) {
-        return new org.jsoup.select.Elements(document.select("[name]").stream()
-                .filter(control -> control.attr("name").equals(name))
-                .toList());
+    /** Index once in document order. Field names are case-sensitive, unlike jsoup value selectors. */
+    private static Map<String, Elements> controlsByName(Document document) {
+        Map<String, Elements> controls = new LinkedHashMap<>();
+        if (document != null) {
+            for (Element element : document.select("[name]")) {
+                controls.computeIfAbsent(element.attr("name"), ignored -> new Elements()).add(element);
+            }
+        }
+        return controls;
     }
 
     /** The value a browser submits for an option, as {@link EForm} matches it. */

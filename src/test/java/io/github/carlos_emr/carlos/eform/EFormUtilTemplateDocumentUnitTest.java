@@ -78,13 +78,14 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         form.setFormHtml("<form></form>");
         form.setFormSubject("Follow-up <today>");
         String actions = "<document belong=\"patient\"><docdesc>$te{eform.subject} $t{note}</docdesc>"
-                + "<content>Summary</content></document>";
+                + "<content>$t{note}</content></document>";
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             EFormUtil.writeInstanceTemplate(null, new ArrayList<>(List.of("note")),
-                    new ArrayList<>(List.of("A < B & C")), form, "5", null, "/carlos", actions);
+                    new ArrayList<>(List.of("İ A < B & C $te{eform.patient}")), form, "5", null, "/carlos", actions);
             ArgumentCaptor<EDoc> filed = ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
-            assertThat(filed.getValue().getDescription()).isEqualTo("Follow-up &lt;today&gt; A &lt; B &amp; C");
+            assertThat(filed.getValue().getDescription()).isEqualTo("Follow-up <today> İ A < B & C $te{eform.patient}");
+            assertThat(filed.getValue().getHtml()).contains("İ A &lt; B &amp; C $te{eform.patient}");
             documents.clearInvocations();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null,
                     new ArrayList<>(), new ArrayList<>(), form, "5", null, "/carlos",
@@ -92,6 +93,12 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             documents.verifyNoMoreInteractions();
         }
+    }
+
+    @Test
+    void shouldPreserveTagOffsets_whenTextContainsExpandingUnicodeCaseMappings() {
+        String text = "<EncounterNote>İ</EncounterNote>";
+        assertThat(EFormUtil.findIgnoreCase("</encounternote>", text, 0)).isEqualTo(text.indexOf("</"));
     }
 
     @Test

@@ -218,7 +218,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         try (var audit = mockStatic(LogAction.class)) {
             int id = transactionalService.create(caller, templateId, patientId, "Original",
                     Map.of("bp", "110/70"), "/carlos").getId();
-            audit.when(() -> LogAction.addLogStrict(org.mockito.ArgumentMatchers.eq(caller), anyString(),
+            audit.when(() -> LogAction.addLogStrict(org.mockito.ArgumentMatchers.eq(caller),
+                    org.mockito.ArgumentMatchers.argThat(action ->
+                            io.github.carlos_emr.carlos.log.LogConst.UPDATE.equals(action)
+                                    || io.github.carlos_emr.carlos.log.LogConst.DELETE.equals(action)),
                     anyString(), anyString(), anyString(), any())).thenThrow(new IllegalStateException("audit failed"));
 
             assertThatThrownBy(() -> transactionalService.revise(caller, id, null, Map.of("bp", "120/80"), "/carlos"))

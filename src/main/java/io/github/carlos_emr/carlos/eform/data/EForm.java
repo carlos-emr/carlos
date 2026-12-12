@@ -455,8 +455,14 @@ public class EForm extends EFormBase {
         if (names.size() != values.size()) return;
         this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
         try {
+            Map<String, Element> controls = new HashMap<>();
+            Document document = getDocument();
+            if (document == null) return;
+            for (Element control : document.select(VALUE_FIELDS)) {
+                controls.putIfAbsent(control.attr(NAME_ATTRIBUTE), control);
+            }
             for (int i = 0; i < names.size(); i++) {
-                Element control = firstControlNamed(getDocument(), names.get(i));
+                Element control = controls.get(names.get(i));
                 if (control == null) continue;
                 switch (control.normalName()) {
                     case "textarea", "select", INPUT_TAG ->
@@ -1338,21 +1344,6 @@ public class EForm extends EFormBase {
             default:
                 // Do nothing for unknown types
         }
-    }
-
-    /**
-     * The first element named exactly {@code fieldName}. jsoup's {@code [name="..."]} selector
-     * compares attribute values ignoring case and surrounding whitespace, which would overwrite a
-     * differently cased control on templates that carry both (e.g. {@code Note} and {@code note}).
-     */
-    private static Element firstControlNamed(Document document, String fieldName) {
-        if (document == null || fieldName == null) return null;
-        for (Element candidate : document.select("[name]")) {
-            if (candidate.attr("name").equals(fieldName)) {
-                return candidate;
-            }
-        }
-        return null;
     }
 
     /**

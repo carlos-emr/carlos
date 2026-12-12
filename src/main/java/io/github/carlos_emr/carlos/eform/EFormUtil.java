@@ -919,9 +919,54 @@ public class EFormUtil {
         writeTemplate(info, names, values, form, fdid, programNo, contextPath, actions, true);
     }
 
-    private static String literalTemplateValue(String value) {
-        // Preserve ordinary clinical text while keeping it out of the tag and placeholder grammars.
-        return org.owasp.encoder.Encode.forHtmlContent(value).replace("$", "&#36;");
+    /**
+     * For REST, parse each authored action and field before resolving any of its placeholders.
+     * Substitutions are never parsed again. Plain fields keep the original clinical text, while
+     * HTML bodies encode submitted text and allow the template's own link and form directives.
+     * Browser saves have already expanded their legacy template and use the original HTML writer.
+     */
+    private record ActionFields(EForm form, String fdid, String path, Map<String, String> values) {
+        private static final Pattern FIELD = Pattern.compile("\\$(te?)\\{([^}]*)}", Pattern.CASE_INSENSITIVE);
+
+        String content(String tag, String template, String fallback) {
+            String authored = getContent(tag, template, null);
+            return authored == null ? fallback : expand(authored, false);
+        }
+
+        String html(String authored) {
+            return values == null ? putTemplateEformHtml(form.getFormHtml(), authored) : expand(authored, true);
+        }
+
+        private String expand(String authored, boolean html) {
+            if (values == null || authored == null) return authored;
+            return FIELD.matcher(authored).replaceAll(match -> {
+                String name = match.group(2);
+                String value;
+                if (match.group(1).length() == 1) {
+                    value = values.get(name);
+                } else {
+                    String key = com.google.common.base.Ascii.toLowerCase(name);
+                    if (html && key.equals("eform.html")) {
+                        return Matcher.quoteReplacement(removeAction(form.getFormHtml()));
+                    }
+                    if (html && key.equals("eform.link")) {
+                        String url = path + "/eform/efmshowform_data?fdid=" + fdid;
+                        return Matcher.quoteReplacement("<a href='" + org.owasp.encoder.Encode.forHtmlAttribute(url)
+                                + "' target='_blank'>" + org.owasp.encoder.Encode.forHtmlContent(form.getFormName()) + "</a>");
+                    }
+                    value = switch (key) {
+                        case "eform.name" -> form.getFormName();
+                        case "eform.subject" -> form.getFormSubject();
+                        case "eform.patient" -> form.getDemographicNo();
+                        case "eform.provider", "eform.providers" -> form.getProviderNo();
+                        case "eform.link" -> path + "/eform/efmshowform_data?fdid=" + fdid;
+                        default -> "";
+                    };
+                }
+                String literal = Objects.toString(value, "");
+                return Matcher.quoteReplacement(html ? org.owasp.encoder.Encode.forHtml(literal) : literal);
+            });
+        }
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparisons of legacy template keywords.
@@ -931,8 +976,17 @@ public class EFormUtil {
                                       String context_path, String text, boolean instance) {
         if (StringUtils.isBlank(text)) return;
 
-        text = putTemplateValues(paramNames, paramValues, text, instance);
-        text = putTemplateEformValues(eForm, fdid, context_path, text, instance);
+        Map<String, String> submitted = null;
+        if (instance) {
+            submitted = new LinkedHashMap<>();
+            for (int index = 0; index < paramNames.size(); index++) {
+                submitted.putIfAbsent(paramNames.get(index), paramValues.get(index));
+            }
+        } else {
+            text = putTemplateValues(paramNames, paramValues, text);
+            text = putTemplateEformValues(eForm, fdid, context_path, text);
+        }
+        ActionFields fields = new ActionFields(eForm, fdid, context_path, submitted);
         String[] template_echart = {"EncounterNote", "SocialHistory", "FamilyHistory", "MedicalHistory", "OngoingConcerns", "RiskFactors", "Reminders", "OtherMeds"};
         String[] code = {"", "SocHistory", "FamHistory", "MedHistory", "Concerns", "RiskFactors", "Reminders", "OMeds"};
         ArrayList<String> templates = new ArrayList<String>();
@@ -947,7 +1001,7 @@ public class EFormUtil {
             for (String template : templates) {
                 if (StringUtils.isBlank(template)) continue;
 
-                template = putTemplateEformHtml(eForm.getFormHtml(), template);
+                template = fields.html(template);
                 saveCMNote(eForm, fdid, programNo, code[i], template);
             }
         }
@@ -969,7 +1023,7 @@ public class EFormUtil {
             if (!"patient".equalsIgnoreCase(belong)) belong = "providers";
             else belong = "demographic";
 
-            String docOwner = getContent("docowner", template, null);
+            String docOwner = fields.content("docowner", template, null);
             if (docOwner == null) {
                 if (belong.equals("demographic")) docOwner = eForm.getDemographicNo();
                 else docOwner = eForm.getProviderNo();
@@ -978,9 +1032,8 @@ public class EFormUtil {
             // The template's <docdesc>, field values filled in, is not bounded by anything the eForm
             // author controls, and the eForm is already saved: shortened to document.docdesc rather
             // than cut by the database without a word.
-            String docDesc = DocumentDescription.fit(getContent("docdesc", template, eForm.getFormName()));
-            String docText = getContent("content", template, "");
-            docText = putTemplateEformHtml(eForm.getFormHtml(), docText);
+            String docDesc = DocumentDescription.fit(fields.content("docdesc", template, eForm.getFormName()));
+            String docText = fields.html(getContent("content", template, ""));
 
             if (instance && "demographic".equals(belong) && !eForm.getDemographicNo().equals(docOwner)) {
                 throw new SecurityException("The document must belong to the eForm patient");
@@ -1015,15 +1068,15 @@ public class EFormUtil {
         for (String template : templates) {
             if (StringUtils.isBlank(template)) continue;
 
-            String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), getContent("type", template, null));
+            String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), fields.content("type", template, null));
             if (preventionType == null) continue;
 
             // <provider> is the tag eForm templates have always used; a 2025 package rename changed the
             // reader to <providers>. Read the old tag first and keep the new one working.
-            String preventionProvider = getContent("provider", template, null);
-            if (preventionProvider == null) preventionProvider = getContent("providers", template, eForm.getProviderNo());
-            String preventionDate = getContent("date", template, eForm.getFormDate());
-            String preventionStatus = getContent("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
+            String preventionProvider = fields.content("provider", template, null);
+            if (preventionProvider == null) preventionProvider = fields.content("providers", template, eForm.getProviderNo());
+            String preventionDate = fields.content("date", template, eForm.getFormDate());
+            String preventionStatus = fields.content("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
 
             Prevention prevention = new Prevention();
             prevention.setPreventionType(preventionType);
@@ -1036,15 +1089,15 @@ public class EFormUtil {
 
             HashMap<String, String> extHash = new HashMap<String, String>();
             String extData = null;
-            if ((extData = getContent("name", template, null)) != null) extHash.put("name", extData);
-            if ((extData = getContent("dose", template, null)) != null) extHash.put("dose", extData);
-            if ((extData = getContent("manufacture", template, null)) != null) extHash.put("manufacture", extData);
-            if ((extData = getContent("route", template, null)) != null) extHash.put("route", extData);
-            if ((extData = getContent("lot", template, null)) != null) extHash.put("lot", extData);
-            if ((extData = getContent("location", template, null)) != null) extHash.put("location", extData);
-            if ((extData = getContent("comments", template, null)) != null) extHash.put("comments", extData);
-            if ((extData = getContent("reason", template, null)) != null) extHash.put("reason", extData);
-            if ((extData = getContent("result", template, null)) != null) {
+            if ((extData = fields.content("name", template, null)) != null) extHash.put("name", extData);
+            if ((extData = fields.content("dose", template, null)) != null) extHash.put("dose", extData);
+            if ((extData = fields.content("manufacture", template, null)) != null) extHash.put("manufacture", extData);
+            if ((extData = fields.content("route", template, null)) != null) extHash.put("route", extData);
+            if ((extData = fields.content("lot", template, null)) != null) extHash.put("lot", extData);
+            if ((extData = fields.content("location", template, null)) != null) extHash.put("location", extData);
+            if ((extData = fields.content("comments", template, null)) != null) extHash.put("comments", extData);
+            if ((extData = fields.content("reason", template, null)) != null) extHash.put("reason", extData);
+            if ((extData = fields.content("result", template, null)) != null) {
                 extData = extData.toLowerCase();
                 if (extData.equals("pending") || extData.equals("normal") || extData.equals("abnormal") || extData.equals("other")) {
                     extHash.put("result", extData);
@@ -1066,12 +1119,11 @@ public class EFormUtil {
         for (String template : templates) {
             if (StringUtils.isBlank(template)) continue;
 
-            String subject = getContent("subject", template, eForm.getFormName());
-            String[] sentList = getSentList(template);
+            String subject = fields.content("subject", template, eForm.getFormName());
+            String[] sentList = getSentList(fields.content("sendto", template, ""));
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
-            String message = getContent("content", template, "");
-            message = putTemplateEformHtml(eForm.getFormHtml(), message);
+            String message = fields.html(getContent("content", template, ""));
 
             MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
             MessengerSystemMessage systemMessage = new MessengerSystemMessage(sentList);
@@ -1096,11 +1148,11 @@ public class EFormUtil {
         for (String template : templates) {
             if (StringUtils.isBlank(template)) continue;
 
-            String taskAssignedTo = getContent("taskAssignedTo", template, null);
+            String taskAssignedTo = fields.content("taskAssignedTo", template, null);
             if (taskAssignedTo == null) continue; //no assignee
             if (providerDao().getProvider(taskAssignedTo.trim()) == null) continue; //assignee providers no not exists
 
-            String message = getContent("tickMsg", template, "");
+            String message = fields.content("tickMsg", template, "");
             Tickler tickler = new Tickler();
             tickler.setTaskAssignedTo(taskAssignedTo);
             tickler.setMessage(message);
@@ -1151,25 +1203,25 @@ public class EFormUtil {
         for (String template : templates) {
             if (StringUtils.isBlank(template)) continue;
 
-            String referredToService = getContent("referredToService", template, null);
-            String referredToSpecialist = getContent("referredToSpecialist", template, null);
-            String referredBy = getContent("referredBy", template, null);
+            String referredToService = fields.content("referredToService", template, null);
+            String referredToSpecialist = fields.content("referredToSpecialist", template, null);
+            String referredBy = fields.content("referredBy", template, null);
 
-            String urgency = getContent("urgency", template, null);
-            String referralDate = getContent("referralDate", template, null);
-            String reason = getContent("reason", template, "");
-            String clinicalInfo = getContent("clinicalInfo", template, "");
-            String currentMeds = getContent("currentMeds", template, "");
-            String allergies = getContent("allergies", template, "");
-            String concurrentProblems = getContent("concurrentProblems", template, "");
+            String urgency = fields.content("urgency", template, null);
+            String referralDate = fields.content("referralDate", template, null);
+            String reason = fields.content("reason", template, "");
+            String clinicalInfo = fields.content("clinicalInfo", template, "");
+            String currentMeds = fields.content("currentMeds", template, "");
+            String allergies = fields.content("allergies", template, "");
+            String concurrentProblems = fields.content("concurrentProblems", template, "");
 
-            String patientWillBook = getContent("patientWillBook", template, null);
-            String letterheadName = getContent("letterheadName", template, null);
-            String letterheadAddress = getContent("letterheadAddress", template, null);
-            String letterheadPhone = getContent("letterheadPhone", template, null);
-            String letterheadFax = getContent("letterheadFax", template, null);
-            String status = getContent("status", template, null);
-            String source = getContent("source", template, "");
+            String patientWillBook = fields.content("patientWillBook", template, null);
+            String letterheadName = fields.content("letterheadName", template, null);
+            String letterheadAddress = fields.content("letterheadAddress", template, null);
+            String letterheadPhone = fields.content("letterheadPhone", template, null);
+            String letterheadFax = fields.content("letterheadFax", template, null);
+            String status = fields.content("status", template, null);
+            String source = fields.content("source", template, "");
 
             ConsultationRequest consult = new ConsultationRequest();
 
@@ -1239,8 +1291,8 @@ public class EFormUtil {
     public static int findIgnoreCase(String phrase, String text, int start) {
         if (StringUtils.isBlank(phrase) || StringUtils.isBlank(text)) return -1;
 
-        text = text.toLowerCase();
-        phrase = phrase.toLowerCase();
+        text = com.google.common.base.Ascii.toLowerCase(text);
+        phrase = com.google.common.base.Ascii.toLowerCase(phrase);
         return text.indexOf(phrase, start);
     }
 
@@ -1524,7 +1576,7 @@ public class EFormUtil {
         return attributeName.toLowerCase(Locale.ROOT);
     }
 
-    private static String putTemplateValues(ArrayList<String> paramNames, ArrayList<String> paramValues, String template, boolean instance) {
+    private static String putTemplateValues(ArrayList<String> paramNames, ArrayList<String> paramValues, String template) {
         if (StringUtils.isBlank(template)) return template;
 
         String tag = "$t{";
@@ -1537,8 +1589,7 @@ public class EFormUtil {
             pointer = fieldEnd + 1;
             String field = template.substring(fieldBegin + tag.length(), fieldEnd);
             if (paramNames.contains(field)) {
-                String value = paramValues.get(paramNames.indexOf(field));
-                nwTemplate += instance ? literalTemplateValue(value) : value;
+                nwTemplate += paramValues.get(paramNames.indexOf(field));
             } else {
                 nwTemplate += "";
                 logger.debug("Cannot find input name {" + field + "} in eform");
@@ -1550,15 +1601,13 @@ public class EFormUtil {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String putTemplateEformValues(EForm eForm, String fdid, String path, String template, boolean instance) {
+    private static String putTemplateEformValues(EForm eForm, String fdid, String path, String template) {
         if (eForm == null || StringUtils.isBlank(template)) return template;
 
         // $te{eform.provider} is the field eForm templates have always used; a 2025 package rename changed it
         // to $te{eform.providers}. Both give the submitting provider.
         String[] efields = {"name", "subject", "patient", "provider", "providers", "link"};
-        String subject = eForm.getFormSubject();
-        if (instance && subject != null) subject = literalTemplateValue(subject);
-        String[] eValues = {eForm.getFormName(), subject, eForm.getDemographicNo(), eForm.getProviderNo(), eForm.getProviderNo(), "<a href='" + path + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>"};
+        String[] eValues = {eForm.getFormName(), eForm.getFormSubject(), eForm.getDemographicNo(), eForm.getProviderNo(), eForm.getProviderNo(), "<a href='" + path + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>"};
 
         String tag = "$te{";
         String nwTemplate = "";
@@ -1686,8 +1735,8 @@ public class EFormUtil {
         ArrayList<Integer> fieldIndexList = new ArrayList<Integer>();
         if (StringUtils.isBlank(fieldtag) || StringUtils.isBlank(s)) return fieldIndexList;
 
-        fieldtag = fieldtag.toLowerCase();
-        s = s.toLowerCase();
+        fieldtag = com.google.common.base.Ascii.toLowerCase(fieldtag);
+        s = com.google.common.base.Ascii.toLowerCase(s);
 
         int from = 0;
         int fieldAt = s.indexOf(fieldtag, from);
@@ -1774,8 +1823,7 @@ public class EFormUtil {
         return m.find() ? m.group() : "";
     }
 
-    private static String[] getSentList(String msgtxt) {
-        String sentListTxt = getContent("sendto", msgtxt, "");
+    private static String[] getSentList(String sentListTxt) {
         String[] sentList = sentListTxt.split(",");
         for (int i = 0; i < sentList.length; i++) {
             sentList[i] = sentList[i].trim();

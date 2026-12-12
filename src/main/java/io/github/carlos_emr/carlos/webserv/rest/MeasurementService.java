@@ -365,8 +365,10 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
-        return json.has(field) && json.get(field).isTextual()
-                && !json.get(field).textValue().isBlank() && characterCount(json.get(field).textValue()) <= maxLength;
+        if (!json.has(field) || !json.get(field).isTextual()) return false;
+        String value = json.get(field).textValue();
+        // Legacy validation treats trim-empty input as optional and skips its rule.
+        return !value.trim().isBlank() && characterCount(value) <= maxLength;
     }
 
     /**

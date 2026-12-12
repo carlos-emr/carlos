@@ -306,6 +306,17 @@ public final class EFormSelectMarkup {
             Set<Element> savedFormControls) {
         String inside = markupInside(select, source);
         if (inside == null || !submittedWith(select, document, savedForm, savedFormControls)) return null;
+        return effectiveValue(select);
+    }
+
+    /**
+     * Returns the first value a select would submit, including an implicit dropdown selection.
+     *
+     * @param select the parsed control
+     * @return the selected value, or null when no option is submitted
+     */
+    public static String effectiveValue(Element select) {
+        if (isDisabledControl(select)) return null;
         List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
             return firstSelectedEnabledValue(options, select);

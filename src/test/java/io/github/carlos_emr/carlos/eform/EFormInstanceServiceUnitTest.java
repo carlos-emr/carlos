@@ -455,6 +455,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             template.setFormHtml("<html><body><form>"
                     + "<input type=\"text\" name=\"visit\" oscarDB=today>"
                     + "<input type=\"text\" name=\"seen\" oscarDB=today>"
+                    + "<input type=\"checkbox\" name=\"unset\" oscarDB=today>"
+                    + "<input type=\"checkbox\" name=\"set\" checked oscarDB=today>"
                     + "<input type=\"text\" name=\"bp\" value=\"\">"
                     + "</form></body></html>");
             when(eFormDao.findById(FID)).thenReturn(template);
@@ -477,11 +479,12 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 assertThat(html.selectFirst("input[name=visit]").attr("value")).isEqualTo("2026-11-26");
                 // The caller's value replaces the prefill rather than sitting beside it.
                 assertThat(html.selectFirst("input[name=seen]").attr("value")).isEqualTo("2026-11-01");
-                assertThat(saved.getFormData().split("2026-11-26", -1)).hasSize(2);
+                assertThat(html.selectFirst("input[name=unset]").hasAttr("checked")).isFalse();
                 assertThat(persistedValues()).extracting(EFormValue::getVarName, EFormValue::getVarValue)
                         .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("seen", "2026-11-01"),
                                 org.assertj.core.groups.Tuple.tuple("bp", "120/80"),
-                                org.assertj.core.groups.Tuple.tuple("visit", "2026-11-26"));
+                                org.assertj.core.groups.Tuple.tuple("visit", "2026-11-26"),
+                                org.assertj.core.groups.Tuple.tuple("set", "2026-11-26"));
             }
         }
 
@@ -795,13 +798,44 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should not look for newer forms of a template that lists every form")
+        void shouldRefuseDisplacingANewerLatestOnlyRow_whenTemplateFlagWasDisabled() {
+            EFormData previous = instance(5, true);
+            EFormData newer = instance(3, true);
+            newer.setShowLatestFormOnly(true);
+            previous.setFormDate(java.sql.Date.valueOf("2026-01-01"));
+            newer.setFormDate(java.sql.Date.valueOf("2026-01-02"));
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(previous, newer));
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SUPERSEDED);
+        }
+
+        @Test
+        void shouldFollowChartTime_whenAnEarlierFormHasTheHigherId() {
+            EFormData previous = instance(5, true);
+            EFormData earlier = instance(9, true);
+            earlier.setShowLatestFormOnly(true);
+            previous.setFormDate(java.sql.Date.valueOf("2026-01-01"));
+            earlier.setFormDate(previous.getFormDate());
+            previous.setFormTime(java.sql.Time.valueOf("12:30:01"));
+            earlier.setFormTime(java.sql.Time.valueOf("12:30:00"));
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(earlier, previous));
+            assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
+        }
+
+        @Test
+        @DisplayName("should allow revision if a newer ordinary form stays visible")
         void shouldRevise_whenNewerFormExistsForOrdinaryTemplate() {
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(instance(9, true)));
 
             service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
 
-            verify(eFormDataDao, never()).findCurrentByDemographicIdAndFormIdForUpdate(anyInt(), anyInt());
             verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
         }
 
@@ -874,6 +908,36 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     .hasMessage("missing required sec object (_eform.doctor)");
             assertThat(previous.isCurrent()).isTrue();
             verify(eformDataManager, never()).saveEformData(any(), any());
+        }
+
+        @Test
+        void shouldKeepMultipleSelections_whenTheFirstSelectedChoiceIsBlank() {
+            String options = "<select name=sites multiple><option value=''>None</option>"
+                    + "<option value=b>B</option></select>";
+            EForm template = template(true, null);
+            template.setFormHtml("<form>" + options + "</form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace("<option ", "<option selected "));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(data);
+            Map<String, String> read = service.get(loggedInInfo, 5).values();
+            assertThat(read).containsEntry("sites", "");
+            EFormData revised = service.revise(loggedInInfo, 5, null, read, CONTEXT);
+            assertThat(Jsoup.parse(revised.getFormData()).select("option[selected]"))
+                    .extracting(option -> option.attr("value")).containsExactly("", "b");
+        }
+
+        @Test
+        void shouldNotReportAClear_whenTheSavedDropdownImplicitlySelectsTheFirstEnabledChoice() {
+            EForm template = template(true, null);
+            template.setFormHtml("<form><select name=dose><option disabled></option>"
+                    + "<option selected>5</option><option>10</option></select></form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace(" selected", ""));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            assertThat(service.get(loggedInInfo, 5).values()).doesNotContainKey("dose");
         }
 
         @Test
@@ -1409,14 +1473,23 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldWithholdTheForm_whenReadAuditFails() {
+            when(eFormDataDao.find(5)).thenReturn(instance(5, true));
+            logActionMock.when(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
+                    EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null))
+                    .thenThrow(new IllegalStateException("read audit failure"));
+            assertThatThrownBy(() -> service.get(loggedInInfo, 5))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("read audit failure");
+        }
+
+        @Test
         @DisplayName("should audit the read against the patient")
         void shouldAuditRead_againstPatient() {
             when(eFormDataDao.find(5)).thenReturn(instance(5, true));
 
             service.get(loggedInInfo, 5);
 
-            // In its own transaction: the read's transaction is read-only (see EFormInstanceService.get).
-            logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(loggedInInfo, LogConst.READ,
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
                     EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null));
             logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.READ), anyString(),
                     anyString(), anyString(), any()), never());
