@@ -144,8 +144,12 @@ cannot distinguish two bookings for the repeated time. The later occurrence
 keeps consecutive slots through the end of the repeated hour.
 
 SOAP search and reservation apply the same cancellation and no-show rules.
-Reservations use the duration configured for the selected provider on the
-patient's care team. Under the provider lock, the start code must still match
+Both use the duration configured for the selected provider on the patient's
+care team. Search checks every minute of that duration even when optional
+filters are absent. A booking from 09:07 through 09:10 blocks a 09:00–09:30
+offer on a 15-minute grid. A booking starting at 09:30 leaves that offer open.
+
+Under the provider lock, the start code must still match
 the offer and every slot must be working, free and eligible for that appointment
 type. A visit can span different codes when the type allows both.
 

@@ -1738,7 +1738,11 @@ async function checkSchedule({
         [status, providerNo, date, marker, patientNo]);
       await verifyAvailability(status !== 'c', `overlapping appointment with status ${status}`);
     }
-    sql.execute(`UPDATE appointment SET status='t', start_time='09:30:00'
+    sql.execute(`UPDATE appointment SET status='t', start_time='09:07:00', end_time='09:10:00'
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [providerNo, date, marker, patientNo]);
+    await verifyAvailability(false, 'booking occupies minutes between grid starts');
+    sql.execute(`UPDATE appointment SET start_time='09:30:00', end_time='09:44:00'
         WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
     [providerNo, date, marker, patientNo]);
     await verifyAvailability(true, 'the next appointment starts at the exclusive end');
