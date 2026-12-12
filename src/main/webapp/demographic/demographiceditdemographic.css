@@ -157,6 +157,11 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
     white-space: normal;
 }
 #contactInformation .popup {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    vertical-align: baseline;
     margin-inline: 2px;
     color: var(--record-link);
     cursor: pointer;
@@ -252,9 +257,11 @@ table#editDemographic { width: 100%; padding: 0; margin: 0; background: var(--re
 
 table#editDemographic tr {
     display: table-row;
+    background-color: var(--record-panel);
 }
 
 table#editDemographic tr td {
+    padding: 1px 4px;
     display: table-cell;
     vertical-align: middle;
     margin: 0;
@@ -301,8 +308,6 @@ table#editDemographic tr td textarea:focus {
 table#editDemographic tr td b,
 table#editDemographic tr td strong { font-size: 12px; color: #555; text-indent: 5px; }
 
-table#editDemographic tr { background-color: var(--record-panel); }
-table#editDemographic tr td { padding: 1px 4px; }
 table#editDemographic tr td input#age { width: 7rem; }
 table#editDemographic tr td input#hinBox { width: 55%; }
 table#editDemographic tr td input:is(#hPhoneExt, #wPhoneExt) { width: 4.5rem; }
@@ -647,7 +652,6 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
     flex-wrap: wrap;
     align-items: center;
     gap: 5px;
-    flex-wrap: wrap;
 }
 
 .toolbar-print {
@@ -757,6 +761,6 @@ body#demographiceditdemographic .dropdown-item:hover {
     div.demographicSection h3 { background: #eee !important; color: #000 !important; }
     .MainTableTopRowLeftColumn { background: #eee !important; color: #000 !important; }
     .MainTableLeftColumn a { background: #fff !important; color: #333 !important; }
-    .category_table_heading, .category_table_heading th { background: #eee !important; color: #000 !important; }
+    .category_table_heading, .category_table_heading > td { background: #eee !important; color: #000 !important; }
     .patient-header-name, .patient-header-details, .patient-header-appt { color: #000 !important; }
 }

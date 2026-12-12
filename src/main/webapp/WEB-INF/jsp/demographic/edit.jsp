@@ -965,7 +965,7 @@
                         <fmt:message key="demographic.demographicsearchresults.module"/>
                     </button>
                     <nav id="recordLinks">
-                    <table role="presentation" border=0 cellspacing=0 width="100%" id="appt_table">
+                    <table role="presentation" class="w-100" id="appt_table">
                         <tr class="Header">
                             <td><h2><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgAppt"/></h2></td>
                         </tr>
@@ -985,7 +985,7 @@
                             </td>
                         </tr>
                     </table>
-                    <table role="presentation" border=0 cellspacing=0 width="100%">
+                    <table role="presentation" class="w-100">
                         <%}%>
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
                             <tr class="Header">
@@ -1235,7 +1235,7 @@
                             <li><a onClick="showHideMobileSections(new Array('notes'))"><fmt:message key="demographic.demographiceditdemographic.formNotes"/></a></li>
                         </ul>
                     </div>
-                    <table role="presentation" border=0 width="100%">
+                    <table role="presentation" class="w-100">
                         <tr id="searchTable">
                             <td>
                                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch"/>
@@ -1252,7 +1252,7 @@
                                          form opened before another user's save is refused, not applied over it. --%>
                                     <input type="hidden" name="demographicVersion"
                                            value="<carlos:encode value='${demographicEditVersion}' context="htmlAttribute"/>">
-                                    <table role="presentation" width="100%" class="demographicDetail">
+                                    <table role="presentation" class="demographicDetail w-100">
                                         <tr>
                                             <td>
                                                 <div class="demo-toolbar d-flex flex-wrap align-items-center gap-2">
@@ -1372,8 +1372,8 @@
             </tr>
         </table>
     <dialog id="recordHistory" aria-labelledby="historyHeading">
-            <h2 id="historyHeading"></h2>
-            <div role="status" id="historyItems"></div>
+            <h2 id="historyHeading"><fmt:message key="web.record.details.history"/></h2>
+            <div aria-live="polite" aria-atomic="true" id="historyItems"></div>
             <button type="button" class="btn btn-primary"><fmt:message key="global.btnClose"/></button>
         </dialog>
         <span hidden id="historyLoading"><fmt:message key="demographic.demographiceditdemographic.msgLoading"/></span>

@@ -250,7 +250,7 @@
                                                             property="DEMOGRAPHIC_PATIENT_CLINIC_STATUS" value="true">
 
                                                         <tr class="category_table_heading">
-                                                            <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3></th>
+                                                            <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3></td>
                                                         </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b>
@@ -390,7 +390,7 @@
                                                                                 value="true">
 
                                                         <tr class="category_table_heading">
-                                                            <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h3></th>
+                                                            <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></h3></td>
                                                         </tr>
                                                         <tr valign="top">
                                                             <td align="right" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formRosterStatus"/>:
@@ -826,7 +826,7 @@
                                                             String[] propDemoExtForm = bExtForm ? (oscarProps.getProperty("demographicExtForm", "").split("\\|")) : null;
                                                             %>
                                                             <tr class="category_table_heading">
-                                                                <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h3></th>
+                                                                <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h3></td>
                                                             </tr>
                                                             <%
                                                             for (int k = 0; k < propDemoExt.length; k = k + 2) {
@@ -886,7 +886,7 @@
                                                                     <tr id="privacyConsentHeading"
                                                                         class="category_table_heading"
                                                                         <c:if test="${not masterRecord.programConsent and empty consentTypes}">hidden</c:if>>
-                                                                        <th class="alignLeft" colspan="4"><h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="web.record.details.privacyConsent"/></h3></th>
+                                                                        <td class="alignLeft" colspan="4"><h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="web.record.details.privacyConsent"/></h3></td>
                                                                     </tr>
 
                                                                     <c:if test="${masterRecord.programConsent}">
@@ -990,44 +990,45 @@
                                                                                     ${carlos:forHtml(consentType.description)}
                                                                                 </td>
 
-                                                                                <td role="group" aria-labelledby="consentName_${count.index}"
-                                                                                    style="width:31%;vertical-align:top;">
-                                                                                    <input type="radio"
-                                                                                           name="${ consentType.type }"
-                                                                                           id="optin_${ consentType.type }"
-                                                                                           value="0"
-                                                                                            <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
-                                                                                                ${carlos:forHtml('checked')}
-                                                                                            </c:if>
-                                                                                    />
-                                                                                    <label for="optin_${ consentType.type }"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
-                                                                                    <input type="radio"
-                                                                                           name="${ consentType.type }"
-                                                                                           id="optout_${ consentType.type }"
-                                                                                           value="1"
-                                                                                            <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
-                                                                                                ${carlos:forHtml('checked')}
-                                                                                            </c:if>
-                                                                                    />
-                                                                                    <label for="optout_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.optOut"/></label>
-                                                                                    <fmt:message key="demographic.demographiceditdemographic.clear" var="consentClearLabel"/>
-                                                                                    <input type="button"
-                                                                                           name="clearRadio_${carlos:forHtmlAttribute(consentType.type)}_btn"
-                                                                                           onclick="consentClearBtn('${carlos:forJavaScript(consentType.type)}')"
-                                                                                           value="${carlos:forHtmlAttribute(consentClearLabel)}"/>
+                                                                                <td style="width:31%;vertical-align:top;">
+                                                                                    <fieldset>
+                                                                                        <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
+                                                                                        <input type="radio"
+                                                                                               name="${ consentType.type }"
+                                                                                               id="optin_${ consentType.type }"
+                                                                                               value="0"
+                                                                                                <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
+                                                                                                    ${carlos:forHtml('checked')}
+                                                                                                </c:if>
+                                                                                        />
+                                                                                        <label for="optin_${ consentType.type }"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
+                                                                                        <input type="radio"
+                                                                                               name="${ consentType.type }"
+                                                                                               id="optout_${ consentType.type }"
+                                                                                               value="1"
+                                                                                                <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
+                                                                                                    ${carlos:forHtml('checked')}
+                                                                                                </c:if>
+                                                                                        />
+                                                                                        <label for="optout_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.optOut"/></label>
+                                                                                        <fmt:message key="demographic.demographiceditdemographic.clear" var="consentClearLabel"/>
+                                                                                        <input type="button"
+                                                                                               name="clearRadio_${carlos:forHtmlAttribute(consentType.type)}_btn"
+                                                                                               onclick="consentClearBtn('${carlos:forJavaScript(consentType.type)}')"
+                                                                                               value="${carlos:forHtmlAttribute(consentClearLabel)}"/>
 
-                                                                                        <%-- Was this consent set by the user? Or by the database?  --%>
-                                                                                    <input type="hidden"
-                                                                                           name="consentPreset_${consentType.type}"
-                                                                                           id="consentPreset_${consentType.type}"
-                                                                                           value="${ not empty patientConsent }"/>
+                                                                                            <%-- Was this consent set by the user? Or by the database?  --%>
+                                                                                        <input type="hidden"
+                                                                                               name="consentPreset_${consentType.type}"
+                                                                                               id="consentPreset_${consentType.type}"
+                                                                                               value="${ not empty patientConsent }"/>
 
-                                                                                        <%-- This consent will be labeled for delete when the clear button is clicked. --%>
-                                                                                    <input type="hidden"
-                                                                                           name="deleteConsent_${consentType.type}"
-                                                                                           id="deleteConsent_${consentType.type}"
-                                                                                           value="0"/>
-
+                                                                                            <%-- This consent will be labeled for delete when the clear button is clicked. --%>
+                                                                                        <input type="hidden"
+                                                                                               name="deleteConsent_${consentType.type}"
+                                                                                               id="deleteConsent_${consentType.type}"
+                                                                                               value="0"/>
+                                                                                    </fieldset>
                                                                                 </td>
 
                                                                             </tr>
@@ -1087,12 +1088,11 @@
 
                                                         <tr valign="top">
                                                             <td colspan="4">
-                                                                <table role="presentation" border="0" cellspacing="0" cellpadding="0"
-                                                                       width="100%" id="waitingListTable">
+                                                                <table role="presentation" class="w-100" id="waitingListTable">
 
                                                                     <tr id="waitingListHeading"
                                                                         class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h3></th>
+                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-clock" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgWaitList"/></h3></td>
                                                                     </tr>
                                                                     <tr>
                                                                         <td align="right" nowrap><b>
@@ -1190,7 +1190,7 @@
                                                             <td colspan="4">
                                                                 <table role="presentation" style="width:100%;">
                                                                     <tr class="category_table_heading">
-                                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></th>
+                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></td>
                                                                     </tr>
                                                                     <tr>
                                                                         <td><b>Residential Status:</b></td>
@@ -1268,7 +1268,7 @@
                                                         <td colspan="4">
                                                             <table role="presentation" id="rxinteractionTable" style="width:100%;">
                                                                 <tr class="category_table_heading">
-                                                                    <th class="alignLeft" colspan="4"><h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3></th>
+                                                                    <td class="alignLeft" colspan="4"><h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3></td>
                                                                 </tr>
                                                                 <tr>
                                                                     <td class="alignRight">
@@ -1307,11 +1307,11 @@
                                                         <%-- PATIENT NOTES MODULE --%>
                                                     <tr>
                                                         <td nowrap colspan="4">
-                                                            <table role="presentation" width="100%"
+                                                            <table role="presentation" class="w-100"
                                                                    id="demographicPatientNotes">
                                                                 <tr id="paitientNotesHeading"
                                                                     class="category_table_heading">
-                                                                    <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h3></th>
+                                                                    <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h3></td>
                                                                 </tr>
 
                                                                 <tr>

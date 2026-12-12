@@ -581,7 +581,8 @@
                                         <div class="col-sm-6">
                                             ${carlos:forHtml(consentType.description)}
                                         </div>
-                                        <div class="col-sm-4" role="group" aria-labelledby="consentName_${count.index}">
+                                        <fieldset class="col-sm-4">
+                                            <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
                                             <div class="form-check form-check-inline">
                                                  <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optin_${stableConsentKey}" value="0" class="form-check-input"/>
                                                  <label class="form-check-label" for="optin_${stableConsentKey}"><fmt:message key="demographic.demographicaddrecordhtm.optIn"/></label>
@@ -593,7 +594,7 @@
                                             <input type="button" class="btn btn-outline-secondary btn-sm"
                                                     name="clearRadio_${stableConsentKey}_btn"
                                                     onclick="consentClearBtn('${carlos:forJavaScript(consentType.type)}')" value="<fmt:message key='demographic.demographicaddrecordhtm.clear'/>"/>
-                                        </div>
+                                        </fieldset>
                                     </div>
                                 </c:forEach>
                             </oscar:oscarPropertiesCheck>

@@ -8,7 +8,7 @@
 }
 
 body#demographiceditdemographic .demographicSection > h3,
-#editDemographicWrapper .category_table_heading th,
+#editDemographicWrapper .category_table_heading > td,
 #addDemographicPage .record-heading {
     background: var(--record-heading);
     color: var(--record-ink);

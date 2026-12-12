@@ -233,10 +233,10 @@
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
 
 <%-- === Original content begins here === --%>
-                                                <table role="presentation" width="100%" bgcolor="#EEEEFF" border=0 id="editDemographic"
+                                                <table role="presentation" id="editDemographic"
                                                        style="display: none;">
                                                     <tr class="category_table_heading">
-                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3></th>
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3></td>
                                                     </tr>
                                                     <tr>
                                                         <td align="right"
@@ -383,7 +383,7 @@
                                                     </tr>
 
                                                     <tr class="category_table_heading">
-                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3></th>
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3></td>
                                                     </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formAddr"/>: </b>
@@ -1039,7 +1039,7 @@
                                                                                 value="<%=demographic.getEmail() !=null ? SafeEncode.forHtmlAttribute(demographic.getEmail()) : ""%>">
                                                         </td>
                                                         <td style="text-align: right;">
-                                                            <strong><fmt:message key="demographic.demographicaddrecordhtm.formGender"/></strong>
+                                                            <strong><label for="patientGender"><fmt:message key="demographic.demographicaddrecordhtm.formGender"/></label></strong>
                                                         </td>
                                                         <td style="text-align: left;">
                                                             <input type="text" id="patientGender" name="gender"
@@ -1058,7 +1058,7 @@
                                                         <%--								</td>--%>
                                                         <%--							</tr>--%>
                                                     <tr class="category_table_heading">
-                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h3></th>
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h3></td>
                                                     </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formDOB"/>
@@ -1100,7 +1100,7 @@
                                                     </tr>
 
                                                     <tr class="category_table_heading">
-                                                        <th colspan="4" class="alignLeft"><h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3></th>
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3></td>
                                                     </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formHin"/>: </b>

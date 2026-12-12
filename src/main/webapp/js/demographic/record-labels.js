@@ -41,13 +41,13 @@
         return null;
     }
 
-    for (const control of form.querySelectorAll('input, select, textarea')) {
-        if (['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type)) continue;
-        if (control.hasAttribute('aria-labelledby') || control.hasAttribute('aria-label')) continue;
+    function labelField(control) {
+        if (['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type)) return;
+        if (control.hasAttribute('aria-labelledby') || control.hasAttribute('aria-label')) return;
         const extra = qualifier(control);
-        if (control.labels?.length && !extra) continue;
+        if (control.labels?.length && !extra) return;
         const label = fieldLabel(control);
-        if (!label?.textContent.trim()) continue;
+        if (!label?.textContent.trim()) return;
 
         if (extra) {
             control.setAttribute('aria-labelledby', identify(label) + ' record-' + extra);
@@ -56,6 +56,10 @@
         } else {
             control.setAttribute('aria-labelledby', identify(label));
         }
+    }
+
+    for (const control of form.querySelectorAll('input, select, textarea')) {
+        labelField(control);
     }
 
     // Calendar._doSetup owns Enter, Space and focus management for these triggers.

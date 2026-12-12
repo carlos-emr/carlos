@@ -50,7 +50,7 @@ async function workflow(s) {
   }
   /** The rows of a history popup, as [date, value] pairs. */
   async function history(title) {
-    await master.locator(`span[title="${title}"]`).first().hover();
+    await master.locator(`[data-history][title="${title}"]`).first().hover();
     const popup = master.locator('div.pup');
     await popup.waitFor({ state: 'visible', timeout: TIMEOUT });
     return popup.locator('tr').evaluateAll(rows => rows.map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent.trim()))

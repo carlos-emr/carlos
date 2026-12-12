@@ -61,12 +61,6 @@
             showHistory();
             history.showModal();
         });
-        link.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                link.click();
-            }
-        });
     }
 
     // Collapse only plain empty values. A history link, control, or additional text

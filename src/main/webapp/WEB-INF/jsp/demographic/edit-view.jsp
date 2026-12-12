@@ -713,31 +713,31 @@
                                                             <div class="demographicSection" id="contactInformation">
                                                                 <h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3>
                                                                 <ul>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<span
-                                                                            class="popup" role="button" tabindex="0" aria-haspopup="dialog" data-history="phone"
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="phone"
                                                                             onmouseover="nhpup.popup(homePhoneHistory);"
-                                                                            title="Home phone History"><fmt:message key="web.record.details.history"/></span>):</span>
+                                                                            title="Home phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<span
-                                                                            class="popup" role="button" tabindex="0" aria-haspopup="dialog" data-history="phone2"
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="phone2"
                                                                             onmouseover="nhpup.popup(workPhoneHistory);"
-                                                                            title="Work phone History"><fmt:message key="web.record.details.history"/></span>):</span>
+                                                                            title="Work phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<span
-                                                                            class="popup" role="button" tabindex="0" aria-haspopup="dialog" data-history="cell"
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="cell"
                                                                             onmouseover="nhpup.popup(cellPhoneHistory);"
-                                                                            title="cell phone History"><fmt:message key="web.record.details.history"/></span>):</span>
+                                                                            title="cell phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("phoneComment")) %>' context="html"/></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formAddr"/>(<span
-                                                                            class="popup" role="button" tabindex="0" aria-haspopup="dialog" data-history="address"
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formAddr"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="address"
                                                                             onmouseover="nhpup.popup(addressHistory);"
-                                                                            title="Address History"><fmt:message key="web.record.details.history"/></span>):</span>
+                                                                            title="Address History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getAddress()) %>' context="html"/></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formCity"/>:</span>
