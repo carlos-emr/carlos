@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.5,
-    "instructions": 58.8235294117647,
+    "lines": 75.0,
+    "instructions": 86.36363636363636,
     "branches": 100.0,
-    "sourceBlob": "8f7f349a494fead911fda1c8568bacd0c42ee489"
+    "sourceBlob": "f2eaff53ec13b67fc468771df997100b96c6dbc3"
   },
-  "evidenceSha256": "290e4586c1c72985a84dce12bdb06389f65e164be0c2bdbe4ee90f6e5ba3cf55"
+  "evidenceSha256": "c83f62c89274ebc2e4e70727499f3960e88163ce5c5018ee7e6cc2fd276962d9"
 }
