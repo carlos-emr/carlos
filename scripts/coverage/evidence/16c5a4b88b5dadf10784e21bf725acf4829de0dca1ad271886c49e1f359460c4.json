@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d1446466688788c8fc216d227a8d3f2ecff81417",
+  "comparisonSha256": "e7276630d742411852297cc7d2902967d4059479f07e2c9a8f20749e03bf41da",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "eb9589635baece678b09cc29df5bba7355f6a728",
+  "baselineSourceTree": "d1446466688788c8fc216d227a8d3f2ecff81417",
+  "baselineReportSha256": "1f0a2934222399132eff2ad617a57b00022cc88407f724af4a6c8efbcd0194cd",
+  "baselineLane": "CARLOS #7217 focused Surefire and JaCoCo run covering staff authentication, permission, appointment, export, configuration and mobile tests. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 147,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "bad446cc5ab398473c1316a07d18bcf2b7276af8414f64dde8d42c659820c920",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "eb9589635baece678b09cc29df5bba7355f6a728",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileRedirect.java": {
+      "lines": 100.0,
+      "instructions": 99.2063492063492,
+      "branches": 72.22222222222223,
+      "sourceBlob": "4e5acd500a1ec4de0aa29578df6622f66eea68bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 21.296296296296298,
+      "instructions": 15.397350993377483,
+      "branches": 4.166666666666667,
+      "sourceBlob": "96feb488a8e47964e8bd8d92e33e247bed93d35a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c537b005be562e368444b57763bb2d874a89dc0d"
+    }
+  }
+}

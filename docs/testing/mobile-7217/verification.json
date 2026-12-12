@@ -2,7 +2,7 @@
   "issue": 7217,
   "base": "734491c2023b2518c0716dde3c7465a0b0367571",
   "candidate": "fadf125dae122af1c54aa666551ee606eb24ddec",
-  "scope": "The base, candidate and schema entries below identify the initial release comparison, before #7199 changed the release branch. See releaseUpdate for follow-up runs. Each observation applies only to its stated build. All data are synthetic.",
+  "scope": "All data are synthetic. Initial observations apply only to the indicated builds. See releaseUpdate for #7199 and releaseComparison for #6337. The PR records subsequent installed runs and checks.",
   "warSha256": {
     "release": "5641124fe674e08b9655d2820d8cfe50fba27db5ec118cd2ce9675edfaf9ca31",
     "candidate": "14a375f465546de7be7fbcf57479dd19381622a14a1a656b9432b9206c9bff2d"
@@ -331,5 +331,76 @@
         "observed": "236 tests, no failures, errors or skips."
       }
     ]
+  },
+  "releaseComparison": {
+    "base": "d9095af7e9d87722dd3e8c3f376c5d14139be974",
+    "candidate": "eb9589635baece678b09cc29df5bba7355f6a728",
+    "configuration": "JDK 25, MariaDB 11.8.8 with 32 KiB pages. Isolated loopback clinics. No changes to provincial migrations between the two release tips.",
+    "checks": [
+      {
+        "test": "FlywayRunner and physical schema contract",
+        "build": "9127756008c26e1344c35920377eebb8b31e999e",
+        "configuration": "ON, fresh and 1.0.59.76 upgrade",
+        "expected": "The physical contract matches the fresh schema. Only .77 applies on upgrade. Both databases validate and a second pass applies nothing.",
+        "observed": {
+          "freshApplied": 114,
+          "upgradeApplied": 1,
+          "validatedOnEach": 114,
+          "rerunAppliedOnEach": 0,
+          "contractSha256": "5819010fdee9fbf922791b45feaffc93842fa2216e0c6668fbf90faae11d8021"
+        }
+      },
+      {
+        "test": "FlywayRunner and physical schema contract",
+        "build": "9127756008c26e1344c35920377eebb8b31e999e",
+        "configuration": "BC, fresh and 1.0.59.76 upgrade",
+        "expected": "The physical contract matches the fresh schema. Only .77 applies on upgrade. Both databases validate and a second pass applies nothing.",
+        "observed": {
+          "freshApplied": 112,
+          "upgradeApplied": 1,
+          "validatedOnEach": 112,
+          "rerunAppliedOnEach": 0,
+          "contractSha256": "e43df37d646de367c7b936e8b0a3365a5030df2aa140216b8021116f0b4b3e1d"
+        }
+      },
+      {
+        "test": "OSCAR 19 reference seed, text capacity and manifest integrity",
+        "build": "9127756008c26e1344c35920377eebb8b31e999e",
+        "configuration": "carlos-ctl 1.5.1 source, fresh Ontario and BC contracts",
+        "expected": "Reference data, transition digests and capacity probes match",
+        "observed": "159 tests passed with no skips"
+      },
+      {
+        "test": "MobilePersistenceIntegrationTest",
+        "build": "b636cd36e5116f7708e651f5c80b619c24ac6527",
+        "configuration": "Independent MariaDB and H2 runs with real transactions and a synthetic identity resolver",
+        "expected": "Withdrawal of one login wins against concurrent issuance. The other login retains access until provider withdrawal.",
+        "observed": "Both runs passed. Re-enrolment did not recover the earlier code. Provider withdrawal denied both live grants."
+      },
+      {
+        "test": "Mobile tests, response defaults, OAuth scopes and OAuth interceptor",
+        "build": "eb9589635baece678b09cc29df5bba7355f6a728",
+        "configuration": "Recompiled the integrated Java changes. Surefire with JaCoCo.",
+        "expected": "Existing OAuth rules and staff form policy preserved. No stale cache entries at context roots or trailing slashes.",
+        "observed": "147 tests passed without failures, errors or skips. Changed ResponseDefaultsFilter lines, instructions and branches each measured 100%."
+      },
+      {
+        "test": "Release baseline for OAuth 1.0a and browser REST date comparison",
+        "build": "d9095af7e9d87722dd3e8c3f376c5d14139be974",
+        "configuration": "Ontario, legacy restricted, staff MFA, signed OAuth calls and browser REST",
+        "expected": "Epoch fields agree across the two serializers",
+        "observed": {
+          "mode": "epoch",
+          "success": true,
+          "checked": [
+            "DemographicTo1.lastUpdateDate",
+            "AllergyTo1.lastUpdateDate",
+            "MeasurementTo1.dateObserved",
+            "MeasurementTo1.createDate"
+          ]
+        }
+      }
+    ],
+    "releaseWarSha256": "3547390d7ed2b43e2d6294a72546d8707fb222fb3ad3349156d5f8bec7a098ca"
   }
 }
