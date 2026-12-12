@@ -620,7 +620,7 @@ cmd_suite() {
     *" --province "*) ;;
     *) [ -z "$province" ] || set -- "$@" --province "$province" ;;
   esac
-  local quoted before after rc=0 stamp
+  local quoted before after rc=0 stamp chart_trace='' browser_env='CARLOS_DISPOSABLE_HOST=true'
   quoted=$(printf '%q ' "$@")
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
   if [ "$expect_all" = true ]; then
@@ -629,10 +629,24 @@ cmd_suite() {
     reserved_log=$(mktemp "$LOG_DIR/suite-$stamp-XXXXXX.log")
     stamp=${reserved_log##*/suite-}
     stamp=${stamp%.log}
+    # The private chart diagnostic must see the normal variant order. Use the
+    # reserved report stamp for its own file and clear the narrowing override.
+    for arg in "${required_cases[@]}"; do
+      if [ "$arg" = double-submit-chart-note ]; then
+        chart_trace="/root/suite-$stamp-chart-note-trace.jsonl"
+        browser_env+=" DS_ONLY= CARLOS_CHART_TRACE_FILE=$(printf '%q' "$chart_trace")"
+        break
+      fi
+    done
   fi
   before=$(in_container 'systemctl show carlos-emr -p NRestarts --value')
-  in_container ". /root/suite-env.sh; CARLOS_DISPOSABLE_HOST=true node scripts/run-playwright-suite.js $quoted --junit /root/suite-$stamp.xml" \
+  in_container ". /root/suite-env.sh; $browser_env node scripts/run-playwright-suite.js $quoted --junit /root/suite-$stamp.xml" \
     2>&1 | tee "$LOG_DIR/suite-$stamp.log" || rc=$?
+  if [ -n "$chart_trace" ] &&
+     ! docker cp "$CONTAINER:$chart_trace" "$LOG_DIR/" >/dev/null 2>&1; then
+    echo "FAIL chart note trace could not be retained" >&2
+    [ "$rc" -ne 0 ] || rc=1
+  fi
   docker cp "$CONTAINER:/root/suite-$stamp.xml" "$LOG_DIR/" >/dev/null 2>&1 || {
     echo "FAIL required suite JUnit report could not be retained" >&2
     rc=1
