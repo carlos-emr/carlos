@@ -57,7 +57,7 @@ Choose **Add a widget**, select a type and column, search available choices, sel
 
 Open **Layout as text** and **Copy** before making a replacement. Keep patient information out of titles. Share configuration only. Codes and eForm IDs are local to the clinic, so verify what they mean at the destination.
 
-To import, paste a complete layout and select **Use this layout**. From Preferences this replaces your personal layout after validation. From a chart this applies to the temporary preview until you save. Review the resulting positions, header and widgets. Publishing a clinic default is a separate action.
+To import, paste a complete layout and select **Use this layout**. From Preferences this replaces your personal layout after validation. From a chart this applies to the temporary preview until you save. Review the resulting positions, header and widgets. Publishing a clinic default is a separate action. A box this server does not have is left out, but a widget whose settings this clinic cannot use (an eForm that is not active here, a measurement type it does not have) makes the whole layout refused rather than trimmed. Remove that widget from the text, or change its settings, and paste it again.
 
 The following version 2 example has no clinic-specific dependencies. It places a Photo widget beside Allergies and leaves Labs visible even when empty. Unlisted registered boxes go to **More boxes**. Start from your exported layout if you want to keep your other placements.
 

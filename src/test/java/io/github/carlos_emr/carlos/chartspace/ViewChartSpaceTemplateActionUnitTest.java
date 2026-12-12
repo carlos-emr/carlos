@@ -129,6 +129,23 @@ class ViewChartSpaceTemplateActionUnitTest {
     }
 
     @Test
+    @DisplayName("should name widget types in the first browser language the clinic has text for, as the page does")
+    void shouldNameWidgetTypes_inFirstSupportedBrowserLanguage() throws Exception {
+        // The page's own text (fmt:message) tries each browser preference in turn; the widget names
+        // are built here and must follow the same choice, not fall back to the server's language
+        // because the first preference (German) has no text.
+        grantEditing();
+        request.addHeader("Accept-Language", "de-DE,fr;q=0.8");
+        request.addPreferredLocale(java.util.Locale.FRENCH);
+        request.addPreferredLocale(java.util.Locale.GERMANY);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
+        assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Dernier r\u00e9sultat");
+    }
+
+    @Test
     @DisplayName("should show the patient with some data by default, opened from Preferences")
     void shouldUseSomeData_byDefault() throws Exception {
         grantEditing();

@@ -610,6 +610,21 @@ test('photo refreshes both document views on a confirmed or ambiguous write whil
   assert.equal(registry.get('ocean').create(cs, 'w9', options), false);
 });
 
+test('the editor reads the layout format the server writes', () => {
+  // The editor refuses any other format (below), so a server version bump that skipped the editor
+  // would make every save fail; this keeps the two in step.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const java = fs.readFileSync(
+    path.join(root, 'src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayout.java'), 'utf8');
+  const editor = fs.readFileSync(path.join(root, 'src/main/webapp/js/chartspace/chartspace-editor.js'), 'utf8');
+  const server = java.match(/public static final int CURRENT_VERSION = (\d+);/);
+  const client = editor.match(/var LAYOUT_VERSION = (\d+);/);
+  assert.ok(server && client, 'both version declarations must still be found');
+  assert.equal(client[1], server[1]);
+});
+
 test('an incompatible layout response leaves the current configuration in the editor', async () => {
   const page = attach();
   page.change();

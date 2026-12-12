@@ -42,7 +42,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/** Read-only page assembly after the action has checked access and established the chart window. */
+/**
+ * Read-only page assembly after the action has checked access and established the chart window.
+ *
+ * <p>Text built here (widget names, header values, the age) uses the locale
+ * {@link LocaleUtils#resolveBundleLocale} negotiates, as the eChart header does: the first browser
+ * language the clinic has text for. {@code request.getLocale()} is only the first preference, and an
+ * unsupported one ({@code de-DE,fr}) would put these in the server's language beside the page's own
+ * French text.</p>
+ */
 @Service
 public class ChartSpaceViewModelAssembler {
 
@@ -69,7 +77,7 @@ public class ChartSpaceViewModelAssembler {
                 .filter(item -> item.kind() == ChartSpaceHeaderItem.Kind.PATIENT)
                 .map(ChartSpaceHeaderItem::id).distinct().toList();
         return headers.assemble(providerNo, patient,
-                preferences.resolve(providerNo), request.getLocale(), List.of(fields));
+                preferences.resolve(providerNo), LocaleUtils.resolveBundleLocale(request), List.of(fields));
     }
 
     /** The caller has already checked this patient and issued the widget keys for this layout. */
@@ -85,8 +93,9 @@ public class ChartSpaceViewModelAssembler {
                 ChartViewRoute.notesUrl(request.getContextPath(), number, request, context),
                 JSON.writeValueAsString(keys), LegacyNavbarCommands.blockIdsByCommandJson(),
                 security.hasPrivilege(viewer, "_edoc", "w", String.valueOf(number)));
-        var values = headers.assemble(provider, patient, display, request.getLocale(), resolved.layout().header());
-        return page(request, patient, values, layout(viewer, display, resolved, request.getLocale()), chart, null,
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        var values = headers.assemble(provider, patient, display, locale, resolved.layout().header());
+        return page(request, locale, patient, values, layout(viewer, display, resolved, locale), chart, null,
                 ocean(resolved.layout(), display));
     }
 
@@ -95,8 +104,9 @@ public class ChartSpaceViewModelAssembler {
                                         ChartSpaceLayoutService.Resolved resolved,
                                         ChartSpaceSamplePatient.Sample sample, String from) throws JsonProcessingException {
         var display = preferences.resolve(viewer.getLoggedInProviderNo());
-        return page(request, ChartSpaceSamplePatient.patient(sample),
-                ChartSpaceSamplePatient.headerValues(sample, request.getLocale()), layout(viewer, display, resolved, request.getLocale()),
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        return page(request, locale, ChartSpaceSamplePatient.patient(sample),
+                ChartSpaceSamplePatient.headerValues(sample, locale), layout(viewer, display, resolved, locale),
                 null, new ChartSpaceViewModel.Sample(sample.id(), from),
                 new ChartSpaceViewModel.Ocean(oceanConfigured(), false, false, ""));
     }
@@ -133,13 +143,13 @@ public class ChartSpaceViewModelAssembler {
                 CarlosProperties.getInstance().getProperty("ocean_host", ""));
     }
 
-    private static ChartSpaceViewModel page(HttpServletRequest request, Demographic patient,
+    private static ChartSpaceViewModel page(HttpServletRequest request, Locale locale, Demographic patient,
                                             Map<String, ChartSpaceHeaderViewModelAssembler.Value> values,
                                             ChartSpaceViewModel.Layout layout, ChartSpaceViewModel.Chart chart,
                                             ChartSpaceViewModel.Sample sample, ChartSpaceViewModel.Ocean ocean)
             throws JsonProcessingException {
         return new ChartSpaceViewModel(patient.getFullName(),
-                ChartSpaceHeaderViewModelAssembler.age(patient, request.getLocale()),
+                ChartSpaceHeaderViewModelAssembler.age(patient, locale),
                 JSON.writeValueAsString(values),
                 ChartSpaceAssetVersion.of(request.getServletContext(), BuildInfo.getInstance()),
                 layout, ocean, chart, sample);

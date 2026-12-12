@@ -54,6 +54,11 @@
   'use strict';
 
   var SAVE_DELAY_MS = 500;
+  // The layout format this editor reads (ChartSpaceLayout.CURRENT_VERSION). An answer in any other
+  // format is refused rather than shown, so raising the server's version without teaching this
+  // editor the new format fails a save instead of corrupting the screen; scripts/chartspace-editor.test.js
+  // fails the build while the two differ.
+  var LAYOUT_VERSION = 2;
   // Set just before the page reloads after adding a widget, so the editor comes back on.
   var REOPEN_KEY = 'chartspace.editing.reopen';
 
@@ -101,7 +106,7 @@
         }
         return response.json();
       }).then(function (answer) {
-        if (!answer || !answer.layout || answer.layout.version !== 2) {
+        if (!answer || !answer.layout || answer.layout.version !== LAYOUT_VERSION) {
           throw new Error('missing or unsupported layout in response');
         }
         return answer;
@@ -1551,8 +1556,9 @@
     // The whole layout (columns, boxes, widgets, sizes, header) as JSON, to copy and keep or share,
     // or to paste and use at once. Pasted text is never shown as it is: it goes to the server, which
     // checks it as it checks any save (ChartSpaceLayoutValidator.parseSubmitted), and the page then
-    // shows what the server kept (reloading when the widgets changed). A refused or unreadable text
-    // changes nothing.
+    // shows what the server kept (reloading when the widgets changed). Boxes this server lacks are
+    // left out, but a widget whose settings it cannot use (an eForm not active here) refuses the
+    // whole text, as a save would. A refused or unreadable text changes nothing.
     var textButton = doc.getElementById('cs-layout-text');
     var texter = el('dialog', 'cs-dialog cs-texter');
     texter.setAttribute('aria-labelledby', 'cs-texter-title');
