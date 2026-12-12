@@ -534,6 +534,11 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview, String amount) throws Exception {
+        return compensation(fee, units, folio, preview, amount, form -> { });
+    }
+
+    private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview, String amount,
+                                             java.util.function.Consumer<WCB> customize) throws Exception {
         Billingmaster row = claim();
         row.setBillAmount(amount);
         row.setWcbId(12);
@@ -551,6 +556,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         form.setW_problem("TEST PROBLEM");
         form.setW_clinicinfo("A".repeat(400) + "CONTINUATION");
         form.setW_wcbno("12345678");
+        customize.accept(form);
         when(masters.getWCBForm("12")).thenReturn(form);
         DemographicManager charts = mock(DemographicManager.class);
         Demographic worker = new Demographic();
@@ -561,6 +567,31 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         when(charts.getDemographic(org.mockito.ArgumentMatchers.any(LoggedInInfo.class),
                 org.mockito.ArgumentMatchers.anyString())).thenReturn(worker);
         return submissionFor("WCB", charts, preview, row);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"report", "problem", "clinical"})
+    void shouldLinkTheIncompleteWorkSafeReport_withoutSendingPartialNotes(String missing) throws Exception {
+        java.util.function.Consumer<WCB> incomplete = switch (missing) {
+            case "report" -> form -> form.setW_reporttype(null);
+            case "problem" -> form -> form.setW_problem(null);
+            case "clinical" -> form -> form.setW_clinicinfo(null);
+            default -> throw new AssertionError(missing);
+        };
+        var preview = compensation("19937", "1", 123, true, "23.00", incomplete);
+        assertThat(preview.getHtmlFile()).contains("billingTeleplanCorrectionWCB?billing_no=0000123", "Incomplete WCB report");
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getNumClaims()).isZero();
+        assertThat(preview.getBigTotal()).isZero();
+        assertThatThrownBy(() -> compensation("19937", "1", 123, false, "23.00", incomplete))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Incomplete WCB report");
+    }
+
+    @Test
+    void shouldKeepTheExistingPlaceholder_whenPriorProblemsWereExplicitlyLeftEmpty() throws Exception {
+        var batch = compensation("19937", "1", 123, false, "23.00", form -> form.setW_problem(""));
+        assertThat(batch.getMspFile()).contains("Intentionally left blank");
+        assertThat(batch.getNumClaims()).isOne();
     }
 
     @Test

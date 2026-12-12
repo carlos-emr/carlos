@@ -13,7 +13,7 @@
  * Asserted:
  *   - Select Forms adds BC-WCB, and the chart's Forms menu offers it;
  *   - Chart ▸ Forms ▸ BC-WCB opens a new WCB form for the patient;
- *   - the simulation lists the owned WCB claim, and its invoice link opens that claim's correction page;
+ *   - the simulation flags an incomplete report, then lists the completed claim and opens its correction page;
  *   - Settle Bill on the correction page comes back to it, and the claim is settled (status S, one history row);
  *   - LAST: Select Forms removes BC-WCB again, preserving the original visible menu and its relative order
  *     (Select Forms renumbers the shown forms 1..n, #4952, so the stored numbers themselves can change).
@@ -124,6 +124,9 @@ async function preflight({ sql, provider }) {
   const columns = sql.value(`SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='provider'`).split(',');
   const overrides = { provider_no: q(providerNo), ohip_no: q(ohipNo), billing_no: q(payeeNo),
+    // The copied college registration can refer to a type absent from this installation's lookup list.
+    // The synthetic physician only needs a billing and payee number for this workflow.
+    practitionerNo: 'NULL', practitionerNoType: 'NULL',
     last_name: q(marker), first_name: "'Billing'", status: "'1'" };
   // A backstop for a run that dies before its cleanup registers; the cleanup removes the row and asserts it gone.
   process.once('exit', () => {
@@ -274,14 +277,30 @@ async function runScenario(s) {
     const sim = await s.context.newPage();
     await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
     await h.assertNotErrorPage(sim, 'billing simulation form');
-    await sim.locator('select[name="providers"]').selectOption(physician.ohipNo);
-    await Promise.all([
-      sim.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
-      sim.locator('input[type="submit"][value="Create Report"]').click(),
-    ]);
-    await h.assertNotErrorPage(sim, 'billing simulation report');
-    const link = sim.locator('a[onclick*="billingTeleplanCorrectionWCB"]').filter({ hasText: claim.billingNo }).first();
-    h.assert(await link.count() === 1, 'The simulation report does not list the owned WCB claim');
+    async function preview() {
+      await sim.locator('select[name="providers"]').selectOption(physician.ohipNo);
+      await Promise.all([
+        sim.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+        sim.locator('input[type="submit"][value="Create Report"]').click(),
+      ]);
+      await h.assertNotErrorPage(sim, 'billing simulation report');
+      const link = sim.locator('a[onclick*="billingTeleplanCorrectionWCB"]').filter({ hasText: claim.billingNo });
+      h.assert(await link.count() === 1, 'The preview needs one correction link for the owned WCB invoice');
+      h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`) === 'O',
+        'Preview changed the WCB claim status');
+      return link;
+    }
+
+    const incomplete = await preview();
+    h.assert((await incomplete.innerText()).includes('Incomplete WCB report')
+      && (await incomplete.getAttribute('onclick')).includes(`billing_no=${claim.billingmasterNo.padStart(7, '0')}`),
+    'An incomplete WorkSafeBC report must identify the claim to correct');
+    sql.execute(`UPDATE wcb SET w_problem='', w_clinicinfo='Synthetic clinical information', formNeeded=1,
+        w_estimatedate=CURDATE(), w_workdate=CURDATE() WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
+    const link = await preview();
+    h.assert(!(await link.innerText()).includes('Incomplete WCB report')
+      && (await link.locator('xpath=ancestor::tr[1]').innerText()).includes(WCB_FEE_ITEM),
+    'The completed report should show the WorkSafeBC service');
     correction = await s.popup(sim, link, 'wcb-correction');
     await correction.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(correction, 'WCB correction page');

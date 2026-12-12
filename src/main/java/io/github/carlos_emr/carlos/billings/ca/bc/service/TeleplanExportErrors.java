@@ -13,9 +13,12 @@ import java.util.Map;
 public final class TeleplanExportErrors {
     public record Failure(int status, String message) { }
     private static final String GENERIC = "Teleplan export failed. Review the activity list before retrying.";
+    public static final String INCOMPLETE_WCB_REPORT =
+            "Incomplete WCB report. Check the report type, prior problems and clinical information.";
     static final String SEQUENCE_REQUIRED = "Previous claims exist. Use Get Teleplan Sequence # in Manage Teleplan before generating a batch.";
     private static final Map<String, Failure> MESSAGES = Map.ofEntries(
             entry(SEQUENCE_REQUIRED, 409),
+            entry(INCOMPLETE_WCB_REPORT, 400),
             entry("No eligible claims in the selected Teleplan batch", 400),
             entry("A valid Teleplan claim amount is required", 400),
             entry("A valid Teleplan billing unit is required", 400),
