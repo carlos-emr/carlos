@@ -116,7 +116,9 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
                 verified(controlledConnectionFactory().createConnection()), cdsAdmissionState.get());
     }
 
-    private Connection cdsAdmission(Connection connection) {
+    /** Verify the physical session before admission can wrap it or any caller can use it. */
+    private Connection cdsAdmission(Connection connection) throws SQLException {
+        connection = verified(connection);
         var state = cdsAdmissionState.get();
         if (state!=null) return io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(connection, state);
         return cdsMetadataGuardReady
@@ -333,7 +335,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
 
     public Connection getConnection() throws SQLException {
         try {
-            return trackConnection(cdsAdmission(verified(super.getConnection())));
+            return trackConnection(cdsAdmission(super.getConnection()));
         } catch (RuntimeException e) {
             logger.error("Error:", e);
             logDebugMapToError();
@@ -343,7 +345,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
 
     public Connection getConnection(String username, String password) throws SQLException {
         try {
-            return trackConnection(cdsAdmission(verified(super.getConnection(username, password))));
+            return trackConnection(cdsAdmission(super.getConnection(username, password)));
         } catch (RuntimeException e) {
             logger.error("Error:", e);
             logDebugMapToError();
