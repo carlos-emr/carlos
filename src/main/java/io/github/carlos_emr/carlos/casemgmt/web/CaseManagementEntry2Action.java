@@ -2421,8 +2421,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
         if (session.getAttribute("userrole") == null) return "expired";
-        String noteTxt = StringUtils.trimToNull(request.getParameter("noteTxt"));
-        if (noteTxt == null) return null;
+        // An issue-only revision must retain the note's indentation and final signature newline.
+        String noteTxt = request.getParameter("noteTxt");
+        if (StringUtils.isBlank(noteTxt)) return null;
         String demo = getDemographicNo(request);
 
         Date dateObserve;
