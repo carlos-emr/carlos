@@ -54,6 +54,22 @@ class CdsLaboratoryReadServiceUnitTest {
     }
 
     @Test
+    void shouldCheckTheRequestedChart_beforeLookingUpItsLaboratoryDatesOrRestrictions() {
+        var security = mock(SecurityInfoManager.class);
+        var results = mock(CdsLaboratoryResultDao.class);
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInSecurity()).thenReturn(mock(Security.class));
+        when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "43")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(actor, "_lab_sensitive", "r", "43")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+
+        var service = new CdsLaboratoryReadService(security, results);
+        assertThatThrownBy(() -> service.requireSourceFieldsReadable(actor, 43))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(results);
+    }
+
+    @Test
     void shouldRefuseUnauthenticatedRead_beforeLookingUpSourceRestrictions() {
         var security = mock(SecurityInfoManager.class);
         var results = mock(CdsLaboratoryResultDao.class);

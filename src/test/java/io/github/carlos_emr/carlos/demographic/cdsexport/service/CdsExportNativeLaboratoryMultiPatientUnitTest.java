@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeHistoryMapperUnitTest.render;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,6 +29,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportNativeFieldKeyDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto;
@@ -38,11 +40,15 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLaboratoryImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsNativePreparationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
+import io.github.carlos_emr.carlos.temporal.ClinicalMoment;
+import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -50,6 +56,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -100,6 +107,11 @@ class CdsExportNativeLaboratoryMultiPatientUnitTest {
      */
     private static CdsExportLaboratoryOccurrenceService.NativeSource source(
             String text, CdsExportNativeLaboratoryParser.Chart chart) throws Exception {
+        return source(text, chart, "PATHL7");
+    }
+
+    private static CdsExportLaboratoryOccurrenceService.NativeSource source(
+            String text, CdsExportNativeLaboratoryParser.Chart chart, String type) throws Exception {
         var message =
                 row(
                         Plan.LABORATORY_MESSAGES,
@@ -111,7 +123,7 @@ class CdsExportNativeLaboratoryMultiPatientUnitTest {
                                 Base64.getEncoder()
                                         .encodeToString(text.getBytes(StandardCharsets.UTF_8)),
                                 "type",
-                                "PATHL7",
+                                type,
                                 "created",
                                 "2026-07-10 12:31:00"));
         var information =
@@ -193,6 +205,82 @@ class CdsExportNativeLaboratoryMultiPatientUnitTest {
                 .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow();
+    }
+
+    @Test
+    void shouldKeepTheTwoTorontoOffsetsAndOrderFallback_whenExportingACapturedGroup()
+            throws Exception {
+        String group = FIRST.substring(0, FIRST.indexOf("OBR"))
+                + "OBR|1||ACC-A|NA^Sodium panel^L||202511010815|20251101235000-0400\r"
+                + "OBX|1|NM|NA^Sodium^L||140|mmol/L||N|||F|||20251102013000-0400\r"
+                + "OBX|2|NM|NA^Sodium^L||141|mmol/L||N|||F|||20251102013000-0500\r"
+                + "OBX|3|NM|NA^Sodium^L||142|mmol/L||N|||F|||20251131\r";
+        String batch = HEADER + group + SECOND;
+        var first = EpsilonEnvelope.parse(batch.getBytes(StandardCharsets.UTF_8)).fragments().getFirst();
+        var observed = first.results().stream()
+                .map(row -> row.clock().interpret(Optional.of(TORONTO))).toList();
+        assertThat(observed).extracting(ClinicalMoment::resolvedInstant).containsExactly(
+                Optional.of(Instant.parse("2025-11-02T05:30:00Z")),
+                Optional.of(Instant.parse("2025-11-02T06:30:00Z")),
+                Optional.empty());
+        assertThat(observed.getLast().status()).isEqualTo(ClinicalMoment.Status.INVALID);
+
+        var mapper = new CdsExportNativeLaboratoryMapper();
+        var original = mapper.map(source(batch, ALICE, "EPSILON"), TORONTO);
+        var captured = source(first.body(), ALICE, "EPSILON");
+        var values = mapper.map(captured, TORONTO);
+        assertThat(values).hasSize(3).isEqualTo(original);
+        assertThat(values).extracting(value -> value.dates().get("CollectionDateTime").lexical())
+                .containsExactly("2025-11-02T01:30:00-04:00", "2025-11-02T01:30:00-05:00",
+                        "2025-11-01T23:50:00-04:00");
+        assertThat(values.getLast().text().get("TestResultsInformationReportedByTheLab"))
+                .contains("Collection time sent by the laboratory: 20251131");
+        assertThat(supporting(captured).has("collection")).isFalse();
+        for (int i = 0; i < values.size(); i++) {
+            var before = original.get(i);
+            var after = values.get(i);
+            assertThat(after.dates().get("LabRequisitionDateTime"))
+                    .isEqualTo(new CdsExportDateDto(CdsExportDateDto.Precision.DATE, "2025-11-01"));
+            assertThat(render(CdsCategory.LABORATORY_RESULTS, xml -> mapper.write(after, xml)))
+                    .isEqualTo(render(CdsCategory.LABORATORY_RESULTS, xml -> mapper.write(before, xml)));
+        }
+    }
+
+    @Test
+    void shouldKeepTheReceiptFallbackOutOfTheObservation_whenTheSecondPatientIsRestricted()
+            throws Exception {
+        String header = HEADER.replace("20260710123000-0400", "");
+        String group = SECOND.substring(0, SECOND.indexOf("OBR"))
+                + "OBR|1||ACC-B|K^Potassium panel^L||||||||||202607082331\r"
+                + "OBX|1|NM|2823-3^Potassium^LN||4.1|mmol/L|3.5-5.0|N|||F||BLOCKED|\r";
+        String batch = header + FIRST + group;
+        var groups = EpsilonEnvelope.parse(batch.getBytes(StandardCharsets.UTF_8)).fragments();
+        assertThat(groups).extracting(EpsilonEnvelope.Fragment::restricted).containsExactly(true, true);
+        var second = groups.getLast();
+        assertThat(second.results().getFirst().clock().interpret(Optional.of(TORONTO)).status())
+                .isEqualTo(ClinicalMoment.Status.EMPTY);
+        assertThat(second.clocks()).filteredOn(clock -> clock.role() == EpsilonEnvelope.Role.RECEIPT)
+                .extracting(EpsilonEnvelope.Clock::raw).containsExactly("202607082331");
+        // The clinical EPSILON handler alone cannot establish disclosure permission.
+        assertThat(EpsilonHandler.checkedParser(second).isTestResultBlocked(0, 0)).isFalse();
+
+        var source = source(batch, BEA, "EPSILON");
+        var mapper = new CdsExportNativeLaboratoryMapper();
+        var values = mapper.map(source, TORONTO);
+        assertThat(values).hasSize(1);
+        var value = values.getFirst();
+        assertThat(value.blocked()).isTrue();
+        assertThat(value.dates()).containsOnly(Map.entry("CollectionDateTime",
+                new CdsExportDateDto(CdsExportDateDto.Precision.DATE, "2026-07-10")));
+        assertThat(new String(render(CdsCategory.LABORATORY_RESULTS, xml -> mapper.write(value, xml)),
+                StandardCharsets.UTF_8)).contains("BlockedTestResult>Y<").doesNotContain("2026-07-09");
+        var record = supporting(source);
+        assertThat(carriedMessage(record)).isEqualTo(header + group);
+        assertThat(informationRow(record).has("obr_date")).isFalse();
+        var fallback = record.path("collection");
+        assertThat(fallback.path("rule").asText()).isEqualTo("CHART_REPORT_DATE_WITHOUT_SENT_COLLECTION_TIME");
+        assertThat(fallback.path("source").asText()).isEqualTo("hl7TextMessage.created");
+        assertThat(fallback.path("observations").toString()).isEqualTo("[\"1:1:0\"]");
     }
 
     @Test

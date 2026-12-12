@@ -28,10 +28,16 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLaboratoryResult;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsTemporal;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsLaboratoryNativeDto;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CdsLaboratoryMessageParser;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -231,18 +237,6 @@ class CdsLaboratoryImportServiceUnitTest {
     void shouldPreserveUnclassifiedStatusAcrossSourceNativeAndInbox_withoutUnicodeCasePromotion(
             String status) throws Exception {
         var fields = new CdsFieldParser();
-        var preparation = org.mockito.Mockito.mock(CdsNativePreparationService.class);
-        var service =
-                new CdsLaboratoryImportService(
-                        fields,
-                        new CdsClinicalNormalizationService(fields),
-                        preparation,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
         var source =
                 CdsClinicalFixture.record(
                         directory,
@@ -256,17 +250,7 @@ class CdsLaboratoryImportServiceUnitTest {
                                 "N"));
         byte[] originalFields = java.nio.file.Files.readAllBytes(source.fieldsFile());
         byte[] originalValues = java.nio.file.Files.readAllBytes(source.valuesFile());
-        service.prepare("run", 1L, "unit", source, null, null, null);
-        var capture = org.mockito.ArgumentCaptor.forClass(Object.class);
-        org.mockito.Mockito.verify(preparation)
-                .store(
-                        org.mockito.ArgumentMatchers.eq("run"),
-                        org.mockito.ArgumentMatchers.eq(1L),
-                        org.mockito.ArgumentMatchers.eq("unit"),
-                        org.mockito.ArgumentMatchers.eq(source.effectiveSha256()),
-                        org.mockito.ArgumentMatchers.isNull(),
-                        capture.capture());
-        var prepared = (CdsLaboratoryNativeDto) capture.getValue();
+        var prepared = prepare(source);
         assertThat(prepared.values()).containsEntry("TestResultStatus", status);
         var stored = write(prepared.values(), prepared.collection(), prepared.requisition());
         var typed =
@@ -472,6 +456,61 @@ class CdsLaboratoryImportServiceUnitTest {
         assertThat(parser.getOBXReferenceRange(0, 0)).isEqualTo("High: 5");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"N", "Y"})
+    void shouldRetainBothDateChoices_andMirrorOnlyAnUnrestrictedCollection(String blocked)
+            throws Exception {
+        String collected = "2025-11-02T01:30:00.125000-05:00";
+        var record =
+                CdsClinicalFixture.record(
+                        directory,
+                        "LaboratoryResults",
+                        Map.of(
+                                "LaboratoryName", "Synthetic lab",
+                                "LabTestCode", "1234",
+                                "CollectionDateTime/FullDateTime", collected,
+                                "LabRequisitionDateTime/YearMonth", "2025-10",
+                                "BlockedTestResult", blocked));
+        var prepared = prepare(record);
+        var stored = write(prepared.values(), prepared.collection(), prepared.requisition());
+        var result = stored.stream().filter(CdsLaboratoryResult.class::isInstance)
+                .map(CdsLaboratoryResult.class::cast).findFirst().orElseThrow();
+        assertThat(result.getCollectionDate()).isEqualTo(collected);
+        assertThat(result.getCollectionPrecision()).isEqualTo("OFFSET_DATE_TIME");
+        assertThat(result.getRequisitionDate()).isEqualTo("2025-10");
+        assertThat(result.getRequisitionPrecision()).isEqualTo("MONTH");
+        assertThat(result.getDemographicNo()).isEqualTo(999999);
+        assertThat(result.getSourceBlocked()).isEqualTo(blocked);
+        if (blocked.equals("Y")) {
+            assertThat(stored).containsExactly(result);
+            assertThat(result.getNativeLabNo()).isNull();
+            return;
+        }
+
+        assertThat(stored).hasSize(4);
+        var message = stored.stream().filter(Hl7TextMessage.class::isInstance)
+                .map(Hl7TextMessage.class::cast).findFirst().orElseThrow();
+        var info = stored.stream().filter(Hl7TextInfo.class::isInstance)
+                .map(Hl7TextInfo.class::cast).findFirst().orElseThrow();
+        var route = stored.stream().filter(PatientLabRouting.class::isInstance)
+                .map(PatientLabRouting.class::cast).findFirst().orElseThrow();
+        assertThat(message.getType()).isEqualTo("CARLOS-CDS");
+        assertThat(result.getNativeLabNo()).isEqualTo(message.getId());
+        assertThat(info.getLabNumber()).isEqualTo(message.getId());
+        assertThat(info.getObrDate()).isEqualTo("2025-11-02");
+        assertThat(route.getLabNo()).isEqualTo(message.getId());
+        assertThat(route.getLabType()).isEqualTo("HL7");
+        assertThat(route.getDemographicNo()).isEqualTo(result.getDemographicNo());
+
+        // Read the bytes handed to the DAO. Rebuilding from the original DTO would hide a swap.
+        String body = new String(Base64.getDecoder().decode(message.getBase64EncodedeMessage()),
+                StandardCharsets.UTF_8);
+        var parser = new CdsLaboratoryMessageParser();
+        parser.init(body);
+        assertThat(parser.getTimeStamp(0, 0)).isEqualTo("2025-11-02 01:30:00.125000-05:00");
+        assertThat(body.split("\r")[3].split("[|]", -1)[14]).isEqualTo("20251102013000.125000-0500");
+    }
+
     @Test
     void shouldKeepRestrictedResultsOutOfLegacyMirrors_whenSourceIsBlocked() throws Exception {
         var stored =
@@ -488,6 +527,33 @@ class CdsLaboratoryImportServiceUnitTest {
         assertThat(stored).hasSize(1);
         assertThat(stored.getFirst()).isInstanceOf(CdsLaboratoryResult.class);
         assertThat(((CdsLaboratoryResult) stored.getFirst()).getNativeLabNo()).isNull();
+    }
+
+    private static CdsLaboratoryNativeDto prepare(CdsRecordDto source) throws Exception {
+        var fields = new CdsFieldParser();
+        var preparation = org.mockito.Mockito.mock(CdsNativePreparationService.class);
+        var service =
+                new CdsLaboratoryImportService(
+                        fields,
+                        new CdsClinicalNormalizationService(fields),
+                        preparation,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+        service.prepare("run", 1L, "unit", source, null, null, null);
+        var capture = org.mockito.ArgumentCaptor.forClass(Object.class);
+        org.mockito.Mockito.verify(preparation)
+                .store(
+                        org.mockito.ArgumentMatchers.eq("run"),
+                        org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.eq("unit"),
+                        org.mockito.ArgumentMatchers.eq(source.effectiveSha256()),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        capture.capture());
+        return (CdsLaboratoryNativeDto) capture.getValue();
     }
 
     private java.util.List<Object> write(

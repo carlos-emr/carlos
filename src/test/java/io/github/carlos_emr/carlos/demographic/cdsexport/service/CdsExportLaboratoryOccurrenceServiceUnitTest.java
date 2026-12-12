@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsTemporal;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportRetainedIndexDto;
 import java.util.*;
 import org.junit.jupiter.api.*;
 
@@ -89,6 +90,28 @@ class CdsExportLaboratoryOccurrenceServiceUnitTest {
     @Test
     void shouldBindTheWholeStructuredResultMessageMetadataAndRouting_asOneOccurrence() {
         assertThatCode(this::ownership).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldExcludeTheGeneratedMirror_onlyWhenItsImportAndStructuredLinkAgree() throws Exception {
+        change("hl7TextMessage:91", "type", "CARLOS-CDS");
+        var imported = new CdsExportRetainedIndexDto(
+                ID, 0, 0, Map.of(), Set.of(ID),
+                Map.of(ID, List.of(
+                        new CdsExportRetainedIndexDto.Reference("cds_laboratory_result", ID, ID),
+                        new CdsExportRetainedIndexDto.Reference("hl7TextMessage", "91", ID))),
+                Map.of());
+        var absent = new CdsExportRetainedIndexDto(ID, 0, 0, Map.of(), Set.of(), Map.of(), Map.of());
+        CdsExportNativeLaboratoryParser.Charts chart = () -> CdsExportNativeLaboratoryParser.Chart.UNKNOWN;
+        assertThat(CdsExportLaboratoryOccurrenceService.nativeSources(
+                27, current, imported, chart, () -> {})).isEmpty();
+
+        // Neither a missing receipt nor a lost structured result makes a mirror a native report.
+        assertThatThrownBy(() -> CdsExportLaboratoryOccurrenceService.nativeSources(
+                27, current, absent, chart, () -> {})).hasMessage("CDS_EXPORT_UNMAPPED_DATA");
+        current.remove("cds_laboratory_result:" + ID);
+        assertThatThrownBy(() -> CdsExportLaboratoryOccurrenceService.nativeSources(
+                27, current, imported, chart, () -> {})).hasMessage("CDS_EXPORT_UNMAPPED_DATA");
     }
 
     @Test
