@@ -34,6 +34,7 @@ public class FaxProviderException extends Exception {
     private static final long serialVersionUID = 1L;
 
     private final boolean transientError;
+    private final boolean unconfirmedSend;
     /** HTTP status of the provider response that caused this failure, or 0 when not HTTP-related. */
     private final int httpStatus;
 
@@ -42,6 +43,7 @@ public class FaxProviderException extends Exception {
      */
     public FaxProviderException(String message) {
         super(message);
+        this.unconfirmedSend = false;
         this.transientError = false;
         this.httpStatus = 0;
     }
@@ -55,6 +57,7 @@ public class FaxProviderException extends Exception {
      */
     public FaxProviderException(String message, int httpStatus) {
         super(message);
+        this.unconfirmedSend = false;
         this.transientError = false;
         this.httpStatus = httpStatus;
     }
@@ -64,6 +67,7 @@ public class FaxProviderException extends Exception {
      */
     public FaxProviderException(String message, Throwable cause) {
         super(message, cause);
+        this.unconfirmedSend = false;
         this.transientError = false;
         this.httpStatus = 0;
     }
@@ -76,7 +80,17 @@ public class FaxProviderException extends Exception {
      * @param transientError boolean true if this is a transient network error that may succeed on retry
      */
     public FaxProviderException(String message, Throwable cause, boolean transientError) {
+        this(message, cause, transientError, false);
+    }
+
+    /** The provider answered a send request, but its reply does not establish an outcome. */
+    public static FaxProviderException unconfirmedSend(String message, Throwable cause) {
+        return new FaxProviderException(message, cause, false, true);
+    }
+
+    private FaxProviderException(String message, Throwable cause, boolean transientError, boolean unconfirmedSend) {
         super(message, cause);
+        this.unconfirmedSend = unconfirmedSend;
         this.transientError = transientError;
         this.httpStatus = 0;
     }
@@ -92,6 +106,7 @@ public class FaxProviderException extends Exception {
      */
     public FaxProviderException(String message, Throwable cause, int httpStatus) {
         super(message, cause);
+        this.unconfirmedSend = false;
         this.transientError = false;
         this.httpStatus = httpStatus;
     }
@@ -118,15 +133,15 @@ public class FaxProviderException extends Exception {
 
     /**
      * Returns whether the provider may already have acted on the request: it was sent, and the
-     * provider's answer did not arrive within the response timeout.
+     * provider's answer was incomplete, unreadable or timed out.
      *
      * <p>A send that ends this way may have been queued. It must not be retried automatically,
      * since a retry could fax the same document again; a person checks and resends it.</p>
      *
-     * @return boolean true if this failure is a response timeout rather than a failure to connect
+     * @return boolean true if the send might have succeeded
      */
     public boolean isOutcomeUnknown() {
-        return isResponseTimeoutCause(this);
+        return unconfirmedSend || isResponseTimeoutCause(this);
     }
 
     /**

@@ -58,6 +58,16 @@ import java.nio.file.Paths;
 @DisplayName("MiddlewareFaxProviderClient Validation Tests")
 class MiddlewareFaxProviderClientValidationTest extends CarlosUnitTestBase {
 
+    @Test
+    void shouldRequireDeliveryVerification_whenAcceptedSendReplyIsMissingOrMalformed() {
+        assertThatThrownBy(() -> MiddlewareFaxProviderClient.readSendResponse(null))
+                .isInstanceOfSatisfying(FaxProviderException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+        var malformed = new org.apache.hc.core5.http.io.entity.StringEntity("<faxJob>");
+        assertThatThrownBy(() -> MiddlewareFaxProviderClient.readSendResponse(malformed))
+                .isInstanceOfSatisfying(FaxProviderException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+
     private MiddlewareFaxProviderClient client;
     private Method validateMiddlewareConfigMethod;
 

@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -122,7 +125,9 @@ class FaxSenderTest extends CarlosUnitTestBase {
      * Creates an active FaxConfig with a fax number and sender email.
      */
     private FaxConfig createActiveFaxConfig(String faxNumber) {
-        FaxConfig config = new FaxConfig();
+        FaxConfig config = spy(new FaxConfig());
+        doReturn("test-fax").when(config).getFaxPasswd();
+        doReturn("test-site").when(config).getPasswd();
         config.setActive(true);
         config.setFaxNumber(faxNumber);
         config.setSiteUser("testuser");
@@ -350,18 +355,21 @@ class FaxSenderTest extends CarlosUnitTestBase {
             FaxJob unreadable = createWaitingFaxJob(11, "first.pdf");
             FaxJob missing = createWaitingFaxJob(12, "second.pdf");
             FaxJob incomplete = createWaitingFaxJob(13, "third.pdf");
+            FaxJob wrapped = createWaitingFaxJob(15, "wrapped.pdf");
             FaxJob accepted = createWaitingFaxJob(14, "fourth.pdf");
             FaxJob sent = new FaxJob();
             sent.setStatus(FaxJob.STATUS.SENT);
             sent.setJobId(456L);
             FaxClientLog clientLog = createFaxClientLog(11);
             when(faxConfigDao.findAll(null, null)).thenReturn(List.of(config));
-            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, accepted));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, wrapped, accepted));
             when(faxClientLogDao.findClientLogbyFaxId(11)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
             when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class)))
                     .thenThrow(new IllegalArgumentException("unreadable provider reply"))
-                    .thenReturn(null, new FaxJob(), sent);
+                    .thenReturn(null, new FaxJob())
+                    .thenThrow(FaxProviderException.unconfirmedSend("empty reply", null))
+                    .thenReturn(sent);
 
             faxSender.send();
 
@@ -371,6 +379,9 @@ class FaxSenderTest extends CarlosUnitTestBase {
                 verify(faxJobDao).merge(job);
             }
             assertThat(clientLog.getResult()).isEqualTo("UNKNOWN");
+            assertThat(wrapped.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(wrapped.getStatusString()).contains("check whether it was received");
+            verify(faxJobDao).merge(wrapped);
             assertThat(accepted.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
         }
 
@@ -525,9 +536,6 @@ class FaxSenderTest extends CarlosUnitTestBase {
      * encryption key rotation or data corruption, the affected account should be skipped
      * with a clear log message, and remaining accounts should continue processing.</p>
      *
-     * <p>Note: In FaxSender.send(), getReadyToSendFaxes() is called before getClient(),
-     * so the IllegalStateException occurs inside the per-fax loop when getClient() is called.
-     * It bubbles up to the outer catch block since the inner catches don't handle it.</p>
      */
     @Nested
     @DisplayName("Credential Decryption Failure Isolation")
@@ -537,11 +545,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should skip account and continue with next when IllegalStateException occurs")
         void shouldSkipAccountAndContinue_whenIllegalStateExceptionOccurs() throws Exception {
-            // Given: Two accounts - first throws IllegalStateException during getClient (credential decrypt)
             FaxConfig badConfig = createActiveFaxConfig("5550001111");
             FaxConfig goodConfig = createActiveFaxConfig("5550002222");
 
-            // Need a fax job for the bad config so the inner loop runs and hits getClient()
+            badConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
+            doThrow(new IllegalStateException("Cannot decrypt")).when(badConfig).getFaxPasswd();
             FaxJob badJob = createWaitingFaxJob(19, "bad_fax.pdf");
             FaxJob goodJob = createWaitingFaxJob(20, "good_fax.pdf");
             FaxClientLog goodLog = createFaxClientLog(20);
@@ -551,15 +559,9 @@ class FaxSenderTest extends CarlosUnitTestBase {
             sentResponse.setJobId(999L);
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Arrays.asList(badConfig, goodConfig));
-            // First account: has faxes queued but getClient() will fail on credential decrypt
-            when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(Collections.singletonList(badJob));
-            when(faxProviderClientFactory.getClient(any())).thenAnswer(invocation -> {
-                FaxConfig config = invocation.getArgument(0);
-                if ("5550001111".equals(config.getFaxNumber())) {
-                    throw new IllegalStateException("Failed to decrypt faxPasswd");
-                }
-                return faxProviderClient;
-            });
+            FaxJob another = createWaitingFaxJob(21, "other.pdf");
+            when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(List.of(badJob, another));
+            when(faxProviderClientFactory.getClient(goodConfig)).thenReturn(faxProviderClient);
             // Second account: normal processing
             when(faxJobDao.getReadyToSendFaxes("5550002222")).thenReturn(Collections.singletonList(goodJob));
             when(faxClientLogDao.findClientLogbyFaxId(20)).thenReturn(goodLog);
@@ -568,6 +570,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // When
             faxSender.send();
 
+            verify(faxJobDao, never()).claimForSending(org.mockito.ArgumentMatchers.anyInt(), eq("5550001111"));
             // Then: Second account processed normally despite first failing
             assertThat(goodJob.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
             assertThat(goodJob.getJobId()).isEqualTo(999L);
@@ -583,14 +586,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(badConfig));
             when(faxJobDao.getReadyToSendFaxes("5550001111")).thenReturn(Collections.singletonList(badJob));
-            when(faxProviderClientFactory.getClient(any()))
-                    .thenThrow(new IllegalStateException("Failed to decrypt faxPasswd"));
+            doThrow(new IllegalStateException("Cannot decrypt")).when(badConfig).getPasswd();
 
-            // When/Then: Should not throw - exception is caught and logged
             faxSender.send();
 
-            // Verify the fax jobs were queried (happens before getClient) but no fax was merged
-            // (IllegalStateException prevents the finally block from running for that fax)
+            verify(faxJobDao, never()).claimForSending(19, "5550001111");
             verify(faxJobDao).getReadyToSendFaxes("5550001111");
         }
     }

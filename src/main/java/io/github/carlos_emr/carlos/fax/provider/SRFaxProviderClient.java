@@ -182,6 +182,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
             params.add(new BasicNameValuePair("sToFaxNumber", toDialableNumber(faxJob.getDestination())));
             params.add(new BasicNameValuePair("sFileName_1", faxJob.getFile_name()));
             JsonNode root = postDocument(getSrfaxApiUrl(), params, filePath, faxJob.getDocument());
+            if (root == null || textAt(root, "Status") == null) {
+                throw FaxProviderException.unconfirmedSend("SRFax queue response missing Status", null);
+            }
             ensureSuccess(root, "Failed to queue fax with SRFax");
 
             // SRFax returns the FaxDetailsID directly as a flat string in the Result field.
@@ -190,20 +193,12 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
             FaxJob result = new FaxJob();
             if (jobId == null || jobId.trim().isEmpty()) {
-                throw new FaxProviderException(
-                        "SRFax accepted the fax but returned no job id - job cannot be tracked; marking as error for manual resend");
+                throw FaxProviderException.unconfirmedSend("SRFax accepted the fax but returned no job id", null);
             }
             try {
                 result.setJobId(Long.parseLong(jobId.trim()));
             } catch (NumberFormatException e) {
-                // Without a numeric FaxDetailsID the job can neither be status-polled
-                // (getInprogressFaxesByJobId requires jobId) nor auto-resent (getReadyToSendFaxes
-                // requires jobId IS NULL with WAITING). Fail non-transient so the sender marks the
-                // job ERROR and it surfaces in Manage Faxes for a deliberate manual resend; an
-                // automatic retry could transmit the same PHI twice if SRFax did queue the fax.
-                throw new FaxProviderException(
-                        "SRFax accepted the fax but returned a non-numeric job id: " + jobId
-                                + " - marking as error for manual resend");
+                throw FaxProviderException.unconfirmedSend("SRFax accepted the fax but returned a non-numeric job id", e);
             }
 
             result.setStatus(FaxJob.STATUS.SENT);
@@ -643,7 +638,13 @@ public class SRFaxProviderClient implements FaxProviderClient {
                 + "&sFileContent_1=";
         HttpEntity request = new FaxDocumentEntity(prefix, "",
                 org.apache.hc.core5.http.ContentType.APPLICATION_FORM_URLENCODED, file, legacyDocument, true);
-        return execute(endpoint, request, this::readMetadata);
+        return execute(endpoint, request, entity -> {
+            try {
+                return readMetadata(entity);
+            } catch (IOException e) {
+                throw FaxProviderException.unconfirmedSend("SRFax queue response could not be read", e);
+            }
+        });
     }
 
     protected FaxDownload downloadDocument(String endpoint, List<NameValuePair> params) throws FaxProviderException {
@@ -699,6 +700,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
                 HttpEntity entity = response.getEntity();
                 if (entity == null) {
+                    if (request instanceof FaxDocumentEntity) {
+                        throw FaxProviderException.unconfirmedSend("SRFax queue response was empty", null);
+                    }
                     throw new FaxProviderException("SRFax API returned null response entity");
                 }
 

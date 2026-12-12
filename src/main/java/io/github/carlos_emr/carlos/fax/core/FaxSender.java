@@ -155,6 +155,17 @@ public class FaxSender {
                 List<FaxJob> faxJobList = faxJobDao.getReadyToSendFaxes(faxConfig.getFaxNumber());
                 log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getSiteUser());
 
+                if (faxJobList.isEmpty()) continue;
+                // Both providers decrypt the fax password. Middleware also uses the site
+                // password. A configuration failure precedes any handoff, so leave the
+                // entire account queued until the credentials have been repaired.
+                if (org.apache.commons.lang3.StringUtils.isBlank(faxConfig.getFaxPasswd())
+                        || (faxConfig.getProviderType() == FaxConfig.ProviderType.MIDDLEWARE
+                        && org.apache.commons.lang3.StringUtils.isBlank(faxConfig.getPasswd()))) {
+                    log.error("Missing fax credentials for account {} - skipping account", faxConfig.getId());
+                    continue;
+                }
+                FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                 for (FaxJob candidate : faxJobList) {
                     FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(candidate.getId());
                     FaxJob faxJob = faxJobDao.claimForSending(candidate.getId(), faxConfig.getFaxNumber());
@@ -166,7 +177,6 @@ public class FaxSender {
                         Path filePath = resolveFilePath(faxJob.getFile_name(), documentDir);
                         log.debug("Sending fax id {} via {}", faxJob.getId(), faxConfig.getProviderType());
 
-                        FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                         // Once dispatch starts, even an unchecked response parsing failure
                         // can follow a successful transmission. Keep the claim in that case.
                         faxStatus = STATUS.UNKNOWN;
@@ -220,6 +230,8 @@ public class FaxSender {
                         }
                     }
                 }
+            } catch (FaxProviderException e) {
+                log.error("Cannot initialize provider for fax account {} {}", faxConfig.getId(), LogSafe.exceptionTrace(e));
             } catch (IllegalStateException e) {
                 log.error("Credential decryption failed for fax account {} ({}) - re-enter password in "
                         + "Administration > Faxes > Configure Fax. Skipping this account.",

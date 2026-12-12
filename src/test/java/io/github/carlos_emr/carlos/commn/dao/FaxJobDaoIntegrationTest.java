@@ -25,6 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -114,6 +117,31 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
             faxJobDao.remove(first);
             faxJobDao.remove(second);
             faxJobDao.remove(remote);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldCommitExactlyOneOutcome_whenSendAndCancelRaceOnTheSameRow() throws Exception {
+        FaxJob queued = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        Integer id = queued.getId();
+        var start = new CyclicBarrier(2);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var dispatch = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return faxJobDao.claimForSending(id, FAX_LINE) != null;
+            });
+            var cancel = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return faxJobDao.cancelWaiting(id, FAX_LINE);
+            });
+
+            boolean claimed = dispatch.get(20, TimeUnit.SECONDS);
+            assertThat(cancel.get(20, TimeUnit.SECONDS)).isNotEqualTo(claimed);
+            assertThat(faxJobDao.find(id).getStatus())
+                    .isEqualTo(claimed ? FaxJob.STATUS.UNKNOWN : FaxJob.STATUS.CANCELLED);
+        } finally {
+            faxJobDao.remove(queued);
         }
     }
 
