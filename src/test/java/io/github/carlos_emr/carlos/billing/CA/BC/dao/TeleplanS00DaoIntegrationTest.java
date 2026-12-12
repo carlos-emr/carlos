@@ -65,6 +65,23 @@ public class TeleplanS00DaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepMovedPaymentsForReview_withoutMatchingLocalFoliosOrSettlingBg() throws Exception {
+        TeleplanS00 moved = createEntity("CTL1", "0000123", "PR1", 41, "S00");
+        moved.setExp7("BG");
+        dao.persist(moved);
+        assertThat(dao.findAll()).contains(moved);
+        assertThat(dao.search_taS00(41, "S01", "PR1")).contains(moved);
+        assertThat(dao.findByOfficeNumber("0000123")).isEmpty();
+        assertThat(dao.findBgs()).doesNotContain(moved);
+
+        TeleplanS00 local = createEntity("CTL2", "0000123", "PR1", 41, "S02");
+        local.setExp1("BG");
+        dao.persist(local);
+        assertThat(dao.findByOfficeNumbers(Arrays.asList("0000123", "0000999"))).containsExactly(local);
+        assertThat(dao.findBgs()).contains(local).doesNotContain(moved);
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should persist entity with generated test data")
     void shouldPersistEntity_whenValidDataProvided() throws Exception {

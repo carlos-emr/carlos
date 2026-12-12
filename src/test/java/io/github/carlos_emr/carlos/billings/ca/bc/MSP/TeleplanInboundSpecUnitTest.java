@@ -198,7 +198,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     @EnumSource(Writer.class)
     void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers(Writer writer) {
         // §2.4.1 P14, P16 and P18 override the patient's local identifiers for other insurers.
-        for (String insurer : List.of("NU", "IN", "PP", "WC")) {
+        for (String insurer : List.of("NU", "IN")) {
             Billingmaster bill = claim();
             bill.setDependentNum("66");
             bill.setOinInsurerCode(insurer);
@@ -207,6 +207,60 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             field(line, "P14–P18 " + insurer, 26, "0".repeat(16));
             field(line, "P100–P102", 265, insurer + "000012345678");
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldUseTheBcPhnAndSuffix_whenFormattingPayPatientOrWorkSafe(Writer writer) {
+        // §2.4.1 P102. A BC resident's reprocessed claim can have a blank registration.
+        for (String insurer : List.of("PP", "WC")) {
+            Billingmaster bill = claim();
+            bill.setOinInsurerCode(insurer);
+            for (String registration : List.of("", "9012372173", "901237217300")) {
+                bill.setOinRegistrationNo(registration);
+                String line = format(writer, bill);
+                field(line, "P14–P18", 26, "0".repeat(16));
+                field(line, "P100–P102", 265, insurer + "901237217300");
+            }
+            bill.setPhn("");
+            bill.setDependentNum("");
+            bill.setOinRegistrationNo("9012372173");
+            field(format(writer, bill), "P102", 267, "901237217300");
+        }
+        Billingmaster newborn = claim();
+        newborn.setOinInsurerCode("PP");
+        newborn.setDependentNum("66");
+        for (String registration : List.of("", "9012372173", "901237217366")) {
+            newborn.setOinRegistrationNo(registration);
+            field(format(writer, newborn), "P102", 267, "901237217366");
+        }
+        newborn.setDependentNum("");
+        field(format(writer, newborn), "P102", 267, "901237217366");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldRefuseInvalidOrAmbiguousBcIdentities_beforeEmittingP102(Writer writer) {
+        for (String insurer : List.of("WC", "PP")) {
+            Billingmaster bill = claim();
+            bill.setOinInsurerCode(insurer);
+            bill.setPhn("");
+            for (String invalid : List.of("", "12345678", "009012372173", "9012372174",
+                    "901237217311", "9012372173000", "901237217366")) {
+                bill.setOinRegistrationNo(invalid);
+                assertThatThrownBy(() -> format(writer, bill)).as("%s %s", insurer, invalid)
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("P102");
+            }
+            bill.setOinRegistrationNo("9012372173");
+            bill.setDependentNum("99");
+            assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
+        }
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode("WC");
+        bill.setDependentNum("66");
+        assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
+        bill.setOinRegistrationNo("901237217366");
+        assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
     }
 
     @ParameterizedTest

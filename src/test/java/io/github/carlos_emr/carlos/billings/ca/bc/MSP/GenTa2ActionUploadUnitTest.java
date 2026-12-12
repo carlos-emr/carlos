@@ -79,7 +79,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Issue #4806: BC Upload Remittance. {@code genTA.jsp} stores the uploaded remittance and forwards to
+ * Issue #4806: BC Upload Remittance. {@code genTA.jsp} delegates the entire upload to
  * {@code ProcessRemittance} ({@link GenTa2Action}), which reads the file's name from the {@code filename}
  * request attribute. The page never set it, so the action failed on a null name (HTTP 500).
  *
@@ -151,7 +151,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** One S21 (remittance header) record, fixed width as both genTA.jsp and GenTa2Action parse it. */
+    /** One S21 (remittance header) record, fixed width as GenTa2Action parses it. */
     private static String s21Line() {
         String line = "S21" + "T9999" + "0000001" + PAYMENT + "1" + PAYEE + "999999" + String.format("%-25s", "FAKE-PAYEE")
                 + "000012345" + "000012345" + "000000000" + "000012345" + "000000000" + " ".repeat(60);
@@ -198,8 +198,8 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAvoidAutomaticMatching_whenTheUploadPageReceivesAMovedPayee() throws IOException {
-        assertThat(Files.readString(GEN_TA_JSP)).doesNotContain("MSPReconcile.DATACENTERCHANGED")
-                .contains("MSPReconcile.PAIDWITHEXP", "MSPReconcile.REFUSED");
+        assertThat(Files.readString(GEN_TA_JSP)).contains("/billing/CA/BC/ProcessRemittance")
+                .doesNotContain("MSPReconcile", ".persist(", "FileInputStream");
     }
 
     @Test
@@ -221,7 +221,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
 
         assertThat(new GenTa2Action().execute()).isEqualTo("S21");
         assertThat(stored).extracting(TeleplanS21::getAmountPaid).containsExactly("999999999", "000000001");
-        // genTA.jsp forwards the same upload to this action. Re-reading it must be idempotent.
+        // Re-reading an upload must be idempotent.
         assertThat(new GenTa2Action().execute()).isEqualTo("S21");
         assertThat(stored).hasSize(2);
     }
@@ -251,7 +251,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should open the reconciliation list and store nothing again for a remittance genTA.jsp already stored")
+    @DisplayName("should open the reconciliation list and store nothing again for a remittance previously stored")
     void shouldStoreNothingAgain_whenRemittanceIsAlreadyStored() throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), s21Line() + "\r\n", StandardCharsets.ISO_8859_1);
         TeleplanS21 stored = new TeleplanS21();
@@ -341,15 +341,42 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(hold.getExp7()).isEqualTo("ZZ");
         assertThat(hold.getMspRcdDate()).as("S04 P16").isEqualTo("20260423");
         var rejection = ArgumentCaptor.forClass(TeleplanC12.class);
-        verify(c12Dao).persist(rejection.capture());
+        verify(c12Dao, times(2)).applyRefusal(rejection.capture());
         assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
         MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
         verify(reconciliation).updateStat(MSPReconcile.SETTLED, "123");
         verify(reconciliation).updateStat(MSPReconcile.HELD, "124");
         verify(reconciliation).updateStat(MSPReconcile.PAIDWITHEXP, "125");
-        verify(reconciliation).updateStat(MSPReconcile.REJECTED, "127");
         verifyNoMoreInteractions(reconciliation);
         verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
+    }
+
+    @Test
+    void shouldRouteRefusalsByPayee_whenTheLastSummaryWasAlreadyImported() throws Exception {
+        var summaries = trackSummaries();
+        String other = s21Line().replace(PAYEE, "54321");
+        upload(other);
+        String[] mixed = {s21Line(), other, REFUSAL};
+        assertThat(upload(mixed)).isEqualTo("C12");
+        assertThat(upload(mixed)).isEqualTo("C12");
+        assertThat(summaries).extracting(TeleplanS21::getPayeeNo).containsExactly("54321", PAYEE);
+        var rows = ArgumentCaptor.forClass(TeleplanC12.class);
+        verify(c12Dao, times(2)).applyRefusal(rows.capture());
+        assertThat(rows.getAllValues()).extracting(TeleplanC12::getS21Id).containsExactly(42, 42);
+        assertThat(rows.getValue().getPayeeNo()).isEqualTo(PAYEE);
+    }
+
+    @Test
+    void shouldResumeIncompleteRefusals_whenTheStandaloneHeaderAlreadyExists() throws Exception {
+        var summaries = trackSummaries();
+        String second = REFUSAL.replace("0000005", "0000006").replace("0000127", "0000128");
+        upload(REFUSAL);
+        upload(REFUSAL, second);
+        assertThat(summaries).hasSize(1);
+        var rows = ArgumentCaptor.forClass(TeleplanC12.class);
+        verify(c12Dao, times(3)).applyRefusal(rows.capture());
+        assertThat(rows.getAllValues()).extracting(TeleplanC12::getOfficeFolioClaimNo)
+                .containsExactly("0000127", "0000127", "0000128");
     }
 
     @Test
@@ -405,7 +432,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
             assertThat(row.getPayeeNo()).isEqualTo(PAYEE);
         });
         var saved = ArgumentCaptor.forClass(TeleplanC12.class);
-        verify(c12Dao).persist(saved.capture());
+        verify(c12Dao, times(2)).applyRefusal(saved.capture());
         TeleplanC12 row = saved.getValue();
         assertThat(row.getS21Id()).isEqualTo(41);
         assertThat(row.getOfficeFolioClaimNo()).isEqualTo("0000127");
@@ -413,16 +440,19 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(row.getExp5()).isEqualTo("CD");
         assertThat(row.getExp6()).isEqualTo("XY");
         assertThat(row.getExp7()).isEqualTo("ZZ");
-        verify(mspReconcileConstruction.constructed().getFirst()).updateStat(MSPReconcile.REJECTED, "127");
+        assertThat(summaries.getFirst().getLineCode()).isNull();
         verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
     }
 
     @Test
-    void shouldLeaveTheLineCodeAbsent_whenTheUploadPageCreatesAC12OnlyHeader() throws IOException {
-        // §3.4 has no line code. With no preceding S21, t_linecode is empty.
+    void shouldDelegateMixedPayeeUploadsToTheBillingGate_beforeWritingAnyRefusal() throws Exception {
         String page = Files.readString(GEN_TA_JSP);
-        String refusal = page.substring(page.indexOf("header.compareTo(\"C12\")"));
-        assertThat(refusal).contains("t.setStatus('D')").doesNotContain("t.setLineCode(t_linecode.toCharArray()[0])");
+        assertThat(page).contains("documentBean.getFilename()", "/billing/CA/BC/ProcessRemittance")
+                .doesNotContain("TeleplanC12", "updateStat", "reprocessBill", ".persist(");
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(false);
+        assertThatThrownBy(() -> upload(s21Line(), s21Line().replace(PAYEE, "54321"), REFUSAL))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(s21Dao, c12Dao);
     }
 
     @Test
@@ -431,7 +461,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(upload("M01" + " ".repeat(373), REFUSAL, s21Line() + " ", "VRC" + " ".repeat(163)))
                 .isEqualTo("C12");
         assertThat(summaries).extracting(TeleplanS21::getStatus).containsExactly('D', 'N');
-        verify(c12Dao).persist(any(TeleplanC12.class));
+        verify(c12Dao).applyRefusal(any(TeleplanC12.class));
         verifyNoInteractions(s00Dao, s22Dao, s23Dao, s25Dao);
     }
 }

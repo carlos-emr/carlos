@@ -37,7 +37,7 @@ class BcRemittanceExportDaoUnitTest {
             st.execute("CREATE TABLE provider(ohip_no varchar, first_name varchar, last_name varchar)");
             st.execute("INSERT INTO provider VALUES('003','Synthetic','Doctor')");
             st.execute("CREATE TABLE teleplanS00(s21_id int,t_officeno int,t_practitionerno varchar,t_payeeno varchar,t_s00type varchar,t_payment varchar,t_datacenter varchar,t_paidamt varchar,t_exp1 varchar,t_dataseq varchar)");
-            st.execute("INSERT INTO teleplanS00 VALUES(1,20,'003','001','S00','20261002','001','12345J','AA','0001')");
+            st.execute("INSERT INTO teleplanS00 VALUES(1,20,'003','001','S02','20261002','001','12345J','AA','0001'),(1,20,'003','001','S00','20261002','002','0012345','BG','0002')");
         }
         return connection;
     }
@@ -70,7 +70,8 @@ class BcRemittanceExportDaoUnitTest {
                 var output = new ByteArrayOutputStream();
                 new BcRemittanceExportDao(db).writeBilled(output, "001", "1");
                 if (expected == null) expected = output.toString(StandardCharsets.UTF_8);
-                assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo(expected).contains("-1234.51", "Synthetic Élodie(1)", "02-Oct-26");
+                assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo(expected).contains("-1234.51", "Synthetic Élodie(1)", "02-Oct-26")
+                        .doesNotContain("S00", "123.45");
             }
             var output = new ByteArrayOutputStream();
             new BcRemittanceExportDao(db).writeBilled(output, "001' OR '1'='1", "1");

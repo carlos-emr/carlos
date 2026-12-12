@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.entities.MSPBill;
@@ -26,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_PROVINCE", matches = "bc")
 class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO dao;
+    @Autowired private TeleplanC12Dao refusals;
     @Autowired private BillingServiceDao billingServiceDao;
     @Autowired private DataSource dataSource;
     @Autowired private io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao historyDao;
@@ -131,6 +134,77 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     private void remittance(String paid, String paymentDate) {
         jdbc.update("insert into teleplanS00 (s21_id, t_officeno, t_practitionerno, t_payeeno, t_payment, t_paidamt, t_dataseq) values (?, ?, ?, ?, ?, ?, ?)",
                 95546, String.valueOf(MASTER), "91234", "81234", paymentDate, paid, "0000042");
+    }
+
+    @Test
+    void shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide() {
+        String folio = String.valueOf(MASTER);
+        remittance("0012345", "20261016");
+        jdbc.update("UPDATE teleplanS00 SET t_s00type='S00', t_exp1='HS' WHERE s21_id=95546");
+        var reconcile = new MSPReconcile(true);
+        assertThat(reconcile.getAmountPaid(folio, "MSP")).isZero();
+        assertThat(reconcile.getAmountOwing(folio, "10.00", "MSP")).isEqualTo(10.0);
+        assertThat(reconcile.getS00Map()).doesNotContainKey(folio);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, true, false)).isEmpty();
+        assertThat(dao.findBcRemittance("81234", "95546")).isEmpty();
+
+        remittance("0000321", "20261016");
+        jdbc.update("UPDATE teleplanS00 SET t_s00type='S02' WHERE s21_id=95546 AND t_paidamt='0000321'");
+        assertThat(reconcile.getAmountPaid(folio, "MSP")).isEqualTo(3.21);
+        assertThat(reconcile.getAmountOwing(folio, "10.00", "MSP")).isEqualTo(6.79);
+        assertThat(reconcile.getS00Map()).containsEntry(folio, "0000042");
+        assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, true, false)).hasSize(1);
+        assertThat(dao.findBcRemittance("81234", "95546")).hasSize(1);
+    }
+
+    private static TeleplanC12 refusal(int master, String sequence) {
+        var row = new TeleplanC12();
+        row.setS21Id(95546);
+        row.setFileName("test-refusals.txt");
+        row.setDataCentre("T9999");
+        row.setDataSeq(sequence);
+        row.setPayeeNo("81234");
+        row.setPractitionerNo("91234");
+        row.setOfficeFolioClaimNo(String.valueOf(master));
+        return row;
+    }
+
+    @Test
+    void shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
+        refusals.applyRefusal(refusal(MASTER, "0000006"));
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing() {
+        jdbc.update("UPDATE billingmaster SET billingstatus=? WHERE billingmaster_no=?", MSPReconcile.SETTLED, MASTER);
+        for (int master : new int[]{MASTER, MASTER + 1}) {
+            refusals.applyRefusal(refusal(master, "0000005"));
+            refusals.applyRefusal(refusal(master, "0000005"));
+            assertThat(refusals.findByOfficeClaimNo(String.valueOf(master))).hasSize(1);
+        }
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.SETTLED);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER)).isZero();
+    }
+
+    @Test
+    void shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='' WHERE billingmaster_no=?", MASTER);
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000005")))
+                .isInstanceOf(NumberFormatException.class);
+        assertThat(org.springframework.test.context.transaction.TestTransaction.isFlaggedForRollback()).isTrue();
     }
 
     @Test
