@@ -210,6 +210,15 @@ jobs:
                 missing_pkgs="$missing_pkgs carlos-ctl($ctl_tag)"
               fi
             fi
+            if [ -f debian/modsecurity.pin ]; then
+              backports=$(python3 scripts/ci/modsecurity_packages.py)
+              for name in $backports; do
+                if ! printf '%s\n' "$info" | tail -n +2 | grep -Fxq -e "$name" -e "${name//\~/.}"; then
+                  state=missing
+                  missing_pkgs="$missing_pkgs $name"
+                fi
+              done
+            fi
           fi
           case "$state" in
             draft|none)
@@ -319,6 +328,15 @@ jobs:
           for deb in $built; do
             cp "../$deb" release-assets/
           done
+          if [ -f debian/modsecurity.pin ]; then
+            apt-get install -y --no-install-recommends pkgconf libyajl-dev libgeoip-dev \
+              libxml2-dev libpcre2-dev libcurl4-gnutls-dev liblua5.3-dev libmaxminddb-dev libfuzzy-dev
+            debian/build-modsecurity.sh release-assets
+            backports=$(python3 scripts/ci/modsecurity_packages.py)
+            for name in $backports; do
+              test -s "release-assets/$name"
+            done
+          fi
           cd release-assets
           # The name recorded INSIDE the .sha256 must be the name the operator
           # actually has on disk. GitHub rewrites the '~' of a Debian
@@ -352,6 +370,7 @@ jobs:
           # here would claim this run built bytes it merely downloaded.
           subject-path: |
             release-assets/carlos-emr*.deb
+            release-assets/libmodsecurity*.deb
 
       - name: Add the pinned carlos-ctl package to the release assets
         if: env.SKIP != 'true' && env.QUALIFICATION_RUN == ''

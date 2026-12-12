@@ -460,8 +460,10 @@
               a "no records exist" empty grid — the canonical "clean
               books" misread that the typed-exception conversion was
               supposed to close. The JSP is shared with the file-write
-              banner because the operator-facing message is the same:
-              "operation failed; do not trust the displayed list".
+              banner but words the two differently: a failure during claim-file
+              generation (CLAIM_EXTRACT, BATCH_HEADER_LOOKUP) gets the claim-file
+              wording, any other load failure gets "Billing data could not be
+              loaded".
             -->
             <result name="billingDataLoadError">/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp</result>
             <!-- A refused request renders the shared refusal page (HTTP 403, incident id), as in the other modules. -->
@@ -606,6 +608,9 @@
             <result name="loadOnly">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
             <result name="closeReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=</result>
             <result name="adminReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=&amp;admin&amp;success</result>
+            <!-- correctionRefused: BillingCorrectionService refused the
+                 correction (HTTP 409 set by the action); nothing was saved. -->
+            <result name="correctionRefused">/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp</result>
         </action>
 
         <!-- POST-only 3rd-party payment endpoint. Replaces the legacy
@@ -1001,7 +1006,11 @@
 
         <action name="billing/CA/ON/ViewInrGenINRbilling" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action">
             <!-- Action persists Billing/BillingDetail rows and writes a
-                 self.close() script directly; returns NONE. -->
+                 self.close() script directly; returns NONE. A repeated or
+                 untokened post, or a batch with a row already billed on the
+                 service date, bills nothing (#7154 A8). -->
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="refused">/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp</result>
         </action>
 
         <action name="billing/CA/ON/ViewInrOnGenINRbilling" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action">
@@ -1009,6 +1018,8 @@
                 <param name="actionName">billing/CA/ON/ViewInrReportINR</param>
                 <param name="provider_no">all</param>
             </result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="refused">/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp</result>
         </action>
 
         <action name="billing/CA/ON/ViewInrReportINR" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrReport2Action">

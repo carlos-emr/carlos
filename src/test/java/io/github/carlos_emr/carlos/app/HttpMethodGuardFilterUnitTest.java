@@ -380,6 +380,22 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain, never()).doFilter(request, response);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"/carlos/BillingInvoicePrint", "/carlos/BillingInvoiceListPrint", "/carlos/BillingInvoice"})
+        @DisplayName("should block GET to the invoice print routes, which stamp a Printed comment (#7154 F8)")
+        void shouldBlockGet_whenInvoicePrintRouteRequested(String uri) throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(uri);
+            when(request.getParameter("method")).thenReturn(null);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "GET requests are not allowed on this endpoint. Use POST.");
+            verify(response).setHeader("Allow", "POST");
+            verify(chain, never()).doFilter(request, response);
+        }
+
         @Test
         @DisplayName("should block GET to a mutator action whose name is percent-encoded")
         void shouldBlockGet_whenMutatorActionNameIsPercentEncoded() throws Exception {

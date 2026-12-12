@@ -31,12 +31,21 @@ import java.util.Objects;
 /**
  * One fee-schedule change that was actually persisted during an import apply
  * step.
+ *
+ * <p>{@code terminationDate} is the ISO ({@code yyyy-MM-dd}) date the Ministry file ends the
+ * code on, or {@code null} when the code stays open-ended, so the result page can say that an
+ * applied change terminates a code (#7154 D3).</p>
  */
-public record FeeScheduleAppliedChange(String code, BigDecimal value) {
+public record FeeScheduleAppliedChange(String code, BigDecimal value, String terminationDate) {
 
     public FeeScheduleAppliedChange {
         Objects.requireNonNull(code, "code must not be null");
         value = BillingMoney.amount(Objects.requireNonNull(value, "value must not be null").toPlainString());
+    }
+
+    /** An applied change that leaves the code open-ended. */
+    public FeeScheduleAppliedChange(String code, BigDecimal value) {
+        this(code, value, null);
     }
 
     /** Convert the applied row into the map shape expected by the legacy review JSP. */
@@ -44,6 +53,7 @@ public record FeeScheduleAppliedChange(String code, BigDecimal value) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("code", code);
         view.put("value", BillingMoney.format(value));
+        view.put("terminationDate", terminationDate);
         return view;
     }
 }

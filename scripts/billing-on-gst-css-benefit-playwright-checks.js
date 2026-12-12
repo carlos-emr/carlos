@@ -7,7 +7,7 @@
  * User path: Schedule ▸ Administration ▸ Billing ▸ Manage GST Control / GST Report / Schedule of
  * Benefits / Manage Code Styles / Manage Billing Service Code (each in the #dynamic-content iframe).
  *
- * Asserts against MariaDB: a GST percent typed with a stray "%" is saved as digits and restored
+ * Asserts against MariaDB: a valid whole-number GST percent is saved and a fraction is refused
  * through the same form (gstControl); the GST report lists the owned bill's GST, revenue and total;
  * a malformed fee-schedule file is refused and writes nothing; a one-line synthetic schedule
  * previews only its new fake code, GET against the apply mutator is refused, and applying that one
@@ -28,6 +28,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { seedOwnedBill, billDate } = require('./billing-on-invoice-third-party-playwright-checks');
 const { openAdmin, adminFrame, navigates } = require('./billing-on-admin-config-playwright-checks');
+const { restoreGst } = require('./billing-on-issue-7141-playwright-checks');
 
 const GST_ROUTE = '/admin/GstControl';
 const GST_REPORT_ROUTE = '/admin/GstReport';
@@ -51,12 +52,7 @@ async function workflow(s) {
   const gstRows = sql.rows('SELECT id, gstFlag, gstPercent FROM gstControl ORDER BY id');
   if (!gstRows.length) throw new h.SkipCheck('gstControl has no row to edit');
   const originalPercent = gstRows[0][2];
-  s.cleanup(() => {
-    sql.execute(gstRows.map(([id, flag, percent]) => `UPDATE gstControl SET gstFlag=${Number(flag)}, gstPercent=${Number(percent)}
-      WHERE id=${Number(id)}`).join(';'));
-    h.assert(sql.rows('SELECT id, gstFlag, gstPercent FROM gstControl ORDER BY id').map(row => row.join('|')).join(';')
-      === gstRows.map(row => row.join('|')).join(';'), 'gstControl was not restored');
-  });
+  s.cleanup(() => restoreGst(sql, gstRows));
   const newPercent = originalPercent === '7' ? '8' : '7';
 
   // ---- Fee schedule: one unused fake fee code (service code = fee code + "A"). ----
@@ -95,10 +91,10 @@ async function workflow(s) {
   let frame;
   const gstPercent = () => sql.value('SELECT gstPercent FROM gstControl ORDER BY id LIMIT 1');
 
-  await s.step('Manage GST Control saves a percent typed with a stray % as digits and restores it', async () => {
+  await s.step('Manage GST Control saves a whole-number percent and restores it', async () => {
     frame = await adminFrame(admin, GST_ROUTE, '#gstPercent');
     h.assert(await frame.locator('#gstPercent').inputValue() === originalPercent, 'The GST page does not show the stored percent');
-    await frame.locator('#gstPercent').fill(`${newPercent}%`);
+    await frame.locator('#gstPercent').fill(newPercent);
     await navigates(admin, frame, frame.locator('input[type="submit"][value="save"]'));
     await expectValue(sql, 'SELECT gstPercent FROM gstControl ORDER BY id LIMIT 1', newPercent, 'The new GST percent was not saved');
     h.assert(await frame.locator('#gstPercent').inputValue() === newPercent, 'The GST page does not show the saved percent');
@@ -106,6 +102,19 @@ async function workflow(s) {
     await navigates(admin, frame, frame.locator('input[type="submit"][value="save"]'));
     await expectValue(sql, 'SELECT gstPercent FROM gstControl ORDER BY id LIMIT 1', originalPercent, 'The GST percent was not restored');
     h.assert(gstPercent() === originalPercent, 'The GST percent changed after restore');
+  });
+
+  await s.step('Manage GST Control visibly refuses 5.5 and leaves every row unchanged', async () => {
+    frame = await adminFrame(admin, GST_ROUTE, '#gstPercent');
+    const before = JSON.stringify(sql.rows('SELECT id, gstFlag, gstPercent FROM gstControl ORDER BY id'));
+    await frame.locator('#gstPercent').fill('5.5');
+    await navigates(admin, frame, frame.locator('input[type="submit"][value="save"]'));
+    h.assert(await frame.locator('#gstControlErrors').count() === 1
+      && (await frame.locator('#gstControlErrors').innerText()).includes(
+        'Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.'),
+    'A fractional GST rate did not show the not-saved notice');
+    h.assert(JSON.stringify(sql.rows('SELECT id, gstFlag, gstPercent FROM gstControl ORDER BY id')) === before,
+      'Submitting 5.5 changed the stored GST state');
   });
 
   await s.step('GST Report lists the owned bill\'s GST, revenue and total for its provider and dates', async () => {

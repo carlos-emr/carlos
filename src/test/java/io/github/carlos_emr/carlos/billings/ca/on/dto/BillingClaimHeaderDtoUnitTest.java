@@ -60,6 +60,18 @@ class BillingClaimHeaderDtoUnitTest {
     }
 
     @Test
+    void shouldRejectNegativeCanonicalAmount_whenAnOrdinaryHeaderNamesAPatientPayItem() {
+        assertThatThrownBy(() -> new BillingClaimHeaderDto(
+                "42", null, null, null, null, null, null, null, "PAT", null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, "100.00",
+                "-10.00", "O", null, null, null, null, null, null, null, null,
+                "401", null, null, null, null, 1))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("paid");
+    }
+
+    @Test
     void shouldThrowBillingValidationException_whenMalformedMoneyProvided() {
         assertThatThrownBy(() -> new BillingClaimHeaderDto().withTotal("garbage"))
                 .isInstanceOf(BillingValidationException.class)

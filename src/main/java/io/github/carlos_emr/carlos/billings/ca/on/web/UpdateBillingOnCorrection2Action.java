@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -51,6 +52,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * field. Splitting the URL gives each HTTP-level operation its own
  * action class and removes the manual {@code request.getParameter("method")}
  * string-switching.</p>
+ *
+ * <p>A {@link BillingCorrectionRefusedException} from the service is answered with HTTP 409 and
+ * the {@code correctionRefused} result ({@code billingCorrectionRefused.jsp}), which names the
+ * reason and links back to the bill.</p>
  *
  * @since 2026-04-25
  */
@@ -100,6 +105,19 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
         // sees a populated correctionModel for EL bindings.
         request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
 
-        return service.updateInvoice(loggedInInfo, request);
+        try {
+            return service.updateInvoice(loggedInInfo, request);
+        } catch (BillingCorrectionRefusedException refused) {
+            // The service's transaction has already rolled the correction back. Show why on a
+            // page of its own; every other BillingValidationException still reaches the
+            // billing-on global exception mapping.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setHeader("Cache-Control", "no-store");
+            request.setAttribute("correctionRefusalKey", refused.messageKey());
+            request.setAttribute("correctionRefusalArgument", refused.argument());
+            // The service parsed xml_billing_no before it could refuse, so this cannot fail.
+            request.setAttribute("correctionBillingNo", Integer.valueOf(request.getParameter("xml_billing_no")));
+            return "correctionRefused";
+        }
     }
 }

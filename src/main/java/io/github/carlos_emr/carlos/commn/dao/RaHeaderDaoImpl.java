@@ -31,9 +31,18 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.sql.Connection;
 import java.util.List;
+import java.util.Set;
+
+import javax.sql.DataSource;
+import org.hibernate.ConnectionReleaseMode;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.RaImportLockException;
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
 import org.springframework.stereotype.Repository;
 
@@ -41,8 +50,28 @@ import org.springframework.stereotype.Repository;
 @SuppressWarnings("unchecked")
 public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHeaderDao {
 
-    public RaHeaderDaoImpl() {
+    private final DataSource dataSource;
+
+    public RaHeaderDaoImpl(@Qualifier("dataSource") DataSource dataSource) {
         super(RaHeader.class);
+        this.dataSource = dataSource;
+    }
+
+    @Override
+    public void lockImportPaymentDates(Set<String> paymentDates) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw RaImportLockException.unavailable("RA import locks require an active transaction.");
+        }
+        var logical = entityManager.unwrap(SessionImplementor.class)
+                .getJdbcCoordinator().getLogicalConnection();
+        if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
+            throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
+        }
+        Connection connection = logical.getPhysicalConnection();
+        var locks = new RaImportPaymentDateLocks(connection, dataSource);
+        TransactionSynchronizationManager.registerSynchronization(locks);
+        locks.acquire(paymentDates);
     }
 
     @Override
@@ -59,6 +88,15 @@ public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHead
         Query query = entityManager.createQuery("SELECT r from RaHeader r WHERE r.filename = ?1 and r.paymentDate = ?2 ORDER BY r.paymentDate");
         query.setParameter(1, filename);
         query.setParameter(2, paymentDate);
+        return query.getResultList();
+    }
+
+    @Override
+    public List<RaHeader> findCurrentByPaymentDate(String paymentDate) {
+        Query query = entityManager.createQuery(
+                "select h from RaHeader h where h.paymentDate = ?1 and h.status <> ?2 order by h.id");
+        query.setParameter(1, paymentDate);
+        query.setParameter(2, "D");
         return query.getResultList();
     }
 

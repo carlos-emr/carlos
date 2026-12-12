@@ -1,33 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{armSlowServer}=require('./lib/double-submit-helpers');
-test('slow-response removal drains an accepted request and disposes its response before cleanup', async () => {
-  let handler, release;
-  let fulfilled = false, disposed = false, removed = false, drained = false;
-  const accepted = new Promise(resolve => { release = resolve; });
-  const context = {
-    route: async (_pattern, value) => { handler = value; },
-    unroute: async () => { removed = true; },
-  };
-  const disarm = await armSlowServer(context, /owned/, 1);
-  const write = { method: () => 'POST' };
-  await handler({ request: () => ({ method: () => 'GET' }), fallback: async () => {} });
-  const sending = handler({
-    request: () => write,
-    fetch: async () => {
-      await accepted;
-      return { dispose: async () => { disposed = true; } };
-    },
-    fulfill: async () => { fulfilled = true; },
-  });
-  const cleanup = disarm().then(held => { drained = true; return held; });
-  await new Promise(resolve => setImmediate(resolve));
-  assert(removed);
-  assert(!drained && !fulfilled);
-  release();
-  const [, held] = await Promise.all([sending, cleanup]);
-  assert(fulfilled && disposed && drained);
-  assert.deepEqual([...held], [write]);
+test('slow-response removal drains an accepted request and disposes its response before cleanup',async()=>{
+ let handler,release,done=false,disposed=false,removed=false;const accepted=new Promise(resolve=>{release=resolve;});
+ const context={route:async(pattern,value)=>{handler=value;},unroute:async()=>{removed=true;}};
+ const disarm=await armSlowServer(context,/owned/,1),request=handler({request:()=>({method:()=> 'POST'}),fetch:async()=>{await accepted;return{dispose:async()=>{disposed=true;}};},fulfill:async()=>{done=true;}});
+ let drained=false;const cleanup=disarm().then(()=>{drained=true;});await new Promise(resolve=>setImmediate(resolve));assert(removed);assert(!drained);assert(!done);release();await Promise.all([request,cleanup]);assert(done&&disposed&&drained);
 });
 
 test('an unknown POST outcome retains all workflow rows while still disposing credentials',async()=>{

@@ -132,13 +132,13 @@
                             <td width="29%"><font size="1"
                                                   face="Arial, Helvetica, sans-serif">Demographic HIN</font></td>
                             <td width="50%"><input type="text" name="demo_hin"
-                                                   value="<carlos:encode value='${inrUpdateModel.demoHin}' context='htmlAttribute'/> " size="20" readonly></td>
+                                                   value="<carlos:encode value='${inrUpdateModel.demoHin}' context='htmlAttribute'/>" size="20" readonly></td>
                         </tr>
                         <tr>
                             <td width="29%"><font size="1"
                                                   face="Arial, Helvetica, sans-serif">Demographic DOB</font></td>
                             <td width="50%"><input type="text" name="demo_dob"
-                                                   value="<carlos:encode value='${inrUpdateModel.demoDob}' context='htmlAttribute'/> " size="20" readonly></td>
+                                                   value="<carlos:encode value='${inrUpdateModel.demoDob}' context='htmlAttribute'/>" size="20" readonly></td>
                         </tr>
                         <tr>
                             <td width="29%"><font face="Arial, Helvetica, sans-serif"

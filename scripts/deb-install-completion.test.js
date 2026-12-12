@@ -74,7 +74,8 @@ test('an unfinished install is announced through debconf, not only on stderr', (
     /db_fset carlos-emr\/install-incomplete seen false[\s\S]{0,200}db_input critical carlos-emr\/install-incomplete/);
   // Outside the `[ -d /run/systemd/system ]` guard the other trailing blocks
   // sit in: a chroot or image build that provisioned nothing needs it too.
-  const notice = postinst.slice(postinst.indexOf('db_input critical carlos-emr/install-incomplete'));
+  const noticeStart = postinst.indexOf('db_input critical carlos-emr/install-incomplete');
+  const notice = postinst.slice(noticeStart, postinst.indexOf('\nfi\n', noticeStart));
   assert.ok(!notice.includes('/run/systemd/system'));
   assert.ok(postinst.includes('[ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLETE_MARKER}" ]'));
   const templates = read('debian', 'carlos-emr.templates');
@@ -471,7 +472,8 @@ test('postinst records terminal nginx failures and accepts a successful rebind',
   const end = postinst.indexOf('\n        # BEGIN MODERN_CHART_CUTOVER', start);
   assert.ok(end > start);
   const block = postinst.slice(start, end).replaceAll('/run/systemd/system', '/tmp');
-  // How the step treats nginx by its state: running is RELOADED; failed (its
+  // How the step treats nginx by its state: running with the current engine
+  // is RELOADED; failed (its
   // own postinst could not bind port 80 on a beta2 fresh install), or down on
   // a first install, or down after this run cleared a port conflict, is
   // STARTED, because systemd refuses to reload a unit that is not running; an
@@ -493,6 +495,8 @@ set -- configure ${oldVersion}
 FRONT_DOOR_FREED='${freed}'
 nginx() { return ${syntax}; }
 systemctl() { [ "$1" = is-active ] || return 1; echo ${state}; [ ${state} = active ]; }
+nginx_limit_zones_changed() { return 1; }
+nginx_uses_installed_modsecurity() { return 0; }
 sd_invoke() { echo "service:$1"; if [ "$1" = reload ] || [ "$1" = start ]; then return ${reload}; else return ${restart}; fi; }
 calls=0
 front_door_listening() { calls=$((calls + 1)); if [ ${bound} = 2 ]; then [ "$calls" -gt 1 ]; elif [ ${bound} = 3 ]; then return 2; elif [ ${bound} = 4 ]; then if [ "$calls" -gt 1 ]; then return 2; else return 1; fi; else return ${bound}; fi; }
@@ -524,6 +528,34 @@ ${block}
     if (!syntax && (reload || restart || bound === 1)) {
       assert.match(result.stdout, /incomplete:[^|]*\|apache2 \(pid 9, apache2\.service\)/, context);
     }
+  }
+
+  // Debian must leave a live stale nginx upgrade pending, even if a
+  // policy-rc.d denial reports success or the configuration cannot reload.
+  const completion = postinst.slice(postinst.indexOf('# Leave the Debian transaction incomplete'));
+  assert.match(completion, /sudo dpkg --configure -a/);
+  for (const [state, syntax, mappingAfterRestart, expectedAction, exit] of [
+    ['active', 0, 0, 'service:restart', 0],
+    ['active', 0, 1, 'service:restart', 1],
+    ['active', 1, 1, 'incomplete:the nginx configuration test failed', 1],
+    ['inactive', 0, 1, '', 0],
+  ]) {
+    const result = spawnSync('sh', ['-c', `set -eu
+set -- configure 2026.08.0~beta10
+mapping_current=1
+nginx() { return ${syntax}; }
+systemctl() { echo ${state}; }
+nginx_limit_zones_changed() { return 1; }
+nginx_uses_installed_modsecurity() { return "$mapping_current"; }
+sd_invoke() { echo "service:$1"; mapping_current=${mappingAfterRestart}; }
+front_door_listening() { return 0; }
+mark_incomplete() { echo "incomplete:$1"; }
+${block}
+${completion.replaceAll('/run/systemd/system', '/tmp')}
+`], { encoding: 'utf8' });
+    assert.equal(result.status, exit, result.stderr);
+    assert.equal(result.stdout.trim(), expectedAction);
+    if (exit) assert.match(result.stderr, /sudo dpkg --configure -a/);
   }
 });
 

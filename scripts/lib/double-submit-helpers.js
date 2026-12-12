@@ -109,21 +109,17 @@ async function settledCount(sql, query, { min = 1, quietMs = 3000, timeoutMs = 2
  * Hold the RESPONSE of every request whose URL matches `pattern` for `ms` after the server has
  * already processed it (the request is sent from the harness side with route.fetch()). Models a
  * slow network / loaded server: the clinician sees no result yet and clicks again. Redirects are
- * passed through to the browser untouched. Disarming returns the POST requests whose responses were held.
+ * passed through to the browser untouched. Returns an async disarm function.
  */
 async function armSlowServer(context, pattern, ms = 1800) {
   const pending=new Set();let unknown;
-  const delayedRequests = new Set();
   const handler = async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST') return route.fallback();
+    if (route.request().method() !== 'POST') return route.fallback();
     const operation=(async()=>{
       let response;
       try {
         response=await route.fetch({maxRedirects:0});
-        await sleep(ms);
-        delayedRequests.add(request);
-        await route.fulfill({response});
+        await sleep(ms);await route.fulfill({response});
       } catch(error) {
         if(!response){require('./uncertain-server-writes').retainFixtures(context);unknown=new Error('POST response outcome is unknown; retain fixtures for reconciliation');}
         // The second navigation may abandon the first response; storage is
@@ -145,7 +141,6 @@ async function armSlowServer(context, pattern, ms = 1800) {
     if(unknown)throw unknown;
     if(failure)throw failure;
     const rejected=drained.find(result=>result.status==='rejected');if(rejected)throw rejected.reason;
-    return delayedRequests;
   };
 }
 

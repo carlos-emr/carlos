@@ -262,22 +262,26 @@
     flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
     flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
 
-    $(document).ready(function () {
-        $('#visitForm').validate({
-            rules: {
-                xml_vdate: {
-                    required: false,
-                    oscarDate: true
-                },
-                xml_appointment_date: {
-                    required: false,
-                    oscarDate: true
+    // The administration shell supplies validation and panel submission.
+    // The standalone popup uses the browser's form submission.
+    if (typeof window.registerFormSubmit === 'function') {
+        const adminJQuery = window.jQuery;
+        adminJQuery(document).ready(function () {
+            adminJQuery('#visitForm').validate({
+                rules: {
+                    xml_vdate: {
+                        required: false,
+                        oscarDate: true
+                    },
+                    xml_appointment_date: {
+                        required: false,
+                        oscarDate: true
+                    }
                 }
-            }
+            });
         });
-    });
-
-    registerFormSubmit('visitForm', 'dynamic-content');
+        window.registerFormSubmit('visitForm', 'dynamic-content');
+    }
 
     function toggleDivs() {
         if (document.querySelector('input[name=reportAction]:checked').value == 'vr')
