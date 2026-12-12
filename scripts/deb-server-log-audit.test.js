@@ -675,3 +675,39 @@ test('refuses missing, duplicate, or different fax failures even with the same j
   await assert.rejects(confirm('924'), /Multiple indistinguishable errors/);
   assert.deepEqual(fs.readdirSync(fixture.receipts), []);
 });
+
+test('only the observed empty consultation sender refusal is explained by a request receipt', async t => {
+  const prefix = '2026-12-05 18:00:01,001 ERROR pageUtil.EctConsultationFormFax2Action (EctConsultationFormFax2Action.java:242) - ';
+  const empty = prefix + 'Consultation fax aborted: no active fax account configured for the sender fax number ';
+  const missing = empty + 'null';
+  const fixture = observedFault(t);
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const earlier = empty.replace(',001', ',000');
+  fixture.append(earlier);
+  const confirm = fixture.mark('consultation-no-sender');
+  fixture.append(empty);
+  await confirm('');
+  assert.equal(fixture.inspect([empty], baseline).status, 0);
+  const unknown = [earlier, missing, empty + '123', empty.replace(':242)', ':235)'), prefix + 'Different error'];
+  const result = fixture.inspect([empty, ...unknown], baseline);
+  assert.equal(result.status, 1);
+  assert.equal([...result.out.matchAll(/^UNKNOWN\s+(\d+)/gm)].reduce((sum, match) => sum + Number(match[1]), 0), unknown.length);
+  const omitted = fixture.mark('consultation-no-sender');
+  fixture.append(missing);
+  await omitted(null);
+  assert.equal(fixture.inspect([empty, missing], baseline).status, 0);
+});
+
+test('consultation refusal receipts reject mismatched submissions, traces and ambiguous events', async t => {
+  const line = '2026-12-05 18:00:01,003 ERROR pageUtil.EctConsultationFormFax2Action (EctConsultationFormFax2Action.java:242) - Consultation fax aborted: no active fax account configured for the sender fax number ';
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('consultation-no-sender');
+  fixture.append(line + 'null');
+  fixture.append(line + '\nCaused by: java.io.IOException');
+  await assert.rejects(confirm(''), /No matching consultation sender refusal/);
+  await assert.rejects(confirm('123'), /included a sender account/);
+  fixture.append(line);
+  fixture.append(line.replace(',003', ',004'));
+  await assert.rejects(confirm(''), /Multiple indistinguishable errors/);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+});

@@ -18449,9 +18449,10 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp": {
-      "reason": "On the packaged day sheet the provider column's Flip View radio has a visually hidden label reading the localized Flip View title, a real em dash (U+2014) and the provider name the column's zoom link shows, with no mojibake or literal entity (#6305).",
+      "reason": "The packaged day sheet exposes the localized Availability link in the seeded provider's header. Following it must show that provider's booked slot for today and return to the day sheet.",
       "tests": [
         "scripts/schedule-views-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleAvailabilityViewJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
       ],
       "checks": [
