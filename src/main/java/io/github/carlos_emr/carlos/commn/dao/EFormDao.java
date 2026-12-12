@@ -49,6 +49,9 @@ public interface EFormDao extends AbstractDao<EForm> {
 
     public EForm findById(Integer formId);
 
+    /** Updates only the name and HTML of an active, unchanged visual template under a row lock. */
+    boolean updateActiveTemplate(Integer id, String baseFingerprint, String name, String html);
+
     public List<EForm> findAll(Boolean current);
 
     /**

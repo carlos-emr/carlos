@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.eform.EFormPdfPages;
-import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -379,6 +378,29 @@ public class EFormService extends AbstractServiceImpl {
 			return RestResponse.errorResponse("Invalid PDF page request");
 		}
 
+		if (withPages) {
+			if (formName.isBlank() || formHtml.isBlank()) {
+				return RestResponse.errorResponse("Invalid Eform Data");
+			}
+			try {
+				String base = jsonObject.path("baseFingerprint").asText();
+				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
+					if (!eFormDao.updateActiveTemplate(dataId, base, formName, formHtml)) {
+						throw new PersistenceException("Template changed or retired during PDF import");
+					}
+				});
+			} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
+				logger.error("Failed to update PDF-backed eForm id={}", dataId, e);
+				return RestResponse.errorResponse("Failed to update EForm");
+			}
+			LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.UPDATE,
+					LogConst.CON_FORM, String.valueOf(dataId), getLoggedInInfo().getIp());
+			EFormTo1 saved = new EFormTo1();
+			saved.setId(dataId);
+			saved.setFormName(formName);
+			return RestResponse.successResponse(saved);
+		}
+
 		EForm eForm = eFormDao.findById(dataId);
 
 		if (eForm != null && eForm.getId() > 0) {
@@ -403,20 +425,8 @@ public class EFormService extends AbstractServiceImpl {
 
 			if (isValidEformData(eForm)) {
 				try {
-					EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
-						if (withPages) {
-							// Recheck under the publication lock after staging the pages. An
-							// identical retry is safe even if the first response was lost.
-							EForm currentForm = eFormDao.findById(dataId);
-							String stored = currentForm == null ? null : currentForm.getFormHtml();
-							if (stored == null || (!formHtml.equals(stored)
-									&& !EFormEditorResolver.fingerprint(stored).equals(jsonObject.path("baseFingerprint").asText()))) {
-								throw new PersistenceException("Template changed during PDF import");
-							}
-						}
-						eFormDao.merge(eForm);
-					});
-				} catch (IOException | SecurityException | PersistenceException e) {
+					eFormDao.merge(eForm);
+				} catch (PersistenceException e) {
 					logger.error("Failed to merge eForm id={}", dataId, e);
 					return RestResponse.errorResponse("Failed to update EForm");
 				}

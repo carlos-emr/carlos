@@ -149,6 +149,8 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         String batch = "{\"formName\":\"test\",\"formHtml\":\"html\",\"pdfPages\":{}}";
         assertThat(service.saveWithPdfPages(html).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(service.saveEForm(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, batch.replace("test", "")).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, batch.replace("html", "")).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(service.updateWithPdfPages(7, html).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(service.updateEFormJson(7, batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
         when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("false", "true");
@@ -171,21 +173,14 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
                 .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
                 .put("baseFingerprint", EFormEditorResolver.fingerprint("old"));
         json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
-        when(mockEFormDao.findById(7)).thenReturn(buildValidEForm(7, "test", "old")).thenReturn(null);
+        when(mockEFormDao.updateActiveTemplate(7, EFormEditorResolver.fingerprint("old"), "test",
+                json.get("formHtml").asText())).thenReturn(false, true, true);
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(dir.resolve(name)).doesNotExist();
-        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", "newer"));
-        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
-        verify(mockEFormDao, never()).merge(any());
-        assertThat(dir.resolve(name)).doesNotExist();
-        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", "old"));
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
-        verify(mockEFormDao).merge(any());
         assertThat(dir.resolve(name)).isRegularFile();
-
-        // Same image and template after a lost response. The original fingerprint is now stale.
-        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", json.get("formHtml").asText()));
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        verify(mockEFormDao, never()).merge(any());
         assertThat(service.saveWithPdfPages(json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
         verify(mockEFormDao).persist(any(EForm.class));
     }

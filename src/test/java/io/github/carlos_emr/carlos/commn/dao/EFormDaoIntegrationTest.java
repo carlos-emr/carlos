@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
+import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -79,6 +80,41 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         inactiveFormId = inactiveForm.getId();
 
         hibernateTemplate.flush();
+    }
+
+    @Test
+    void shouldRefusePdfUpdate_whenTemplateIsRetiredWithUnchangedHtml() {
+        EForm active = dao.findById(activeFormId);
+        active.setFormHtml("original");
+        active.setCurrent(false);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(dao.updateActiveTemplate(activeFormId, EFormEditorResolver.fingerprint("original"), "edited", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(-1, "", "edited", "new")).isFalse();
+        EForm retired = dao.findById(activeFormId);
+        assertThat(retired.isCurrent()).isFalse();
+        assertThat(retired.getFormHtml()).isEqualTo("original");
+    }
+
+    @Test
+    void shouldPreserveLibraryMetadata_whenUpdatingOrRetryingPdfTemplate() {
+        EForm active = dao.findById(activeFormId);
+        active.setFormHtml("original");
+        active.setSubject("latest subject");
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        String base = EFormEditorResolver.fingerprint("original");
+        assertThat(dao.updateActiveTemplate(activeFormId, base, "edited", "new")).isTrue();
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        assertThat(dao.updateActiveTemplate(activeFormId, base, "edited", "new")).isTrue();
+        assertThat(dao.updateActiveTemplate(activeFormId, base, "stale", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, base, "stale", "another")).isFalse();
+        EForm updated = dao.findById(activeFormId);
+        assertThat(updated.getSubject()).isEqualTo("latest subject");
+        assertThat(updated.getFormName()).isEqualTo("edited");
+        assertThat(updated.getFormHtml()).isEqualTo("new");
     }
 
     @Nested
