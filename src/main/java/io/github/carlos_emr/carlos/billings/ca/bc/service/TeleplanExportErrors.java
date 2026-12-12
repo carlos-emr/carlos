@@ -13,25 +13,42 @@ import java.util.Map;
 public final class TeleplanExportErrors {
     public record Failure(int status, String message) { }
     private static final String GENERIC = "Teleplan export failed. Review the activity list before retrying.";
+    public static final String INCOMPLETE_WCB_REPORT =
+            "Incomplete WCB report. Check the report type, prior problems and clinical information.";
+    public static final String WCB_CLINICAL_LIMIT =
+            "WCB clinical information exceeds 800 characters. Review the report before transmission.";
+    public static final String INVALID_ICBC_NUMBER = "Invalid ICBC claim number (P62). Check the number and check digit.";
+    public static final String INVOICE_LIMIT = "One invoice exceeds the Teleplan limit of 9,000 records. Review the invoice before generating a batch.";
+    public static final String BATCH_LIMIT = "Teleplan batch exceeds 9,000 records. Select one provider to generate separate batches.";
+    static final String SEQUENCE_REQUIRED = "Previous claims exist. Use Get Teleplan Sequence # in Manage Teleplan before generating a batch.";
     private static final Map<String, Failure> MESSAGES = Map.ofEntries(
-            entry("A valid billing month is required", 400),
-            entry("Select a provider", 400),
-            entry("Select a billing provider", 400),
+            entry(SEQUENCE_REQUIRED, 409),
+            entry(INCOMPLETE_WCB_REPORT, 400),
+            entry(WCB_CLINICAL_LIMIT, 400),
             entry("No eligible claims in the selected Teleplan batch", 400),
-            entry("No billing providers matched the selection", 400),
-            entry("A provider has an invalid practitioner number", 400),
-            entry("Providers share a practitioner number; correct the billing setup", 400),
-            entry("A provider has an invalid billing group", 400),
             entry("A valid Teleplan claim amount is required", 400),
             entry("A valid Teleplan billing unit is required", 400),
+            entry("Teleplan billing units must be between 1 and 999", 400),
             entry("Teleplan claim amount exceeds the wire capacity", 400),
             entry("Teleplan claim amount must use whole cents", 400),
             entry("Teleplan claim record length is invalid", 400),
+            entry("Teleplan records require printable ASCII characters", 400),
+            entry("Teleplan office folio must fit seven digits", 400),
+            entry("Teleplan P102 requires a valid ten-digit BC PHN", 400),
+            entry("Teleplan P102 has an invalid dependent code", 400),
+            entry("Teleplan P102 conflicts with the dependent code", 400),
+            entry("Teleplan P102 conflicts with the claim PHN", 400),
+            entry("Use either a Teleplan short comment or a note", 400),
             entry("A WCB invoice must have one open form and one eligible claim", 400),
             entry("WCB form and claim fee codes do not match", 400),
-            entry("WCB form and billing amounts differ", 400),
+            entry("WCB form and claim belong to different patients", 400),
+            entry("WCB form PHN conflicts with the patient chart", 400),
+            entry(INVALID_ICBC_NUMBER, 400),
+            entry(INVOICE_LIMIT, 400),
+            entry(BATCH_LIMIT, 400),
             entry("Another Teleplan export is running; retry when it finishes", 409),
-            entry("Monthly Teleplan batch capacity is exhausted", 409),
+            entry("Claim changed during Teleplan generation", 409),
+            entry("Invoice changed during Teleplan generation", 409),
             entry("Teleplan output filename is already in use", 409),
             entry("Teleplan output directory is unavailable", 503),
             entry("Invalid Teleplan staging directory", 503),
@@ -66,7 +83,6 @@ public final class TeleplanExportErrors {
     }
 
     private static Throwable diagnostic(Throwable failure, IdentityHashMap<Throwable, Throwable> seen) {
-        if (seen.containsKey(failure)) return seen.get(failure);
         String message = failure.getMessage();
         var safe = new IllegalStateException(failure.getClass().getName() + ": "
                 + (message != null && MESSAGES.containsKey(message) ? MESSAGES.get(message).message() : GENERIC));
