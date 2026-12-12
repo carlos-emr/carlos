@@ -42,6 +42,10 @@ public final class MobileBrowser {
         return CONSENT + "?request=" + id;
     }
 
+    public static void clear(HttpSession session) {
+        if (!pending(session).isEmpty()) session.removeAttribute(PENDING);
+    }
+
     static void consume(HttpSession session, String id) {
         synchronized (session) {
             var ids = new ArrayList<>(pending(session));

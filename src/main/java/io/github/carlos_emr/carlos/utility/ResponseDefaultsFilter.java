@@ -212,10 +212,14 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
      * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
      * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
-     * framing, base-URI, and object-src locked. All other methods (including {@code POST}) retain
+     * framing, base-URI, and object-src locked. The mobile consent GET may do the same
+     * for its one registered HTTPS origin. All other methods (including {@code POST}) retain
      * {@code form-action 'self'} as invariant.
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
+        if ("/oauth2/consent".equals(requestPath) && asciiEqualsIgnoreCase(method, "GET")) {
+            return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        }
         if (isOAuthAuthorizePath(requestPath)
                 && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;

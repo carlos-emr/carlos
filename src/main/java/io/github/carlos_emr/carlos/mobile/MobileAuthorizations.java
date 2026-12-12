@@ -25,7 +25,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static io.github.carlos_emr.carlos.mobile.MobileSettings.CLIENT;
 

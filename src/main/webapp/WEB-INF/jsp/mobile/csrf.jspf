@@ -1,0 +1,2 @@
+<%-- SPDX-License-Identifier: GPL-2.0-or-later --%>
+<input type="hidden" name="<c:out value='${mobileCsrfName}'/>" value="<c:out value='${mobileCsrfToken}'/>">

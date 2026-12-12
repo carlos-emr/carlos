@@ -394,12 +394,16 @@ public final class Login2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws ServletException, IOException {
-        String result = executeLogin();
-        if (!"mfaHandler".equals(result) && !mobileLoginCompleted) {
-            HttpSession current = request.getSession(false);
-            if (current != null) current.removeAttribute(MobileBrowser.class.getName());
+        String result = null;
+        try {
+            result = executeLogin();
+            return result;
+        } finally {
+            if (!mobileLoginCompleted && (!"mfaHandler".equals(result)
+                    || request.getAttribute("mfaValidateCodeErr") != null)) {
+                MobileBrowser.clear(request.getSession(false));
+            }
         }
-        return result;
     }
 
     private boolean mobileLoginCompleted;
@@ -1470,7 +1474,7 @@ public final class Login2Action extends ActionSupport {
 
         List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
         if (!mobileRequests.isEmpty() && facilityIds.isEmpty()) {
-            session.removeAttribute(MobileBrowser.class.getName());
+            MobileBrowser.clear(session);
         }
         mobileLoginCompleted = true;
         if (facilityIds.size() > 1) {

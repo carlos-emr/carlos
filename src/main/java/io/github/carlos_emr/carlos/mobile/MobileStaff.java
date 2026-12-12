@@ -6,8 +6,10 @@ package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
@@ -21,7 +23,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +44,8 @@ public class MobileStaff extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws IOException {
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+            throws IOException, ServletException {
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader("X-Frame-Options", "DENY");
@@ -52,14 +57,15 @@ public class MobileStaff extends OncePerRequestFilter {
                 throw new MobileError(403, "forbidden");
             }
             if (!Set.of("GET", "POST").contains(req.getMethod())) throw new MobileError(405, "method_not_allowed");
-            String csrf = csrf(req);
-            String page = MobileBrowser.CONSENT.equals(ContainerRequestPath.of(req))
-                    ? consent(req, res, staff, csrf) : manage(req, res, staff, csrf);
-            if (page != null) res.getWriter().write("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
-                    + "<title>CARLOS Mobile</title><body><main><h1>CARLOS Mobile</h1>" + page + "</main></body></html>");
+            csrf(req);
+            boolean consent = MobileBrowser.CONSENT.equals(ContainerRequestPath.of(req));
+            if (consent ? consent(req, res, staff) : manage(req, res, staff)) {
+                req.getRequestDispatcher(consent ? "/WEB-INF/jsp/mobile/consent.jsp" : "/WEB-INF/jsp/mobile/admin.jsp")
+                        .forward(req, res);
+            }
         } catch (MobileError failure) {
             res.setStatus(failure.status);
-            res.getWriter().write(html(failure.code));
+            res.getWriter().write(SafeEncode.forHtmlContent(failure.code));
         } catch (DuplicateKeyException duplicate) {
             res.setStatus(409);
             res.getWriter().write("Device already enrolled. Revoke the old assignment first.");
@@ -70,7 +76,7 @@ public class MobileStaff extends OncePerRequestFilter {
         }
     }
 
-    private static String csrf(HttpServletRequest req) {
+    private static void csrf(HttpServletRequest req) {
         var guard = CsrfGuard.getInstance();
         if (!guard.isEnabled()) throw new MobileError(503, "csrf_unavailable");
         var session = guard.getLogicalSessionExtractor().extract(req);
@@ -79,10 +85,11 @@ public class MobileStaff extends OncePerRequestFilter {
         if ("POST".equals(req.getMethod()) && !MobileProof.matches(token, req.getParameter(guard.getTokenName()))) {
             throw new MobileError(403, "invalid_csrf");
         }
-        return hidden(guard.getTokenName(), token);
+        req.setAttribute("mobileCsrfName", guard.getTokenName());
+        req.setAttribute("mobileCsrfToken", token);
     }
 
-    private String consent(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff, String csrf) {
+    private boolean consent(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
         var config = settings.read();
         var ids = MobileBrowser.pending(req.getSession(false));
         boolean post = "POST".equals(req.getMethod());
@@ -92,13 +99,17 @@ public class MobileStaff extends OncePerRequestFilter {
         var flow = grants.pending(id, config);
         boolean same = MobileIdentity.matches(flow.device(), staff);
         if (!post && same) {
-            return "<p>Allow <strong>" + MobileSettings.CLIENT + "</strong> to access CARLOS as "
-                    + html(staff.getLoggedInProvider().getFormattedName()) + " at " + html(staff.getCurrentFacility().getName())
-                    + "?</p><p>Read permissions for up to 15 minutes</p><ul>"
-                    + flow.scopes().stream().sorted().map(s -> "<li>" + html(s) + "</li>").reduce("", String::concat)
-                    + "</ul><form method=\"post\" action=\"" + html(req.getContextPath() + MobileBrowser.CONSENT) + "\">"
-                    + csrf + hidden("request", id) + "<button name=\"decision\" value=\"deny\">Deny</button> "
-                    + "<button name=\"decision\" value=\"approve\">Approve</button></form>";
+            // Chromium applies this form's policy to the POST's 303 destination as well.
+            var callback = URI.create(config.redirect());
+            res.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                    ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                            + "; form-action 'self' https://" + callback.getRawAuthority());
+            req.setAttribute("mobileClient", MobileSettings.CLIENT);
+            req.setAttribute("mobileProvider", staff.getLoggedInProvider().getFormattedName());
+            req.setAttribute("mobileFacility", staff.getCurrentFacility().getName());
+            req.setAttribute("mobileScopes", flow.scopes().stream().sorted().toList());
+            req.setAttribute("mobileRequest", id);
+            return true;
         }
         var result = grants.decide(id, config, staff, post && "approve".equals(req.getParameter("decision")));
         MobileBrowser.consume(req.getSession(false), id);
@@ -111,7 +122,7 @@ public class MobileStaff extends OncePerRequestFilter {
                     MobileSettings.CLIENT, principal, result.code(), config.redirect(), result.state(), result.scopes());
             handler.onAuthenticationSuccess(req, res, success);
         }
-        return null;
+        return false;
     }
 
     static void deny(HttpServletRequest req, HttpServletResponse res, MobileSettings.Config config, String state, String error) {
@@ -122,7 +133,7 @@ public class MobileStaff extends OncePerRequestFilter {
                 new OAuth2AuthorizationCodeRequestAuthenticationException(new OAuth2Error(error), request));
     }
 
-    private String manage(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff, String csrf) {
+    private boolean manage(HttpServletRequest req, HttpServletResponse res, LoggedInInfo staff) {
         if ("POST".equals(req.getMethod())) {
             String operation = req.getParameter("operation");
             if ("enrol".equals(operation)) {
@@ -133,31 +144,24 @@ public class MobileStaff extends OncePerRequestFilter {
             }
             res.setStatus(303);
             res.setHeader("Location", ContainerRequestPath.localPath(req, "/admin/mobile"));
-            return null;
+            return false;
         }
-        var rows = admin.list(staff);
-        StringBuilder out = new StringBuilder("""
-                <h2>Enrol a device</h2><p>Verify the clinician and compare the device thumbprint in person.
-                The assignment expires after 90 days. Enrolling enables the registered public client.</p>
-                <form method="post">
-                <label>Login ID <input name="login" required></label>
-                <label>Provider number <input name="provider" required></label>
-                <label>Facility ID <input name="facility" required></label>
-                <label>SHA-256 public key thumbprint <input name="key" required maxlength="43"></label>
-                <label><input type="checkbox" name="verified" value="verified" required> I verified this key</label>
-                <button name="operation" value="enrol">Enrol</button>
-                """).append(csrf).append("</form><h2>Device assignments and grants</h2>");
-        for (var row : rows) {
-            out.append("<section><p>Login ").append(row.login()).append(" / provider ").append(html(row.provider()))
-                    .append(" / facility ").append(row.facility()).append(" / ").append(row.active() ? "Active" : "Pending")
-                    .append(" until ").append(Instant.ofEpochSecond(row.expires())).append("</p><code>")
-                    .append(html(row.key())).append("</code>").append(revoke(csrf, "device", row.key()));
-            if (row.grant() != null) out.append("Grant expires ").append(Instant.ofEpochSecond(row.grantExpiry()))
-                    .append(revoke(csrf, "grant", row.grant()));
-            out.append("</section>");
-        }
-        return out.append("<h2>Disable carlos-mobileapp and remove all assignments</h2>")
-                .append(revoke(csrf, "client", MobileSettings.CLIENT)).toString();
+        var rows = admin.list(staff).stream().map(row -> {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("login", row.login());
+            fields.put("provider", row.provider());
+            fields.put("facility", row.facility());
+            fields.put("status", row.active() ? "Active" : "Pending");
+            fields.put("expires", Instant.ofEpochSecond(row.expires()).toString());
+            fields.put("key", row.key());
+            if (row.grant() != null) {
+                fields.put("grant", row.grant());
+                fields.put("grantExpiry", Instant.ofEpochSecond(row.grantExpiry()).toString());
+            }
+            return fields;
+        }).toList();
+        req.setAttribute("mobileRows", rows);
+        return true;
     }
 
     private static String required(HttpServletRequest req, String name) {
@@ -172,18 +176,5 @@ public class MobileStaff extends OncePerRequestFilter {
         String value = required(req, name);
         if (!value.matches("[0-9]{1,9}")) throw new MobileError(400, "invalid_request");
         return Integer.parseInt(value);
-    }
-
-    private static String revoke(String csrf, String kind, String ref) {
-        return "<form method=\"post\">" + csrf + hidden("ref", ref)
-                + "<button name=\"operation\" value=\"" + kind + "\">Revoke " + kind + "</button></form>";
-    }
-
-    private static String hidden(String name, String value) {
-        return "<input type=\"hidden\" name=\"" + html(name) + "\" value=\"" + html(value) + "\">";
-    }
-
-    private static String html(String value) {
-        return SafeEncode.forHtmlAttribute(value);
     }
 }
