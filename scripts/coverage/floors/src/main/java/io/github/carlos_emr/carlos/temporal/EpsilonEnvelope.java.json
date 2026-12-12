@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelope.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.1651376146789,
+    "branches": 71.55172413793103,
+    "instructions": 94.75,
+    "sourceBlob": "95304f54aab54ecfea63ee6b680004b04bbd50c8"
+  },
+  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+}

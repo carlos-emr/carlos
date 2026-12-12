@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalPilotDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.82608695652173,
+    "branches": 64.53488372093024,
+    "instructions": 96.6050923614578,
+    "sourceBlob": "c201e6cfcce11e7863ae5fc15e80583006c8da02"
+  },
+  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+}

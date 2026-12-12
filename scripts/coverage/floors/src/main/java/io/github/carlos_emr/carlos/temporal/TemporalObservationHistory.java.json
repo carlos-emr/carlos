@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalObservationHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "branches": 79.41176470588235,
+    "instructions": 95.10204081632654,
+    "sourceBlob": "b967ac9dfdc716d336c0bf97953e694a4bb1c970"
+  },
+  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+}
