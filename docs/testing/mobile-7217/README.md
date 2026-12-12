@@ -2,6 +2,8 @@
 
 Use an isolated, disposable clinic with synthetic records. The browser check enrols a key, withdraws a device and **disables the entire test client**, removing every assignment for that client. Never point it at a real clinic. The test server and callback must both be on loopback. The callback listens only on 127.0.0.1 and does not log requests.
 
+The [sanitized verification report](verification.json) identifies each build, environment, expected result and observation. Consult the PR for later package and CI results.
+
 ## Set up the fixture
 
 1. Build the release baseline and candidate with JDK 25. Use a separate empty MariaDB database with 32 KiB pages and utf8mb4_general_ci for each province. Run the common and provincial migrations. For upgrade coverage, migrate through the release baseline before applying the candidate. Validate and migrate a second time. Compare the schema with the matching contract. Do not run the fixture against the database used to calculate a fresh schema.

@@ -1,0 +1,265 @@
+{
+  "issue": 7217,
+  "base": "734491c2023b2518c0716dde3c7465a0b0367571",
+  "candidate": "fadf125dae122af1c54aa666551ee606eb24ddec",
+  "scope": "Synthetic clinic only. Each observation applies to the identified build and environment. Unlisted cases remain open.",
+  "warSha256": {
+    "release": "5641124fe674e08b9655d2820d8cfe50fba27db5ec118cd2ce9675edfaf9ca31",
+    "candidate": "14a375f465546de7be7fbcf57479dd19381622a14a1a656b9432b9206c9bff2d"
+  },
+  "schema": {
+    "ON": {
+      "contractSha256": "370b7c76428609eea10dea38589f15c599a452213c154e4c3e80cc69a8609a50",
+      "test": "FlywayRunner migrate, validate, migrate on MariaDB 11.8.8 with 32 KiB pages",
+      "expected": "Fresh and upgraded schemas at 1.0.59.74, validation succeeds and no second-pass changes",
+      "freshApplied": 111,
+      "baseApplied": 110,
+      "upgradeApplied": 1,
+      "validatedBoth": true,
+      "secondPassBoth": 0
+    },
+    "BC": {
+      "contractSha256": "3ac5730e1b8a2371e1e86931cacd5080185d10122e6e089053ce26490bed47f2",
+      "test": "FlywayRunner upgrade, validate and migrate again on MariaDB 11.8.8 with 32 KiB pages",
+      "expected": "Upgrade to 1.0.59.74, successful validation and no second-pass change",
+      "baseApplied": 108,
+      "upgradeApplied": 1,
+      "validated": true,
+      "secondPass": 0,
+      "fresh": "See PR verification updates for the independent fresh BC replay."
+    }
+  },
+  "checks": [
+    {
+      "test": "MobilePersistenceIntegrationTest",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Disposable MariaDB 11.8.8 database, real JDBC transactions",
+      "expected": "Repeated DDL, atomic exchange, restart, withdrawal, pending audit and retry succeed",
+      "observed": "Passed with no skips"
+    },
+    {
+      "test": "Focused Surefire tests",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "JDK 25, JaCoCo, H2 for persistence. Counts use the 628 individual testcase elements, matching the Surefire console. Two nested manager test suites undercount by five in their XML root attributes. The coverage importer uses those attributes and records 623.",
+      "expected": "No failures, errors or skips",
+      "observed": {
+        "consoleTests": 628,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "reports": [
+          {
+            "name": "DependencyConvergenceUnitTest",
+            "tests": 4
+          },
+          {
+            "name": "RateLimitFilterTest",
+            "tests": 58
+          },
+          {
+            "name": "OscarAppointmentDaoImplUnitTest",
+            "tests": 6
+          },
+          {
+            "name": "OscarSpringContextLoaderUnitTest",
+            "tests": 9
+          },
+          {
+            "name": "CdsExportSourceCatalogueUnitTest",
+            "tests": 9
+          },
+          {
+            "name": "CdsImportMaintenanceFilterUnitTest",
+            "tests": 9
+          },
+          {
+            "name": "Login2ActionForcedPasswordResetUnitTest",
+            "tests": 135
+          },
+          {
+            "name": "SelectFacility2ActionUnitTest",
+            "tests": 19
+          },
+          {
+            "name": "AppointmentManagerUnitTest",
+            "tests": 68
+          },
+          {
+            "name": "AppointmentPatientAccessUnitTest",
+            "tests": 3
+          },
+          {
+            "name": "ScheduleManagerUnitTest",
+            "tests": 71
+          },
+          {
+            "name": "MobileAdministrationUnitTest",
+            "tests": 2
+          },
+          {
+            "name": "MobileBrowserUnitTest",
+            "tests": 4
+          },
+          {
+            "name": "MobileClinicalUnitTest",
+            "tests": 7
+          },
+          {
+            "name": "MobilePersistenceIntegrationTest",
+            "tests": 1
+          },
+          {
+            "name": "MobileProofUnitTest",
+            "tests": 1
+          },
+          {
+            "name": "MobileProtocolUnitTest",
+            "tests": 4
+          },
+          {
+            "name": "QueryByExampleReportingClassificationUnitTest",
+            "tests": 7
+          },
+          {
+            "name": "QueryByExampleSqlValidatorUnitTest",
+            "tests": 100
+          },
+          {
+            "name": "AccountAccessRevocationServiceUnitTest",
+            "tests": 23
+          },
+          {
+            "name": "AccountAccessRevocationTransactionIntegrationTest",
+            "tests": 3
+          },
+          {
+            "name": "ResponseDefaultsFilterUnitTest",
+            "tests": 21
+          },
+          {
+            "name": "OAuthScopesUnitTest",
+            "tests": 52
+          },
+          {
+            "name": "ProviderServiceRecordVisibilityEndpointTest",
+            "tests": 12
+          }
+        ]
+      }
+    },
+    {
+      "test": "release_verification.py validate-plan",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Release 2026.08",
+      "expected": "Both installed-mobile profiles registered, existing ON OAuth checks retained",
+      "observed": "40 workstreams and 110 checks validated"
+    },
+    {
+      "test": "Flyway ordering and version, nginx rate and OSCAR 19 native auth checks",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Node.js",
+      "expected": "Repository checks pass",
+      "observed": "24 passed, none skipped"
+    },
+    {
+      "test": "scripts/ci/run-installed-mobile.py",
+      "build": "adf37a97cb069d36a70fce144eef992011430069",
+      "configuration": "ON upgrade, HTTPS, Tomcat 11, Chromium, MFA and all switches enabled. Reviewed classes and JSPs applied to the candidate WAR",
+      "expected": "All nine observations in README.md, including one 200 and one 400 on simultaneous exchange",
+      "observed": {
+        "warSha256": "7708e2a0de244776ee5869d0cbbc21db988148d204191b2443ebe5b3d0d5affe",
+        "exchangeStatuses": [
+          200,
+          400
+        ],
+        "assertions": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        },
+        "reportSha256": "caf8756da0105de2f819d3c1a9752c83556a2bd722e8cd314065eb7f52828248"
+      }
+    },
+    {
+      "test": "scripts/ci/run-installed-mobile.py",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "BC upgrade, HTTPS, Tomcat 11, Chromium, MFA and all switches enabled. Maven WAR",
+      "expected": "All nine observations in README.md, including one 200 and one 400 on simultaneous exchange",
+      "observed": {
+        "warSha256": "b8db6ec14d6aec7cccb04e3ef1c577f7e185398ed231f4abbc3bd7785a4ca60c",
+        "exchangeStatuses": [
+          200,
+          400
+        ],
+        "assertions": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        },
+        "reportSha256": "90f26fb02fb1a310f00efd793368bbc656ed5e74ef98d6bf4c724b58e796992d"
+      }
+    },
+    {
+      "test": "Supplemental Playwright boundary run",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "BC upgrade, HTTPS, Tomcat 11, Chromium, MFA and all switches enabled. Supplementary fixture checks with appointment changes restored after each check",
+      "expected": "Stale schedule and history 409, hidden links 404, mismatched key and URL 401, independent denial states, expired attempt 400",
+      "observed": {
+        "warSha256": "b8db6ec14d6aec7cccb04e3ef1c577f7e185398ed231f4abbc3bd7785a4ca60c",
+        "exchangeStatuses": [
+          200,
+          400
+        ],
+        "assertions": {
+          "different-key-and-url": true,
+          "exchange-and-proof": true,
+          "expired-attempt": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "parallel-consent": true,
+          "single-use-code": true,
+          "stale-pages-and-links": true
+        },
+        "reportSha256": "5de4c61f591b0f909d40f1b5a0be13dc44fd27c07386f685f8a57e43efd7b36f"
+      }
+    },
+    {
+      "test": "OSCAR 19 migration tests",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Python unittest, external MariaDB profiles and packaged manifest",
+      "expected": "All deferred checks exercised",
+      "observed": "329 tests discovered, 22 initially skipped. Repeated the dependent modules with fixtures and prerequisites. 159 tests passed without skips on the repeat."
+    },
+    {
+      "test": "oauth-rest-epoch-dates-playwright-checks.js",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "BC loopback, standalone Tomcat 11, MFA via the login helper. Percent-encoded query brackets as required by the standalone connector. Default legacy-restricted scopes.",
+      "expected": "OAuth 1.0a consent and signed calls work. Epoch dates agree with the browser session, and the calendar date remains a string.",
+      "observed": [
+        "DemographicTo1.lastUpdateDate",
+        "AllergyTo1.lastUpdateDate",
+        "MeasurementTo1.dateObserved",
+        "MeasurementTo1.createDate"
+      ]
+    },
+    {
+      "test": "BC SOAP isAlive and LoginService WSDL",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "Standalone Tomcat 11 and HTTPS proxy",
+      "expected": "isAlive returns alive and LoginService returns WSDL",
+      "observed": "HTTP 200 on both, expected SOAP value and definitions element"
+    }
+  ]
+}
