@@ -5959,7 +5959,7 @@
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6,
-        "MeasurementServiceWriteReadIntegrationTest": 12,
+        "MeasurementServiceWriteReadIntegrationTest": 13,
         "EFormInstanceServiceIntegrationTest": 8,
         "ConsultDocsDaoIntegrationTest": 9
       },
