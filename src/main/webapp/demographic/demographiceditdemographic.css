@@ -144,6 +144,7 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
 .MainTableLeftColumn .Header i { width: 15px; text-align: center; }
 
 body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger) {
+    min-height: 24px;
     display: block;
     width: 100%;
     margin: 0;
@@ -607,7 +608,6 @@ body#demographiceditdemographic button.record-appointment-day {
 .demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
 .MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
 body#demographiceditdemographic .category_table_heading h3 { font: inherit; margin: 0; }
-body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger) { min-height: 24px; }
 body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection, #editDemographic) a {
     color: #154e87;
     text-decoration: underline;
