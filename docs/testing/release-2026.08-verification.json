@@ -11070,10 +11070,12 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java": {
       "reason": "Check billing write access before staging and forward only a complete upload from this request. Exercise duplicate names and failed reads.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServletUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServletUnitTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "packaged-full"
       ],
       "workstreams": [
         "T16"
@@ -12669,9 +12671,10 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12680,14 +12683,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12696,14 +12701,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12712,14 +12719,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12728,14 +12737,16 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12744,6 +12755,7 @@
       ],
       "workstreams": [
         "T09",
+        "T16",
         "T30",
         "T40"
       ]

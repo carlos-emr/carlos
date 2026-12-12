@@ -192,7 +192,9 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheExistingFileAndNeverForwardIt_whenTheNameCollides() throws Exception {
         grant("_admin.billing", true);
         Path earlier = Files.writeString(documentDir.resolve("FAKE-teleplan.txt"), "earlier report");
-        assertRefused(upload("POST"), 409);
+        var duplicate = upload("POST");
+        assertRefused(duplicate, 409);
+        assertThat(duplicate.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanDuplicate");
         assertThat(earlier).hasContent("earlier report");
     }
 
@@ -202,6 +204,7 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
         var multiple = upload("POST");
         multiple.addPart(new MockPart("file2", "other.txt", new byte[]{1}));
         assertRefused(multiple, 400);
+        assertThat(multiple.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanSelection");
         var empty = new MockHttpServletRequest("POST", UPLOAD);
         empty.addPart(new MockPart("field", new byte[]{1}));
         empty.addPart(new MockPart("file1", "", new byte[0]));
@@ -212,6 +215,7 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
         var invalid = new MockHttpServletRequest("POST", UPLOAD);
         invalid.addPart(new MockPart("file1", ".hidden", new byte[]{1}));
         assertRefused(invalid, 400);
+        assertThat(invalid.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanFileName");
         assertThat(documentDir).isEmptyDirectory();
     }
 

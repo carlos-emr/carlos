@@ -49,6 +49,7 @@ import jakarta.servlet.http.Part;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.DocumentBean;
@@ -95,7 +96,8 @@ public class DocumentTeleplanReportUploadServlet extends HttpServlet {
                 .filter(part -> part.getSubmittedFileName() != null && !part.getSubmittedFileName().isBlank())
                 .toList();
         if (files.size() != 1 || files.getFirst().getSize() == 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose one nonempty Teleplan file.");
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.teleplanSelection", "Choose one nonempty Teleplan file.");
             return;
         }
         Part part = files.getFirst();
@@ -104,10 +106,12 @@ public class DocumentTeleplanReportUploadServlet extends HttpServlet {
             saved = PathValidationUtils.validatePath(part.getSubmittedFileName(), new File(directory)).toPath();
             storeUpload(part, saved);
         } catch (SecurityException invalid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid Teleplan filename.");
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.teleplanFileName", "Invalid Teleplan filename.");
             return;
         } catch (FileAlreadyExistsException duplicate) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, "A file with this name already exists. No file was imported.");
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanDuplicate", "A file with this name already exists. No file was imported.");
             return;
         }
 

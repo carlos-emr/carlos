@@ -321,6 +321,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getErrorMessage()).contains("No records", "retry with a new filename");
+        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanBusy");
         verify(transactions).rollback(transaction);
         verify(transactions, never()).commit(any());
         verify(c12Dao).applyRefusal(any());
@@ -336,6 +337,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getErrorMessage()).contains("Review the claim history", "No records from this file");
+        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanReview");
         verify(transactions).rollback(transaction);
         verify(transactions, never()).commit(any());
         verify(c12Dao).applyRefusal(any());

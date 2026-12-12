@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -120,12 +121,14 @@ public class GenTa2Action extends ActionSupport {
         } catch (UncheckedIOException failed) {
             throw failed.getCause();
         } catch (TeleplanC12Dao.RefusalBusyException busy) {
-            response.sendError(HttpServletResponse.SC_CONFLICT,
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanBusy",
                     "No records from this file were imported. Another C12 import is in progress. "
                     + "Wait for it to finish and retry with a new filename.");
             return NONE;
         } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
-            response.sendError(HttpServletResponse.SC_CONFLICT,
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanReview",
                     "No records from this file were imported. A C12 cannot be matched to one submission. "
                     + "Review the claim history before retrying.");
             return NONE;

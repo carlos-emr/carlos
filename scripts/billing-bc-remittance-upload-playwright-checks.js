@@ -7,12 +7,12 @@
  * here). billing-bc-settle-paid-claims covers Settle Paid Claims; nothing drove the upload.
  * User path: Schedule ▸ Administration ▸ Billing ▸ Upload Remittance Files (billing/CA/BC/ViewBillingTA,
  * in the #dynamic-content iframe) ▸ choose the file ▸ Submit (the upload servlet stores it in
- * DOCUMENT_DIR, genTA.jsp parses it, and the reconciliation list opens) ▸ the remittance's Detail
+ * DOCUMENT_DIR, ProcessRemittance parses it, and the reconciliation list opens) ▸ the remittance's Detail
  * (ViewGenTAS00) and Summary (ViewGenTAS22). Then Administration ▸ Billing ▸ MSP Reconciliation
  * Reports (ProcessRemittance), which every BC install offers.
  * The FAKE remittance: an S21 header for the owned physician's payee number, an S01 paid line for the
  * first owned claim, an S03 refusal (explanation AA) for the second, and an S22 practitioner summary,
- * each fixed width as genTA.jsp reads it; the file name carries the run marker.
+ * each fixed width as ProcessRemittance reads it; the file name carries the run marker.
  * Asserted: Submit opens the reconciliation list, which lists the remittance; the list shows its payee and its
  * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, both claim
  * lines and the summary are stored once; the paid claim is settled (S); Detail lists the refused claim's
@@ -40,6 +40,7 @@ const ui = require('./lib/playwright-ui');
 const bc = require('./lib/bc-billing-fixture');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const { requirePoppler, pdfTextBuffer, squash, parseCsv, saveDownload, scratchDir } = require('./lib/export-content-helpers');
 
 const TIMEOUT = 60000;
@@ -156,6 +157,7 @@ async function workflow(s) {
     const link = menuLink(route);
     if (await link.count() === 0) return null;
     await revealAuditLink(admin, link, 20000);
+    await admin.locator('#adminNav .collapsing').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(route), { timeout: TIMEOUT });
     await link.click();
     const response = await loaded;
@@ -165,6 +167,7 @@ async function workflow(s) {
     await h.assertNotErrorPage(frame, label);
     return frame;
   };
+  let uploadUrl;
   let raNo;
   let list;
 
@@ -176,6 +179,7 @@ async function workflow(s) {
 
   await s.step(STEP.upload, async () => {
     const frame = await contentFrame();
+    uploadUrl = await frame.locator('form[name="form1"]').evaluate(form => form.action);
     await frame.locator('form[name="form1"] input[type="file"][name="file1"]').setInputFiles(local);
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === frame, timeout: TIMEOUT });
     navigated.catch(() => {});
@@ -209,6 +213,17 @@ async function workflow(s) {
   });
 
   await s.step(STEP.stored, async () => {
+    // A second submission must explain the collision on the production error page.
+    // Keep the browser recorder strict and check that even different bytes cannot replace the file.
+    const duplicate = await authenticatedProbe(s, uploadUrl, {
+      method: 'POST', allowPost: true, mutatingPost: true,
+      multipart: { file1: { name: path.basename(local), mimeType: 'text/plain', buffer: Buffer.from('duplicate') } },
+    });
+    const errorPage = await duplicate.text();
+    h.assert(duplicate.status() === 409 && errorPage.includes('id="refusal-reason"')
+      && errorPage.includes('A file with this name already exists.'), 'A duplicate must show the filename conflict');
+    const staged = path.join(documentDir(), path.basename(local));
+    h.assert(fs.readFileSync(staged).equals(fs.readFileSync(local)), 'A duplicate replaced the original file');
     const stored = sql.value(`SELECT CONCAT_WS('|',
         (SELECT COUNT(*) FROM teleplanS21 WHERE filename LIKE ${like}),
         (SELECT GROUP_CONCAT(t_s00type ORDER BY t_s00type) FROM teleplanS00 WHERE filename LIKE ${like} AND s21_id=${raNo}),
@@ -258,6 +273,7 @@ async function workflow(s) {
     const link = admin.locator('a.xlink').filter({ hasText: /^\s*MSP Reconcil+iation Reports\s*$/i }).first();
     h.assert(await link.count() === 1, 'Administration ▸ Billing has no MSP Reconciliation Reports item');
     await revealAuditLink(admin, link, 20000);
+    await admin.locator('#adminNav .collapsing').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const route = await link.getAttribute('rel');
     const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(new URL(route, 'https://x').pathname), { timeout: TIMEOUT });
     await link.click();
