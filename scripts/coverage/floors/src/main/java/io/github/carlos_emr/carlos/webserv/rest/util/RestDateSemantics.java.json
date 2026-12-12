@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestDateSemantics.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.75308641975309,
+    "branches": 50.0,
+    "sourceBlob": "e399b8b58a4d6d824c13c98f5c39dac533123af1"
+  },
+  "evidenceSha256": "09bacad2072c26047131123250ee1107473582ee175c8315863dddd93f74e86a"
+}

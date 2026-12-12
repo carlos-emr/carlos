@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/AttachmentSelectionAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a764abf587c93e2addeb170fc6c69d1711dd45a2"
+  },
+  "evidenceSha256": "09bacad2072c26047131123250ee1107473582ee175c8315863dddd93f74e86a"
+}
