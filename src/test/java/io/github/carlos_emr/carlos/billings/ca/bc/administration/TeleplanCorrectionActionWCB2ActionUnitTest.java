@@ -294,6 +294,33 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "\t"})
+    void shouldKeepRecordedDetails_whenTheChartContainsOnlyBlanks(String blank) throws Exception {
+        var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        form.setfName("Alex");
+        form.setlName("Test");
+        form.setAddress("1 Example St");
+        form.setCity("Vancouver");
+        form.setPostal("V0V0V0");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        var chart = mockDemographicManager.getDemographic(mockLoggedInInfo, "42");
+        chart.setFirstName(blank);
+        chart.setLastName(blank);
+        chart.setAddress(blank);
+        chart.setCity(blank);
+        chart.setPostal(blank);
+
+        postedSave("Settle Bill").execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getfName()).isEqualTo("Alex");
+        assertThat(form.getlName()).isEqualTo("Test");
+        assertThat(form.getAddress()).isEqualTo("1 Example St");
+        assertThat(form.getCity()).isEqualTo("Vancouver");
+        assertThat(form.getPostal()).isEqualTo("V0V0V0");
+    }
+
     @Test
     void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted() throws Exception {
         var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();

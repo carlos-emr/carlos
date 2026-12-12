@@ -17,6 +17,9 @@ public final class TeleplanExportErrors {
             "Incomplete WCB report. Check the report type, prior problems and clinical information.";
     public static final String WCB_CLINICAL_LIMIT =
             "WCB clinical information exceeds 800 characters. Review the report before transmission.";
+    public static final String INVALID_ICBC_NUMBER = "Invalid ICBC claim number (P62). Check the number and check digit.";
+    public static final String INVOICE_LIMIT = "One invoice exceeds the Teleplan limit of 9,000 records. Review the invoice before generating a batch.";
+    public static final String BATCH_LIMIT = "Teleplan batch exceeds 9,000 records. Select one provider to generate separate batches.";
     static final String SEQUENCE_REQUIRED = "Previous claims exist. Use Get Teleplan Sequence # in Manage Teleplan before generating a batch.";
     private static final Map<String, Failure> MESSAGES = Map.ofEntries(
             entry(SEQUENCE_REQUIRED, 409),
@@ -40,7 +43,9 @@ public final class TeleplanExportErrors {
             entry("WCB form and claim fee codes do not match", 400),
             entry("WCB form and claim belong to different patients", 400),
             entry("WCB form PHN conflicts with the patient chart", 400),
-            entry("Teleplan batch exceeds 9,000 records. Select fewer providers.", 400),
+            entry(INVALID_ICBC_NUMBER, 400),
+            entry(INVOICE_LIMIT, 400),
+            entry(BATCH_LIMIT, 400),
             entry("Another Teleplan export is running; retry when it finishes", 409),
             entry("Claim changed during Teleplan generation", 409),
             entry("Invoice changed during Teleplan generation", 409),

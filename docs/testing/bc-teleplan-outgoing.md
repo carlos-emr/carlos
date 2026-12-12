@@ -29,8 +29,17 @@ It writes files locally without committing a submission or contacting MSP.
 
 Each practitioner has one batch of 1,201 records, below the 9,000-record
 transmission limit. The series starts at 9999998 and wraps to 0000001.
-A separate writer test generates 8,999 claims and one VS1 header. Adding
-a single N01 note must stop generation before the batch can be committed.
+For a single provider, generation takes complete invoices in invoice number
+order. The header, all claim records and every note count toward the limit.
+If the next invoice would exceed the limit, the page prompts the operator to
+create another report for the same provider. Only the invoices in the saved
+file are marked billed. Selecting multiple providers above the limit still
+stops generation. Select one provider at a time to work through the backlog.
+
+One boundary test keeps an invoice with its note for the next report when
+only one record fits. Another generates a single invoice with 8,999 claims
+and one VS1 header. An extra N01 on that invoice makes it too large for any
+one batch, so generation stops and requests invoice review.
 The Java test matches every P54 folio to an eligible stored line exactly once.
 It checks complete records, validation messages and submission totals.
 The Python check independently parses each file by byte position, checks
@@ -43,6 +52,9 @@ copies and check that each corruption fails for the expected reason.
 The Pay Patient examples include 200 blank registrations that use the stored BC
 PHN and 200 newborns using suffix 66. The 200 WC registrations require suffix 00.
 The byte checker rejects a left-padded BC PHN and both incorrect suffixes.
+A nonzero ICBC claim number must pass the P62 format and check digit tests
+before it can be exported. Preview links an invalid line for correction
+and gives its unused sequence number to the next valid line.
 The writer folds accents before padding reciprocal names and addresses,
 worker names, short comments and MSP notes. The saved chart stays unchanged.
 The writer checks printable ASCII and the byte widths of VS1, C02 and N01
@@ -70,7 +82,9 @@ forms and a changed link require review. A refused save leaves the
 claim open and adds no history. Playwright changes the link between
 display and settlement and checks that the older report stays closed.
 The correction renders the PHN, area code, city and postal code as
-read-only text. ICD-9, body part and nature of injury remain editable.
+read-only text. A missing, blank or overlong name, address, city or postal
+code on the chart preserves the corresponding saved value on the form.
+ICD-9, body part and nature of injury remain editable.
 Settling the report preserves those codes, its middle initial and the
 additional fee code omitted from the page. Corrections save the service
 date and ICD-9 code on both the form and the selected claim in one

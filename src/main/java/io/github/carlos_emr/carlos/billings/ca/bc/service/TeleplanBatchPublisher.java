@@ -21,18 +21,41 @@ public class TeleplanBatchPublisher {
     private final TransactionTemplate transactions;
     @PersistenceContext private EntityManager entityManager;
 
+    /**
+     * Create the transaction boundary for a batch and for independent recovery reads.
+     *
+     * @param manager PlatformTransactionManager managing the billing database
+     */
     public TeleplanBatchPublisher(PlatformTransactionManager manager) {
         transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** The activity is written only after both output names have passed the collision check. */
+    /**
+     * The activity is written only after both output names have passed the collision check.
+     *
+     * @param name String validated claim filename, also the base of the HTML filename
+     * @param claim String formatted Teleplan records
+     * @param report String matching HTML report
+     * @param recordBatch IntSupplier that writes the activity, statuses, log, links and sequence
+     *                    in the publishing transaction and returns the activity ID
+     */
     public record Batch(String name, String claim, String report, IntSupplier recordBatch) { }
 
     /**
-     * Render inside the publishing transaction so invoice, detail and form locks survive until
+     * Call under the clinic generation lock held by {@link TeleplanExportCoordinator#generate}.
+     * Render inside a new transaction so invoice, detail and form locks survive until
      * the activity, statuses, log, links and sequence commit. Keep journal recovery outside
      * that transaction so a lost acknowledgement can be checked against committed activity.
+     *
+     * @param home String configured Teleplan output directory
+     * @param render Supplier that locks and renders the selected claims and checks contributor scope
+     * @throws IOException if the journal cannot be opened or recovered
+     * @throws UncheckedIOException if checking, staging or publishing either artifact fails
+     * @throws SecurityException if the directory or contributor scope is refused
+     * @throws IllegalArgumentException if any selected claim is invalid
+     * @throws IllegalStateException if the sequence or the selected claims cannot be committed
+     * @throws org.springframework.transaction.TransactionException if the database transaction fails
      */
     public void publish(String home, Supplier<Batch> render) throws IOException {
         var directory = PathValidationUtils.validateConfiguredDirectory(home, "Teleplan output directory");

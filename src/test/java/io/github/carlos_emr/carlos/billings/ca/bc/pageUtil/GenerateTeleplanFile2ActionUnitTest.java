@@ -102,6 +102,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     private MockedConstruction<TeleplanFileWriter> writer;
     private MockedConstruction<BillActivityDAO> billActivity;
     private TeleplanSubmission submission;
+    private boolean hasMoreInvoices;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -142,6 +143,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
                 when(mock.getProviderListWithInsuranceNo(anyString())).thenReturn(List.of("101")));
         writer = mockConstruction(TeleplanFileWriter.class, (mock, context) -> {
             when(mock.getSubmission(any(), anyBoolean(), any(), any())).thenReturn(submission);
+            when(mock.hasMoreInvoices()).thenReturn(hasMoreInvoices);
             when(mock.preview(any(), any(), any(), any(), any())).thenReturn(submission);
         });
         billActivity = mockConstruction(BillActivityDAO.class, (mock, context) -> {
@@ -286,6 +288,16 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo(PRACTITIONER);
         verify(writer.constructed().get(0)).getSubmission(any(), eq(false), any(ProviderData[].class), nullable(String.class));
         verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), nullable(String.class));
+        assertThat(request.getAttribute("error")).isNull();
+    }
+
+    @Test
+    void shouldTellTheOperatorToRepeatTheProvider_whenTheBatchHasMoreInvoices() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        hasMoreInvoices = true;
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("teleplanMoreInvoices")).isEqualTo(true);
         assertThat(request.getAttribute("error")).isNull();
     }
 

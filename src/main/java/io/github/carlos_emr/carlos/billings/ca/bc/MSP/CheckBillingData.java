@@ -264,7 +264,7 @@ public class CheckBillingData {
     }
 
     /** Teleplan 4.8 §§1.14.4–1.14.5 and C02 edit Y9. Zero is the unused P62 default. */
-    private static String checkIcbcClaimNumber(String number) {
+    static String checkIcbcClaimNumber(String number) {
         if (number == null || number.isBlank() || number.matches("0{1,8}")) {
             return "";
         }

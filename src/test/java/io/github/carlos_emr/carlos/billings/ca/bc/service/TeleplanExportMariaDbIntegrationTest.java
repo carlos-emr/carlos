@@ -705,6 +705,21 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong() {
+        jdbc.update("UPDATE billing SET billingtype='ICBC' WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET icbc_claim_no='L1005214' WHERE billingmaster_no=?", MASTER);
+        var preview = build(true);
+        assertThat(preview.getHtmlFile()).contains("P62", "billingmaster_no=" + MASTER);
+        assertThat(preview.getMspFile()).doesNotContain("C02");
+        assertThatThrownBy(() -> generate(CLINIC_WIDE)).hasMessage(TeleplanExportErrors.INVALID_ICBC_NUMBER);
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER))
+                .isEqualTo("O");
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
+        assertThat(jdbc.queryForObject("SELECT value FROM property WHERE name='teleplan_sequence'", String.class)).isEqualTo("400");
+        assertThat(directory.resolve(FIRST)).doesNotExist();
+    }
+
+    @Test
     void shouldLinkIncompleteWorkSafeReports_withoutPublishingOrMarkingBilled() throws Exception {
         makeWcbSource();
         jdbc.update("UPDATE wcb SET w_feeitem='19937',w_reporttype='P',w_problem=NULL,w_clinicinfo=NULL WHERE id=?", wcbId);

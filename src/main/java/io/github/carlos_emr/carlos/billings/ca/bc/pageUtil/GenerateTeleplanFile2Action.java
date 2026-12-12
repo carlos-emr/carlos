@@ -123,8 +123,9 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         // Serialize exports across the clinic. The publisher locks the selected claims during rendering.
         try {
             SpringUtils.getBean(TeleplanExportCoordinator.class).generate(() -> {
+                TeleplanFileWriter writer = newWriter();
                 SpringUtils.getBean(TeleplanBatchPublisher.class).publish(home_dir, () -> {
-                    TeleplanSubmission submission = newWriter().getSubmission(loggedInInfo, false, providers, dataCenterId);
+                    TeleplanSubmission submission = writer.getSubmission(loggedInInfo, false, providers, dataCenterId);
                     if (submission.getNumClaims() == 0) {
                         throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
                     }
@@ -136,6 +137,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                             + "_" + Misc.forwardZero(batchCount, 3);
                     return submission.prepareBatch(filename, month, batchCount, providerNo);
                 });
+                if (writer.hasMoreInvoices()) request.setAttribute("teleplanMoreInvoices", true);
                 return null;
             });
         } catch (SecurityException refused) {

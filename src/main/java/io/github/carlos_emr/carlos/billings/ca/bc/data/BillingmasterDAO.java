@@ -187,17 +187,22 @@ public class BillingmasterDAO {
 
     /** Only generation holds these locks. The regular DAO reads start independent transactions. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Billing> lockTeleplanInvoices(String practitioner) {
+    public List<Billing> lockTeleplanInvoices(String practitioner, int recordLimit) {
+        // VS1 takes one record. Fetch at most one additional eligible invoice to detect overflow.
         return entityManager.createQuery("select b from Billing b where b.providerOhipNo = :practitioner "
-                        + "and b.status in ('O','W') and b.billingtype in ('MSP','ICBC','WCB') order by b.id", Billing.class)
-                .setParameter("practitioner", practitioner).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+                        + "and b.status in ('O','W') and b.billingtype in ('MSP','ICBC','WCB') "
+                        + "and exists (select m.billingmasterNo from Billingmaster m where m.billingNo = b.id "
+                        + "and m.billingstatus in ('O','W')) order by b.id", Billing.class)
+                .setParameter("practitioner", practitioner).setMaxResults(recordLimit)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Billingmaster> lockTeleplanClaims(int invoice) {
+    public List<Billingmaster> lockTeleplanClaims(int invoice, int recordLimit) {
         List<Billingmaster> lines = entityManager.createQuery("select b from Billingmaster b where b.billingNo = :invoice "
                         + "and b.billingstatus in ('O','W') order by b.billingmasterNo", Billingmaster.class)
-                .setParameter("invoice", invoice).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+                .setParameter("invoice", invoice).setMaxResults(recordLimit)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         // The writer sets the transmission data centre on its copy. Detaching keeps this out
         // of the database without releasing the transaction's row locks.
         lines.forEach(entityManager::detach);

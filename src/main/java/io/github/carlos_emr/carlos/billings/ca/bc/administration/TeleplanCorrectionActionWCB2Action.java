@@ -315,7 +315,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
     // The chart can omit the city (required on the form) or exceed the WCB column widths.
     // Keep the recorded worker details in those cases. Never shorten a name or address to fit.
     private static String chartValueForForm(String chart, String recorded, int width) {
-        if (chart == null || exceedsWidth(chart, width)) {
+        if (chart == null || chart.isBlank() || exceedsWidth(chart, width)) {
             return recorded;
         }
         return chart;

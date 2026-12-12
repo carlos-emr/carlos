@@ -324,8 +324,12 @@
     <h4>Teleplan Report - <carlos:encode value='<%= thisyear %>' context="html"/>
     </h4>
     <c:if test="${!empty error}">${carlos:forHtml(error)}</c:if>
+    <c:if test="${requestScope.teleplanMoreInvoices}">
+        <div class="alert alert-info" role="status"><fmt:message key="billing.bc.teleplan.moreInvoices"/></div>
+    </c:if>
 
     <% if (generateScope.unrestricted() || !generateScope.allowedOhipNos().isEmpty()) { %>
+    <p class="form-text"><fmt:message key="billing.bc.teleplan.batchHint"/></p>
     <form action="${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile" method="post" onsubmit="return checkSubmit();"
                class="d-flex flex-wrap align-items-center gap-2">
 

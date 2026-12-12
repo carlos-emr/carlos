@@ -64,6 +64,8 @@ public class TeleplanFileWriter {
 
 
     private static Logger log = MiscUtils.getLogger();
+    private static final int MAX_RECORDS = 9_000;
+    private boolean moreInvoices;
 
 
     StringBuilder mspFileStr = null;
@@ -91,6 +93,19 @@ public class TeleplanFileWriter {
         billingmasterToBeMarkedAsBilled = new ArrayList();
         bigTotal = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
         logList = new ArrayList();
+    }
+
+    /** True when the next complete invoice was left open for a later batch. */
+    public boolean hasMoreInvoices() {
+        return moreInvoices;
+    }
+
+    // The log already includes VS1. Never consume a sequence or mark a partial invoice.
+    private boolean deferInvoice(int recordCount) {
+        if (logList.size() + recordCount <= MAX_RECORDS) return false;
+        if (logList.size() == 1) throw new IllegalArgumentException(TeleplanExportErrors.INVOICE_LIMIT);
+        moreInvoices = true;
+        return true;
     }
 
     private void addToTotal(BigDecimal bd) {
@@ -189,7 +204,7 @@ public class TeleplanFileWriter {
             log.debug("For Provider  :" + providerBillingNumber);
             List<Billing> invoices = testRun
                     ? SpringUtils.getBean(BillingDao.class).findByProviderStatusForTeleplanFileWriter(providerBillingNumber)
-                    : billingmasterDAO.lockTeleplanInvoices(providerBillingNumber);
+                    : billingmasterDAO.lockTeleplanInvoices(providerBillingNumber, MAX_RECORDS);
             int providerClaimsCount = 0;
             BigDecimal providerTotals = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
             for (Billing invoice : invoices) {
@@ -206,6 +221,10 @@ public class TeleplanFileWriter {
                     c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
                 }
 
+                if (moreInvoices) {
+                    if (providerBillingNumbers.size() > 1) throw new IllegalArgumentException(TeleplanExportErrors.BATCH_LIMIT);
+                    break;
+                }
                 if (c == null || c.getNumClaims() == 0) {
                     continue;
                 }
@@ -227,10 +246,6 @@ public class TeleplanFileWriter {
             increaseClaims(providerClaimsCount);
             appendToHTML(HtmlTeleplanHelper.htmlFooter(providerBillingNumber, providerClaimsCount, providerTotals));
         }
-        // The transmission limit includes VS1 and every C02 and N01, including WCB continuations.
-        if (!testRun && logList.size() > 9_000) {
-            throw new IllegalArgumentException("Teleplan batch exceeds 9,000 records. Select fewer providers.");
-        }
         htmlPractitioners.addAll(mspPractitioners);
         appendToHTML(HtmlTeleplanHelper.htmlFooter("", totalClaims, bigTotal));
         appendToHTML(HtmlTeleplanHelper.htmlBottom());
@@ -249,7 +264,7 @@ public class TeleplanFileWriter {
     }
 
     private List<Billingmaster> openClaimLines(String billingNo, boolean preview) {
-        if (!preview) return billingmasterDAO.lockTeleplanClaims(Integer.parseInt(billingNo));
+        if (!preview) return billingmasterDAO.lockTeleplanClaims(Integer.parseInt(billingNo), MAX_RECORDS);
         return billingmasterDAO.getBillingMasterByBillingNo(billingNo).stream()
                 .filter(line -> "O".equals(line.getBillingstatus()) || "W".equals(line.getBillingstatus()))
                 .sorted(java.util.Comparator.comparing(Billingmaster::getBillingmasterNo))
@@ -296,6 +311,7 @@ public class TeleplanFileWriter {
             TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit());
             amount = TeleplanClaimFields.claimAmount(bm.getBillAmount());
             boolean includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && WCBTeleplanSubmission.isFormNeeded(bm);
+            if (!preview && deferInvoice(includeNotes ? 8 : 1)) return new Claims();
             // A legacy form can lack fields used by notes 1, 2 and 4. An explicit empty
             // problem still selects the existing "Intentionally left blank" note.
             if (includeNotes && (StringUtils.isBlank(wcbForm.getW_reporttype()) || wcbForm.getW_problem() == null
@@ -349,7 +365,11 @@ public class TeleplanFileWriter {
         log.debug("createMSPICBCLines Start");
 
         Claims claims = new Claims();
-        for (Billingmaster bm : openClaimLines(billing_no, preview)) {
+        var lines = openClaimLines(billing_no, preview);
+        if (!preview && deferInvoice(lines.stream().mapToInt(line -> line.hasNoteRecord() ? 2 : 1).sum())) {
+            return claims;
+        }
+        for (Billingmaster bm : lines) {
             bm.setDatacenter(dataCenterId);
 
             String dataLine;
@@ -416,6 +436,9 @@ public class TeleplanFileWriter {
     }
 
     public String getClaimDetailRecord(Billingmaster bm, String logNo) {
+        if (!CheckBillingData.checkIcbcClaimNumber(bm.getIcbcClaimNo()).isEmpty()) {
+            throw new IllegalArgumentException(TeleplanExportErrors.INVALID_ICBC_NUMBER);
+        }
         StringBuilder dLine = new StringBuilder();
         dLine.append(Misc.forwardSpace(bm.getClaimcode(), 3));                       //p00   3
         dLine.append(Misc.forwardSpace(bm.getDatacenter(), 5));                      //p02   5

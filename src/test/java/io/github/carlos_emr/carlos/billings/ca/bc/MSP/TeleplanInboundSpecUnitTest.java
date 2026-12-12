@@ -403,6 +403,25 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"L1005214", "LU00521-3", "12345678"})
+    void shouldSkipInvalidIcbcNumbersInPreview_andRefuseTheWholeInvoiceOnExport(String number) throws Exception {
+        Billingmaster invalid = claim();
+        invalid.setIcbcClaimNo(number);
+        invalid.setCorrespondenceCode("N");
+        Billingmaster valid = claim();
+        valid.setBillingmasterNo(124);
+        valid.setIcbcClaimNo("LU005213");
+
+        var preview = submissionFor("ICBC", null, true, invalid, valid);
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "P62").doesNotContain(number);
+        assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "LU005213")
+                .doesNotContain(number, "N01");
+        assertThat(preview.getNumClaims()).isOne();
+        assertThatThrownBy(() -> submissionFor("ICBC", null, false, valid, invalid))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(TeleplanExportErrors.INVALID_ICBC_NUMBER);
+    }
+
     @Test
     void shouldRejectInvalidUnits_beforeFormattingP20() {
         // §1.13.2 VE/VF and §2.4.1 P20. A four-digit quantity must never wrap to three.
@@ -541,6 +560,59 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         });
     }
 
+    @Test
+    void shouldLeaveTheNextInvoiceIntact_whenOnlyItsClaimWouldFitInTheFirstBatch() {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        var first = mock(Billing.class);
+        when(first.getId()).thenReturn(41);
+        when(first.getBillingtype()).thenReturn("MSP");
+        when(first.getDemographicName()).thenReturn("TEST,ALICE");
+        var next = mock(Billing.class);
+        when(next.getId()).thenReturn(42);
+        when(next.getBillingtype()).thenReturn("MSP");
+        when(next.getDemographicName()).thenReturn("TEST,BOB");
+        var lines = new java.util.ArrayList<Billingmaster>();
+        for (int i = 1; i <= 8_998; i++) {
+            var line = claim();
+            line.setBillingmasterNo(i);
+            lines.add(line);
+        }
+        var withNote = claim();
+        withNote.setBillingNo(42);
+        withNote.setBillingmasterNo(8999);
+        withNote.setCorrespondenceCode("N");
+        var note = new BillingNotes();
+        note.setNote("STAY WITH CLAIM");
+        var notes = createAndRegisterMock(BillingNoteDao.class);
+        when(notes.lockSingleNote(8999, 1)).thenReturn(note);
+        when(masters.lockTeleplanInvoices("91234", 9_000)).thenReturn(List.of(first, next)).thenReturn(List.of(next));
+        when(masters.lockTeleplanClaims(41, 9_000)).thenReturn(lines);
+        when(masters.lockTeleplanClaims(42, 9_000)).thenReturn(List.of(withNote));
+        var provider = new ProviderData();
+        provider.setOhip_no("91234");
+
+        var writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(masters);
+        var batch = writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
+        assertThat(writer.hasMoreInvoices()).isTrue();
+        assertThat(batch.getNumClaims()).isEqualTo(8_998);
+        assertThat(batch.getMspFile().lines().count()).isEqualTo(8_999);
+        assertThat(writer.billingToBeMarkedAsBilled).containsExactly("41");
+        assertThat(writer.billingmasterToBeMarkedAsBilled).doesNotContain("8999");
+        org.mockito.Mockito.verifyNoInteractions(notes);
+
+        Property last = new Property();
+        last.setValue("8999");
+        when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
+        var remainder = new TeleplanFileWriter();
+        remainder.setBillingmasterDAO(masters);
+        var second = remainder.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
+        assertThat(remainder.hasMoreInvoices()).isFalse();
+        assertThat(remainder.billingToBeMarkedAsBilled).containsExactly("42");
+        assertThat(second.getMspFile().lines()).hasSize(3);
+        assertThat(second.getMspFile()).contains("VS1A12340009000", "C02A12340009001", "N01A12340009002", "STAY WITH CLAIM");
+    }
+
     private TeleplanSubmission submission(boolean preview, Billingmaster... rows) throws Exception {
         return submissionFor("MSP", null, preview, rows);
     }
@@ -558,8 +630,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
         when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(rows));
-        when(masters.lockTeleplanInvoices("91234")).thenReturn(List.of(invoice));
-        when(masters.lockTeleplanClaims(41)).thenReturn(List.of(rows));
+        when(masters.lockTeleplanInvoices("91234", 9_000)).thenReturn(List.of(invoice));
+        when(masters.lockTeleplanClaims(41, 9_000)).thenReturn(List.of(rows));
         ProviderData provider = new ProviderData();
         provider.setOhip_no("91234");
 
