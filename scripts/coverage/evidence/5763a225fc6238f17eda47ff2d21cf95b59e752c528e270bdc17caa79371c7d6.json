@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1370177f5e392adbe0816da12296894af210a966",
+  "comparisonSha256": "539a68f741d0e3b458ed14f281a9de8015f9a133ac1bce73933dd09c0602584a",
+  "baselineCommit": "09b2aac47e2857fe3c2f74cd48ff41d248bb8998",
+  "baselineSourceTree": "1370177f5e392adbe0816da12296894af210a966",
+  "baselineReportSha256": "42cc30bc21ab5893b3e35c7b970bdf4174c65ae94d15ed3bdb455e846bd3fa60",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the eForm REST resource on 09b2aac47e2. Maven compiled the production and test sources, ran the existing suites that reference EFormService, including the HTTPS servlet context path used in chart links, and generated a fresh JaCoCo report. The selection lists 3 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 187,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "66b5e6adfefe46a55c861a588cbb9fbfd8ce6a958ae45f92ceb3c112201b43e8",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "09b2aac47e2857fe3c2f74cd48ff41d248bb8998",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 90.0,
+      "instructions": 90.69069069069069,
+      "branches": 85.71428571428571,
+      "sourceBlob": "fa7e81010bf29bafcb8179264a03bb53eb7d2631"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

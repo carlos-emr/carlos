@@ -129,7 +129,10 @@ class LabAccessTest(unittest.TestCase):
         actual = list(contract.lab_access(contract.ROOT))
         self.assertEqual([], list(contract.access_errors(expected, actual)))
         self.assertTrue(any('apconfig.xml' in row for row in actual))
-        self.assertTrue(any('MeasurementDaoImpl.java' in row for row in actual))
+        paths = {row.split('\t', 1)[0] for row in actual}
+        for writer in ('commn/dao/MeasurementDaoImpl', 'managers/MeasurementManager',
+                       'managers/MeasurementManagerImpl', 'webserv/rest/MeasurementService'):
+            self.assertIn(f'src/main/java/io/github/carlos_emr/carlos/{writer}.java', paths)
 
     def test_adding_removing_or_replacing_a_read_requires_review(self):
         with tempfile.TemporaryDirectory() as tmp:

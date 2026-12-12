@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 @DisplayName("Provider-aware fax destination validation")
 class FaxDestinationUnitTest {
     @ParameterizedTest
-    @CsvSource({"MIDDLEWARE,+16045550101;ext=22,6045550101", "SRFAX,+16045550101;ext=22,16045550101",
+    @CsvSource({"SRFAX,+16045550101;ext=22,16045550101",
             "SRFAX,+49305550101123;ext=22,+49305550101123"})
     void shouldKeepProviderQueueFormat_forTypedFax(FaxConfig.ProviderType provider, String stored, String expected)
             throws Exception {
@@ -80,23 +80,15 @@ class FaxDestinationUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"555-0100", "+5550100"})
-    @DisplayName("should retain seven-digit destinations for legacy middleware")
-    void shouldKeepLegacyLocalNumbers_whenMiddlewareSelected(String raw) throws Exception {
-        assertThat(FaxDestination.forQueue(raw, FaxConfig.ProviderType.MIDDLEWARE)).isEqualTo("5550100");
+    @ValueSource(strings = {"555-0100", "+5550100", "13100123", "16045550123", "+16045550123;ext=22", "+6834000"})
+    void shouldRefuseLegacyJobs_beforePreparingAnyDestination(String queued) {
+        var retired = FaxConfig.ProviderType.MIDDLEWARE;
+        assertThatThrownBy(() -> FaxDestination.forQueue(queued, retired))
+                .isInstanceOf(FaxProviderException.class).hasMessageContaining("disabled");
+        assertThatThrownBy(() -> FaxDestination.forQueue(FaxDestination.fromQueue(queued), retired))
+                .isInstanceOf(FaxProviderException.class).hasMessageContaining("disabled");
+        assertThatThrownBy(() -> FaxDestination.forQueue(queued, null)).isInstanceOf(FaxProviderException.class);
     }
-
-    @ParameterizedTest
-    @CsvSource({"13100123,3100123", "16045550123,6045550123"})
-    void shouldKeepDomesticPrefixOnlyForExistingMiddlewareJobs(String queued, String canonical) throws Exception {
-        var relay = FaxConfig.ProviderType.MIDDLEWARE;
-        var submitted = FaxDestination.readTyped(queued);
-        assertThat(FaxDestination.forQueue(submitted, relay)).isEqualTo(canonical);
-        assertThat(FaxDestination.middlewareDestination(queued, FaxDestination.fromQueue(queued))).isEqualTo(queued);
-        assertThat(FaxDestination.middlewareDestination(canonical, FaxDestination.fromQueue(canonical)))
-                .isEqualTo(canonical);
-    }
-
     @org.junit.jupiter.api.Test
     void shouldMatchProviderWorkPhone_byBaseAndKeepExactAccountIdentifiers() {
         var accounts = java.util.stream.Stream.of("4165550101", "4165550100", "14165550100")
@@ -131,21 +123,29 @@ class FaxDestinationUnitTest {
     @org.junit.jupiter.api.Test
     void shouldRetainStoredAndLegacyDestinations_withoutApplyingTypedRepairs() throws Exception {
         var sr = FaxConfig.ProviderType.SRFAX;
-        var relay = FaxConfig.ProviderType.MIDDLEWARE;
         assertThat(FaxDestination.forQueue(FaxDestination.storedContact("+2505551234"), sr)).isEqualTo("+2505551234");
         assertThatThrownBy(() -> FaxDestination.readTyped("+2505551234")).isInstanceOf(FaxNumberRefusedException.class);
         assertThat(FaxDestination.forQueue(FaxDestination.storedContact("+4402079460100"), sr)).isEqualTo("+4402079460100");
         assertThat(FaxDestination.forQueue("604-555-0123 office", sr)).isEqualTo("16045550123");
-        assertThat(FaxDestination.forQueue("604-555-0123 x22", relay)).isEqualTo("6045550123");
-        assertThat(FaxDestination.forQueue("+6834000", relay)).isEqualTo("0116834000");
-        assertThat(FaxDestination.forQueue("16045550123", relay)).isEqualTo("16045550123");
-        assertThat(FaxDestination.middlewareDestination("16045550123", FaxDestination.fromQueue("16045550123")))
-                .isEqualTo("16045550123");
-        assertThat(FaxDestination.middlewareDestination("+16045550123;ext=22",
-                FaxDestination.fromQueue("+16045550123;ext=22"))).isEqualTo("6045550123");
-        assertThat(FaxDestination.forQueue("+13100123", relay)).isEqualTo("3100123");
         assertThatThrownBy(() -> FaxDestination.forQueue("+13100123", sr)).isInstanceOf(FaxProviderException.class);
         assertThat(SRFaxProviderClient.normalizeDestinationNumber("+16045550123;ext=22")).isEqualTo("16045550123");
         assertThat(SRFaxProviderClient.normalizeDestinationNumber("+6045550123")).isEqualTo("0116045550123");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldReserveEveryStoredAlias_withoutTreatingMissingLinesAsOwners() {
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("14165550182");
+        FaxConfig other = new FaxConfig();
+        other.setProviderType(FaxConfig.ProviderType.SRFAX);
+        other.setFaxNumber("6045550199");
+        assertThat(FaxRouting.storedForms(null)).isEmpty();
+        assertThat(FaxRouting.storedForms(" ")).isEmpty();
+        assertThat(FaxRouting.storedForms("legacy")).containsExactly("legacy");
+        assertThat(FaxRouting.ownsLine(null, "4165550182")).isFalse();
+        assertThat(FaxRouting.ownsLine(retired, "4165550182")).isTrue();
+        assertThat(FaxRouting.blockedLines(java.util.Arrays.asList(retired, null, other)))
+                .containsExactlyInAnyOrder("14165550182", "4165550182");
+        assertThat(FaxRouting.supportedAccounts(java.util.List.of(retired, other))).containsExactly(other);
     }
 }

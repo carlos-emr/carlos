@@ -74,22 +74,14 @@ public final class FaxDestination {
 
     /** Derive the provider's stored destination. The extension stays on the cover only. */
     public static String forQueue(PhoneNumber number, FaxConfig.ProviderType providerType) throws FaxProviderException {
+        if (providerType != FaxConfig.ProviderType.SRFAX) {
+            throw new FaxProviderException("Fax account disabled. Manual migration to SRFax is required.");
+        }
         if (number == null) throw new FaxProviderException("Missing fax destination.");
         if (number.isUnreadable()) number = storedContact(number.stored());
-        if (providerType == FaxConfig.ProviderType.SRFAX) {
-            String dial = SRFaxProviderClient.dialDestination(number);
-            // Use the compact international form in storage, including when the
-            // expanded wire value would exceed the destination column width.
-            return dial.startsWith("011") ? "+" + dial.substring(3) : dial;
-        }
-        return middlewareQueue(number.isNumber() ? number.dialDigits() : number.digits());
-    }
-
-    /** Preserve a queued domestic 1 on send and retry, including Canada's seven-digit 310 numbers. */
-    static String middlewareDestination(String queued, PhoneNumber number) throws FaxProviderException {
-        String dial = forQueue(number, FaxConfig.ProviderType.MIDDLEWARE);
-        if (("1" + dial).equals(queued) && "1".equals(number.countryCode())) return queued;
-        return dial;
+        String dial = SRFaxProviderClient.dialDestination(number);
+        // Keep the compact form until transmission, including long international numbers.
+        return dial.startsWith("011") ? "+" + dial.substring(3) : dial;
     }
 
     /**
@@ -142,28 +134,11 @@ public final class FaxDestination {
      * SRFax validation delegates to its transmission normalizer, but expansion to 011 is
      * deferred until transmission so a long international number is not normalized twice.
      * @param rawNumber destination supplied by the user
-     * @param providerType selected active account's provider type; null means legacy middleware
+     * @param providerType selected active account's provider type; only SRFax can queue new work
      * @return digits, prefixed with '+' for an explicitly international SRFax destination
      * @throws FaxProviderException if the destination fails the selected provider's rules
      */
     public static String forQueue(String rawNumber, FaxConfig.ProviderType providerType) throws FaxProviderException {
-        var number = storedContact(rawNumber);
-        // The old middleware string API also accepted a leading '+' on local
-        // seven-digit strings. Only retain that behavior for non-numbers.
-        if (providerType != FaxConfig.ProviderType.SRFAX && number.isNumber()
-                && number.e164().length() == 8 && number.extension().isEmpty()
-                && !PhoneNumberParser.read(rawNumber, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.FORM))
-                        .number().isNumber()) {
-            return middlewareQueue(number.digits());
-        }
-        return providerType == FaxConfig.ProviderType.SRFAX
-                ? forQueue(number, providerType) : middlewareDestination(rawNumber, number);
-    }
-
-    private static String middlewareQueue(String digits) throws FaxProviderException {
-        if (digits.length() < 7 || digits.length() > 11) {
-            throw new FaxProviderException("The legacy destination must contain seven to eleven digits.");
-        }
-        return digits;
+        return forQueue(storedContact(rawNumber), providerType);
     }
 }

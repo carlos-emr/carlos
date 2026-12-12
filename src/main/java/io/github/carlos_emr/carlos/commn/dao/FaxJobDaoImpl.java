@@ -38,7 +38,9 @@ import java.util.List;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -54,6 +56,26 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         FaxJob job = entityManager.find(FaxJob.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (job != null) entityManager.refresh(job, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return job;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean cancelBlockedWaitingJob(int id) {
+        FaxJob job = findForUpdate(id);
+        if (job == null || job.getStatus() != FaxJob.STATUS.WAITING || job.getJobId() != null
+                || job.getDirection() == FaxJob.Direction.IN) return false;
+        var lines = FaxRouting.storedForms(job.getFax_line());
+        if (lines.isEmpty()) return false;
+        var accounts = entityManager.createQuery(
+                "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
+                .setParameter("lines", lines)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ).getResultList();
+        if (!FaxRouting.blockedLines(accounts).contains(job.getFax_line())) return false;
+        job.setStatus(FaxJob.STATUS.CANCELLED);
+        job.setStatusString(LOCAL_CANCELLATION_MESSAGE);
+        // A repeated locking refresh in this transaction must see the disposition.
+        entityManager.flush();
+        return true;
     }
 
     @SuppressWarnings("unchecked")
@@ -130,6 +152,28 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         return faxJobList;
     }
 
+    @Override
+    public BlockedWork countBlockedWork(String line) {
+        if (line == null || line.isBlank()) return new BlockedWork(0, 0, 0, 0);
+        // A provider ID means delivery may already be in progress, even for WAITING.
+        Object[] counts = entityManager.createQuery("""
+                select count(case when j.status = :waiting and j.jobId is null then 1 end),
+                       count(case when j.status = :sent or (j.status = :waiting and j.jobId is not null) then 1 end),
+                       count(case when j.status = :error and j.direction = :outgoing then 1 end),
+                       count(case when j.status = :error and j.direction is null then 1 end)
+                from FaxJob j where j.fax_line in :lines
+                and (j.direction is null or j.direction <> :incoming)
+                """, Object[].class)
+                .setParameter("waiting", FaxJob.STATUS.WAITING)
+                .setParameter("sent", FaxJob.STATUS.SENT)
+                .setParameter("error", FaxJob.STATUS.ERROR)
+                .setParameter("lines", FaxRouting.storedForms(line))
+                .setParameter("outgoing", FaxJob.Direction.OUT)
+                .setParameter("incoming", FaxJob.Direction.IN)
+                .getSingleResult();
+        return new BlockedWork((Long) counts[0], (Long) counts[1], (Long) counts[2], (Long) counts[3]);
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getReadyToSendFaxes(String number) {
@@ -147,12 +191,16 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
     @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getInprogressFaxesByJobId() {
-        Query query = entityManager.createQuery(
-                "select job from FaxJob job where (job.status = ?1 or job.status = ?2) and job.jobId is not null");
-
-        query.setParameter(1, FaxJob.STATUS.SENT);
-        query.setParameter(2, FaxJob.STATUS.WAITING);
-
+        // Keep blocked jobs available for manual review without loading or looking them up
+        // individually on every scheduler cycle. Missing configurations still reach orphan handling.
+        var blocked = FaxRouting.blockedLines(entityManager.createQuery(
+                "select c from FaxConfig c", FaxConfig.class).getResultList());
+        String hql = "select job from FaxJob job where job.status in (:sent, :waiting) and job.jobId is not null";
+        if (!blocked.isEmpty()) hql += " and (job.fax_line is null or job.fax_line not in :blocked)";
+        TypedQuery<FaxJob> query = entityManager.createQuery(hql, FaxJob.class)
+                .setParameter("sent", FaxJob.STATUS.SENT)
+                .setParameter("waiting", FaxJob.STATUS.WAITING);
+        if (!blocked.isEmpty()) query.setParameter("blocked", blocked);
         List<FaxJob> faxJobList = query.getResultList();
 
         Collections.sort(faxJobList);

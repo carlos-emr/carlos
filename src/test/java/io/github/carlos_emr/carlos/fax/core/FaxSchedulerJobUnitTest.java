@@ -223,6 +223,7 @@ class FaxSchedulerJobUnitTest extends CarlosUnitTestBase {
 
     private FaxConfig createConfig(boolean active) {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setActive(active);
         config.setDownload(true);
         config.setFaxUser("test-access-id");

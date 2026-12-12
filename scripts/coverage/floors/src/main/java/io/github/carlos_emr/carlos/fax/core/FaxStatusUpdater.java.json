@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e46cac0ba10dda72133a649bd379b9c6b792d287"
+  },
+  "evidenceSha256": "8d3cd1e5b2de05a4af64587c3a4f9800515469f71fe1504b44be8e608e09f613"
+}

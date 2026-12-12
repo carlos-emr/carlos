@@ -6,7 +6,7 @@
 
 	<!--
 	    Fax beans (FaxSchedulerJob, FaxImporter, FaxSender, FaxStatusUpdater,
-	    FaxProviderClientFactory, SRFaxProviderClient, MiddlewareFaxProviderClient)
+	    FaxProviderClientFactory, SRFaxProviderClient)
 	    are discovered via component-scan in spring_jpa.xml and spring_managers.xml.
 	    No manual bean definitions needed here.
 	-->

@@ -69,7 +69,7 @@ async function workflow(s) {
     const sender = stageRxFaxAccount(sql, '2025550179');
     s.cleanup(() => cleanupRxFaxAccount(sql, sender));
   }
-  const accounts = sql.value('SELECT COUNT(*) FROM fax_config WHERE active=1');
+  const accounts = require('./lib/fax-config-state').activeFaxLines(sql);
 
   const chart = await s.chart();
   const list = await s.popup(chart, chart.locator('#menuTitleeforms a').first(), 'eform-add-list');
@@ -78,7 +78,7 @@ async function workflow(s) {
   const faxButton = form.locator('#remoteFaxButton');
   await faxButton.waitFor({ state: 'visible', timeout: TIMEOUT });
 
-  if (accounts === '0') {
+  if (accounts.length === 0) {
     h.assert(process.env.EFORM_FAX_PREVIEW_CHECK !== 'true', 'Fax qualification requires an active sender');
     await s.step('with no active fax account, the toolbar\'s Fax is disabled and nothing is saved or queued', async () => {
       h.assert(await faxButton.isDisabled() && /No active fax senders/.test(await faxButton.getAttribute('title') || ''),

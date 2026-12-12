@@ -6,7 +6,7 @@ src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java	25	5
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java	3	20f402e6f07068c9835a8a162495cb67aad81c092d34fdb00c2b66be2e913d29
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java	1	a1a930d7091c68f4d6618fa165742fd72f375957232542b539fb16c4545a5ba1
 src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java	1	3428389180c785c30bac74e968a71477ade0c82fd142a168bb39ee35637177ce
-src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java	43	46ce18d92d86af10525831d21364e6d8bbfb2b9649dacd5d3e8f77845965f880
+src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java	45	910db019b336e99c94761d4193b82283f810a64d129f2ddb18626ae1714edceb
 src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java	2	03e3e0e695e9bb66edd359055e1cec4235d0bd5b9e11e1018140f0bcbe30085c
 src/main/java/io/github/carlos_emr/carlos/commn/dao/ValidationsDaoImpl.java	1	fd78c57a9e639ec7df37c332da3f2f8ff51c550fa5c3fc3202e2056a09fd97fd
 src/main/java/io/github/carlos_emr/carlos/commn/model/CdsLaboratoryResult.java	12	06d32fc57a83fd045ac0deef695f2ca8cb9613f9d1a5f13235994781ab6a03ef
@@ -96,11 +96,14 @@ src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/CMLLabTest.java	3	b6c756
 src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java	11	1ad4ef8e3c98046181d7898ab87c5b29b7bb20d7a28caf3fe9105da42cb73935
 src/main/java/io/github/carlos_emr/carlos/lab/ca/on/Spire/SpireLabTest.java	3	eda12b012c033c0b4aea1e2bb79dfaf1cb3ad652c5c5d2c23b6627ea5eb666e1
 src/main/java/io/github/carlos_emr/carlos/lab/service/CmlVersionPolicy.java	1	564013c5be347d60bdd49ff744aebe799f94d0b46767b104e91472f199be4598
+src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java	2	5373aa819f51e29602f1fda2968f65c776d8534273449719c64fa68d6ecfa41b
+src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java	1	bc1159a1ed71db4a57d9db0a22c99f4610faf57d458671d4264525bf6aadcfcc
 src/main/java/io/github/carlos_emr/carlos/mds/data/MDSResultsData.java	2	d9fa158a0929f0647efd726280854babd7543895f81ffac85183aa178b2ef5e2
 src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java	21	ae1861aaa04afcee83fbfa58ca48b38361d5cee427391f1933d5b1a1bb44f8f3
 src/main/java/io/github/carlos_emr/carlos/prevention/reports/FollowupManagement.java	8	b4735ff87367f007a0bdfbaa84829d64ef079cb70a1ae16d6424df1794df46a2
 src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/INRReporter.java	1	644910b8fa49e37cc3635c033047d4057a68c4e618aa528505463dec2da30e6a
 src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java	5	d64f9e9839792458e1bf99df6d1b5f821164ed70029f8e76e19f4ca46654f889
+src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java	12	2e3d137cf64734b8cf024bc45db19c5883c9c729de3114c0cfa75305eb8e05e0
 src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/EmbeddedRecordSnapshots.java	2	a9a41c417c463429a0a9c92850eabb206386127b32330b66503dafaca7b09511
 src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/MeasurementConverter.java	2	892a3472b604b6fc86a9ab6cd2d9cc9ce116cf7f3195e5861fb996d7700d3f17
 src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedMeasurementTo1.java	3	8e6bedcff07c526017d2d239843d1820c60d61404cc8064abe422ee0486280b3
