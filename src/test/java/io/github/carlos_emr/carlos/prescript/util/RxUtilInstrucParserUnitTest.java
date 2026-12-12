@@ -1367,9 +1367,22 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(amount);
         }
 
-        @Test
-        void shouldKeepTheSevenDayCourse_whenMonitoringIsParenthesized() {
-            String directions = "Take 1 tablet BID x 7 days (check pressure twice weekly)";
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "Take 1 tablet BID x 7 days (check pressure twice weekly)",
+            "Take 1 tablet BID (check BP before each dose) x 7 days",
+            "Take 1 tablet (check BP first) BID for 7 days",
+            "Take 1 tablet BID x 7 days (dispense in blister packs twice weekly)",
+            "Take 1 tablet BID for 7 days. SpO2 three times daily",
+            "SpO2 twice weekly. Take 1 tablet BID for 7 days",
+            "Take 1 tablet BID for 7 days. O2 sats twice weekly",
+            "Take 1 tablet BID for 7 days. BP checks 2 hours after dose twice weekly",
+            "Take 1 tablet BID for 7 days. INR in 2 days then twice weekly",
+            "Take 1 tablet BID x 7 days. BP in 3 days and twice weekly thereafter",
+            "Take 1 tablet BID x 7 days blood glucose twice weekly",
+            "Take 1 tablet BID x 7 days SpO2 three times daily"
+        })
+        void shouldKeepTheSevenDayCourse_whenOtherInstructionsHaveTheirOwnSchedule(String directions) {
             var rx = prescriptionWithSpecial(directions);
             RxUtil.instrucParser(rx);
             assertThat(rx.getSpecial()).isEqualTo(directions);

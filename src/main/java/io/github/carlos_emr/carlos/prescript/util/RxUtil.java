@@ -183,7 +183,10 @@ public class RxUtil {
     // A measurement followed by a count can introduce another schedule even without
     // punctuation. A condition ("if BP high") does not introduce one.
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)\\b(?:BP|INR|blood\\h++pressure)(?:\\h++checks?)?(?=" + COUNTED_FREQUENCY.pattern() + ")");
+            "(?i)\\b(?:BP|INR|SpO2|O2\\h++sats?|blood\\h++(?:pressure|glucose|sugar))"
+                    + "(?:\\h++checks?)?(?=\\h++(?:in\\h++)?\\d++\\h*+(?:hours?|days?|weeks?)\\b|"
+                    + COUNTED_FREQUENCY.pattern() + ")");
+    private static final Pattern PARENTHETICAL = Pattern.compile("\\(([^()]*+)\\)");
     private static final Set<String> DOSING_VERBS = Set.of("use", "instill", APPLY_WORD, "take");
     private static final Pattern CODE_PUNCTUATION = Pattern.compile("(?<=[a-zA-Z])[,;](?=\\s|$)");
     // Consume a strip's purpose as a unit so its verb cannot start a separate monitoring clause.
@@ -214,9 +217,12 @@ public class RxUtil {
     private static final Pattern TAPER_SEPARATOR = Pattern.compile(
             "\\b(?:then|followed by)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PER_DOSE = Pattern.compile("(?:/|per\\b)\\s*dose\\b", Pattern.CASE_INSENSITIVE);
+    private static final String NUMBER_WORD = "\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\\b";
     /** A figure or a number word: anything in the directions that could be the dose. */
-    private static final Pattern DOSE_NUMBER = Pattern.compile(
-            "\\d|\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DOSE_NUMBER = Pattern.compile("\\d|" + NUMBER_WORD, Pattern.CASE_INSENSITIVE);
+    // Read complete amounts, including .5 and compact Take1, without picking digits out of SpO2.
+    private static final Pattern SCHEDULE_AMOUNT = Pattern.compile(
+            AMOUNT_TOKEN.pattern() + "|(?<![\\w.])\\.\\d++|(?<=\\btake)\\d++|" + NUMBER_WORD, Pattern.CASE_INSENSITIVE);
     /** The route tokens the parser recognises, each as a whole token ending the text or followed by a space. */
     private static final String[] ROUTE_PATTERNS = {"\\s(?i)PO$", "\\s(?i)SL$", "\\s(?i)IM$", "\\s(?i)SC$", "\\s(?i)PATCH$", "\\s(?i)TOP\\.$", "\\s(?i)INH$", "\\s(?i)SUPP$", "\\s(?i)O\\.D\\.$", "\\s(?i)O\\.S\\.$", "\\s(?i)O\\.U\\.$", "\\s(?i)OD$", "\\s(?i)OS$", "\\s(?i)OU$", "\\s(?i)PO\\s", "\\s(?i)SL\\s", "\\s(?i)IM\\s", "\\s(?i)SC\\s", "\\s(?i)PATCH\\s", "\\s(?i)TOP\\.\\s", "\\s(?i)INH\\s", "\\s(?i)SUPP\\s", "\\s(?i)O\\.D\\.\\s", "\\s(?i)O\\.S\\.\\s", "\\s(?i)O\\.U\\.\\s", "\\s(?i)OD\\s", "\\s(?i)OS\\s", "\\s(?i)OU\\s"};
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
@@ -1095,6 +1101,19 @@ public class RxUtil {
         return directions.length();
     }
 
+    // A closed aside can interrupt the dose, frequency or course. Only skip the aside
+    // for parsing, leaving parenthesized doses, strengths and the written directions intact.
+    private static String withoutScheduleAsides(String written) {
+        return PARENTHETICAL.matcher(written).replaceAll(match -> {
+            String aside = match.group(1).stripLeading();
+            if (monitoringStart(aside) == 0 || MEASUREMENT_SCHEDULE.matcher(aside).lookingAt()
+                    || SUPPLY_CLAUSE.matcher(aside).lookingAt()) {
+                return " ";
+            }
+            return Matcher.quoteReplacement(match.group());
+        });
+    }
+
     // A monitoring or supply schedule can precede the dose. Keep a dose already written
     // before it, even if the first method word is later advice such as "take with food".
     private static String dosingDirections(String written) {
@@ -1133,13 +1152,26 @@ public class RxUtil {
 
     private enum Schedule { NONE, DOSE, OTHER }
 
+    // An interval such as "BP checks 2 hours after dose" or "INR in 2 days" does
+    // not supply a dose. Keep looking in case the actual dose follows the interval.
+    private static boolean hasDoseAmount(String subject) {
+        Matcher amount = SCHEDULE_AMOUNT.matcher(subject);
+        while (amount.find()) {
+            String unit = wordAt(subject, skipWhitespaceForward(subject, amount.end()), subject.length());
+            if (unit == null || (!TIME_WORDS.contains(lowerCase(unit)) && !COURSE_UNIT.matcher(unit).matches())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Schedule scheduleOf(String clause) {
         if (clause.isBlank()) return Schedule.NONE;
         for (Pattern pattern : FREQUENCY_PATTERNS) {
             Matcher frequency = pattern.matcher(clause);
             if (!frequency.find()) continue;
             String subject = clause.substring(0, frequency.start()).strip();
-            if (DOSE_NUMBER.matcher(subject).find()) return Schedule.DOSE;
+            if (hasDoseAmount(subject)) return Schedule.DOSE;
             // A continuation ("1 drop OD, use twice daily") has no separate subject.
             if (subject.isEmpty() || SUPPLY_CLAUSE.matcher(subject).find() || DOSING_VERBS.contains(lowerCase(subject))) {
                 return Schedule.NONE;
@@ -1308,7 +1340,7 @@ public class RxUtil {
         //do we have some policies/restrictions we want to run?
         List<String> policyViolations = RxInstructionPolicy.checkInstructions(instructions.trim());
         String writtenDirections = instructions;
-        instructions = prescribedSchedule(dosingDirections(writtenDirections));
+        instructions = prescribedSchedule(dosingDirections(withoutScheduleAsides(writtenDirections)));
 
         // Only whether "prn" stands as a word matters. The last pattern starts where a run of
         // whitespace starts, so a long run of spaces is scanned once, not once per position.
