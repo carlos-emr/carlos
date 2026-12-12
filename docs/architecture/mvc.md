@@ -46,6 +46,12 @@ Use a single cache key only for a query with a single result scope. For a filter
 
 For example, the [Master Record country directory](../../src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordCountries.java) serves one immutable list of code and label pairs to both forms. It has one entry per application context for the all-locales reference query. A five-minute expiry bounds staleness after an external reference-table update. Invalidate the entry immediately after a local refresh. The action resolves the selected option from the same snapshot on each request.
 
+## Choose controls and helpers
+
+Start with the server-rendered form contract. Prefer labelled native controls and the installed Bootstrap utilities for layout, spacing and focus. Use a small linked helper for page behaviour. Reuse the shared phone, date and submission controls where their contracts fit. Keep a single owner for each event and avoid initializing a widget twice when a fragment refreshes.
+
+Before adding a library, identify the task it improves and compare it with the existing keyboard path. Check maintenance, licensing, bundled size, localization, assistive technology support and compatibility with the script policy. Pin and serve approved assets locally. Verify the submitted names, identifiers, disabled state, focus and recovery when loading fails. The [Master Record control choices](../master-record.md#choosing-controls-for-a-dense-record) illustrate the trade-offs for long lists.
+
 ## Two examples to copy
 
 - **Billing review**. [ViewBillingOnReview2Action](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnReview2Action.java) receives a POST, invokes `BillingOnReviewDiagPersister` for the optional update, then uses `BillingOnReviewViewModelAssembler` for the review. The next save has a separate submission token. See [Ontario billing](../billing-ontario-module.md).

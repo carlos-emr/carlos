@@ -23,6 +23,16 @@ The examples show a fictional patient in a synthetic Ontario fixture. Chromium r
 - Navigate by landmark, heading, link or form control. Icons are decorative. Tab to a History control and press Enter or Space to read its dated values. Escape closes the dialog and returns focus to the control. Empty, loading and unavailable states are distinct. The existing hover preview remains available. The Show all fields button reports its expanded state. Search focuses the keyword field. Clearing the view filter does not enable disabled fields.
 - Keep the full form, keyboard order, save controls, print and export actions. The existing mobile-optimized session path is distinct from the responsive desktop view.
 
+### Choosing controls for a dense record
+
+| Need | Current choice | When to reconsider |
+| --- | --- | --- |
+| Frequently used actions | Bootstrap 5.3 small buttons in wrapping flex rows. Keep visible text with the icon and use the shared record CSS variables. | If vertical space becomes a problem, test wrapping and keyboard order at 400% zoom before moving an action into a menu. Keep Save, Cancel and Edit visible. |
+| Dates, phones and history | Keep the shared Flatpickr and phone controls, and the native history dialog. Preserve typed dates, extensions, validation on the server and focus return. | Replace a widget only if the new control can round-trip existing values and provides the same keyboard path. |
+| Assigned providers and referral doctors | Use native selects. The selected option carries the identifier. Two doctors can have identical display names. | For a directory where finding a provider is measurably slow, trial a searchable combobox alongside the native control. Compare time and selection errors on a representative synthetic list. |
+
+For a search pilot, evaluate [accessible-autocomplete](https://github.com/alphagov/accessible-autocomplete) against the [ARIA combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). A typed label alone must never select a provider. Test duplicate names, inactive assignments, clearing, disabled fields, a failed lookup, stale responses, validation redisplay and the posted IDs. Verify result announcements, Escape, Tab, focus return and mobile zoom with keyboard and screen reader users. Check maintenance, licensing, localization and the linked-script policy before adopting a dependency. No patient or provider directory is sent to a third party.
+
 ## Implementation and migration plan
 
 Follow the [CARLOS MVC script contract](architecture/mvc.md#linked-scripts-and-content-security-policy) across the record, registration, edit and their shared fragments.
