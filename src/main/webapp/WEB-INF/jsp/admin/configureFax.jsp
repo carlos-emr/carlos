@@ -202,7 +202,7 @@
     <fmt:message key="admin.configureFax.unsavedChangesPrompt" var="configureFaxUnsavedChanges"/>
     <fmt:message key="admin.configureFax.testConnectionTesting" var="configureFaxTestConnectionTesting"/>
     <fmt:message key="admin.configureFax.testConnectionFailed" var="configureFaxTestConnectionFailed"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/configureFax.js" integrity="sha384-M7K+Bz4JftRsdjdm0j69mnxGoERYRbRkn62vljymtyR20rUNPIjHH6Z1iXiPl8FJ"
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/configureFax.js" integrity="sha384-M3SDu4A76many89oz2trGVqBQR4eZwsUvXH8pMfXYDZuW9goN04tv/5sgtF+sS9r"
             data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageFax"
             data-saved="${carlos:forHtmlAttribute(configureFaxSaved)}"
             data-save-problem="${carlos:forHtmlAttribute(configureFaxSaveProblem)}"

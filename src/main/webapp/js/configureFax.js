@@ -219,4 +219,12 @@
             error: function() { showPendingIncomingFaxes(null); }
         });
     }
+
+    // Preserve the fax console's public callbacks when moving configuration into this closure.
+    Object.assign(window, {
+        getFaxSchedularStatus,
+        getPendingIncomingFaxes,
+        showPendingIncomingFaxes,
+        originalAjaxSuccess
+    });
 })(document.currentScript.dataset);
