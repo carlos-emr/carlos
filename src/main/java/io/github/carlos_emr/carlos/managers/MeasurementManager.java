@@ -174,7 +174,7 @@ public interface MeasurementManager {
     public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
     /**
-     * Adds the measurement unless the patient already has an identical reading: the same type,
+     * Adds the measurement unless the provider already filed an identical reading for this patient: the same type,
      * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
      * reading and adds nothing. The lookup and the insert run in one transaction under the patient's
      * row lock, so overlapping identical requests (a client retrying a request whose response it lost)

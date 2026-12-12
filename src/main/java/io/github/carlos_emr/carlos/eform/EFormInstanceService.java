@@ -38,12 +38,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
+import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
@@ -128,6 +130,7 @@ public class EFormInstanceService {
     private final DemographicDao demographicDao;
     private final EFormDocsDao eFormDocsDao;
     private final ConsultDocsDao consultDocsDao;
+    private final ConsultResponseDocDao consultResponseDocDao;
     private final EctProgramManager ectProgramManager;
 
     /**
@@ -142,13 +145,15 @@ public class EFormInstanceService {
      *                       that serializes saves of a latest-only template
      * @param eFormDocsDao copies a revised instance's attachments and re-points eForms attaching it
      * @param consultDocsDao re-points consultation packets attaching a revised instance
+     * @param consultResponseDocDao re-points consultation responses attaching a revised instance
      * @param ectProgramManager resolves the provider's program for the template's chart writes
      */
     @Autowired
     public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
                                 EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,
                                 DemographicDao demographicDao, EFormDocsDao eFormDocsDao,
-                                ConsultDocsDao consultDocsDao, EctProgramManager ectProgramManager) {
+                                ConsultDocsDao consultDocsDao, ConsultResponseDocDao consultResponseDocDao,
+                                EctProgramManager ectProgramManager) {
         this.securityInfoManager = securityInfoManager;
         this.eformDataManager = eformDataManager;
         this.eFormDao = eFormDao;
@@ -157,6 +162,7 @@ public class EFormInstanceService {
         this.demographicDao = demographicDao;
         this.eFormDocsDao = eFormDocsDao;
         this.consultDocsDao = consultDocsDao;
+        this.consultResponseDocDao = consultResponseDocDao;
         this.ectProgramManager = ectProgramManager;
     }
 
@@ -266,7 +272,7 @@ public class EFormInstanceService {
      * the same fdid, the second finds it retired and is refused rather than forking the history.</p>
      *
      * <p>The revision takes over the old row's place: its attachments are copied to the revision,
-     * and consultation packets and eForms that attached the old row attach the revision instead.
+     * and consultation requests, responses and eForms attaching the old row now attach the revision.
      * The template's chart writes run, as they do on every browser save.</p>
      *
      * <p>For a template that shows only its latest form ({@code showLatestFormOnly}), a revision of
@@ -374,6 +380,10 @@ public class EFormInstanceService {
         for (ConsultDocs packet : consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid)) {
             packet.setDocumentNo(newFdid);
             consultDocsDao.merge(packet);
+        }
+        for (ConsultResponseDoc response : consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid)) {
+            response.setDocumentNo(newFdid);
+            consultResponseDocDao.merge(response);
         }
         for (EFormDocs attaching : eFormDocsDao.findActiveByAttachedDocumentForUpdate(EFormDocs.DOCTYPE_EFORM, oldFdid)) {
             attaching.setDocumentNo(newFdid);

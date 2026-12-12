@@ -74,8 +74,8 @@ A save through the API does what the browser save does, apart from the handoffs 
   the application's context path.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
-  consultation packets and other eForms that attached the old row attach the revision instead. The
-  old row keeps its own attachments as history. Without this, a consultation packet would list the
+  consultation requests, responses and other eForms that attached the old row now attach the revision.
+  The old row keeps its own attachments as history. Without this, a consultation packet would list the
   retired eForm as unavailable and leave it out. The links are copied as the old row has them and
   are not checked again: a lab re-matched to another patient after the form was saved keeps the
   link the old row already has, and the revision is allowed. A browser re-save checks each

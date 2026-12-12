@@ -56,11 +56,13 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -106,6 +108,8 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     private EFormDocsDao eFormDocsDao;
     @Autowired
     private ConsultDocsDao consultDocsDao;
+    @Autowired
+    private ConsultResponseDocDao consultResponseDocDao;
     @Autowired
     private PlatformTransactionManager transactionManager;
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -169,7 +173,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
         EFormInstanceService target = new EFormInstanceService(
                 security, eformDataManager, eFormDao, eFormDataDao, eFormValueDao,
-                demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+                demographicDao, eFormDocsDao, consultDocsDao, consultResponseDocDao, ectProgramManager);
         ProxyFactory proxyFactory = new ProxyFactory(target);
         proxyFactory.setProxyTargetClass(true);
         proxyFactory.addAdvice(new TransactionInterceptor(
@@ -254,6 +258,39 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     .setParameter("demo", patientId).getSingleResult();
             assertThat(valueCount).isZero();
         });
+    }
+
+    @Test
+    @DisplayName("should move only active consultation response links to the revised eForm")
+    void shouldMoveResponseLinks_whenRevisingAnAttachedInstance() {
+        try (var audit = mockStatic(LogAction.class)) {
+            int original = transactionalService.create(caller, templateId, patientId, "Original",
+                    Map.of("bp", "120/80"), "/carlos").getId();
+            var active = new ConsultResponseDoc(108, original, ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            var removed = new ConsultResponseDoc(109, original, ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            removed.setDeleted(ConsultResponseDoc.DELETED);
+            var document = new ConsultResponseDoc(108, original, "D", PROVIDER_NO);
+            tx.executeWithoutResult(status -> {
+                consultResponseDocDao.persist(active);
+                consultResponseDocDao.persist(removed);
+                consultResponseDocDao.persist(document);
+            });
+            try {
+                int revised = transactionalService.revise(caller, original, "Revised",
+                        Map.of("bp", "130/85"), "/carlos").getId();
+                tx.executeWithoutResult(status -> {
+                    assertThat(consultResponseDocDao.find(active.getId()).getDocumentNo()).isEqualTo(revised);
+                    assertThat(consultResponseDocDao.find(removed.getId()).getDocumentNo()).isEqualTo(original);
+                    assertThat(consultResponseDocDao.find(document.getId()).getDocumentNo()).isEqualTo(original);
+                });
+            } finally {
+                tx.executeWithoutResult(status -> {
+                    consultResponseDocDao.remove(active.getId());
+                    consultResponseDocDao.remove(removed.getId());
+                    consultResponseDocDao.remove(document.getId());
+                });
+            }
+        }
     }
 
     @Test

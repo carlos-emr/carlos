@@ -284,7 +284,7 @@ public class MeasurementService extends AbstractServiceImpl {
      * A value more than five minutes ahead of the server clock is refused with
      * {@code DATE_OBSERVED_IN_FUTURE}, since it would rank as the current reading until that time.
      * It is stored to the whole second, the precision of its column. A request that repeats a
-     * reading already stored with the same patient, type, instruction, value, comments and
+     * reading already stored with the same patient, provider, type, instruction, value, comments and
      * {@code dateObserved} returns that reading instead of storing it twice, so a client that sends
      * {@code dateObserved} can safely retry.</p>
      *

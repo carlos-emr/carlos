@@ -73,6 +73,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private MeasurementService service;
+    private LoggedInInfo caller;
     private int patient;
 
     @BeforeEach
@@ -109,7 +110,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         MeasurementManagerImpl manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
         ReflectionTestUtils.setField(manager, "demographicDao", demographicDao);
-        LoggedInInfo caller = mock(LoggedInInfo.class);
+        caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
         service = new MeasurementService() {
@@ -170,6 +171,24 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
         assertThat(retry.getId()).isEqualTo(first.getId());
         assertThat(measurementDao.findByType(patient, List.of("BP"))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should attribute identical dated readings and their retries to the filing provider")
+    void shouldKeepDatedReadingsSeparate_whenProvidersDiffer() throws Exception {
+        String body = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
+                + "\"dateObserved\":1770000000000}";
+        EmbeddedMeasurementTo1 first = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
+        entityManager.flush();
+        when(caller.getLoggedInProviderNo()).thenReturn("999997");
+        EmbeddedMeasurementTo1 second = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
+        entityManager.flush();
+        EmbeddedMeasurementTo1 retry = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
+
+        assertThat(second.getId()).isNotEqualTo(first.getId());
+        assertThat(retry.getId()).isEqualTo(second.getId());
+        assertThat(measurementDao.findByType(patient, List.of("BP")))
+                .extracting(Measurement::getProviderNo).containsExactlyInAnyOrder(PROVIDER_NO, "999997");
     }
 
     @Test

@@ -52,6 +52,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -112,6 +113,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographicDao;
     private EFormDocsDao eFormDocsDao;
     private ConsultDocsDao consultDocsDao;
+    private ConsultResponseDocDao consultResponseDocDao;
     private EctProgramManager ectProgramManager;
     private LoggedInInfo loggedInInfo;
     private EFormInstanceService service;
@@ -132,6 +134,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         when(demographicDao.findForUpdate(DEMOGRAPHIC_NO)).thenReturn(new Demographic());
         eFormDocsDao = mock(EFormDocsDao.class);
         consultDocsDao = mock(ConsultDocsDao.class);
+        consultResponseDocDao = mock(ConsultResponseDocDao.class);
         ectProgramManager = mock(EctProgramManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -153,7 +156,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(SAVED_FDID)).thenAnswer(invocation -> savedRows.get(SAVED_FDID));
 
         service = new EFormInstanceService(securityInfoManager, eformDataManager, eFormDao, eFormDataDao,
-                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, consultResponseDocDao, ectProgramManager);
     }
 
     private static EForm template(boolean current, String roleType) {
@@ -809,6 +812,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             io.github.carlos_emr.carlos.commn.model.ConsultDocs packet =
                     new io.github.carlos_emr.carlos.commn.model.ConsultDocs(40, 5, "E", "111");
             when(consultDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(packet));
+            var response = new io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc(41, 5, "E", "111");
+            when(consultResponseDocDao.findActiveEFormLinksForUpdate(5)).thenReturn(List.of(response));
             io.github.carlos_emr.carlos.commn.model.EFormDocs otherEForm =
                     new io.github.carlos_emr.carlos.commn.model.EFormDocs(88, 5, "E", "111");
             when(eFormDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(otherEForm));
@@ -819,6 +824,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             verify(eFormDocsDao, never()).persist(any());
             assertThat(packet.getDocumentNo()).isEqualTo(SAVED_FDID);
             verify(consultDocsDao).merge(packet);
+            assertThat(response.getDocumentNo()).isEqualTo(SAVED_FDID);
+            verify(consultResponseDocDao).merge(response);
             assertThat(otherEForm.getDocumentNo()).isEqualTo(SAVED_FDID);
             verify(eFormDocsDao).merge(otherEForm);
         }

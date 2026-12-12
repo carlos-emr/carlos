@@ -211,6 +211,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     private static boolean isExactRetryMatch(Measurement requested, Measurement candidate) {
         return java.util.Objects.equals(requested.getDemographicId(), candidate.getDemographicId())
+                && java.util.Objects.equals(requested.getProviderNo(), candidate.getProviderNo())
                 && java.util.Objects.equals(requested.getType(), candidate.getType())
                 && java.util.Objects.equals(requested.getDataField(), candidate.getDataField())
                 && java.util.Objects.equals(requested.getMeasuringInstruction(), candidate.getMeasuringInstruction())

@@ -64,9 +64,10 @@ instruction (for example `sitting position`), or the request is refused with
 the type and instruction. `dateObserved` (epoch milliseconds) defaults to the
 time of the request and is stored to the second. A `dateObserved` more than five
 minutes ahead of the server clock is refused with `DATE_OBSERVED_IN_FUTURE`,
-because the latest reading is shown as the patient's current one. Repeating a request with the same `dateObserved` and
-values returns the reading already stored instead of saving a second one, so a
-client that sends `dateObserved` can retry safely. Validation refusals are HTTP 400 with a
+because the latest reading is shown as the patient's current one. Repeating a
+request as the same provider with the same `dateObserved` and values returns
+the stored reading. A different provider files a separate reading.
+Validation refusals are HTTP 400 with a
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`); authorization, missing-patient,
