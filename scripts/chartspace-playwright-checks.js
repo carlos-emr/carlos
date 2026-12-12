@@ -26,6 +26,8 @@
  * the button has a visible keyboard focus ring, opening the hidden panel moves
  * focus to its title and Esc closes it and returns focus to the button, and the
  * one #cs-announcer status region carries a message once the card settles.
+ * Check the rendered page, including filter output, for inline code and missing
+ * integrity metadata. The same-origin CSRFGuard servlet varies by request.
  *
  * Injected responses (page.route on the block endpoint, own page and recorder;
  * the first load asks for Allergies in a batch, ids=..., whose answer has the
@@ -127,6 +129,23 @@ async function assertAnnouncer(page, label) {
   assert(info.liveBoxes === 0, `${label}: ${info.liveBoxes} live region(s) inside the boxes`);
 }
 
+async function assertLinkedScripts(page, label) {
+  const violations = await page.evaluate(() => {
+    const inline = Array.from(document.scripts).filter(script => !script.src || script.textContent.trim());
+    const handlers = Array.from(document.querySelectorAll('*')).filter(element =>
+      element.getAttributeNames().some(name => /^on[a-z]+$/i.test(name))
+    );
+    const csrf = new URL('../csrfguard', location.href).href;
+    const unpinned = Array.from(document.scripts).filter(script =>
+      script.src && script.src !== csrf && !/^sha384-[A-Za-z0-9+/]{64}$/.test(script.integrity)
+    );
+    return {inline: inline.length, handlers: handlers.length, unpinned: unpinned.length};
+  });
+  for (const [kind, count] of Object.entries(violations)) {
+    assert(count === 0, `${label}: found ${count} ${kind} script violations`);
+  }
+}
+
 async function checkWidth(page, baseUrl, demographicNo, viewport) {
   const label = `width ${viewport.width}`;
   await page.setViewportSize(viewport);
@@ -135,6 +154,7 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
   const state = await waitForSettledCard(page);
   assert(state !== 'LOADING', `${label}: allergies card stayed in LOADING`);
   await assertAnnouncer(page, label);
+  await assertLinkedScripts(page, label);
 
   // The patient is identified in <title> and <h1>; read from the DOM, no hardcoded name.
   const identity = await page.evaluate(() => {
