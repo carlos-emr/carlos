@@ -248,6 +248,9 @@ override_dh_auto_install:
 	# diff the SQL that carlos-ctl applies without unpacking a webapp.
 	install -d $(STAGE)/$(SHAREDIR)/schema
 	cp -a database/mysql/migration $(STAGE)/$(SHAREDIR)/schema/
+	# The compiled migration runs from the WAR. The CLI verifies the source
+	# alongside SQL against the digest in both provincial contracts.
+	install -m 0644 src/main/java/db/migration/common/V*__*.java $(STAGE)/$(SHAREDIR)/schema/migration/common/
 	install -d $(STAGE)/$(SHAREDIR)/schema/contracts
 	install -m 0644 database/mysql/schema-contract/*.json $(STAGE)/$(SHAREDIR)/schema/contracts/
 	install -m 0644 database/mysql/collation-policy.json $(STAGE)/$(SHAREDIR)/schema/

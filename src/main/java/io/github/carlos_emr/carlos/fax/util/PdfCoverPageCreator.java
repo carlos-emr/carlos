@@ -309,7 +309,7 @@ public class PdfCoverPageCreator {
         column2Cell.setBorder(0);
         column2Cell.setFixedHeight(50f);
         column2Cell.enableBorderSide(PdfPCell.LEFT);
-        column2Cell.setPhrase(PdfFonts.phrase("Fax: \n" + recipient.getFax(), body));
+        column2Cell.setPhrase(PdfFonts.phrase("Fax: \n" + (recipient.getTypedNumber() == null ? recipient.getFax() : recipient.getRawFax()), body));
         column2Table.addCell(column2Cell);
         column2Cell.setFixedHeight(0f);
         column2Cell.setPaddingBottom(5f);

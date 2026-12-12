@@ -93,4 +93,7 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
      * @return List&lt;ProfessionalSpecialist&gt; list of matching healthcare specialists, empty if none found
      */
     List<ProfessionalSpecialist> findByPhoneContains(String phone, int maxResults);
+
+    /** Prefix lookup on the column corresponding to a combined directory contact field. */
+    List<ProfessionalSpecialist> findByContactNumber(String field, String term);
 }

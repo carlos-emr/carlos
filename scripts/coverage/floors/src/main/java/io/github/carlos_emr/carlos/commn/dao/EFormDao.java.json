@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ff65673ce893a611899d173128e1ffc2ff005ae1"
+  },
+  "evidenceSha256": "6896dc894699af7018cdd41714614500b75ed1c9327434a8e54583f8897b742b"
+}

@@ -31,12 +31,18 @@
 package io.github.carlos_emr;
 
 import java.util.Enumeration;
+import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneField;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -57,6 +63,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * JDOM or XOM.</p>
  */
 public class SxmlMisc extends Properties {
+    private static final Pattern ELEMENT_NAME = Pattern.compile("[a-zA-Z0-9_-]+");
     private static final Logger log = MiscUtils.getLogger();
 
     /**
@@ -73,25 +80,115 @@ public class SxmlMisc extends Properties {
      * @return XML string containing the filtered parameters, with HTML content escaped
      */
     public static String createXmlDataString(HttpServletRequest req, String strPrefix) {
-        String temp = null, content = ""; //default is not null
-        StringBuilder sbContent = new StringBuilder("");
-        for (Enumeration e = req.getParameterNames(); e.hasMoreElements(); ) {
-            temp = e.nextElement().toString();
-            if (!temp.startsWith(strPrefix) || req.getParameter(temp).equals("")) continue;
+        return createXmlDataString(req, strPrefix, "");
+    }
 
-            // Validate element name - only allow alphanumeric, underscore, hyphen
-            if (!temp.matches("^[a-zA-Z0-9_-]+$")) {
-                // temp is an attacker-controlled request parameter name and is logged here
-                // precisely because it failed the alphanumeric guard above, so it may contain
-                // CR/LF or control chars. Sanitize to prevent log forging (CodeQL log-injection).
-                log.error("Invalid XML element name: {}", LogSafe.sanitize(temp)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                continue; // Skip invalid parameter names
+    /**
+     * Applies the posted fields to existing XML. Omitted fields and text outside each literal
+     * tag pair survive, including text understood only by a clinic's own software.
+     */
+    public static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing) {
+        return createXmlDataString(req, strPrefix, existing, null, false);
+    }
+
+    /** Preserve omitted provider XML tags and write only validated changes to contact tags. */
+    public static String checkedProviderXml(HttpServletRequest request, String existing,
+                                            Map<String, String> changes, boolean asPosted) {
+        return createXmlDataString(request, "xml_p", existing, changes, asPosted);
+    }
+
+    private static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing,
+                                              Map<String, String> changes, boolean asPosted) {
+        String xml = existing;
+        for (Enumeration<String> names = req.getParameterNames(); names.hasMoreElements(); ) {
+            String name = names.nextElement();
+            if (!name.startsWith(strPrefix)) {
+                continue;
             }
-
-            sbContent = sbContent.append("<").append(temp).append(">").append(SxmlMisc.replaceHTMLContent(req.getParameter(temp))).append("</").append(temp).append(">");    //Content+="<" +temp+ ">" +request.getParameter(temp)+ "</" +temp+ ">";
+            String typed = req.getParameter(name);
+            if (!ELEMENT_NAME.matcher(name).matches()) {
+                if (typed == null || typed.isEmpty()) {
+                    continue;
+                }
+                log.error("Invalid XML element name: {}", LogSafe.sanitize(name)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                continue;
+            }
+            if (changes != null && phoneTagKind(name) != null) {
+                if (asPosted) {
+                    xml = replaceXmlText(xml, name, typed);
+                } else if (changes.containsKey(name)) {
+                    xml = replaceXmlContent(xml, name, changes.get(name));
+                }
+            } else {
+                xml = replaceXmlContent(xml, name, typed);
+            }
         }
-        content = sbContent.toString();
-        return content;
+        return xml;
+    }
+
+    /**
+     * A missing element can be appended. A partial tag pair or a pair spanning another element
+     * cannot be safely edited by position. Preserve any subsequent complete duplicates.
+     */
+    public static boolean canReplaceXmlText(String xml, String tag) {
+        if (xml == null) return true;
+        String opening = "<" + tag + ">";
+        int start = xml.indexOf(opening);
+        int end = xml.indexOf("</" + tag + ">");
+        if (start < 0) return end < 0;
+        return end >= start + opening.length() && xml.indexOf('<', start + opening.length()) == end;
+    }
+
+    /** Splices the first literal tag pair. Unchanged values retain their original XML spelling. */
+    public static String replaceXmlContent(String xml, String tag, String typed) {
+        return replaceXmlContent(xml, tag, typed, true);
+    }
+
+    /** Splice literal element text for a before-image or history row, escaping it without normalizing it. */
+    public static String replaceXmlText(String xml, String tag, String text) {
+        return replaceXmlContent(xml, tag, text, false);
+    }
+
+    private static String replaceXmlContent(String xml, String tag, String typed, boolean assignPhone) {
+        if (tag == null || !ELEMENT_NAME.matcher(tag).matches()) {
+            throw new IllegalArgumentException("Invalid XML element name");
+        }
+        if (!canReplaceXmlText(xml, tag)) {
+            // Preserve ambiguous text in snapshots and when editing unrelated fields.
+            return xml;
+        }
+        String opening = "<" + tag + ">";
+        String closing = "</" + tag + ">";
+        int start = xml == null ? -1 : xml.indexOf(opening);
+        int textStart = start + opening.length();
+        int end = start < 0 ? -1 : xml.indexOf(closing, textStart);
+        String current = end < 0 ? null : xml.substring(textStart, end);
+        PhoneFieldKind kind = phoneTagKind(tag);
+        String assigned = kind == null || !assignPhone ? typed : PhoneColumn.assign(current, typed, kind);
+        if (assigned == null || assigned.isEmpty()) {
+            if (end < 0) {
+                return xml;
+            }
+            if (kind == null) {
+                // As in a newly built document, an empty ordinary field has no tag.
+                return xml.substring(0, start) + xml.substring(end + closing.length());
+            }
+            assigned = "";
+        }
+        if (assigned.equals(current)) {
+            return xml;
+        }
+        String escaped = replaceHTMLContent(assigned);
+        if (end < 0) {
+            return (xml == null ? "" : xml) + opening + escaped + closing;
+        }
+        return escaped.equals(current) ? xml : xml.substring(0, textStart) + escaped + xml.substring(end);
+    }
+
+    private static PhoneFieldKind phoneTagKind(String tag) {
+        return PhoneFields.find("provider", tag)
+                .filter(field -> field.store() == PhoneField.Store.XML_TAG)
+                .map(PhoneField::kind).orElse(null);
     }
 
     /**
@@ -150,12 +247,10 @@ public class SxmlMisc extends Properties {
         if (str == null) return null;
 
         int s = str.indexOf(sTag);
-        int e = str.indexOf(eTag);
-        String val = "";
-        if (s == -1 || e == -1) return val;
-        val = str.substring(s + sTag.length(), e);
-
-        return val;
+        if (s < 0) return "";
+        int start = s + sTag.length();
+        int e = str.indexOf(eTag, start);
+        return e < 0 ? "" : str.substring(start, e);
     }
 
     /**
@@ -167,7 +262,8 @@ public class SxmlMisc extends Properties {
      * @return the content between the tags, or empty string if not found
      */
     public static String getXmlContent(String str, String sTagValue) {
-        return (getXmlContent(str, "<" + sTagValue + ">", "</" + sTagValue + ">"));
+        String text = getXmlContent(str, "<" + sTagValue + ">", "</" + sTagValue + ">");
+        return phoneTagKind(sTagValue) == null ? text : PhoneColumn.shown(text);
     }
 
     /**

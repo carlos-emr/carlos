@@ -68,7 +68,7 @@
     },
     {
       "name": "fax",
-      "type": "varchar(30)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",
@@ -164,7 +164,7 @@
     },
     {
       "name": "workPhone",
-      "type": "varchar(30)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",

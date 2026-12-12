@@ -6,14 +6,12 @@
 	<property name="ireport.scriptlethandling" value="0" />
 	<property name="ireport.encoding" value="UTF-8" />
 	<parameter name="billingreferral_no" class="java.lang.String" />
-	<query><![CDATA[select d.salutation, d.lName, d.referralNo, d.fName, d.address as address, d.phone, d.fax from professionalSpecialists d where specId =$P{billingreferral_no}]]></query>
+	<query><![CDATA[select d.salutation, d.lName, d.referralNo, d.fName, d.address as address from professionalSpecialists d where specId =$P{billingreferral_no}]]></query>
 	<field name="salutation" class="java.lang.String" />
 	<field name="lName" class="java.lang.String" />
 	<field name="referralNo" class="java.lang.String" />
 	<field name="fName" class="java.lang.String" />
 	<field name="address" class="java.lang.String" />
-	<field name="phone" class="java.lang.String" />
-	<field name="fax" class="java.lang.String" />
 	<background height="0">
 		</background>
 	<title height="71">

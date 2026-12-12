@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.web;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -84,7 +85,10 @@ public final class PrescriptionQrCodeUIBean {
             Demographic demographic = demographicDao.getDemographicById(prescription.getDemographicId());
             List<Drug> drugs = drugDao.findByPrescriptionId(prescription.getId().intValue());
 
-            OMP_O09 hl7PrescriptionMessage = OmpO09Builder.makeOmpO09(clinic, provider, demographic, prescription, drugs);
+            var patientExtensions = SpringUtils.getBean(DemographicExtDao.class)
+                    .getAllValuesForDemo(demographic.getDemographicNo());
+            OMP_O09 hl7PrescriptionMessage = OmpO09Builder.makeOmpO09(
+                    clinic, provider, demographic, prescription, drugs, patientExtensions);
             String hl7PrescriptionString = Hl7ParserUtils.pipeParser.encode(hl7PrescriptionMessage);
             // The HL7 message contains patient and medication data; only log operational metadata.
             logger.debug("Encoded prescription QR code: prescriptionId={}, drugCount={}, payloadLength={}",

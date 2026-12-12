@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "bf7ddff73672ca779508fec0ed8c187b1531d9e1"
+  },
+  "evidenceSha256": "a930cd60c2f8a2c60cd5145505ce500be56917dca99aa46a9903940b70a102f5"
+}

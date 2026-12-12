@@ -29,6 +29,13 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
+
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -162,7 +169,6 @@ import cdsDt.AdverseReactionType;
 import cdsDt.EnrollmentStatus;
 import cdsDt.PersonNamePurposeCode;
 import cdsDt.PersonNameSimple;
-import cdsDt.PhoneNumber;
 import cdsDt.ResidualInformation;
 import cdsDt.ResidualInformation.DataElement;
 import cdsDt.ResultNormalAbnormalFlag;
@@ -905,14 +911,13 @@ public class DemographicExportAction42Action extends ActionSupport {
                             if (pi != null) {
                                 PreferredPharmacy preferredPharmacy = demo.addNewPreferredPharmacy();
                                 if (!StringUtils.isNullOrEmpty(pi.getPhone1())) {
-                                    PhoneNumber pn =  preferredPharmacy.addNewPhoneNumber();
+                                    cdsDt.PhoneNumber pn =  preferredPharmacy.addNewPhoneNumber();
                                     addPhone(pi.getPhone1(), "", cdsDt.PhoneNumberType.W, pn);
                                 }
 
                                 if (StringUtils.filled(pi.getFax())) {
                                     cdsDt.PhoneNumber pharmacyFax = preferredPharmacy.addNewFaxNumber();
-                                    pharmacyFax.setPhoneNumberType(cdsDt.PhoneNumberType.W);
-                                    pharmacyFax.setPhoneNumber(pi.getFax());
+                                    addPhone(pi.getFax(), "", cdsDt.PhoneNumberType.W, pharmacyFax);
                                 }
 
 
@@ -4108,8 +4113,18 @@ public class DemographicExportAction42Action extends ActionSupport {
         }
     }
 
+    private static PhoneNumber legacyPhone(String text) {
+        var parsed = PhoneNumberParser.read(text, PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.CDS_IMPORT));
+        return parsed.number().isNumber() ? parsed.number() : PhoneColumn.number(text);
+    }
+
+    private static String legacyPhoneDigits(PhoneNumber phone) {
+        if ("1".equals(phone.countryCode())) return phone.dialDigits();
+        return phone.withoutExtension().digits();
+    }
+
     private boolean phoneNoValid(String phoneNo) {
-        phoneNo = Util.onlyNum(phoneNo);
+        phoneNo = legacyPhoneDigits(legacyPhone(phoneNo));
         if (StringUtils.filled(phoneNo) && phoneNo.length() >= 7)
             return true;
         else
@@ -4119,7 +4134,9 @@ public class DemographicExportAction42Action extends ActionSupport {
     private boolean addPhone(String phoneNo, String phoneExt, cdsDt.PhoneNumberType.Enum phoneNoType, cdsDt.PhoneNumber cdsDtPhoneNumber) {
         boolean extensionTooLong = false;
 
-        cdsDtPhoneNumber.setPhoneNumber(Util.onlyNum(phoneNo));
+        var number = legacyPhone(phoneNo);
+        cdsDtPhoneNumber.setPhoneNumber(legacyPhoneDigits(number));
+        if (!number.extension().isEmpty()) phoneExt = number.extension();
         cdsDtPhoneNumber.setPhoneNumberType(phoneNoType);
         if (!StringUtils.isNullOrEmpty(phoneExt)) {
             if (phoneExt.length() > 5) {

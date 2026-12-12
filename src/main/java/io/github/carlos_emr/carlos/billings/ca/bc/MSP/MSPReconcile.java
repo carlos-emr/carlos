@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.*;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.*;
 import io.github.carlos_emr.carlos.entities.S21;
@@ -1340,8 +1341,8 @@ public class MSPReconcile {
 
                     var phone = reportPhones.get(b.demoNo);
                     if (phone != null) {
-                        b.demoPhone = phone.phone();
-                        b.demoPhone2 = phone.phone2();
+                        b.demoPhone = PhoneColumn.shown(phone.phone());
+                        b.demoPhone2 = PhoneColumn.shown(phone.phone2());
                     }
                 } else if (MSPReconcile.REP_INVOICE.equals(type)) {
                     b.amtOwing = "";

@@ -51,6 +51,13 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -158,6 +165,32 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * @throws HL7Exception
      */
     private Integer createDemographic() throws HL7Exception {
+        return writeMessage(this::createPatient);
+    }
+
+    @FunctionalInterface
+    private interface MessageWrite<T> {
+        T write() throws HL7Exception;
+    }
+
+    /** These handlers are constructed by uploaders, outside Spring's transactional proxies. */
+    private static <T> T writeMessage(MessageWrite<T> write) throws HL7Exception {
+        var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        try {
+            return transaction.execute(status -> {
+                try {
+                    return write.write();
+                } catch (HL7Exception invalid) {
+                    throw new IllegalStateException("Invalid HL7 field", invalid);
+                }
+            });
+        } catch (IllegalStateException failure) {
+            if (failure.getCause() instanceof HL7Exception invalid) throw invalid;
+            throw failure;
+        }
+    }
+
+    private Integer createPatient() throws HL7Exception {
         logger.info("creating new patient record for");
         Demographic demo = new Demographic();
         demo.setLastName(getLastName());
@@ -169,8 +202,10 @@ public class PhsStarHandler extends BasePhsStarHandler {
         demo.setBirthDay(cal);
         demo.setCity(getCity());
         demo.setPatientStatus("AC");
-        demo.setPhone(getPhone());
-        demo.setPhone2(getBusinessPhone());
+        var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(), extractXtnPhone(13), null);
+        var work = MachinePhoneInput.read("hl7", "demographic", "phone2", demo.phone2AsNumber().stored(), extractXtnPhone(14), null);
+        if (home.changed()) demo.setPhone(home.normalized());
+        if (work.changed()) demo.setPhone2(work.normalized());
         demo.setPostal(getPostalCode());
         demo.setProvince(getProvince());
         demo.setSex(getSex());
@@ -208,6 +243,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
         //save
         demographicDao.saveClient(demo);
+        PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
+                demo.getProviderNo(), null, List.of(home, work));
 
         Integer demographicNo = demo.getDemographicNo();
 
@@ -232,7 +269,14 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * @throws HL7Exception
      */
     private void updateDemographic(Integer demographicNo) throws HL7Exception {
-        Demographic demo = demographicDao.getClientByDemographicNo(demographicNo);
+        writeMessage(() -> {
+            updatePatient(demographicNo);
+            return null;
+        });
+    }
+
+    private void updatePatient(Integer demographicNo) throws HL7Exception {
+        Demographic demo = demographicDao.findFreshForUpdate(demographicNo);
         if (demo == null) {
             logger.error("couldn't find the patient record to update");
             throw new HL7Exception("couldn't find the record to update - " + demographicNo);
@@ -248,8 +292,10 @@ public class PhsStarHandler extends BasePhsStarHandler {
         demo.setBirthDay(cal);
         demo.setCity(getCity());
         demo.setPatientStatus("AC");
-        demo.setPhone(getPhone());
-        demo.setPhone2(getBusinessPhone());
+        var home = MachinePhoneInput.read("hl7", "demographic", "phone", demo.phoneAsNumber().stored(), extractXtnPhone(13), null);
+        var work = MachinePhoneInput.read("hl7", "demographic", "phone2", demo.phone2AsNumber().stored(), extractXtnPhone(14), null);
+        if (home.changed()) demo.setPhone(home.normalized());
+        if (work.changed()) demo.setPhone2(work.normalized());
         demo.setPostal(getPostalCode());
         demo.setProvince(getProvince());
         demo.setSex(getSex());
@@ -283,6 +329,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         //save
         demographicDao.saveClient(demo);
+        PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
+                demo.getProviderNo(), null, List.of(home, work));
 
         //save temporary MRN (might want to check to see if this key already exists)
         PatientId tempMrn = internalIds.get("TMR");
@@ -600,6 +648,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * @throws HL7Exception
      */
     public void handleStaffMasterFile() throws HL7Exception {
+        writeMessage(() -> {
+            writeStaff();
+            return null;
+        });
+    }
+
+    private void writeStaff() throws HL7Exception {
         //MFI section is pretty straightforward., don't think we need these values.
         String mfIdentifierId = this.extractOrEmpty("MFI-1-1");
         String mfIdentifierText = this.extractOrEmpty("MFI-1-2");
@@ -638,19 +693,12 @@ public class PhsStarHandler extends BasePhsStarHandler {
         String phone = null;
         String fax = null;
 
-        for (int x = 0; x < 3; x++) {
-            String phoneTmp = this.extractOrEmpty("/MF_STAFF/STF-10(" + x + ")-1");
-            if (phoneTmp != null && phoneTmp.indexOf("C") != -1) {
-                phoneTmp = phoneTmp.substring(0, phoneTmp.indexOf("C"));
-            }
-            String phoneType = this.extractOrEmpty("/MF_STAFF/STF-10(" + x + ")-3");
-
-            if (phoneType != null && phoneType.equals("PH")) {
-                phone = phoneTmp;
-            }
-            if (phoneType != null && phoneType.equals("FX")) {
-                fax = phoneTmp;
-            }
+        int repetitions = t.getSegment("/MF_STAFF/STF").getField(10).length;
+        for (int x = 0; x < repetitions; x++) {
+            String path = "/MF_STAFF/STF-10(" + x + ")-";
+            String typeCode = extractOrEmpty(path + "3");
+            if ("PH".equals(typeCode)) phone = extractXtnPhone(path);
+            if ("FX".equals(typeCode)) fax = extractXtnPhone(path);
         }
 
         //repetitive
@@ -685,10 +733,25 @@ public class PhsStarHandler extends BasePhsStarHandler {
         specialist.setFirstName(firstName);
         specialist.setSpecialtyType(praSpecialty);
         specialist.setStreetAddress(address + "\n" + address2 + "\n" + city + " " + province + "\n" + postal + "\n" + country);
-        specialist.setPhoneNumber(phone);
-        specialist.setFaxNumber(fax);
-
-        professionalSpecialistDao.merge(specialist);
+        var telephone = MachinePhoneInput.read("hl7", "professionalSpecialists", "phone",
+                specialist.phoneNumberAsNumber().stored(), phone, country);
+        var facsimile = MachinePhoneInput.read("hl7", "professionalSpecialists", "fax",
+                specialist.faxNumberAsNumber().stored(), fax, country);
+        if (telephone.changed()) specialist.setPhoneNumber(telephone.normalized());
+        if (facsimile.changed()) specialist.setFaxNumber(facsimile.normalized());
+        String previous = specialist.getAnnotation();
+        var inputs = List.of(telephone, facsimile);
+        String annotation = MachinePhoneInput.append(previous, inputs);
+        if (!java.util.Objects.equals(annotation, previous)) specialist.applyIntakeAnnotation(annotation);
+        if (specialist.getId() == null) professionalSpecialistDao.persist(specialist);
+        else professionalSpecialistDao.merge(specialist);
+        var rows = new java.util.ArrayList<PhoneOriginalRow>();
+        telephone.archive(rows, specialist.getId(), specialist.getPhoneNumber() == null
+                ? null : specialist.phoneNumberAsNumber().stored(), false);
+        facsimile.archive(rows, specialist.getId(), specialist.getFaxNumber() == null
+                ? null : specialist.faxNumberAsNumber().stored(), false);
+        MachinePhoneInput.archiveNote(rows, specialist.getId(), previous, annotation, inputs);
+        if (!rows.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class).save(rows, specialist.getId().toString());
     }
 
 
@@ -896,18 +959,18 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getPhone() {
         try {
-            String var = this.extractOrEmpty("PID-13-1");
+            String var = extractXtnPhone(13);
             return var;
-        } catch (Exception e) {
+        } catch (HL7Exception e) {
             return "";
         }
     }
 
     public String getBusinessPhone() {
         try {
-            String var = this.extractOrEmpty("PID-14-1");
+            String var = extractXtnPhone(14);
             return var;
-        } catch (Exception e) {
+        } catch (HL7Exception e) {
             return "";
         }
     }

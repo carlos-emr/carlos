@@ -22,6 +22,10 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator.NewPatientHomeSource;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -59,7 +63,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -96,7 +102,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
     private final transient WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
 
     /** Set once the patient row has committed, so a later failure can be told apart from one before it. */
-    private String registeredDemographicNo;
+    private boolean patientRegistered;
 
     /**
      * Processes a demographic add form POST, persisting all related records and
@@ -132,7 +138,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         // A post without a token keeps the previous behaviour.
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD,
-                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+                request.getParameter("homePhoneBinding"), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
@@ -148,18 +154,17 @@ public class DemographicAddRecord2Action extends ActionSupport {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
             // The exception itself is logged with its incident id by the exception interceptor.
-            if (registeredDemographicNo != null) {
-                logger.error("DemographicAddRecord2Action: patient {} was registered, but a later registration step failed;"
-                        + " its custom, consent, extension, archive or admission rows may be incomplete",
-                        LogSafe.sanitize(registeredDemographicNo));
+            if (patientRegistered) {
+                logger.error("DemographicAddRecord2Action: patient was registered, but a later registration step failed;"
+                        + " its custom, consent, extension, archive or admission rows may be incomplete");
             }
             throw e;
         }
     }
 
     /**
-     * Builds, validates and stores the new patient and its related rows. The patient row is
-     * committed on its own (the related writes are not one transaction), so the claim is told the
+     * Builds, validates and stores the new patient and its related rows. The patient and its
+     * contact fields and phone originals commit together (the later related writes are separate), so the claim is told the
      * patient was saved as soon as that row exists: a later failure must not let a repeat of the
      * form register the patient a second time.
      */
@@ -191,8 +196,19 @@ public class DemographicAddRecord2Action extends ActionSupport {
             demographic.setResidentialProvince("");
         }
         demographic.setResidentialPostal(request.getParameter("residentialPostal"));
-        demographic.setPhone(request.getParameter("phone"));
-        demographic.setPhone2(request.getParameter("phone2"));
+        // A new rendering binds either its actual clinic default or the lab source to the claim.
+        // Older and tokenless submissions can only exempt the configured clinic prefix.
+        String binding = request.getParameter("homePhoneBinding");
+        boolean lab = "lab".equals(binding);
+        String clinicDefault = claim != null && binding != null && binding.startsWith("clinic:")
+                ? binding.substring("clinic:".length()) : CarlosProperties.getInstance().getProperty("phoneprefix", "905-");
+        PhoneFormResult phones = PhoneFormValidator.checkNewPatient(
+                DemographicPhoneForm.values(request, clinicDefault, null, Map.of()), DemographicPhoneForm.notesLabel(request),
+                lab ? NewPatientHomeSource.LAB_SUPPLIED : NewPatientHomeSource.CLINIC_DEFAULT);
+        if (phones.refused()) {
+            return PhoneFormErrors.refuse(request, response, phones, DemographicPhoneForm.LABELS);
+        }
+        DemographicPhoneForm.applyNumbers(demographic, phones.toStore());
         demographic.setEmail(request.getParameter("email"));
         demographic.setYearOfBirth(request.getParameter("year_of_birth"));
         String monthOfBirth = request.getParameter("month_of_birth");
@@ -328,10 +344,12 @@ public class DemographicAddRecord2Action extends ActionSupport {
                 claim.storageStarted();
             }
             demographicDao.save(demographic);
+            DemographicPhoneForm.saveExtrasAndOriginals(request, demographic, proNo, new LinkedHashMap<>(),
+                    phones, demographicExtDao);
         });
 
         String dem = demographic.getDemographicNo().toString();
-        registeredDemographicNo = dem;
+        patientRegistered = true;
         if (claim != null) {
             claim.saved(dem);
         }
@@ -363,9 +381,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
 
         // --- DemographicExt keys ---
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "hPhoneExt", request.getParameter("hPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "wPhoneExt", request.getParameter("wPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "demo_cell", request.getParameter("demo_cell"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "aboriginal", request.getParameter("aboriginal"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "cytolNum", request.getParameter("cytolNum"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "ethnicity", request.getParameter("ethnicity"), "");
@@ -394,7 +409,9 @@ public class DemographicAddRecord2Action extends ActionSupport {
             String[] propDemoExt = oscarVariables.getProperty("demographicExt", "").split("\\|");
             for (String propKey : propDemoExt) {
                 String key = propKey.replace(' ', '_');
-                demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                if (!DemographicPhoneForm.EXTRA_KEYS.contains(key)) {
+                    demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                }
             }
         }
 
@@ -408,7 +425,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
         for (DemographicExt extension : extensions) {
             DemographicExtArchive archive = new DemographicExtArchive(extension);
             archive.setArchiveId(archiveId);
-            archive.setValue(request.getParameter(archive.getKey()));
             demographicExtArchiveDao.saveEntity(archive);
         }
 
@@ -466,7 +482,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
                 AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
                 admissionDao.saveAdmission(admission);
             } catch (Exception e) {
-                logger.warn("Failed to create program admission for demographic {}", dem, e);
+                logger.warn("Failed to create program admission during registration");
             }
         }
 

@@ -84,6 +84,10 @@ $SQL drugref2 < /database/mysql/drugref/2026-04-19-drugref-tc-atc-f.sql
 # the baseline reference rows with the demo dataset (patients, appointments, notes, etc.).
 echo 'Loading demo data for development...'
 $SQL carlos < /scripts/development.sql
+# development.sql reloads the contact tables with the same row numbers, so an original kept in
+# phone_number_original would name a row that now holds another value. Empty the archive with them.
+echo 'Emptying the archive of phone and fax originals...'
+$SQL carlos -e "TRUNCATE TABLE phone_number_original;"
 # development.sql also truncate-reloads measurement and billing reference tables
 # (measurementType, validations, billingservice, ctl_billingservice) from the old
 # snapshot, undoing the reference-data migrations applied above. Re-apply those

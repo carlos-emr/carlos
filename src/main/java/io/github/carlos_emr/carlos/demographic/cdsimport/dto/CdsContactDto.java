@@ -34,10 +34,33 @@ public record CdsContactDto(
         List<String> roles,
         Boolean emergencyContact,
         Boolean substituteDecisionMaker,
+        List<CdsClinicalDiagnosticDto> diagnostics,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                List<CdsPhoneChangeDto> phoneChanges) {
+    public CdsContactDto(
+        String firstName,
+        String lastName,
+        String email,
+        String note,
+        Map<String, Phone> phones,
+        List<String> roles,
+        Boolean emergencyContact,
+        Boolean substituteDecisionMaker,
         List<CdsClinicalDiagnosticDto> diagnostics) {
+        this(firstName, lastName, email, note, phones, roles, emergencyContact, substituteDecisionMaker, diagnostics, List.of());
+    }
+
     public record Phone(String number, String extension) {}
 
+    /** The relationship keeps the original chart note; moved telephone text belongs to Contact. */
+    public String associationNote() {
+        for (var change : phoneChanges) if ("note".equals(change.column())) return change.before();
+        return note;
+    }
+
     public CdsContactDto {
+        phoneChanges = List.copyOf(phoneChanges);
         if (phones.size() > 3 || roles.isEmpty() || roles.size() > 1 || diagnostics.size() > 16) {
             throw new IllegalArgumentException("Invalid bounded contact representation");
         }

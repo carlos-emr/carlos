@@ -27,6 +27,11 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneFieldKind" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneNumberParser" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneReadContext" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneReading" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneRoute" %>
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -140,9 +145,6 @@
 
             function aSubmit() {
                 parseHINforVC();
-                formatPhoneNum(document.adddemographic.phone);
-                formatPhoneNum(document.adddemographic.phone2);
-                formatPhoneNum(document.adddemographic.demo_cell);
                 syncInputDobParts();
                 syncDateFields();
                 if (document.getElementById("eform_iframe") != null) {
@@ -267,17 +269,6 @@
                         document.adddemographic.ver.value = lastTwo;
                     }
 				}
-            }
-
-            function formatPhoneNum(el) {
-                if (!el || !el.value) return;
-                if (el.value.substring(0, 1) == "+") return; // do not reformat E.164 and similar + formatted strings
-                const digits = el.value.replace(/\D/g, ''); // strip formatting if any
-                if (digits.length === 10) { // test for Canadian pattern XXX-XXX-XXXX
-                    el.value = digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6);
-                } else if (digits.length === 11 && digits.substring(0, 1) == "1") { // test for Canadian pattern 1-XXX-XXX-XXXX
-                    el.value = digits.substring(0, 1) + "-" + digits.substring(1, 4) + "-" + digits.substring(4, 7) + "-" + digits.substring(7);
-                }
             }
 
             function rs(n, u, w, h, x) {
@@ -696,6 +687,7 @@
     </head>
 
     <body>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid py-2">
         <div class="card">
             <div class="card-header bg-primary text-white py-2">
@@ -709,8 +701,33 @@
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One patient per rendering (issue #4225): a reload of the result page or a repeated
                          Add Record ends as the first registration did instead of adding the patient twice. --%>
+                    <% String labPhone = request.getParameter("prefill_phone");
+                       boolean fromLab = labPhone != null && !labPhone.isEmpty();
+                       String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       if (fromLab) {
+                           PhoneReading reading = PhoneNumberParser.read(labPhone,
+                                   PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM));
+                           if (reading.outcome() != PhoneReading.Outcome.REFUSED && !reading.markedPreferred()) {
+                               shownHome = reading.number().toString();
+                           }
+                       }
+                       String phoneBinding = fromLab ? "lab" : "clinic:" + shownHome;
+                       String submissionToken = null;
+                       if (request.getAttribute("phoneMessagesByInput") != null) {
+                           submissionToken = request.getParameter(FormSubmissionGuard.PARAMETER);
+                           if (submissionToken != null && !submissionToken.isBlank()) {
+                               // The refused claim was released. Reuse its exact original binding, including
+                               // a missing binding from an older rendering, so a retry cannot create two patients.
+                               phoneBinding = request.getParameter("homePhoneBinding");
+                           }
+                       }
+                       if (submissionToken == null || submissionToken.isBlank()) {
+                           submissionToken = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, phoneBinding);
+                       }
+                       request.setAttribute("shownHomePhone", shownHome); %>
+                    <input type="hidden" name="homePhoneBinding" value="<%= SafeEncode.forHtmlAttribute(phoneBinding == null ? "" : phoneBinding) %>"/>
                     <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                           value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, null)) %>"/>
+                           value="<%= SafeEncode.forHtmlAttribute(submissionToken) %>"/>
 
                     <jsp:include page="add-form-personal.jsp"/>
                     <jsp:include page="add-form-clinical.jsp"/>

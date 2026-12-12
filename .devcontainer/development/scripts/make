@@ -203,6 +203,20 @@ build_and_deploy() {
   # Deploy the exploded WAR to the Tomcat webapps directory.
   # This ensures the app is deployed with the context path `/carlos`.
   if [ -d "target/$snapshot_src_dir" ]; then
+    # populate_db.sh loads SQL and then demo records. Run once per fresh load
+    # before starting Tomcat. A normal rebuild must leave later edits alone.
+    dev_host="${DB_HOST:-db}"
+    dev_name="${DB_NAME:-carlos}"
+    dev_password="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-password}}"
+    converted=$(MYSQL_PWD="$dev_password" mariadb -N -B -h "$dev_host" -u root "$dev_name" \
+        -e "SELECT EXISTS(SELECT 1 FROM phone_number_original WHERE kind='run')") || return 1
+    if [ "$converted" = 0 ]; then
+      echo "Converting demo phone and fax numbers..."
+      FLYWAY_URL="jdbc:mariadb://$dev_host:3306/$dev_name" FLYWAY_USER=root FLYWAY_PASSWORD="$dev_password" \
+        java -cp "target/$snapshot_src_dir/WEB-INF/classes:target/$snapshot_src_dir/WEB-INF/lib/*" \
+        io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionCli convert --route developer-build || return 1
+    fi
+    unset dev_password
     rm -rf "/usr/local/tomcat/webapps/$snapshot_dest_dir"
     cp -a "target/$snapshot_src_dir" "/usr/local/tomcat/webapps/$snapshot_dest_dir"
   fi

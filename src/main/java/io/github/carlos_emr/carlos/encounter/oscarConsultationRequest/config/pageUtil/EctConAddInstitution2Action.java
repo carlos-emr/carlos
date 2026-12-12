@@ -28,18 +28,17 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -49,9 +48,6 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 public class EctConAddInstitution2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
-
-
-    private static final Logger logger = MiscUtils.getLogger();
 
     private InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -71,28 +67,31 @@ public class EctConAddInstitution2Action extends ActionSupport {
             return NONE;
         }
 
-        Institution institution = null;
-        //EctConAddInstitutionForm addInstitutionForm = (EctConAddInstitutionForm) form;
-
-        int whichType = this.getWhichType();
-        if (whichType == 1) //create
-        {
-            institution = new Institution();
-            populateFields(institution);
-            institutionDao.persist(institution);
-
-        } else if (whichType == 2) // update
-        {
-            request.setAttribute("upd", true);
-
-            Integer id = Integer.parseInt(this.getId());
-            institution = institutionDao.find(id);
-            populateFields(institution);
-            institutionDao.merge(institution);
-
-        } else {
-            logger.error("missed a case, whichType=" + whichType);
+        int whichType = getWhichType();
+        if (whichType != 1 && whichType != 2) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
+        boolean editing = whichType == 2;
+        if (editing) request.setAttribute("upd", true);
+        Institution institution = editing ? institutionDao.find(Integer.valueOf(getId())) : new Institution();
+        if (institution == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        var phones = new PhoneColumnForm(request, "Institution",
+                "encounter.oscarConsultationRequest.config.EditSpecialists.Annotation");
+        phones.add("phone", "phone", "appointment.addappointment.msgPhone", institution.getPhone(), institution::setPhone,
+                () -> institution.phoneAsNumber().stored());
+        phones.add("fax", "fax", "admin.provider.formFax", institution.getFax(), institution::setFax,
+                () -> institution.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+        phones.save(checked, () -> {
+            populateFields(institution);
+            if (editing) institutionDao.merge(institution);
+            else institutionDao.persist(institution);
+        }, institution::getId);
 
         this.resetForm();
 
@@ -109,8 +108,6 @@ public class EctConAddInstitution2Action extends ActionSupport {
         institution.setProvince(this.getProvince());
         institution.setPostal(this.getPostal());
         institution.setCountry(this.getCountry());
-        institution.setPhone(this.getPhone());
-        institution.setFax(this.getFax());
         institution.setWebsite(this.getWebsite());
         institution.setEmail(this.getEmail());
         institution.setAnnotation(this.getAnnotation());

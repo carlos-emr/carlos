@@ -154,31 +154,26 @@ const MODES = [
   {
     name: 'search_phone',
     title: 'phone',
-    // THREE numbers, not two. DemographicDaoImpl.searchDemographicByPhone*
-    // UNIONS its "(d.phone like :phone OR d.phone2 LIKE :phone)" branch with a
-    // second query over demographicExt:
-    //
-    //   INNER JOIN demographicExt dext ON dext.demographic_no = de.demographic_no
-    //   WHERE dext.key_val = 'demo_cell' AND dext.value LIKE :value
-    //     AND de.patient_status != 'MERGED'
-    //
-    // Modelling only phone/phone2 meant a patient whose CELL is the matching
-    // number was returned by the UI and absent from the oracle -- reported as
-    // the application showing a patient it should not have, which is the
-    // privacy direction and the most serious verdict this check can reach. A
-    // false one, from an incomplete model.
-    //
-    // All three are substring matches (the DAO wraps %...% on both branches).
-    // Unknown statuses stay eligible; explicit status filters are applied by the caller.
-    // The MERGED exclusion is on the extension branch ONLY; that asymmetry is
-    // the DAO's, and reproducing it is the point.
+    // The shared patient-list predicate searches home, work and the cell
+    // extension. Compare digit-only substrings on both sides so canonical
+    // and pre-conversion punctuation have the same matching semantics.
+    // Unknown statuses stay eligible. The MERGED exclusion applies only
+    // to the cell branch, matching the DAO.
     columns: ['phone'],
     seedValue: (row) => row[0],
-    predicate: (alias, value) => `((${alias}.phone LIKE ${sqlString(`%${value}%`)}`
-      + ` OR ${alias}.phone2 LIKE ${sqlString(`%${value}%`)})`
-      + ` OR ((${alias}.patient_status IS NULL OR ${alias}.patient_status <> 'MERGED') AND EXISTS (`
-      + `SELECT 1 FROM demographicExt dext WHERE dext.demographic_no = ${alias}.demographic_no`
-      + ` AND dext.key_val = 'demo_cell' AND dext.value LIKE ${sqlString(`%${value}%`)})))`,
+    predicate: (alias, value) => {
+      const term = String(value).trim();
+      let digits = term.replace(/[^0-9]/g, '');
+      if (term.startsWith('011') && digits.length > 3) digits = digits.slice(3);
+      if (!digits) return '1 = 0';
+      if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+      const pattern = sqlString(`%${digits}%`);
+      const matches = (column) => `REGEXP_REPLACE(${column}, '[^0-9]', '') LIKE ${pattern}`;
+      return `((${matches(`${alias}.phone`)} OR ${matches(`${alias}.phone2`)})`
+        + ` OR ((${alias}.patient_status IS NULL OR ${alias}.patient_status <> 'MERGED') AND EXISTS (`
+        + `SELECT 1 FROM demographicExt dext WHERE dext.demographic_no = ${alias}.demographic_no`
+        + ` AND dext.key_val = 'demo_cell' AND ${matches('dext.value')})))`;
+    },
   },
   {
     name: 'search_address',

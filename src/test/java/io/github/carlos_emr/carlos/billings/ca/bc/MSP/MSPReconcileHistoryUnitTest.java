@@ -254,7 +254,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
             TeleplanC12Dao rejections = createAndRegisterMock(TeleplanC12Dao.class);
             when(rejections.findRejected()).thenReturn(List.of());
             when(billingmasterDao.findReportPhones(anyCollection())).thenReturn(
-                    Map.of("", new BillingmasterDAO.PatientPhones("555-0100", "555-0101")));
+                    Map.of("", new BillingmasterDAO.PatientPhones("+14165550100;ext=22", "+14165550101")));
         }
 
         MSPReconcile.BillSearch report = report(type);
@@ -265,7 +265,16 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(bill.getProvName()).isEqualTo(appointment.getInitials());
         assertThat(bill.getExpString()).contains("FAKE-EXPLANATION");
         if (MSPReconcile.REP_INVOICE.equals(type)) assertThat(bill.getReason()).contains("FAKE-INVOICE-REASON");
-        if (MSPReconcile.REP_REJ.equals(type)) assertThat(bill.getDemoPhone()).isEqualTo("555-0100");
+        if (MSPReconcile.REP_REJ.equals(type)) {
+            assertThat(bill.getDemoPhone()).isEqualTo("416-555-0100 ext. 22");
+            assertThat(bill.getDemoPhone2()).isEqualTo("416-555-0101");
+            var csv = new java.io.ByteArrayOutputStream();
+            io.github.carlos_emr.carlos.report.export.BcBillingCsv.write(csv, type, List.of(bill));
+            assertThat(csv.toString(java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("416-555-0100 ext. 22", "416-555-0101").doesNotContain(";ext=");
+            assertThat(RejectionReportTemplateUnitTest.render("pdf", bill))
+                    .contains("416-555-0100", "416-555-0101").doesNotContain(";ext=");
+        }
         if (MSPReconcile.REP_WO.equals(type)) {
             var output = new java.io.ByteArrayOutputStream();
             io.github.carlos_emr.carlos.report.export.BcBillingCsv.write(output, type, List.of(bill));

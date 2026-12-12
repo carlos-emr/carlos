@@ -32,6 +32,11 @@ import jakarta.persistence.Table;
 
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
+
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.model.LookupCodeValue;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -76,7 +81,14 @@ public class Program extends AbstractModel<Integer> {
     private String description;
     private String functionalCentreId;
     private String address;
+    // Mapped by field through the stored form converter; getPhone()/getFax() are @Transient.
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 255)
     private String phone;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "fax", length = 255)
     private String fax;
     private String url;
     private String email;
@@ -495,42 +507,63 @@ public class Program extends AbstractModel<Integer> {
         this.address = address;
     }
 
-    /**
-     * Gets the phone number of this program.
-     * 
-     * @return the program phone number
-     */
-    @jakarta.persistence.Column(name = "phone")
+    /** Begin an entity-bound form save with the native columns from the previously displayed row. */
+    public void restorePhoneColumns(Program stored) {
+        Program nativeRow = org.hibernate.Hibernate.unproxy(stored, Program.class);
+        phone = nativeRow == null ? null : nativeRow.phone;
+        fax = nativeRow == null ? null : nativeRow.fax;
+    }
+
+    /** @return the program phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
     public String getPhone() {
-        return phone;
+        return PhoneColumn.shown(phone);
     }
 
     /**
-     * Sets the phone number of this program.
-     * 
-     * @param phone the program phone number to set
+     * Sets the program phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
      */
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
     }
 
     /**
-     * Gets the fax number of this program.
-     * 
-     * @return the program fax number
+     * The program phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
      */
-    @jakarta.persistence.Column(name = "fax")
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+
+    /** @return the program fax in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
     public String getFax() {
-        return fax;
+        return PhoneColumn.shown(fax);
     }
 
     /**
-     * Sets the fax number of this program.
-     * 
-     * @param fax the program fax number to set
+     * Sets the program fax from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param fax the typed value
      */
     public void setFax(String fax) {
-        this.fax = fax;
+        this.fax = PhoneColumn.assign(this.fax, fax, PhoneFieldKind.FAX);
+    }
+
+    /**
+     * The program fax as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber faxAsNumber() {
+        return PhoneColumn.number(fax);
     }
 
     /**

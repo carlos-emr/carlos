@@ -36,7 +36,7 @@
     },
     {
       "name": "fax",
-      "type": "varchar(20)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",
@@ -60,7 +60,7 @@
     },
     {
       "name": "phone1",
-      "type": "varchar(20)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",
@@ -68,7 +68,7 @@
     },
     {
       "name": "phone2",
-      "type": "varchar(20)",
+      "type": "varchar(32)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",

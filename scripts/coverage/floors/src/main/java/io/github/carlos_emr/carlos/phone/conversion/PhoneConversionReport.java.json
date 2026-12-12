@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.70588235294117,
+    "instructions": 90.11235955056179,
+    "branches": 88.88888888888889,
+    "sourceBlob": "07beb4e98be94106b32253135f63d542dcfc0d13"
+  },
+  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+}

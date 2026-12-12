@@ -76,7 +76,7 @@ async function workflow(s) {
   });
   const specId = insertId(sql, `INSERT INTO professionalSpecialists
     (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Ann',${h.sqlString(lastName)},'555-0150','555-0151','1 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
+    VALUES('Ann',${h.sqlString(lastName)},'+16135550150','+16135550151','1 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
   const institutionName = `${marker}-Inst`;
   const departmentName = `${marker}-Dept`;
   s.cleanup(() => {
@@ -140,7 +140,7 @@ async function workflow(s) {
       'The consultant picker did not offer exactly the consultant assigned to the service');
     await consultants.first().click();
     h.assert(await form.locator('#specialist').inputValue() === specId, 'Picking the consultant did not set its id');
-    h.assert(await form.locator('[name="fax"]').inputValue() === '555-0151', 'The consultant fax was not copied');
+    h.assert(await form.locator('[name="fax"]').inputValue() === '613-555-0151', 'The consultant fax was not copied');
     await form.close();
     await patientList.close();
   });
@@ -201,11 +201,11 @@ async function workflow(s) {
     await menu('ViewEditSpecialists');
     await clickAndAwaitReload(config, config.locator(`a[href$="/encounter/EditSpecialists?specId=${specId}"]`));
     h.assert(await config.locator('#specId').inputValue() === specId, 'The consultant editor did not open the owned consultant');
-    h.assert(await config.locator('#phone').inputValue() === '555-0150', 'The consultant editor did not load the stored phone');
-    await config.locator('#phone').fill('555-0152');
+    h.assert(await config.locator('#phone').inputValue() === '613-555-0150', 'The consultant editor did not load the stored phone');
+    await config.locator('#phone').fill('613-555-0152');
     await clickAndAwaitReload(config, config.locator('form[action$="/encounter/AddSpecialist"] input[name="transType"]'));
     await config.locator('.alert-success').waitFor({ state: 'visible' });
-    await expectValue(sql, `SELECT phone FROM professionalSpecialists WHERE specId=${specId}`, '555-0152',
+    await expectValue(sql, `SELECT phone FROM professionalSpecialists WHERE specId=${specId}`, '+16135550152',
       'The consultant edit did not persist');
     h.assert(sql.value(`SELECT CONCAT(lName,'|',deleted) FROM professionalSpecialists WHERE specId=${specId}`) === `${lastName}|0`,
       'The consultant edit lost the name or deleted the consultant');
