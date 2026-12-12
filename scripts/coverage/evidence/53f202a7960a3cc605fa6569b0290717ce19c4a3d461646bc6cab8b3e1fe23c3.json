@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d83b7f49bf726b6ff0fc193d4978a4bcfb515dd8",
+  "comparisonSha256": "c38c03765456bc9d151ab2f8d4aed8bab73a3a2fe4bd53ce5c8b8353bd270c77",
+  "baselineCommit": "1a7b19801be61fd11c09852e826e9557606bdc4f",
+  "baselineSourceTree": "d83b7f49bf726b6ff0fc193d4978a4bcfb515dd8",
+  "baselineReportSha256": "b0f78cc4eb72cfc75dfac790125139fcb31c21cfd1d65cba54c217a883dce86a",
+  "baselineLane": "Focused BC Teleplan unit, JSP and H2 integration tests with Maven Surefire on Java 25 and JaCoCo 0.8.16. Report hashes cover sorted test XML filenames, a NUL separator and each file's bytes.",
+  "baselineTestCounts": {
+    "tests": 293,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestEvidence": {
+    "reviewed": {
+      "testReportsSha256": "37ba1086c988d3e3da80e9399a614f4e961de4752ca8687eb068bfd599b49779",
+      "execSha256": "0bdcc6e586ee0c8b42a294daa3ba7890d82576697b170de2b5e106596cf6dedd"
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcTeleplanOutgoingSyntheticIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanInboundSpecUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchFilesUnitTest",
+    "io.github.carlos_emr.carlos.utility.SafeDiagnosticUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "af4f4ccd6b95152d24d1431a49ad6fc36c1191f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3a3819b6c19b06cd9213a6598163e7854be84e16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/entities/Billingmaster.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c1d9c30b832e55ba077911064cfa96781a02d74"
+    }
+  },
+  "exclusions": {}
+}

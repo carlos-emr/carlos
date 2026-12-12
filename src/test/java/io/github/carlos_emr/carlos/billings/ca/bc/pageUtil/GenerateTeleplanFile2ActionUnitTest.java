@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -98,7 +99,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     private BillingmasterDAO billingmasterDao;
     private DemographicManager demographicManager;
     private MockedStatic<ServletActionContext> servlet;
-    private MockedConstruction<ProviderData> providerData;
+    private ProviderDataDao providerDataDao;
     private MockedConstruction<TeleplanFileWriter> writer;
     private MockedConstruction<BillActivityDAO> billActivity;
     private TeleplanSubmission submission;
@@ -119,7 +120,14 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         var callerRecord = new io.github.carlos_emr.carlos.commn.model.ProviderData();
         callerRecord.set(CALLER);
         callerRecord.setOhipNo(PRACTITIONER);
-        when(createAndRegisterMock(ProviderDataDao.class).findByProviderNo(CALLER)).thenReturn(callerRecord);
+        callerRecord.setProviderType("nurse");
+        var doctor = new io.github.carlos_emr.carlos.commn.model.ProviderData();
+        doctor.set("102");
+        doctor.setOhipNo(OTHER_PRACTITIONER);
+        doctor.setProviderType("doctor");
+        providerDataDao = createAndRegisterMock(ProviderDataDao.class);
+        when(providerDataDao.findByProviderNo(CALLER)).thenReturn(callerRecord);
+        when(providerDataDao.findAllBilling("1")).thenReturn(List.of(callerRecord, doctor));
         var holder = new Provider();
         holder.setProviderNo(CALLER);
         when(createAndRegisterMock(ProviderDao.class).getBillableProvidersByOHIPNo(PRACTITIONER)).thenReturn(List.of(holder));
@@ -139,8 +147,6 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         submission = mock(TeleplanSubmission.class);
         when(submission.getNumClaims()).thenReturn(1);
         when(submission.getCoveredPractitioners()).thenReturn(java.util.Set.of(PRACTITIONER));
-        providerData = mockConstruction(ProviderData.class, (mock, context) ->
-                when(mock.getProviderListWithInsuranceNo(anyString())).thenReturn(List.of("101")));
         writer = mockConstruction(TeleplanFileWriter.class, (mock, context) -> {
             when(mock.getSubmission(any(), anyBoolean(), any(), any())).thenReturn(submission);
             when(mock.hasMoreInvoices()).thenReturn(hasMoreInvoices);
@@ -156,7 +162,6 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         billActivity.close();
         writer.close();
-        providerData.close();
         servlet.close();
     }
 
@@ -169,9 +174,10 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("xml_appointment_date", "2026-11-01");
         when(submission.getHtmlFile()).thenReturn("preview");
         assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(providerData.constructed().getFirst()).getProviderListWithInsuranceNo(PRACTITIONER);
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
         var through = java.time.LocalDate.of(2026, 11, 1);
-        verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(from.isEmpty() ? null : through), eq(through));
+        verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(from.isEmpty() ? null : through), eq(through));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER);
         assertThat(request.getAttribute("TeleplanHtmlFile")).isEqualTo("preview");
         verify(submission, never()).prepareBatch(any(), any(), any(), any());
         assertThat(billActivity.constructed()).isEmpty();
@@ -184,8 +190,9 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         assertNothingRead();
         request.addParameter("providers", "all");
         assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(providerData.constructed().getFirst()).getProviderListWithInsuranceNo("%");
-        verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(null), eq(null));
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(null), eq(null));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
     }
 
     @ParameterizedTest
@@ -234,7 +241,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertNothingRead() {
-        assertThat(providerData.constructed()).isEmpty();
+        verify(providerDataDao, never()).findAllBilling(anyString());
         assertThat(writer.constructed()).isEmpty();
         assertThat(billActivity.constructed()).isEmpty();
         verifyNoInteractions(billingmasterDao, demographicManager, submission);
@@ -285,8 +292,9 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo(PRACTITIONER);
-        verify(writer.constructed().get(0)).getSubmission(any(), eq(false), any(ProviderData[].class), nullable(String.class));
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).getSubmission(any(), eq(false), providers.capture(), nullable(String.class));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER);
         verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), nullable(String.class));
         assertThat(request.getAttribute("error")).isNull();
     }
@@ -337,7 +345,9 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
         execute();
 
-        verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo("%");
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).getSubmission(any(), eq(false), providers.capture(), nullable(String.class));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
         verify(submission).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
     }
 

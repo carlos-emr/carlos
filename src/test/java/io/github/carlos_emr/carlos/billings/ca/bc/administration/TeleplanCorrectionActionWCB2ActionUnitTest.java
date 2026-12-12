@@ -41,10 +41,10 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -144,7 +144,6 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(lockedClaim);
         registerMock(BillRecipientsDao.class, mockBillRecipientsDao);
         registerMock(BillingHistoryDao.class, mockBillingHistoryDao);
-        createAndRegisterMock(BillingServiceDao.class);
         billingHistoryConstruction = org.mockito.Mockito.mockConstruction(BillingHistoryDAO.class);
         providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class);
 
@@ -322,11 +321,109 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getPostal()).isEqualTo("V0V0V0");
     }
 
+    @Test
+    void shouldCorrectOnlyTheSelectedPrimaryFee_andPreserveTheBilledTotal() throws Exception {
+        var action = postedSave("Submit");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem("19937");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode("19950");
+        lockedClaim.setBillAmount("12.34");
+        action.setW_feeitem("19951");
+        action.setW_icd9("724");
+        action.setStatus("O");
+
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(form.getIcd9()).isEqualTo("724");
+        assertThat(lockedClaim.getDxCode1()).isEqualTo("724");
+        assertThat(form.getFeeItem()).isEqualTo("19951");
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(form.getFeeItem());
+        assertThat(form.getExtraFeeItem()).isEqualTo("19937");
+        assertThat(form.getBillAmount()).isEqualTo("12.34");
+        assertThat(lockedClaim.getBillAmount()).isEqualTo("12.34");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "19937, 19937, 19951,",
+            "19950, 19937, 19937,",
+            "19952, 19937, 19951,",
+            "19950, 19950, 19951,",
+            "19950, 19937, 19951, 19952"
+    })
+    void shouldRejectFeeEditsForAnotherOrAmbiguousLine_beforeSettlement(
+            String selected, String extra, String replacement, String newExtra) throws Exception {
+        var action = postedSave("Settle Bill");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem(extra);
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode(selected);
+        action.setW_feeitem(replacement);
+        action.setW_extrafeeitem(newExtra);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(transactions).rollback(transaction);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(selected);
+        assertThat(form.getFeeItem()).isEqualTo("19950");
+        assertThat(form.getExtraFeeItem()).isEqualTo(extra);
+    }
+
+    @Test
+    void shouldKeepTheAdditionalClaimWhenBothPostedFeesAreUnchanged() throws Exception {
+        var action = postedSave("Submit");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem("19937");
+        form.setBillAmount("12.34");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode("19937");
+        lockedClaim.setBillAmount("7.25");
+        action.setW_feeitem("19950");
+        action.setW_extrafeeitem("19937");
+
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(lockedClaim.getBillingCode()).isEqualTo("19937");
+        assertThat(lockedClaim.getBillAmount()).isEqualTo("7.25");
+        assertThat(form.getBillAmount()).isEqualTo("12.34");
+    }
+
+    @Test
+    void shouldRefuseToClearTheAdditionalFeeWhenItWasExplicitlyPosted() throws Exception {
+        var action = postedSave("Submit");
+        request.setParameter("w_extrafeeitem", "");
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "199501", "1995X"})
+    void shouldRejectInvalidPostedFee_beforeSaving(String fee) throws Exception {
+        var action = postedSave("Submit");
+        request.setParameter("w_feeitem", fee);
+        action.setW_feeitem(fee);
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = "  ")
     void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted(String diagnosis) throws Exception {
-        var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        var form = new Wcb();
+        form.setFeeItem("19950");
+        lockedClaim.setBillingCode("19950");
         form.setServiceDate(java.sql.Date.valueOf("2026-01-03"));
         form.setIcd9("780");
         when(mockWcbDao.find(43)).thenReturn(form);
@@ -342,6 +439,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getIcd9()).isEqualTo("780");
         assertThat(lockedClaim.getServiceDate()).isEqualTo("20260103");
         assertThat(lockedClaim.getDxCode1()).isEqualTo("780");
+        assertThat(form.getFeeItem()).isEqualTo("19950");
     }
 
     @ParameterizedTest
@@ -432,13 +530,13 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRollBackSettlementAndHistory_whenLoadingTheFormFails() throws Exception {
+    void shouldRollBackSettlementAndHistory_whenSavingTheFormFails() throws Exception {
         var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
         action.setW_diagnosis("D".repeat(120));
         action.setW_problem("P".repeat(160));
         action.setW_capreason(null);
         when(mockBillingDao.findForUpdate(40)).thenReturn(new Billing());
-        when(mockWcbDao.find(43)).thenThrow(new IllegalStateException("Cannot read form"));
+        org.mockito.Mockito.doThrow(new IllegalStateException("Cannot save form")).when(mockWcbDao).merge(any(Wcb.class));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
@@ -530,7 +628,9 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         patient.setAddress(fits ? "1 FAKE Way" : "C".repeat(26));
         patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
-        var claim = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        var claim = new Wcb();
+        lockedClaim.setBillingCode("19950");
+        claim.setFeeItem("19937");
         claim.setExtraFeeItem("19950");
         claim.setfName("Recorded");
         claim.setlName("Name");
@@ -545,6 +645,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getReportType()).isEqualTo("F");
         assertThat(claim.getmName()).isEqualTo("Q");
         assertThat(claim.getExtraFeeItem()).isEqualTo(fits ? "19951" : "19950");
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(claim.getExtraFeeItem());
+        assertThat(claim.getFeeItem()).isEqualTo("19937");
         assertThat(claim.getPhn()).isEqualTo(fits ? "9012372173AB" : "9012372173");
         assertThat(claim.getEstimate()).isEqualTo("2");
         assertThat(claim.getEstimateDate()).isEqualTo("2026-01-10");
