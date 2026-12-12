@@ -1071,6 +1071,19 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
+        void shouldBlockTheEntireSearchDay_whenProviderIsInactiveOrMissing() {
+            var inactive = new io.github.carlos_emr.carlos.commn.model.Provider(TEST_PROVIDER);
+            inactive.setStatus("0");
+            when(mockProviderDao.getProvider(TEST_PROVIDER)).thenReturn(inactive).thenReturn(null);
+
+            assertThat(scheduleManager.getOccupiedMinutes(TEST_PROVIDER, date).nextClearBit(0))
+                    .as("inactive provider").isEqualTo(24 * 60);
+            assertThat(scheduleManager.getOccupiedMinutes(TEST_PROVIDER, date).nextClearBit(0))
+                    .as("missing provider").isEqualTo(24 * 60);
+            verify(mockOscarAppointmentDao, never()).findByProviderAndDate(TEST_PROVIDER, date);
+        }
+
+        @Test
         void shouldReleaseOnlyCancelledAndAbsentVisits_whenSearchingForAppointments() {
             registerMock(ScheduleManager.class, scheduleManager);
             var filter = new ExistingAppointmentFilter();

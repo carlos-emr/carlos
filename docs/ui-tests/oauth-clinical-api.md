@@ -143,7 +143,8 @@ offset. The appointment table stores a local date and time without an offset and
 cannot distinguish two bookings for the repeated time. The later occurrence
 keeps consecutive slots through the end of the repeated hour.
 
-SOAP search and reservation apply the same cancellation and no-show rules.
+SOAP search and reservation require an active provider and apply the same
+cancellation and no-show rules.
 Both use the duration configured for the selected provider on the patient's
 care team. Search checks every minute of that duration even when optional
 filters are absent. A booking from 09:07 through 09:10 blocks a 09:00–09:30

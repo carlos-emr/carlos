@@ -213,10 +213,14 @@ public class ScheduleManagerImpl implements ScheduleManager {
                         java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
     }
 
+    private boolean isActiveProvider(String providerNo) {
+        var provider = providerDao.getProvider(providerNo);
+        return provider != null && "1".equals(provider.getStatus());
+    }
+
     private boolean hasWorkingWindow(String providerNo, LocalDate day, LocalTime start, LocalTime end,
                                      Character offeredCode, Set<Character> allowedCodes) {
-        var provider = providerDao.getProvider(providerNo);
-        if (provider == null || !"1".equals(provider.getStatus())) return false;
+        if (!isActiveProvider(providerNo)) return false;
         Date date = java.sql.Date.valueOf(day);
         if (scheduleHolidayDao.find(date) != null) return false;
         ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
@@ -250,6 +254,11 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     @Transactional(readOnly = true)
     public BitSet getOccupiedMinutes(String providerNo, Date day) {
+        if (!isActiveProvider(providerNo)) {
+            BitSet blocked = new BitSet(MINUTES_PER_DAY);
+            blocked.set(0, MINUTES_PER_DAY);
+            return blocked;
+        }
         // Read all statuses. SQL comparisons can discard NULL and case-sensitive custom statuses.
         return occupiedMinutes(oscarAppointmentDao.findByProviderAndDate(providerNo, day));
     }
