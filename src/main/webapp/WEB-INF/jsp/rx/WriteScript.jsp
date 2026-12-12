@@ -250,6 +250,15 @@
             function recordManualPrescriptionText(field) {
                 frm._rxManuallyEditedSpecial = field.value;
                 frm._rxManuallyEditedFields = writtenPrescription();
+                // A free-text edit can change the treated eyes or introduce another dosing step.
+                invalidateQuantitySuggestion();
+            }
+
+            function invalidateQuantitySuggestion() {
+                if (frm.quantity.dataset?.dispensingSites) {
+                    frm.quantity.dataset.dispensingSites = '0';
+                    clearUnconfirmedQuantitySuggestion();
+                }
             }
 
             function showEditorValidity(field, id, valid) {
@@ -361,7 +370,8 @@
                 return dur;
             }
 
-            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit, exactDose) {
+            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit, exactDose, sites = 1) {
+                if (sites !== 1 && sites !== 2) return undefined;
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
                 var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
                 var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || 'D').toUpperCase()] || 1n;
@@ -388,7 +398,7 @@
                 const visits = interval ? [code === 'TWICE WEEKLY' ? 2n : 1n, 1n] : decimal(daily, false);
                 const course = decimal(duration, false);
                 if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
-                const numerator = durationScale * top[0] * bottom[1] * visits[0] * course[0];
+                const numerator = BigInt(sites) * durationScale * top[0] * bottom[1] * visits[0] * course[0];
                 const denominator = (interval || 1n) * top[1] * bottom[0] * visits[1] * course[1];
                 var result = Number((numerator + denominator - 1n) / denominator);
                 return Number.isSafeInteger(result) ? result : undefined;
@@ -397,15 +407,16 @@
             function suggestedQuantityFor(control, daily) {
                 const exactDose = control.value === control.dataset?.recordedDose ? control.dataset?.exactDose : null;
                 return ceilDispenseQuantity(control.value, daily, frm.duration.value, frm.frequencyCode.value,
-                    frm.durationUnit.value, exactDose);
+                    frm.durationUnit.value, exactDose, Number(frm.quantity.dataset?.dispensingSites ?? 1));
             }
 
             function calcQuantity() {
                 return suggestedQuantityFor(frm.takeMax, freqMax[frm.frequencyCode.selectedIndex]);
             }
 
-            function hasUnconfirmedDoseBound() {
-                return frm.takeOther?.value === '' && Boolean(frm.takeOther.placeholder);
+            function quantitySuggestionUnavailable() {
+                return frm.quantity.dataset?.dispensingSites === '0'
+                    || (frm.takeOther?.value === '' && Boolean(frm.takeOther.placeholder));
             }
 
             function clearUnconfirmedQuantitySuggestion() {
@@ -416,6 +427,10 @@
             }
 
             function calcQty() {
+                if (frm.quantity.dataset?.dispensingSites === '2' && frm._rxWrittenPrescription
+                        && frm.route.value !== frm._rxWrittenPrescription.route) {
+                    invalidateQuantitySuggestion();
+                }
                 var freqId = frm.frequencyCode.selectedIndex;
                 var dailyMin = freqMin[freqId];
                 var dailyMax = freqMax[freqId];
@@ -433,7 +448,7 @@
                 var minQty = suggestedQuantityFor(frm.takeMin, dailyMin);
                 var maxQty = suggestedQuantityFor(frm.takeMax, dailyMax);
 
-                if (hasUnconfirmedDoseBound()) {
+                if (quantitySuggestionUnavailable()) {
                     clearUnconfirmedQuantitySuggestion();
                 } else if (!Number.isFinite(minQty) || !Number.isFinite(maxQty)) {
                     alert('The value entered is invalid.');
@@ -442,7 +457,7 @@
                     frm.sugQtyMin.value = minQty;
                     frm.sugQtyMax.value = maxQty;
                     if (frm.autoQty.checked == true) {
-                        frm.quantity.value = frm.sugQtyMax.value;
+                        frm.quantity.value = String(maxQty);
                     }
                     setQuantity();
                 }
@@ -460,7 +475,7 @@
             }
 
             function useQtyMax() {
-                if (hasUnconfirmedDoseBound()) return;
+                if (quantitySuggestionUnavailable()) return;
                 var maximum = calcQuantity();
                 if (!Number.isFinite(maximum)) {
                     alert('The value entered is invalid.');
@@ -897,7 +912,9 @@
 
                         preStr = preStr + " " + frm2.unit.options[frm2.unit.selectedIndex].text;
 
-                        preStr = preStr + " " + frm2.route.options[frm2.route.selectedIndex].text;
+                        // OU alone does not say whether the written amount is per eye or a total.
+                        preStr += " " + (frm2.quantity.dataset?.dispensingSites === '2'
+                            ? "in each eye" : frm2.route.options[frm2.route.selectedIndex].text);
 
                         preStr = preStr + " " + frm2.frequencyCode.value + " ";
 
@@ -1006,7 +1023,7 @@
             }
 
             function refreshSuggestedQuantity() {
-                if (hasUnconfirmedDoseBound()) {
+                if (quantitySuggestionUnavailable()) {
                     clearUnconfirmedQuantitySuggestion();
                     return;
                 }
@@ -1601,6 +1618,7 @@
                                     </td>
                                     <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
+                                                                       data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDose == null ? 1 : RxUtil.quantitySuggestionSites(stagedDose)) %>' context="htmlAttribute"/>"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button
@@ -1693,6 +1711,7 @@
                                                     var s = frm.selSpecial.value;
 
                                                     appendPrescriptionText(s + '\n');
+                                                    invalidateQuantitySuggestion();
                                                 }
                                             }
                                         </script>
@@ -1954,7 +1973,7 @@
 
                 function customQty(quan) {
                     const suggested = calcQuantity();
-                    document.forms.frm.autoQty.checked = !hasUnconfirmedDoseBound() && Number.isFinite(suggested)
+                    document.forms.frm.autoQty.checked = !quantitySuggestionUnavailable() && Number.isFinite(suggested)
                         && quan != null && quan !== '' && String(suggested) === quan;
                 }
 

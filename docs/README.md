@@ -43,6 +43,8 @@ records the staged persistence migration and module follow-ups.
 |----------|-------------|
 | [Spreadsheet exports](spreadsheet-exports.md) | BC billing CSV and Dx Research XLSX column contracts, compatibility changes, and failure behavior |
 | [MyDrugref](MyDrugref.md) | Drug reference system documentation |
+| [Prescribing quantities](rx/prescribing-quantities.md) | How to check calculated quantities, enter manual dispensing amounts and resolve unclear eye-drop directions |
+| [Prescription quantity calculation](rx/prescribing-quantity-calculation.md) | How prescription cards and the full-page editor parse directions, calculate quantities and validate saves |
 | [Form Resources README](README-form-resources.md) | Medical forms and resources |
 | [eForm chrome styling](eform-chrome-bootstrap-scope.md) | Why the eForm toolbar, alert and picker use a scoped Bootstrap copy, and the rule against global stylesheets on eForm pages |
 | [OSCAR 19 eForms in CARLOS](eform-oscar19-compatibility.md) | How an eForm written for OSCAR 19 runs unchanged: installing the Rourke Baby Record, the OSCAR 19 addresses CARLOS still answers, the notice pages, and what is not covered |

@@ -851,6 +851,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "Instill 1 drop OS BID x 7 days. Monitor glucose OD | OS | BID | 14",
                 "1 drop OS BID x 7 days; dispense a labeled bottle for each eye | OS | BID | 14",
                 "Take 1 tablet OD x 7 days; monitor eye pressure daily | '' | OD | 7",
+                "Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily | PO | OD | 7",
+                "Take 1 tablet PO BID for 7 days (monitor glucose 2 or 3 times a day) | PO | BID | 14",
+                "Instill 1 drop OD twice daily for 7 days; check pressure once or twice daily | OD | BID | 14",
                 "2 drops total OU daily x 7 days | OU | OD | 14",
                 "1 drop in each eye BID x 7 days | OU | BID | 28",
                 "2 gtts per eye BID x 7 days | OU | BID | 56",
@@ -1003,6 +1006,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"1 drop OD 5 times daily x 7 days", "1 drop OS BID QID x 7 days",
                 "1 drop OD 2-3 times daily x 7 days", "1 drop OD two to three times daily x 7 days",
+                "Instill 1 drop OD 2 or 3 times a day for 7 days",
+                "1 drop OS two OR three times daily x 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
+                "1 drop OD once to twice a day x 7 days", "1 drop OD 2x or 3x/day x 7 days",
+                "1 drop OS BID/TID x 7 days", "1 drop in each eye twice/three times daily x 7 days",
+                "1 drop OD BID x 7 days then 1 drop daily or twice daily x 3 days",
                 "1 drop OS 3 times a week for 4 weeks", "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
                 "3 drops (1 into each eye) BID x 7 days",
                 "Instill a total of 3 drops (1 in each eye) BID x 7 days",
@@ -1080,9 +1088,18 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isNull();
         }
 
-        @Test
-        void shouldLeaveQuantityForManualEntry_whenAnOralScheduleHasNoFrequencyCode() {
-            String directions = "Take 1 tablet PO 3 times a week for 4 weeks";
+        @ParameterizedTest
+        @ValueSource(strings = {"Take 1 tablet PO 3 times a week for 4 weeks",
+                "Take 1 tablet PO 2-3 times daily as needed", "Take 1 tablet PO once or twice daily as needed",
+                "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly",
+                "Take 1 tablet PO every Monday for 4 weeks (check blood pressure twice weekly)",
+                "Take 1 tablet PO every Monday for 4 weeks. BP checks twice weekly",
+                "Take 1 tablet PO every Monday for 4 weeks; monitoring twice weekly",
+                "Take 1 tablet PO BID or TID as needed",
+                "Take 1 tablet PO every Monday for 4 weeks; dispense weekly",
+                "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily",
+                "Take 1 tablet PO every morning for 7 days then review weekly"})
+        void shouldLeaveQuantityForManualEntry_whenAnOralScheduleHasNoFrequencyCode(String directions) {
             var rx = prescriptionWithSpecial(directions);
             RxUtil.instrucParser(rx);
             assertThat(rx.getSpecial()).isEqualTo(directions);
@@ -1097,6 +1114,37 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             var rx = prescriptionWithSpecial("1 drop in the left eye, 1 drop in the right eye BID");
             RxUtil.instrucParser(rx);
             assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isEqualTo("7");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye twice weekly x 4 weeks | 2 | 16",
+                "Instill 1 drop in the right eye and 1 in the left twice weekly x 4 weeks | 2 | 16",
+                "Instill 2 drops total (1 in each eye) twice weekly x 4 weeks | 1 | 16",
+                "Instill 1 drop OD twice weekly x 4 weeks | 1 | 8",
+                "Take 1 tablet PO twice weekly x 4 weeks | 1 | 8"})
+        void shouldUseTheSameDoseOnReopen_whenTheStoredTextIncludesAHeadingAndFooter(
+                String directions, int sites, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            rx.setBrandName("Synthetic drug");
+            rx.setRepeat(0);
+            rx.setSpecial("Synthetic drug\n" + directions + "\nQty:" + quantity + " Repeats:0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
+            assertThat(RxUtil.wholeDurationUnits(quantity, rx, "W")).isEqualTo("4");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD twice weekly x 4 weeks then 1 drop daily x 2 days",
+                "1 drop in each eye twice daily x 7 days then 1 drop daily x 3 days",
+                "1 drop OD 2 or 3 times a day for 7 days", "3 drops (1 in each eye) BID x 7 days"})
+        void shouldWithholdSingleScheduleSuggestions_whenOneDoseCannotDescribeTheCourse(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            rx.setTakeMax(1);
+            rx.setFrequencyCode("BID");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isNull();
         }
 
         @Test

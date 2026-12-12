@@ -401,7 +401,8 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             try {
                 if (!rx.isCustomNote()) {
-                    String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm());
+                    // The legacy form includes the product heading and dispensing footer in the text area.
+                    String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(rx), rx.getDrugForm());
                     if (clarification != null) return reportEyeDirectionClarification(clarification);
                     PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
                             rx.getRecordedUnitName(), rx.getRecordedRepeat());
@@ -415,7 +416,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
                                 return reportLegacyFavoriteEndDate();
                             }
-                            String clarification = RxUtil.eyeDirectionClarification(other.getSpecial(), other.getDrugForm());
+                            String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(other), other.getDrugForm());
                             if (clarification != null) return reportEyeDirectionClarification(clarification);
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
