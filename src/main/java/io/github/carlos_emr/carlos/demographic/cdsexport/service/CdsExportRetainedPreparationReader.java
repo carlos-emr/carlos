@@ -351,8 +351,10 @@ public class CdsExportRetainedPreparationReader {
                                                                                                 .get(
                                                                                                         "payload"))),
                                                                 type)
-                                                        : JSON.readValue(
-                                                                row.fields().get("payload"), type);
+                                                        : type == io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsContactDto.class
+                                                        ? JSON.treeToValue(io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparedDemographicDefaults
+                                                                .contact(JSON.readTree(row.fields().get("payload"))), type)
+                                                        : JSON.readValue(row.fields().get("payload"), type);
         if (value == null) invalid();
         return value;
     }

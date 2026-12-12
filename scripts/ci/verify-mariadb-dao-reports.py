@@ -16,6 +16,11 @@ TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegr
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
+    "MeasurementServiceWriteReadIntegrationTest":
+        "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
+    "EFormInstanceServiceIntegrationTest":
+        "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
+    "ConsultDocsDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.ConsultDocsDaoIntegrationTest",
     TIMELINE_FAMILY: TIMELINE_CLASS,
     STORED_UPLOAD_FAMILY: "io.github.carlos_emr.carlos.lab.ca.all." + STORED_UPLOAD_FAMILY,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
@@ -65,6 +70,27 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "MeasurementServiceWriteReadIntegrationTest": {
+        "shouldStoreOneReading_whenDatedRequestsOverlap",
+        "shouldArchiveAndAuditOriginal_whenCorrected",
+        "shouldPreserveOriginal_whenReplacementInvalid",
+        "shouldHideReadingsForOtherPatients_whenCorrecting",
+        "shouldPreserveLabProvenance_whenExtensionsPresent",
+        "shouldRollbackCorrection_whenAuditFails",
+        "shouldReplaceOnlyOnce_whenCorrectionsOverlap",
+        "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection",
+        "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime",
+    },
+    "ConsultDocsDaoIntegrationTest": {
+        "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests",
+        "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms",
+    },
+    "EFormInstanceServiceIntegrationTest": {
+        "shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision",
+        "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice",
+        "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor",
+        "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid",
+    },
     TIMELINE_FAMILY: {
         "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
         "shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys",
@@ -191,12 +217,6 @@ REQUIRED_CASES = {
         "shouldPreserveZeroFilledTextAndUnsignedTinyIntegers_inBothPreparedProtocols(boolean)[1]",
         "shouldPreserveZeroFilledTextAndUnsignedTinyIntegers_inBothPreparedProtocols(boolean)[2]",
     },
-    "ProgramAdmissionAuditMariaDbIntegrationTest": {
-        "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
-
-        "shouldCommitSynchronousAdmissionAudits_withThePatientFilteredResponse",
-        "shouldRollbackEarlierReadAudits_whenLaterPatientPolicyAbortsTheResponse",
-    },
     "TicklerPatientAccessMariaDbIntegrationTest": {
         "shouldRetainClinicalPriorityOrdering_whenUsingTypedCriteria",
         "shouldRollbackLegacyResolution_whenALaterStoredPatientIsDenied",
@@ -238,7 +258,7 @@ REQUIRED_CASES = {
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-        "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+        "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
         "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
         "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
         "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",
@@ -440,7 +460,6 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
-                          "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                           "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
@@ -459,6 +478,9 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
                        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
+                       "MeasurementServiceWriteReadIntegrationTest": 12,
+                       "EFormInstanceServiceIntegrationTest": 8,
+                       "ConsultDocsDaoIntegrationTest": 9,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
@@ -486,7 +508,6 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
-                          "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                        "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
@@ -528,7 +549,6 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
-                          "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                            "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,

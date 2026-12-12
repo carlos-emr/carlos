@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.dao;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -102,29 +103,43 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     public List<Object[]> searchFaxRecipients(String term, int limit) {
         String literalTerm = term.toLowerCase(java.util.Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        // property has no unique key on (provider_no, name), so a provider can carry several
-        // faxnumber rows, and the write paths disagree about which one is current: saveProp()
-        // updates whichever row an unordered getProp() returns first, ProviderManager2 the last
-        // row it iterates, ProviderFaxUpdater every row; none inserts a second row. Neither
-        // "newest id" nor "first row" is therefore reliably the number the provider last saved.
-        // Faxes carry patient information, so fail closed: offer a provider only when every one
-        // of their faxnumber rows holds the same nonblank number (a cleared or conflicting row
-        // excludes them, and the clinician can still type a number). The rows are grouped once
-        // per provider in a derived table rather than by correlated subqueries: property has no
-        // index on provider_no, so a per-candidate subquery could rescan the table for each
-        // provider. One row per provider also makes the limit count providers, not rows.
-        return entityManager().createQuery(
-                "SELECT p, f.fax FROM Provider p JOIN ("
-                + "SELECT u.providerNo AS providerNo, MAX(TRIM(u.value)) AS fax FROM UserProperty u "
-                + "WHERE u.name = 'faxnumber' GROUP BY u.providerNo "
-                + "HAVING MIN(CASE WHEN u.value IS NULL OR TRIM(u.value) = '' THEN 0 ELSE 1 END) = 1 "
-                + "AND MIN(TRIM(u.value)) = MAX(TRIM(u.value))) f ON f.providerNo = p.providerNo "
-                + "WHERE p.status = '1' "
+        // Read every fax property of a provider before applying the result limit. A
+        // conflicting or cleared row anywhere in a group must exclude that provider.
+        if (limit <= 0) return List.of();
+        var query = entityManager().createQuery(
+                "SELECT p, u.value FROM Provider p JOIN UserProperty u ON u.providerNo = p.providerNo "
+                + "WHERE p.status = '1' AND u.name = 'faxnumber' "
                 + "AND (LOWER(p.lastName) LIKE :term ESCAPE '!' OR LOWER(p.firstName) LIKE :term ESCAPE '!') "
-                + "ORDER BY p.lastName, p.firstName, p.providerNo", Object[].class)
+                + "ORDER BY p.lastName, p.firstName, p.providerNo, u.id", Object[].class)
                 .setParameter("term", "%" + literalTerm + "%")
-                .setMaxResults(limit)
-                .getResultList();
+                .setHint(org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, 100);
+        List<Object[]> matches = new ArrayList<>();
+        try (var stream = query.getResultStream()) {
+            var rows = stream.iterator();
+            Provider provider = null;
+            String base = "";
+            String display = "";
+            boolean consistent = false;
+            while (rows.hasNext()) {
+                Object[] row = rows.next();
+                Provider next = (Provider) row[0];
+                var number = FaxDestination.storedContact((String) row[1]);
+                if (provider == null || !provider.getProviderNo().equals(next.getProviderNo())) {
+                    if (consistent) matches.add(new Object[]{provider, display});
+                    if (matches.size() == limit) return matches;
+                    provider = next;
+                    // Compare canonical bases only. A ten-digit domestic spelling must
+                    // never connect a foreign +CC number to an unrelated +1 number.
+                    base = number.e164();
+                    display = number.toString();
+                    consistent = !base.isEmpty();
+                } else {
+                    consistent &= base.equals(number.e164());
+                }
+            }
+            if (consistent) matches.add(new Object[]{provider, display});
+        }
+        return matches;
     }
 
     public boolean providerExists(String providerNo) {

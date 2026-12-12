@@ -243,9 +243,15 @@
 						       onmouseover="window.status='View This Form'; return true"><carlos:encode value='<%= (String)curform.get("formName") %>' context="html"/></a></td>
 						<td><carlos:encode value='<%= (String)curform.get("formSubject") %>' context="html"/></td>
 						<td ><%=curform.get("formDate")%></td>
-						<td ><a
+						<td>
+                            <% if (Boolean.TRUE.equals(curform.get("replaced"))) { %>
+                                <fmt:message key="eform.history.replaced" />
+                            <% } else { %>
+                                <a
 								href="javascript:void(0);" onClick="if(confirm('Are you sure you want to restore this eform?')){unRemoveEForm('<%=curform.get("fdid")%>','<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= parentAjaxId %>' context="javaScriptAttribute"/>');}">
-                                    <fmt:message key="global.btnRestore" /></a></td>
+                                    <fmt:message key="global.btnRestore" /></a>
+                            <% } %>
+                        </td>
 					</tr>
 					<%
 						}

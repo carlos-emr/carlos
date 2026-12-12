@@ -30,11 +30,11 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -94,22 +94,12 @@ public class ProEditPhoneNum2Action extends ActionSupport {
         // valid in a phone/fax number and could otherwise be stored and later reflected into logs or
         // the page.
         if (isPost) {
-            if (faxNumber != null && !faxNumber.matches("[0-9+()\\-. xX]{0,40}")) {
-                request.setAttribute("phoneError", Boolean.TRUE);
-                return SUCCESS;
-            }
-
-            UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty prop = propertyDao.getProp(providerNo, "rxPhone");
-            if (prop != null) {
-                prop.setValue(faxNumber);
-            } else {
-                prop = new UserProperty();
-                prop.setName("rxPhone");
-                prop.setProviderNo(providerNo);
-                prop.setValue(faxNumber);
-            }
-            propertyDao.saveProp(prop);
+            UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
+            var phones = new ProviderPhoneProperties(propertyDao, providerNo);
+            phones.add("rxPhone", "faxNumber", request.getParameter("faxNumber"), null);
+            var checked = phones.check();
+            if (checked.refused()) return phones.refuse(request, response, checked);
+            phones.save(checked);
             request.setAttribute("status", "complete");
         }
         return SUCCESS;

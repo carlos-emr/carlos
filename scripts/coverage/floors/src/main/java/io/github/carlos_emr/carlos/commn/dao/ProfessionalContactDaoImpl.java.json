@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalContactDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 91.17647058823529,
+    "branches": 50.0,
+    "sourceBlob": "0ac5c65adb1bc25a5b1b4d9e6d38599f80e34741"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

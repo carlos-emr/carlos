@@ -106,7 +106,7 @@ test('submission synchronizes current date values before validating or checking 
   fields.roster_status = { value: 'RO' };
   fields.roster_enrolled_to = { value: '999998' };
   Object.assign(context, {
-    parseHINforVC() {}, formatPhoneNum() {}, syncInputDobParts() {},
+    parseHINforVC() {}, syncInputDobParts() {},
     checkFormTypeIn() {
       for (const name of dateFields) assert.deepEqual(parts(fields, name), name === 'end_date' ? ['', '', ''] : ['2024', '03', '05']);
       return true;

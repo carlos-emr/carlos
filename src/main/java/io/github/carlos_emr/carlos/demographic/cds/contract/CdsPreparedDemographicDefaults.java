@@ -37,10 +37,18 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public final class CdsPreparedDemographicDefaults {
     private CdsPreparedDemographicDefaults() {}
 
+    /** Historical contact projections did not record phone changes. */
+    public static ObjectNode contact(JsonNode value) {
+        if (!(value instanceof ObjectNode row)) throw new IllegalArgumentException("CDS_CONTACT_PREPARATION_INVALID");
+        if (!row.has("phoneChanges")) row.putArray("phoneChanges");
+        return row;
+    }
+
     public static ObjectNode apply(JsonNode value) {
         if (value == null || !value.isObject())
             throw new IllegalArgumentException("CDS_PREPARED_DEMOGRAPHIC_DEFAULTS_INVALID");
         ObjectNode result = ((ObjectNode) value).deepCopy();
+        if (!result.has("phoneChanges")) result.putArray("phoneChanges");
         if (!result.has("carried")) result.putObject("carried");
         else if (!result.get("carried").isObject())
             throw new IllegalArgumentException("CDS_PREPARED_DEMOGRAPHIC_DEFAULTS_INVALID");
@@ -52,6 +60,7 @@ public final class CdsPreparedDemographicDefaults {
             throw new IllegalArgumentException("CDS_PREPARED_DEMOGRAPHIC_DEFAULTS_INVALID");
         // The preferred pharmacy's carried columns, read back since the relations were sealed.
         if (result.get("relations") instanceof ObjectNode relations) {
+            if (!relations.has("phoneChanges")) relations.putArray("phoneChanges");
             if (!relations.has("pharmacyCarried")) relations.putObject("pharmacyCarried");
             else if (!relations.get("pharmacyCarried").isObject())
                 throw new IllegalArgumentException("CDS_PREPARED_DEMOGRAPHIC_DEFAULTS_INVALID");

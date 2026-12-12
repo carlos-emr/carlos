@@ -114,6 +114,17 @@ public class ProgramDaoIntegrationTest extends CarlosTestBase {
         assertThat(persisted.isHic()).isTrue();
     }
 
+    @Test
+    void shouldExposeTheInsertedRowKey_forTheInteractivePhoneOriginal() {
+        Program form = createProgram("FAKE program key", Program.SERVICE_TYPE, Program.PROGRAM_STATUS_ACTIVE);
+        form.setPhone("604-555-0100");
+        dao.saveProgram(form);
+        assertThat(form.getId()).isNotNull();
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("select phone from program where id = ?1")
+                .setParameter(1, form.getId()).getSingleResult()).isEqualTo("+16045550100");
+    }
+
     @Nested
     @DisplayName("Save and Retrieve Tests")
     class SaveAndRetrieveTests {

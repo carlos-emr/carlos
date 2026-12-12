@@ -36,17 +36,18 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientSearchFormBean;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.JointAdmissionDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.JointAdmission;
@@ -62,7 +63,6 @@ public class ClientManagerImpl implements ClientManager {
     private ClientReferralDAO referralDAO;
     private JointAdmissionDao jointAdmissionDao;
     private ProgramQueueManager queueManager;
-    private AdmissionManager admissionManager;
     private ClientRestrictionManager clientRestrictionManager;
 
     private boolean outsideOfDomainEnabled;
@@ -152,14 +152,6 @@ public class ClientManagerImpl implements ClientManager {
         return referralDAO.search(referral);
     }
 
-    public void saveJointAdmission(JointAdmission admission) {
-        if (admission == null) {
-            throw new IllegalArgumentException();
-        }
-
-        jointAdmissionDao.persist(admission);
-    }
-
     public List<JointAdmission> getDependents(Integer clientId) {
         return jointAdmissionDao.getSpouseAndDependents(clientId);
     }
@@ -199,35 +191,17 @@ public class ClientManagerImpl implements ClientManager {
         return false;
     }
 
-    public void removeJointAdmission(Integer clientId, String providerNo) {
-        jointAdmissionDao.removeJointAdmission(clientId, providerNo);
-    }
-
-    public void removeJointAdmission(JointAdmission admission) {
-        jointAdmissionDao.removeJointAdmission(admission);
-    }
-
-    public void processReferral(ClientReferral referral) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException {
+    public void processReferral(ClientReferral referral) throws AlreadyQueuedException, ServiceRestrictionException {
         processReferral(referral, false);
     }
 
-    public void processReferral(ClientReferral referral, boolean override) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException {
+    public void processReferral(ClientReferral referral, boolean override) throws AlreadyQueuedException, ServiceRestrictionException {
         if (!override) {
             // check if there's a service restriction in place on this individual for this program
             ProgramClientRestriction restrInPlace = clientRestrictionManager.checkClientRestriction(referral.getProgramId().intValue(), referral.getClientId().intValue(), new Date());
             if (restrInPlace != null) {
                 throw new ServiceRestrictionException("service restriction in place", restrInPlace);
             }
-        }
-
-        Admission currentAdmission = admissionManager.getCurrentAdmission(String.valueOf(referral.getProgramId()), referral.getClientId().intValue());
-        if (currentAdmission != null) {
-            referral.setStatus(ClientReferral.STATUS_REJECTED);
-            referral.setCompletionNotes("Client currently admitted");
-            referral.setCompletionDate(new Date());
-
-            //saveClientReferral(referral); //???what's the point to save it if it's already admitted
-            throw new AlreadyAdmittedException();
         }
 
         ProgramQueue queue = queueManager.getActiveProgramQueue(String.valueOf(referral.getProgramId()), String.valueOf(referral.getClientId()));
@@ -241,12 +215,6 @@ public class ClientManagerImpl implements ClientManager {
         }
 
         saveClientReferral(referral);
-        List<JointAdmission> dependents = getDependents(Long.valueOf(referral.getClientId()).intValue());
-        for (JointAdmission jadm : dependents) {
-            referral.setClientId(Long.valueOf(jadm.getClientId()));
-            saveClientReferral(referral);
-        }
-
     }
 
     public void saveClient(Demographic client) {
@@ -266,11 +234,52 @@ public class ClientManagerImpl implements ClientManager {
     }
 
     public void updateDemographicExt(DemographicExt de) {
-        demographicExtDao.updateDemographicExt(de);
+        if (!PhoneFields.isContactKey("demographicExt", de.getKey())) {
+            demographicExtDao.updateDemographicExt(de);
+            return;
+        }
+        String sent = de.storedValue();
+        String key = de.getKey();
+        Integer patient = de.getDemographicNo();
+        String provider = de.getProviderNo();
+        boolean hidden = de.isHidden();
+        if (de.getId() != null) {
+            var current = demographicExtDao.find(de.getId());
+            if (current == null) throw new IllegalArgumentException("Missing demographic extension");
+            // A caller may already have mutated this very managed instance.
+            demographicExtDao.refresh(current);
+            if (!patient.equals(current.getDemographicNo())) throw new IllegalArgumentException("Different patient");
+            de = current;
+        }
+        if (dao.findForUpdate(patient) == null) throw new IllegalArgumentException("Missing patient");
+        var input = MachinePhoneInput.read("demographicExt", key, key.equals(de.getKey()) && de.getId() != null
+                ? de.storedValue() : null, sent);
+        de.setProviderNo(provider);
+        de.setHidden(hidden);
+        de.setKey(key);
+        if (input.changed()) de.setValue(input.normalized());
+        demographicExtDao.saveEntity(de);
+        PatientPhoneCompanions.record(demographicExtDao, patient, provider, de, List.of(input));
     }
 
     public void saveDemographicExt(int demographicNo, String key, String value) {
-        demographicExtDao.saveDemographicExt(demographicNo, key, value);
+        if (key == null || key.isEmpty() || value == null) {
+            demographicExtDao.saveDemographicExt(demographicNo, key, value);
+            return;
+        }
+        if (dao.findForUpdate(demographicNo) == null) throw new IllegalArgumentException("Missing patient");
+        var row = demographicExtDao.getDemographicExt(demographicNo, key);
+        String actual = row == null ? key : row.getKey();
+        if (!PhoneFields.isContactKey("demographicExt", actual)) {
+            demographicExtDao.saveDemographicExt(demographicNo, key, value);
+            return;
+        }
+        var input = MachinePhoneInput.read("demographicExt", actual, row == null ? null : row.storedValue(), value);
+        if (!input.changed()) return;
+        if (row == null) row = new DemographicExt(null, demographicNo, actual, input.normalized());
+        else row.setValue(input.normalized());
+        demographicExtDao.saveEntity(row);
+        PatientPhoneCompanions.record(demographicExtDao, demographicNo, row.getProviderNo(), row, List.of(input));
     }
 
     public void removeDemographicExt(String id) {
@@ -307,11 +316,6 @@ public class ClientManagerImpl implements ClientManager {
     @Autowired
     public void setProgramQueueManager(ProgramQueueManager mgr) {
         this.queueManager = mgr;
-    }
-
-    @Autowired
-    public void setAdmissionManager(AdmissionManager mgr) {
-        this.admissionManager = mgr;
     }
 
     @Autowired

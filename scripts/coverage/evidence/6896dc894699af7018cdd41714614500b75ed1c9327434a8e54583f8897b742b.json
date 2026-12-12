@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "09d72038c612685b1cb1c0b548df87cc3d9a5964",
+  "comparisonSha256": "6d141105ff0528deedd97be1113cadcfae65af32b5acd63b564222c733acebb0",
+  "baselineCommit": "8c1f04e8f9fe943dd6fb01f9030339d369b8c666",
+  "baselineSourceTree": "09d72038c612685b1cb1c0b548df87cc3d9a5964",
+  "baselineReportSha256": "fffb56cf190c37f5967ea7cecd40b85610a351bccfc58b9fe26112be1c20a3e0",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the eForm template listing and chart attribution paths on 8c1f04e8f9f. Maven compiled the production and test sources, ran the eForm, measurement, audit, OAuth, and related chart suites, and generated a fresh JaCoCo report. The selection lists 330 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 5591,
+    "skipped": 35,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "ff886ec8e3cb605ed4a8f6a26f50fccd82d705061ab0b541981b66d6db49ad56",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "8c1f04e8f9fe943dd6fb01f9030339d369b8c666",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ff65673ce893a611899d173128e1ffc2ff005ae1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDaoImpl.java": {
+      "lines": 92.3076923076923,
+      "instructions": 91.78082191780823,
+      "branches": 87.5,
+      "sourceBlob": "55c1cc2db13200f5a6785575634c737b4b08025a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 82.0,
+      "instructions": 80.61831153388823,
+      "branches": 68.75,
+      "sourceBlob": "bd6e557273f86e976164e5e37fa3917ed4084b6b"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

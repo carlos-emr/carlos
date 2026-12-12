@@ -561,7 +561,7 @@ Beyond the mysqldump and the OscarDocument tar, capture:
 | MCEDT/EDT credentials (MOH GO-Secure user, MCEDT keystore/cert if configured) | Ontario billing upload/download continuity |
 | HRM SFTP private key + HRM decryption key (`OMD HRM` config) | HRM feed continuity (CARLOS retains HRM tables) |
 | Lab feed credentials (Excelleris/LifeLabs/MDS/CML poller configs, certs, any `hl7` dropbox paths, CDS/OLIS certs) | Re-provision feeds; note OLIS module is **not** in CARLOS — clinic must be told before cutover |
-| Fax setup details (Hylafax host or SRFax account) | CARLOS supports SRFax natively; Hylafax sites need an SRFax (or legacy relay) decision pre-cutover |
+| Fax setup details (Hylafax host or SRFax account) | CARLOS supports SRFax only. Reconcile the old queue and inbox and plan SRFax cutover before migration. |
 | Tomcat `server.xml`/TLS keystores | Reference only; CARLOS/podman terminates TLS differently |
 | Crontabs & backup scripts | Inventory of scheduled jobs (label reprints, backups, custom exports) that need CARLOS equivalents |
 | Any custom JSP/eForm assets living *outside* OscarDocument (rare; some sites drop images into the webapp) | Sweep `webapps/oscar*/eform*` and `images/` for clinic files |

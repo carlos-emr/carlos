@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fd61de140e74d9a2afbebbbbdb4a952739d1697d",
+  "comparisonSha256": "f68157fc7e60395049ad3bc2fe7e342a120598ec17b6d6ddc605a4d5077397eb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
+      "lines": 92.3076923076923,
+      "instructions": 91.61290322580645,
+      "branches": 75.0,
+      "sourceBlob": "41647b534d20daa91b87ea5a7f045a2280892687"
+    }
+  },
+  "baselineCommit": "a8f14f1e7454950d2c17b2aadaedf98c7e7b9e2a",
+  "baselineSourceTree": "fd61de140e74d9a2afbebbbbdb4a952739d1697d",
+  "baselineReportSha256": "5418102e71a538e9b125097ca874467066c6b3c77078d3ad579b219cb0dc86e9",
+  "baselineLane": "Focused JDK 25 Maven Surefire tests with JaCoCo 0.8.16: consultation fax refusal, transaction, PDF and provider-aware destination scenarios.",
+  "baselineTestCounts": {
+    "tests": 75,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "8b593f323398046b2836c8879c263786c524e5c83fe4b64cf1384e4780b0c643",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest"
+  ]
+}

@@ -336,6 +336,14 @@
     "optional" : false,
     "integrity" : "sha512:lnAj4qoyaM/eETtljG2ucBiNXiTkP8i81BRZIiXWbVwiAwRaMvexhbq4hJkOxm3LHOk7f2GQb2ZsfM0GRsinZA=="
   }, {
+    "groupId" : "com.googlecode.libphonenumber",
+    "artifactId" : "libphonenumber",
+    "version" : "9.0.45",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:bic3EqZUlYGDxMjKKc5Hhqpl+aPcQvAA7NrgHtUA7u/gUOXpZ7VjarJqt3Mi85uXSb9r5XUOLIjegS0DS0dUwg=="
+  }, {
     "groupId" : "com.h2database",
     "artifactId" : "h2",
     "version" : "2.5.250",

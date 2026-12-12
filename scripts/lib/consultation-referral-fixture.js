@@ -59,7 +59,7 @@ function key(value, what) {
  * @param {object} [options]
  * @param {string} [options.consultantFax] the consultant's fax number (the fax cover page's recipient)
  */
-function ownedReferrals(s, { consultantFax = '555-0161' } = {}) {
+function ownedReferrals(s, { consultantFax = '+16135550161' } = {}) {
   const { sql, marker, patient, provider } = s;
   const serviceName = `${marker}-Svc`;
   const lastName = `${marker}-Spec`;
@@ -91,7 +91,7 @@ function ownedReferrals(s, { consultantFax = '555-0161' } = {}) {
   serviceId = h.insertId(sql, `INSERT INTO consultationServices(serviceDesc,active) VALUES(${q(serviceName)},'1')`, 'service');
   specId = h.insertId(sql, `INSERT INTO professionalSpecialists
     (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Ann',${q(lastName)},'555-0160',${q(consultantFax)},'2 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
+    VALUES('Ann',${q(lastName)},'+16135550160',${q(consultantFax)},'2 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(${serviceId},${specId})`);
 
   return {

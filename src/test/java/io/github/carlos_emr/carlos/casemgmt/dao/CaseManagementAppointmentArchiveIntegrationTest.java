@@ -136,7 +136,7 @@ class CaseManagementAppointmentArchiveIntegrationTest extends CaseManagementNote
             ReflectionTestUtils.setField(target, "eChartDao", mock(EChartDao.class));
             ReflectionTestUtils.setField(target, "appointmentArchiveDao", archives);
             doNothing().when(target).saveAndUpdateCaseIssues(anyList());
-            doNothing().when(target).deleteTmpSave(any(), any(), any());
+            target.setCaseManagementTmpSaveDao(mock(CaseManagementTmpSaveDao.class));
             doReturn("doctor").when(target).getRoleName(any(), any());
             doReturn("signature").when(target).getSignature(any(), any(), any(), any(), anyInt());
             ProxyFactory factory = new ProxyFactory(target);

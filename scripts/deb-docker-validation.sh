@@ -89,7 +89,6 @@
 #   BASE_IMAGE          default ubuntu:26.04
 #   PLAYWRIGHT_VERSION  default 1.61.1 (runbook section 5; do not run
 #                       `playwright install`: the package ships Chromium)
-#   FAX_TRANSPORT_STUB  on enables the loopback fax test relay in this disposable installation
 #   AXE_CORE_VERSION    default 4.14.0 (accessibility-smoke prerequisite)
 #   BUILD_PROXY         optional http(s) proxy URL for apt and npm while
 #                       building the image and installing packages
@@ -402,19 +401,6 @@ stage_fixtures() {
   say "staging the runbook fixtures"
   local seed_patient_list=false
   if seeds_patient_list_fixture; then seed_patient_list=true; fi
-  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then
-    in_container 'set -eu
-      config=/etc/carlos-emr/carlos-emr.env
-      . "$config"
-      for option in -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 -Dcarlos.fax.middleware.allowLoopbackHttp=true; do
-      if [[ " ${CARLOS_JAVA_OPTS:-} " != *" $option "* ]]; then
-        sed -i "/^CARLOS_JAVA_OPTS=\".*\"$/s|\"$| $option\"|" "$config"
-        . "$config"
-      fi
-      [[ " ${CARLOS_JAVA_OPTS:-} " == *" $option "* ]]
-      done
-    ' || die "failed to configure the loopback fax relay in the disposable install"
-  fi
   in_container "
     set -e
     P=/etc/carlos-emr/carlos.properties
@@ -503,9 +489,8 @@ suite_province() {
 }
 
 write_suite_env() {
-  local suite_province patient_list_fixture fax_transport=off
+  local suite_province patient_list_fixture
   suite_province="$(suite_province)"
-  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then fax_transport=on; fi
   # Without the profile the check seeds and removes its own three appointments (or SKIPs, naming what the
   # database lacks). The text goes into an unquoted heredoc, so it holds no quote, dollar or backtick.
   patient_list_fixture='# PATIENT_LIST_FIXTURE_PROFILE is left unset: this install was not given the LOCAL_SEED_OBEC_REPORT rows.'
@@ -562,7 +547,6 @@ export SCREENSHOT_DIR=/tmp/carlos-shots ARTIFACT_DIR=/tmp/carlos-artifacts
 export STORED_DOCUMENT_EXPECT_CONTENT_UPDATES=true
 # This container is disposable: checks that change clinic-wide settings may run.
 export CARLOS_DISPOSABLE_VM=true EXCLUSIVE=1 CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service
-export FAX_TRANSPORT_STUB=$fax_transport
 # stage_fixtures enabled this in the disposable install and restarted CARLOS.
 export CONSULTATION_AUTO_INCLUDE_MEDICATIONS=true
 # The installed province: 'suite' passes it as --province unless one is given.
@@ -710,6 +694,9 @@ cmd_upgrade() {
   previous="$LOG_DIR/from-$from"
   python3 "$REPO_ROOT/scripts/lib/deb-release-assets.py" "$from" "$previous"
   DEBS_DIR="$previous" cmd_up
+  if [ "${VERIFY_CHART_FILTER_UPGRADE:-0}" = 1 ]; then
+    in_container 'printf "%s\n" "export VERIFY_CHART_FILTER_UPGRADE=1" >> /root/suite-env.sh'
+  fi
   docker exec "$CONTAINER" mkdir -m 0700 /root/upgrade-target
   local package
   for package in "${target_debs[@]}"; do
@@ -723,7 +710,12 @@ cmd_upgrade() {
   for artifact in upgrade-before.txt upgrade-after.txt upgrade.log; do
     docker cp "$CONTAINER:/root/$artifact" "$LOG_DIR/$artifact" >/dev/null 2>&1 || true
   done
-  [[ $rc == 0 ]] || die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  if [[ $rc != 0 ]]; then
+    # The disposable workflow uses synthetic records. Show its failing step even
+    # when downloading the larger package diagnostics is unavailable.
+    tail -n 70 "$LOG_DIR/upgrade-canaries.log" >&2
+    die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  fi
   refresh_suite_build_identity
   cmd_suite --tier smoke --residue-audit
   # Core readers do not create clinical rows; compare their installation

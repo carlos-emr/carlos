@@ -89,6 +89,7 @@ for (const [field, column] of [['#pharmacyPhoneSearch', 'phone'], ['#pharmacyFax
   test(`${field} normalizes typed formatting and retains other active filters`, () => {
     const f = fixture(); f.rows[0].values[column] = '4165551234';
     f.fill(field, '(416) 555-1234'); assert.deepEqual(f.visible(), [true, false]);
+    f.fill(field, '1-416-555-1234'); assert.deepEqual(f.visible(), [true, false]);
     f.fill('#pharmacyCitySearch', 'Toronto'); assert.deepEqual(f.visible(), [false, false]);
     f.fill('#pharmacyCitySearch', ''); assert.deepEqual(f.visible(), [true, false]);
     f.fill(field, '555-12'); assert.deepEqual(f.visible(), [true, false]);

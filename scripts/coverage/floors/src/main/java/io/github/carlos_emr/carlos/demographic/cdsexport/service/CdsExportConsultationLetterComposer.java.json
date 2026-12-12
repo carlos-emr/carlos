@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConsultationLetterComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.96551724137932,
+    "instructions": 88.74801901743264,
+    "branches": 75.0,
+    "sourceBlob": "a8029ae78c5aef21c20415bdb4de91b27766164b"
+  },
+  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+}

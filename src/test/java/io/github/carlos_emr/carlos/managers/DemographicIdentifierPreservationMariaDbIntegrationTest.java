@@ -84,6 +84,7 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
         var target = new Resource(patients, actor);
         ReflectionTestUtils.setField(target, "securityInfoManager", policy);
         ReflectionTestUtils.setField(target, "demographicManager", manager);
+        ReflectionTestUtils.setField(target, "updateExtras", mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
         var factory = new ProxyFactory(target); factory.setInterfaces(Writes.class);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         api = (Writes) factory.getProxy();

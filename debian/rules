@@ -218,7 +218,7 @@ override_dh_auto_test:
 	# because a malformed one fails an import at a clinic, not a build.
 	set -e; for f in debian/assets/o19-manifest/*.json; do \
 	  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); \
-	    formats={"o19map-schema":4,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
+	    formats={"o19map-schema":5,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
 	    sys.exit(not (type(d.get("format")) is int and d["format"]==formats.get(d.get("kind"))))' "$$f" \
 	    || { echo "carlos-emr: OSCAR 19 manifest $$f is malformed (unsupported kind/format, or not JSON)" >&2; exit 1; }; \
 	done
@@ -248,6 +248,9 @@ override_dh_auto_install:
 	# diff the SQL that carlos-ctl applies without unpacking a webapp.
 	install -d $(STAGE)/$(SHAREDIR)/schema
 	cp -a database/mysql/migration $(STAGE)/$(SHAREDIR)/schema/
+	# The compiled migration runs from the WAR. The CLI verifies the source
+	# alongside SQL against the digest in both provincial contracts.
+	install -m 0644 src/main/java/db/migration/common/V*__*.java $(STAGE)/$(SHAREDIR)/schema/migration/common/
 	install -d $(STAGE)/$(SHAREDIR)/schema/contracts
 	install -m 0644 database/mysql/schema-contract/*.json $(STAGE)/$(SHAREDIR)/schema/contracts/
 	install -m 0644 database/mysql/collation-policy.json $(STAGE)/$(SHAREDIR)/schema/
@@ -429,6 +432,7 @@ override_dh_auto_install:
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/fax-incoming
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/eform/images
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document
+	install -m 0644 debian/assets/disable-legacy-chart-filters.py $(STAGE)/$(SHAREDIR)/
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document_cache
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/export
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/billing/invoices

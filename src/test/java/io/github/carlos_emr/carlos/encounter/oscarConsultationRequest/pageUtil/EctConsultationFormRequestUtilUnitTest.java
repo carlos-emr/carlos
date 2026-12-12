@@ -195,17 +195,24 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(mockConsultationServiceDao);
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "(555) 123-4567, 5551234567",
+            "+44 20 7946 0100, +442079460100",
+            "+60 4-555 0123, +6045550123",
+            "+1 416-555-0100 ext. 12, 4165550100",
+            "+1 416-555-0100 ext. 12, 14165550100"
+    })
     @DisplayName("should classify joined fax rows without loading jobs individually")
-    void shouldClassifyFaxHistory_fromJoinedRows() {
+    void shouldClassifyFaxHistory_fromJoinedRows(String specialistFax, String destination) {
         var logDao = mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class, logDao);
         var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
-        specialist.setFaxNumber("(555) 123-4567");
+        specialist.setFaxNumber(specialistFax);
         var util = new EctConsultationFormRequestUtil();
         org.springframework.test.util.ReflectionTestUtils.setField(util, "professionalSpecialist", specialist);
         var main = new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
-                "5551234567", "Specialist", io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.SENT, new java.util.Date(1000L));
+                destination, "Specialist", io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.SENT, new java.util.Date(1000L));
         var copy = new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
                 "5557654321", "Copy", io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.ERROR, new java.util.Date(500L));
         org.mockito.Mockito.when(logDao.findConsultationFaxRows(42)).thenReturn(java.util.List.of(main, copy));

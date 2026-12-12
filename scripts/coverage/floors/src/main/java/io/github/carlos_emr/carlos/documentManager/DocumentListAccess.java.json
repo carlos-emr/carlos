@@ -3,10 +3,19 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentListAccess.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.42857142857143,
-    "instructions": 96.47058823529412,
-    "branches": 62.5,
+    "lines": 96.66666666666667,
+    "instructions": 96.82539682539682,
+    "branches": 70.0,
+    "missedLines": [
+      65
+    ],
+    "missedBranchLines": [
+      64,
+      68,
+      86
+    ],
+    "executableLines": 28,
     "sourceBlob": "b4d4854839eb0863143d19b28745854f43897686"
   },
-  "evidenceSha256": "24dbe7f7200a384911a8e2096e535f89ffda2925d524170a1c28cb4a98c911e4"
+  "evidenceSha256": "81be8712a62fd9703017e6590d0beb3d5e134ee5f8f3144796e26755d7f223d1"
 }

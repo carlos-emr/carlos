@@ -4,10 +4,55 @@
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
 - Prescription renewals show when the interaction service is unavailable. Re-prescribing keeps the no-substitution instruction. Prevention reminders distinguish completed doses from refusals and ineligible entries and honor the patient's recorded follow-up date. A missing numeric measurement can no longer mark a flowsheet result as in range. The combined Framingham/UKPDS calculator has been retired.
-- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
+- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet uploads preserve the HL7 delimiters, apostrophes in names and backslashes in comments. PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
 - Patient-specific restrictions apply to tickler counts. An open session picks up role revocations on its next chart request. The CMS4 received-reports export excludes deleted documents and retired links. Ontario invoice balances and BC negative payments use the corrected arithmetic. BC Teleplan writes whole-dollar and one-decimal claim amounts as exact cents. It keeps empty batches and ambiguous WCB claims out of the export.
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
-- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.3.9. The prescribing change requires DrugRef 1.0.2.
+- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
+
+## Upgrading phone and fax numbers
+
+Verify a full backup before the upgrade. The package converts existing contact
+numbers during migration. OSCAR 19 imports run the same conversion after copying
+the clinic. Choose `--local-area-code` only after checking the dry run with the
+clinic. An ambiguous value, including a number with two area codes, can leave a
+contact without a dialable number. Review those contacts in **Administration →
+Phone numbers to review** before using them for care.
+
+Contact numbers are stored in international form, with `;ext=` for an extension.
+Applications and local reports that read the database directly should expect the
+new format. North American numbers appear as groups of three, three and four
+digits on screen. CARLOS keeps originals in the restricted `phone_number_original`
+table. See the [OSCAR 19 operator guide](o19-import-deb.md) for the import steps.
+
+### What clinic staff will see
+
+- Phone and fax fields format usual entries on leaving the box. A leading North
+  American 1 disappears. Extensions read `ext. 22` or move into a separate Ext
+  box. A corrected slip is shown. Check flagged numbers and move annotations to
+  the notes box before saving. Untouched legacy text survives unrelated edits.
+- Choose **Preferred** beside home, work or cell. A star still selects the
+  preference and is removed from the number. A converted patient comment may
+  include the original number with its annotation.
+- Phone searches accept common punctuation. Sorting follows the stored form.
+  Placeholders become empty, which may select a fallback number or remove a
+  recipient from a fax list. A pharmacy still requires a fax on edit.
+- Check the selected sending account and recipient. Matching accounts can be
+  preselected, and providers with usable numbers appear in the directory.
+  Faxes dial only the destination number. A displayed extension is excluded.
+  Correct an emptied or incomplete destination before sending.
+
+### What integrations and reports will see
+
+REST and SOAP return readable numbers and separate preferences. Keep the existing
+omission and clear behavior of each endpoint in mind when sending an update.
+Machine input may move annotations into notes or the restricted archive. Empty
+HL7 fields can clear a number, and structured XTN input can now supply it.
+Prescription HL7 uses readable text. FHIR uses rank 1 for a preferred number.
+CDS separates a number from its inline extension. Legacy CDS 4 can return ten
+domestic digits where an input previously had a leading 1. The conversion alone
+does not advance SOAP patient update timestamps. Review direct SQL filters and
+sort order, including Query by Example and Report by Template. The
+[phone guide](phone-numbers.md) includes examples and the operator checks.
 
 ## Dose, strength and quantity numbers are written as plain decimals
 
@@ -131,9 +176,10 @@ each archived reading by its identifier. The lab page then shows how many readin
 archived, in a notice that closes itself. When the report is matched to a patient again,
 its current version is filed for that patient, as for a report matched after upload.
 
-Unlink still acts on the one report shown; other versions of the same accession keep their
-own patient and readings. It is not refused because of what the chart holds, and the
-routing change, the archive and their audit rows are saved together or not at all.
+Unlink acts on the report shown. Other versions of the same accession keep their own
+patient and readings. For a split Dynacare report, the archive count includes the old
+combined readings. CARLOS immediately refiles the parts still on the chart and updates
+the abnormal flags. The routing change, archive, refiling and audit rows are saved together.
 Readings left on a chart by an unlink made before this change, including charts migrated
 from OSCAR 19, are not changed by the upgrade: unlinking the same report again archives
 them. Unlink now accepts only POST, which is what the lab page sends, and needs the `_lab`
@@ -391,6 +437,9 @@ corrected by the upgrade.
   status; it used to show an error.
 - An Interior Health report from a department the parser does not list is filed as LAB
   instead of failing its whole upload file.
+- When a later part of a Dynacare report omits the collection date on the order, CARLOS
+  uses the message date to match the parts. Earlier readings and their abnormal flags
+  stay visible. Each reading keeps its own collection time.
 - A Dynacare upload rechecks the abnormal status of the labs it stored, not the clinic's
   oldest labs, and an old lab that no longer parses no longer fails the upload.
 - Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.

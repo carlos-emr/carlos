@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/PatientMatch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 76.3157894736842,
+    "branches": 50.0,
+    "missedLines": [
+      140,
+      141,
+      142
+    ],
+    "missedBranchLines": [
+      133
+    ],
+    "executableLines": 9,
+    "sourceBlob": "331046b95c304ca30d975a6acd8df3665394b7e5"
+  },
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+}

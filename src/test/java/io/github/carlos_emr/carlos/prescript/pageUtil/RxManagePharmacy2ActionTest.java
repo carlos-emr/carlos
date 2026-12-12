@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
+import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -102,6 +103,63 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
 
         action = new RxManagePharmacy2Action();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String posted, String stored) throws Exception {
+        mockRequest.setParameter("method", "add");
+        mockRequest.setParameter("pharmacyPhone1", posted);
+        mockRequest.setParameter("pharmacyFax", "");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        var written = org.mockito.ArgumentCaptor.forClass(PharmacyInfo.class);
+        verify(mockPharmacyInfoDao).persist(written.capture());
+        assertThat(written.getValue().phone1AsNumber().stored()).isEqualTo(stored);
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber(boolean ajax) throws Exception {
+        if (ajax) {
+            mockRequest.setParameter("method", "add");
+            mockRequest.setParameter("pharmacyPhone1", "604-555-0100");
+            mockRequest.setParameter("pharmacyFax", "604-555-0101 (mom)");
+            mockRequest.setParameter("pharmacyName", "FAKE Posted");
+        } else {
+            action.setPharmacyAction("Add");
+            mockRequest.setParameter("fax", "604-555-0101 (mom)");
+            mockRequest.setParameter("name", "FAKE Posted");
+        }
+        assertThat(action.execute()).isEqualTo(ajax ? ActionSupport.NONE : "phoneError");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockRequest.getAttribute("phoneFormErrors").toString()).contains("phone.error.noteBesideNumber");
+        if (ajax) {
+            assertThat(mockResponse.getContentType()).startsWith("application/json");
+            var reply = new com.fasterxml.jackson.databind.ObjectMapper().readTree(mockResponse.getContentAsString());
+            assertThat(reply.required("success").booleanValue()).isFalse();
+            assertThat(reply.required("errors").size()).isEqualTo(1);
+            assertThat(reply.required("errors").required("pharmacyFax").textValue()).contains("Fax", "Notes");
+        }
+        verifyNoInteractions(mockPharmacyInfoDao, mockDemographicPharmacyDao);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+        mockRequest.setParameter("method", "save");
+        mockRequest.setParameter("pharmacyId", "7");
+        mockRequest.setParameter("pharmacyPhone1", "stored legacy");
+        mockRequest.setParameter("pharmacyFax", "");
+        var stored = org.mockito.Mockito.spy(new PharmacyInfo());
+        stored.setId(7);
+        org.springframework.test.util.ReflectionTestUtils.setField(stored, "phone1", "stored legacy");
+        when(mockPharmacyInfoDao.getPharmacy(7)).thenReturn(stored);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(stored.getFax()).isNull();
+        verify(stored, never()).setPhone1(any());
+        verify(stored, never()).setPhone2(any());
+        verify(stored, never()).setFax(any());
+        verify(mockPharmacyInfoDao).merge(stored);
     }
 
     @AfterEach
@@ -301,7 +359,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "delete,deletePharmacy", "unlink,unlinkPharmacy", "setPreferred,addPharmacyToDemographic",
-            "add,addPharmacy", "save,updatePharmacy"})
+            "add,savePharmacy", "save,savePharmacy"})
     @DisplayName("should report pharmacy write failures with an explicit incomplete-change response")
     void shouldReportIncompleteChange_whenPharmacyPersistenceFails(String method, String writeMethod) throws Exception {
         mockRequest.setParameter("method", method);
@@ -313,6 +371,11 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         try (var data = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.prescript.data.RxPharmacyData.class,
                 org.mockito.Mockito.withSettings().defaultAnswer(invocation -> {
+                    if ("getPharmacy".equals(invocation.getMethod().getName())) {
+                        var stored = new PharmacyInfo();
+                        stored.setId(7);
+                        return stored;
+                    }
                     if (writeMethod.equals(invocation.getMethod().getName())) {
                         throw new org.springframework.dao.DataAccessResourceFailureException("Unavailable");
                     }

@@ -56,6 +56,30 @@ public class ContactDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ContactDao dao;
+    @Autowired
+    private ProfessionalContactDao professionalDao;
+
+    @Test
+    void shouldSearchNormalizedPhonePrefixes_inBothDirectories() {
+        var contact = new Contact();
+        contact.setFirstName("Fake");
+        contact.setLastName("Directory");
+        contact.setWorkPhone("416-555-0178");
+        dao.persist(contact);
+        var professional = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        professional.setFirstName("Fake");
+        professional.setLastName("Directory");
+        professional.setWorkPhone("416-555-0178");
+        professionalDao.persist(professional);
+
+        for (String term : List.of("416", "416-555-0178", "+14165550178")) {
+            assertThat(dao.search("workPhone", "c.id", term)).extracting(Contact::getId).contains(contact.getId());
+            assertThat(professionalDao.search("workPhone", "c.id", term))
+                    .extracting(io.github.carlos_emr.carlos.commn.model.ProfessionalContact::getId)
+                    .contains(professional.getId());
+        }
+        assertThat(dao.search("workPhone", "c.id", "555-0178")).extracting(Contact::getId).doesNotContain(contact.getId());
+    }
 
     @Nested
     @DisplayName("search with search_name mode - LastName, FirstName")

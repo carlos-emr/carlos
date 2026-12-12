@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 93.33333333333333,
+    "branches": 50.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      146,
+      147,
+      187
+    ],
+    "executableLines": 5,
+    "sourceBlob": "81f09a1d72ada568838e7c94fc0ca14540d2bcfc"
+  },
+  "evidenceSha256": "6d79e390880fb85ba8c41723a9d4f3e361210a3873f25449c148ed80a7e8d67a"
+}

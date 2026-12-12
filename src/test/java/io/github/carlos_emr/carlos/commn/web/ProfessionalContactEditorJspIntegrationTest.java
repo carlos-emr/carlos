@@ -86,6 +86,10 @@ class ProfessionalContactEditorJspIntegrationTest {
         assertThat(field(html, "specialistEditVersion").val()).isEqualTo(RENDERED_VERSION);
         assertThat(html.getElementById("contactType").val())
                 .isEqualTo(String.valueOf(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        assertThat(field(html, "pcontact.workPhoneExtension").attr("data-carlos-phone-joined-base"))
+                .isEqualTo("pcontact.workPhone");
+        assertThat(html.getElementById("carlosPhoneMessages").attr("data-extension-needs-number"))
+                .isEqualTo(bundle.getString("phone.error.extensionNeedsNumber"));
         assertThat(field(html, "pcontact.id").val()).isEqualTo("37");
         assertThat(field(html, "demographicContactId").val()).isEqualTo("71");
         assertThat(html.getElementById("pcontact.firstName").val()).isEqualTo("FAKE-Edited");
@@ -110,6 +114,7 @@ class ProfessionalContactEditorJspIntegrationTest {
 
         assertThat(html.select("div.alert-danger")).isEmpty();
         assertThat(html.getElementById("contactType").val()).isEqualTo(String.valueOf(DemographicContact.TYPE_CONTACT));
+        assertThat(field(html, "pcontact.workPhoneExtension").attr("data-carlos-phone-joined-base")).isEmpty();
         // A new contact has no version yet, but the form always carries the field back.
         assertThat(html.select("form#addEditProfessionalForm input[name='specialistEditVersion']")).hasSize(1);
         assertThat(field(html, "specialistEditVersion").val()).isEmpty();

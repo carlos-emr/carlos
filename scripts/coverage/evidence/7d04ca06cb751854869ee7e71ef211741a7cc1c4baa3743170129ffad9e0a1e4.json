@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "83df7821a1d9ed2123353d06b1d02d3c66c0875e",
+  "comparisonSha256": "82c8b290a478a1308ea55c885da652e9553b81092cfa1e1bea40cb686cdd201e",
+  "baselineCommit": "e5a98c0e276fa7797c4966f02fa6dea3b21548a7",
+  "baselineSourceTree": "83df7821a1d9ed2123353d06b1d02d3c66c0875e",
+  "baselineReportSha256": "c2e4c3eb314203211bff42874b986a4cb986e85f0ce89a956104393d5a670f9b",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on e5a98c0e276. Maven package compiled the application and test sources. JaCoCo 0.8.16 measured the PR Java tests plus eForm, chart action, attachment, DAO, consultation, privilege, JDBC and mutator regression suites. Counts use individual Surefire testcase records. Measurements use the release plan currentMain comparison. The separate MariaDB run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 2481,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "05322d15ba6000be7c112ed79c924be29704a73d12288a5399c66933e7d6baed",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "e5a98c0e276fa7797c4966f02fa6dea3b21548a7",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "029a028989af068e3eccad965ce3b7bc522878a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.5475113122172,
+      "branches": 92.85714285714286,
+      "sourceBlob": "f3bdfdc90dce9db50411eebeb1490cb0a470e837"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.29206963249517,
+      "instructions": 97.08879184861718,
+      "branches": 89.12037037037037,
+      "sourceBlob": "8d3055f6b4057a1900706636f9afdf77ed0e536f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 83.07210031347962,
+      "instructions": 82.56983240223464,
+      "branches": 70.8955223880597,
+      "sourceBlob": "b1fce1e140542732bc3e9f89f0883dfd22ae2794"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

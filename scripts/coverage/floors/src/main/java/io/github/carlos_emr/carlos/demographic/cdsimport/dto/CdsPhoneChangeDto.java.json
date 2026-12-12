@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsPhoneChangeDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 93.10344827586206,
+    "branches": 100.0,
+    "sourceBlob": "dac5b13ea1e3613942160ab2ca6c0101570c7b46"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

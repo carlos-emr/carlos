@@ -38,6 +38,15 @@ public class Column {
     private String name;
     private String title;
     private boolean primary = Boolean.FALSE;
+    private boolean phone;
+
+    public boolean isPhone() {
+        return phone;
+    }
+
+    public void setPhone(boolean phone) {
+        this.phone = phone;
+    }
 
     public String getId() {
         return id;

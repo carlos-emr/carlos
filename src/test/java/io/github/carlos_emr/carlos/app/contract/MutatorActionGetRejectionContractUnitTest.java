@@ -909,6 +909,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
@@ -1328,6 +1329,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
@@ -2266,6 +2268,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     securityInfoManager,
                     (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
                     (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
+        }
+        if (actionClass.equals(io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action.class)) {
+            var type = io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService.class;
+            return new io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action(
+                    securityInfoManager, type.cast(autoMocks.computeIfAbsent(type, Mockito::mock)));
         }
         if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
             // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch

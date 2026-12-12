@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportEmailLexical;
 
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
@@ -584,8 +586,23 @@ public final class CdsExportDemographicMapper {
      */
     private static void phone(
             State state, java.util.List<Phone> phones, String type, String column) {
-        String number = state.optionalToken(column, "PhoneNumber[" + type + "]/phoneNumber", 25);
-        if (number != null) phones.add(new Phone(type, number));
+        String path = "PhoneNumber[" + type + "]/phoneNumber";
+        var stored = PhoneColumn.number(state.value(column));
+        if (!stored.isNumber()) {
+            String number = state.optionalToken(column, path, CdsPhoneComposer.MAX_TEXT);
+            if (number != null) phones.add(new Phone(type, number));
+            return;
+        }
+        String number = State.usableToken(CdsPhoneComposer.phoneNumberText(stored), CdsPhoneComposer.MAX_TEXT);
+        if (number == null) {
+            state.carry(column);
+            return;
+        }
+        String extension = CdsPhoneComposer.extension(stored);
+        phones.add(new Phone(type, number, extension.length() > CdsPhoneComposer.MAX_EXTENSION || extension.isEmpty()
+                ? null : extension));
+        // The native carrier retains the exact number and any inline extension too long for CDS.
+        state.alsoCarried(column, path, "NORMALIZED_NATIVE_PHONE");
     }
 
     private static final class State {

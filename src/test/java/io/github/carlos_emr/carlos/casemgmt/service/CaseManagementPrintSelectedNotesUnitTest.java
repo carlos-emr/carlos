@@ -94,6 +94,10 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
         CaseManagementNote own = note(11L, PATIENT);
         CaseManagementNote foreign = note(12L, OTHER_PATIENT);
         when(notes.getNote("11")).thenReturn(own);
+        org.mockito.Mockito.lenient().when(notes.filterNotes(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyCollection(),
+                org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenAnswer(call -> new java.util.ArrayList<CaseManagementNote>(call.getArgument(2)));
         when(notes.getNote("12")).thenReturn(foreign);
         CarlosProperties properties = mock(CarlosProperties.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
