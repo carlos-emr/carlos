@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.ArchiveDeletedRecords;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetResultsData;
@@ -506,8 +507,23 @@ public class CommonLabResultData {
         }
     }
 
+    /** Both interactive acknowledgement paths must carry the authenticated actor into the transaction. */
+    public static ReportChainUpdate updateReviewedReportStatus(int labNo, LoggedInInfo actor, char status,
+            String comment, String labType, boolean skipCommentOnUpdate, String multiId) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) {
+            throw new SecurityException("Missing authenticated provider");
+        }
+        return updateReportChain(labNo, actor.getLoggedInProviderNo(), status, comment,
+                labType, skipCommentOnUpdate, multiId, actor);
+    }
+
     public static ReportChainUpdate updateReportStatusWithOlderVersionsDetailed(int labNo, String providerNo,
             char status, String comment, String labType, boolean skipCommentOnUpdate, String multiId) {
+        return updateReportChain(labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId, null);
+    }
+
+    private static ReportChainUpdate updateReportChain(int labNo, String providerNo, char status, String comment,
+            String labType, boolean skipCommentOnUpdate, String multiId, LoggedInInfo actor) {
         // Static legacy callers cannot receive a Spring @Transactional proxy. Start an outer
         // REQUIRED transaction explicitly so all routing/archive DAO calls join one unit.
         TransactionTemplate transaction =
@@ -518,12 +534,12 @@ public class CommonLabResultData {
         // Report locks serialize writers; each subsequent read must see their committed rows.
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         return transaction.execute(transactionStatus -> updateReportChainInTransaction(
-                labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId));
+                labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId, actor));
     }
 
     private static ReportChainUpdate updateReportChainInTransaction(int labNo, String providerNo, char status,
                                                        String comment, String labType,
-                                                       boolean skipCommentOnUpdate, String multiId) {
+                                                       boolean skipCommentOnUpdate, String multiId, LoggedInInfo actor) {
         // Resolve the chain BEFORE the first write. Resolving it queries the database, and if
         // that fails after the reviewed row is already stamped, the caller reports a failure
         // while the acknowledgement is half-applied: the lab is acknowledged, its older
@@ -546,7 +562,9 @@ public class CommonLabResultData {
             providerLabRoutingDao.lockRoutingReport(version);
         }
         if (LabResultData.HL7TEXT.equals(labType)) {
-            Hl7textResultsData.retainReviewedPatient(labNo, versions, SpringUtils.getBean(PatientLabRoutingDao.class));
+            var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions,
+                    SpringUtils.getBean(PatientLabRoutingDao.class));
+            if (actor != null) LabFilingService.requirePatientAccess(securityInfoManager, actor, patients);
         }
         int clearedFromNew = 0;
         for (Integer version : versions) {

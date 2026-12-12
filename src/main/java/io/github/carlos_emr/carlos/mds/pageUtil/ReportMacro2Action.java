@@ -288,7 +288,7 @@ public class ReportMacro2Action extends ActionSupport {
             // inbox shows one row per accession chain, so a macro that only stamped the newest
             // version left the row behind pointing at the previous version, and the lab looked
             // like the macro had done nothing. Same routine as the Acknowledge button.
-            chainUpdate = CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(segmentInt, providerNo, 'A',
+            chainUpdate = CommonLabResultData.updateReviewedReportStatus(segmentInt, loggedInInfo, 'A',
                     comment, labType, skipComment(providerNo), request.getParameter("multiID"));
             clearedCount = chainUpdate.clearedCount();
 

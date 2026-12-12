@@ -56,16 +56,16 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
             if (persistenceFails) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatus(
                     169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"))
                     .thenThrow(new IllegalStateException("PRIVATE_PERSISTENCE_MESSAGE", new IllegalArgumentException("PRIVATE_PERSISTENCE_CAUSE")));
-            if (operation.equals("ack-response")) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
-                    169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null))
+            if (operation.equals("ack-response")) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
+                    169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null))
                     .thenReturn(new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                             0, java.util.List.of(169)));
             var action = new ReportStatusUpdate2Action();
             String result = operation.equals("ack-response") ? action.executemain() : action.addComment();
             assertThat(result).isEqualTo(persistenceFails ? "failure" : ActionSupport.NONE);
             if (operation.equals("ack-response")) {
-                data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
-                        169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null));
+                data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
+                        169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null));
             } else {
                 data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatus(
                         169, "999998", 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"));
@@ -107,8 +107,8 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                         "169", request.getRemoteAddr(), "")).thenThrow(new IllegalStateException("injected audit failure"));
             }
             if (failureStage == 0) request.setParameter("ajaxcall", "yes");
-            data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
-                    169, "999998", 'A', null, "HL7", false, null)).thenAnswer(invocation -> {
+            data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
+                    169, info, 'A', null, "HL7", false, null)).thenAnswer(invocation -> {
                         logActionMock.verifyNoInteractions();
                         if (mutationFails) throw new IllegalStateException("PRIVATE_ROUTING_MESSAGE", new IllegalArgumentException("PRIVATE_ROUTING_CAUSE"));
                         return new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(

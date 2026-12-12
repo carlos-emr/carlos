@@ -5,6 +5,9 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -48,6 +51,8 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler;
@@ -276,6 +281,37 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     private CommonLabResultData.ReportChainUpdate review(int id) {
         return CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
                 id, "999998", 'A', "Reviewed", "HL7", false, null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false", "true,true"})
+    void shouldAuthorizeTheLockedChartBeforeAcknowledgingEitherVersion(boolean labWrite, boolean chartAccess)
+            throws Exception {
+        int[] pair = tx.execute(status -> new int[] {
+                routeForReview(body("7010=5.1:F"), patient),
+                routeForReview(body("7010=9.7:F"), patient)
+        });
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_lab", "w", Integer.toString(patient))).thenReturn(labWrite);
+        when(security.isAllowedAccessToPatientRecord(actor, patient)).thenReturn(chartAccess);
+        var field = CommonLabResultData.class.getDeclaredField("securityInfoManager");
+        field.setAccessible(true);
+        saved.put(field, field.get(null));
+        field.set(null, security);
+
+        if (labWrite && chartAccess) {
+            assertThat(CommonLabResultData.updateReviewedReportStatus(pair[1], actor, 'A', "Reviewed",
+                    "HL7", false, null).clearedCount()).isEqualTo(2);
+            assertThat(reviewStatus(pair[0])).isEqualTo("F");
+            assertThat(reviewStatus(pair[1])).isEqualTo("A");
+        } else {
+            assertThatThrownBy(() -> CommonLabResultData.updateReviewedReportStatus(
+                    pair[1], actor, 'A', "Reviewed", "HL7", false, null)).isInstanceOf(SecurityException.class);
+            assertThat(reviewStatus(pair[0])).isEqualTo("N");
+            assertThat(reviewStatus(pair[1])).isEqualTo("N");
+        }
     }
 
     @ParameterizedTest

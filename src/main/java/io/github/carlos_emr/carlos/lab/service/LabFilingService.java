@@ -49,6 +49,19 @@ public class LabFilingService {
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
+    /** Check the exact patient assignments read under the report locks before any routing write. */
+    public static void requirePatientAccess(SecurityInfoManager security, LoggedInInfo info, List<Integer> patients) {
+        for (int patient : patients) {
+            if (!security.hasPrivilege(info, "_lab", "w", String.valueOf(patient))) {
+                throw new SecurityException("Missing patient-specific lab write access");
+            }
+            // _lab$N alone misses a chart lock (_demographic$N / _eChart$N) on the same patient.
+            if (!security.isAllowedAccessToPatientRecord(info, patient)) {
+                throw new SecurityException("access to patient record is restricted");
+            }
+        }
+    }
+
     /**
      * The caller may file only for other providers already routed to the reviewed result.
      * With upToReviewedVersion, also files existing routes on older versions, never newer ones.
@@ -85,15 +98,7 @@ public class LabFilingService {
             // Authorize exactly the chart assignments used to narrow the chain. A second
             // ordinary read can still see an earlier snapshot under repeatable read.
             var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions, patientRoutingDao);
-            for (int patient : patients) {
-                if (!security.hasPrivilege(info, "_lab", "w", String.valueOf(patient))) {
-                    throw new SecurityException("Missing patient-specific lab write access");
-                }
-                // _lab$N alone misses a chart lock (_demographic$N / _eChart$N) on the same patient.
-                if (!security.isAllowedAccessToPatientRecord(info, patient)) {
-                    throw new SecurityException("access to patient record is restricted");
-                }
-            }
+            requirePatientAccess(security, info, patients);
             List<Provider> providers = new ArrayList<>();
             for (String target : targets) {
                 Provider provider = providerDao.getProvider(target);
