@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
+import java.util.Arrays;
 import java.util.List;
 
 import jakarta.persistence.LockModeType;
@@ -58,26 +59,40 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     public void applyRefusal(TeleplanC12 refusal) {
         int folio = Integer.parseInt(refusal.getOfficeFolioClaimNo());
         Billingmaster claim = entityManager.find(Billingmaster.class, folio, LockModeType.PESSIMISTIC_WRITE);
-        List<Integer> existing = entityManager.createQuery("""
-                SELECT t.id FROM TeleplanC12 t
+        List<TeleplanC12> existing = entityManager.createQuery("""
+                SELECT t FROM TeleplanC12 t
                  WHERE t.fileName = :file AND t.dataCentre = :centre AND t.dataSeq = :seq
-                   AND t.payeeNo = :payee AND t.officeFolioClaimNo = :folio
-                """, Integer.class)
+                   AND t.payeeNo = :payee AND t.practitionerNo = :practitioner
+                   AND t.officeFolioClaimNo = :folio
+                """, TeleplanC12.class)
                 .setParameter("file", refusal.getFileName())
                 .setParameter("centre", refusal.getDataCentre())
                 .setParameter("seq", refusal.getDataSeq())
                 .setParameter("payee", refusal.getPayeeNo())
+                .setParameter("practitioner", refusal.getPractitionerNo())
                 .setParameter("folio", refusal.getOfficeFolioClaimNo())
-                .setMaxResults(1).getResultList();
-        if (!existing.isEmpty()) {
+                .getResultList();
+        // §1.12 vendor testing can return one C12 per error on the same claim sequence.
+        // Keep each explanation set, but reject the original claim only once.
+        List<String> codes = explanationCodes(refusal);
+        if (existing.stream().anyMatch(row -> explanationCodes(row).equals(codes))) {
             return;
         }
         persist(refusal);
-        if (claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())) {
+        // §3.2.5 C12 follows the payee to its current data centre. The local folio can
+        // belong to a different payee or practitioner, so check both original identifiers.
+        if (existing.isEmpty() && claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())
+                && claim.getPayeeNo().strip().equals(refusal.getPayeeNo().strip())
+                && claim.getPractitionerNo().strip().equals(refusal.getPractitionerNo().strip())) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
         }
+    }
+
+    private static List<String> explanationCodes(TeleplanC12 refusal) {
+        // MariaDB strips trailing spaces from CHAR(2) fields on read.
+        return Arrays.stream(refusal.getExps()).map(String::stripTrailing).toList();
     }
 
     @SuppressWarnings("unchecked")
