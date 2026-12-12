@@ -9,6 +9,30 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.3.9. The prescribing change requires DrugRef 1.0.2.
 
+## Follow-up fixes for clinical and billing workflows
+
+- Acknowledging an HL7 result or filing it on behalf of another provider leaves reports
+  for other patients and newer corrections unread, even when they share an accession.
+- Prescriptions recognize written counts such as “twice daily” and “2 times a week”
+  and keep decimal course lengths when calculating quantities. Clearing a refill quantity
+  or duration under **More** removes that limit. A blank repeat count keeps its prior value.
+  Imported medication strengths expressed per hour or per volume require reconciliation
+  before renewal when they cannot be represented safely.
+- In the modern chart, opening another note prompts you to save or discard a recovered
+  draft even if you have not typed since reopening it. Changing a patient's appointment
+  to another patient refreshes the chart number, phone number and roster status.
+- Mammography reminders consider the latest active record across merged charts. The
+  bundled DTaP-IPV rules use the corrected dose labels and dates. Locally customized
+  rules are unchanged.
+- A waiting fax can be claimed by one sender or cancelled before transmission. If
+  dispatch is interrupted and the status stays **UNKNOWN**, check delivery with the
+  fax service before resending.
+- Ontario batch billing checks that the latest applicable fee is active on the date of
+  service. In BC, correcting an invoice-linked WCB report preserves existing codes and
+  report details. Reopening a payment confirmation no longer posts the payment again.
+  Open a fresh **Receive Payment** form for each instalment, and reopen any payment
+  forms left open during the upgrade.
+
 ## Dose, strength and quantity numbers are written as plain decimals
 
 ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
