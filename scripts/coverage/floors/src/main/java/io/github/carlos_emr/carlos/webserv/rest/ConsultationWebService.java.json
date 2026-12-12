@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 83.33333333333333,
+    "sourceBlob": "21ae9bafa14efb6260dede4652138c7f37f86957"
+  },
+  "evidenceSha256": "e94d0f9d12029a58d7c8cf22555f2ec39a4b31208f67ffe644eb39a655023934"
+}

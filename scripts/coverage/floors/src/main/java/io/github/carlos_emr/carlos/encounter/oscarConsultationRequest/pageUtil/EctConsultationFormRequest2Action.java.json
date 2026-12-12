@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.5,
-    "instructions": 59.64912280701754,
-    "branches": 25.0,
-    "sourceBlob": "f512173a277e2a0b8ed07f357f69ee86aeeaa069"
+    "lines": 76.47058823529412,
+    "instructions": 70.58823529411765,
+    "branches": 50.0,
+    "sourceBlob": "205ca7a1f1f1287eba631aeb612b67930d3bbd1c"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "e94d0f9d12029a58d7c8cf22555f2ec39a4b31208f67ffe644eb39a655023934"
 }
