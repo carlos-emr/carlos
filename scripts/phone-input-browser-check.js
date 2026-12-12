@@ -125,6 +125,24 @@ async function main() {
         assert.equal(await page.evaluate(() => window.firstPhoneSubmit === HTMLFormElement.prototype.submit), true);
         const home = page.locator('[name=home]');
         const legacy = page.locator('[name=legacy]');
+        const homeExt = page.locator('[name=ext]');
+        await home.evaluate(input => { input.defaultValue = '604-555-0123 ext. 22'; });
+        await homeExt.fill('33');
+        await homeExt.press('Tab');
+        assert.equal(await page.evaluate(() => carlosPhoneInput.check(document)), false);
+        assert.equal(await homeExt.getAttribute('aria-invalid'), 'true');
+        assert.equal(await home.inputValue(), '604-555-0123 ext. 22');
+        await homeExt.fill('');
+        await home.fill('6045550123 x22');
+        await home.press('Tab');
+        assert.equal(await page.evaluate(() => carlosPhoneInput.check(document)), true);
+        assert.equal(await home.inputValue(), '604-555-0123 ext. 22');
+        assert.equal(await homeExt.inputValue(), '');
+        await home.fill('6045550123 x23');
+        await home.press('Tab');
+        assert.equal(await home.inputValue(), '604-555-0123');
+        assert.equal(await homeExt.inputValue(), '23');
+        await homeExt.fill('');
         await legacy.focus();
         await home.focus();
         assert.equal(await legacy.inputValue(), 'old text');
@@ -359,7 +377,8 @@ async function main() {
         assert.equal(await check(external), true);
         assert.equal(await contactPhone.inputValue(), '604-555-0123');
 
-        for (const spelling of ['+44 0 20 7946 0123', '011 44 0 20 7946 0123']) {
+        for (const spelling of ['+44 0 20 7946 0123', '011 44 0 20 7946 0123',
+            '+49 0 5555555550123', '011 49 0 5555555550123']) {
             const typed = spelling.padEnd(251, '-');
             await contactPhone.fill(typed);
             assert.equal(await check(external), true);

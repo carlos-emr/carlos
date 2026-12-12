@@ -32,6 +32,53 @@ class PhoneNumberParserUnitTest {
     private static final String[] EXTENSION_SUFFIXES = {"", ";ext=1", ";ext=12345", ";ext=1234567890"};
 
     @Test
+    void shouldNotExtractDigitsAcrossPaddedBracketsOrSubstituteTheOperatorAreaCode() {
+        var context = new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, null, "604");
+        for (String value : List.of("905 ( 604-555-0123 )", "(905) [ 555-0123 ]", "(905) [ ( 555-0123 ) ]",
+                "( 604-555-0123 )-4", "[ 555-0123 ] (905)", "011 ( 604-555-0123 )")) {
+            var reading = PhoneNumberParser.takeOut(value, context);
+            assertThat(reading.outcome()).as(value).isEqualTo(PhoneReading.Outcome.EMPTY);
+            assertThat(reading.movedText()).as(value).isEqualTo(value);
+        }
+    }
+
+    @Test
+    void shouldNotApplyFixK_whenAnAreaCodePrecedesAWholeNumber() {
+        for (PhoneRoute route : List.of(PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT, PhoneRoute.CONVERSION)) {
+            var context = new PhoneReadContext(PhoneFieldKind.FAX, route, "DE", null);
+            for (String value : List.of("(250) 604-555-0123", "250-604-555-0123", "250604-555-0123",
+                    "( 250 ) ( 604-555-0123 )", "250-604-555-0123 ext. 22")) {
+                assertThat(PhoneNumberParser.fixReadings(value, context)).as(value).doesNotContainKey(PhoneFix.K);
+                var reading = PhoneNumberParser.takeOut(value, context);
+                assertThat(reading.outcome()).as(value).isEqualTo(PhoneReading.Outcome.EMPTY);
+                assertThat(reading.movedText()).as(value).isEqualTo(value);
+            }
+        }
+    }
+
+    @Test
+    void shouldRetainLongExtensions_whenTakingANumberFromANote() {
+        var context = PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION);
+        for (String ext : List.of("12345678", "123456789", "1234567890")) {
+            var reading = PhoneNumberParser.takeOut("Office +1 604-555-0123 x" + ext + " (Mom)", context);
+            assertThat(reading.number().stored()).isEqualTo("+16045550123;ext=" + ext);
+            assertThat(reading.movedText()).isEqualTo("Office Mom");
+        }
+        var international = PhoneNumberParser.takeOut("011 44 20 7946 0100 ext. 1234567890 (office)", context);
+        assertThat(international.number().stored()).isEqualTo("+442079460100;ext=1234567890");
+        assertThat(international.movedText()).isEqualTo("office");
+    }
+
+    @Test
+    void shouldNotRemoveControlCharactersAroundALabelOrPreferenceMark() {
+        var context = PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM);
+        for (String value : List.of("\t6045550123-22", "*\t6045550123", "6045550123\tx22", "6045550123 x22\n",
+                "6045550123\t ex22", "1-800-555-01BC\u001C x12", "6045550123\t ext.")) {
+            assertThat(PhoneNumberParser.read(value, context).outcome()).as(value).isEqualTo(PhoneReading.Outcome.REFUSED);
+        }
+    }
+
+    @Test
     void shouldRefuseNonAsciiDigits_forArabicIndicAndOtherScripts() {
         for (String value : new String[] {"٦٠٤-٥٥٥-١٢٣٤", "६०४-५५५-१२३४"}) {
             PhoneReading r = PhoneNumberParser.read(value, FORM_PHONE);

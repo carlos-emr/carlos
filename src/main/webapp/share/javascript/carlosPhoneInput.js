@@ -43,11 +43,13 @@
         const all = digits(body);
         if (/^(?:\+?1[ .-]?)?310[ .-]?[0-9]{4}$/.test(body)) return '310-' + all.slice(-4);
         if (/^\+/.test(body) && !all.startsWith('1') || /^011/.test(body)) {
-            const length = all.length - (body.startsWith('011') ? 3 : 0);
-            // The server decides whether this country uses a trunk zero. Do not
-            // block a 15-digit number just because the writer used the optional (0).
-            const optionalTrunkZero = /^(?:\+|011)[ .-]*[1-9][0-9]{0,2}[ .-]*\(0\)/.test(body);
-            return length >= 7 && length <= (optionalTrunkZero ? 16 : 15) ? 'asTyped' : null;
+            const length = all.length - (all.startsWith('011') ? 3 : 0);
+            // The server knows the country code and whether it drops a trunk
+            // zero. Rule 8 accepts a written (0) even around punctuation, and
+            // fix E can remove a single bare 0 just after the country code.
+            const bareZero = /^(?:\+|011) ?[1-9][0-9]{0,2}[ .-]?0/.test(body);
+            const max = 15 + Number(body.includes('(0)')) + Number(bareZero);
+            return length >= 7 && length <= max ? 'asTyped' : null;
         }
         // libphonenumber rejects domestic input over 250 characters. International
         // input stays as typed so Java can retry it after correcting a trunk zero.
@@ -253,6 +255,17 @@
         if (!kind.endsWith('-list')) {
             // An unavailable empty Ext box cannot receive the digits. Keep them inline.
             // An occupied box still has to agree, just as on a post that omits it.
+            if (ext && original) {
+                // A legacy inline extension belongs to the saved number. Matching
+                // the same digits in a different style is a no-op on the server.
+                const before = read(original, kind);
+                if (before.ext && !before.fix && before.outcome === 'number') {
+                    const now = read(input.value, kind);
+                    if (!now.fix && !now.preferred && now.outcome === 'number' && now.shown === before.shown) {
+                        return result('number', now.shown);
+                    }
+                }
+            }
             const compareExt = ext && (editable(ext) || read(ext.value, 'ext').outcome !== 'empty');
             return read(input.value, kind, {extValue: compareExt ? ext.value : null});
         }
@@ -306,9 +319,14 @@
         if (!editable(input) || !entry || !entry.dirty) return result('asTyped', input.value);
         const ext = companion(input, 'data-carlos-phone-ext');
         const joinedBase = companion(input, 'data-carlos-phone-joined-base');
+        // An untouched field can still hold a legacy inline extension. A change
+        // to just the separate box must agree with it, as on the server.
+        const base = joinedBase || (input.dataset.carlosPhone === 'ext' && input.form && input.name
+            ? fields(input.form, '[data-carlos-phone-ext]').find(field => field.dataset.carlosPhoneExt === input.name)
+            : null);
         // A foreign number keeps its inline extension in the input, even after a valid edit.
         const recheckCompanion = entry.answer?.outcome === 'flagged' || entry.answer?.outcome === 'asTyped';
-        if (entry.last === input.value && entry.baseValue === joinedBase?.value
+        if (entry.last === input.value && entry.baseValue === base?.value
                 && (!recheckCompanion || entry.extValue === ext?.value)) return entry.answer;
         clearMessage(input, entry);
         if (comparable(input.value) === comparable(entry.original) || (input.value !== entry.typed && input.value !== entry.last)) {
@@ -317,6 +335,10 @@
             return result('asTyped', input.value);
         }
         let answer = evaluate(input, entry.original);
+        if (base && answer.outcome === 'number') {
+            const inline = read(base.value, base.dataset.carlosPhone).ext;
+            if (inline && inline !== answer.shown) answer = flag(input.value, 'extensionConflict');
+        }
         if (joinedBase && !joinedBase.value.trim() && answer.outcome === 'number') {
             const previous = read(entry.original, 'ext');
             if (answer.fix || previous.fix || previous.shown !== answer.shown) {
@@ -328,7 +350,7 @@
         entry.answer = answer;
         entry.last = input.value;
         entry.extValue = ext?.value;
-        entry.baseValue = joinedBase?.value;
+        entry.baseValue = base?.value;
         return answer;
     }
 
