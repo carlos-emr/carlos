@@ -1911,6 +1911,10 @@
               "container": ""
             },
             {
+              "name": "shouldReadTheCommittedReceipt_whenASettledClaimIsImportedFromOverlappingSnapshots",
+              "container": ""
+            },
+            {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
               "container": ""
             },
@@ -5747,7 +5751,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 35,
+        "BcBillingNativeMariaDbIntegrationTest": 36,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,

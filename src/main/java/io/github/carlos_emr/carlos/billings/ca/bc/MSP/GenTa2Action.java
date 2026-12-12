@@ -105,6 +105,10 @@ public class GenTa2Action extends ActionSupport {
         // An S21 is used as the replay marker for its details. A later conflict must
         // roll back the entire file, including earlier payments and their archives.
         var transactions = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        // An S21 lookup can predate a competing upload's commit. After applyRefusal
+        // locks the claim, its receipt lookup must see that commit even when the
+        // claim was settled and the competing writer did not change its status.
+        transactions.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
         try {
             return transactions.execute(status -> {
                 try {

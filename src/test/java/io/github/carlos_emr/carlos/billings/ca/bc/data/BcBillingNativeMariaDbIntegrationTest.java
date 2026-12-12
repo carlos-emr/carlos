@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO dao;
     @Autowired private TeleplanC12Dao refusals;
+    @Autowired private TeleplanS21Dao summaries;
     @Autowired private PlatformTransactionManager transactions;
     @TempDir private Path documents;
     @Autowired private BillingServiceDao billingServiceDao;
@@ -159,6 +161,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletResponse processFile(String filename, String... records) throws Exception {
+        return processFile(filename, summaries, records);
+    }
+
+    private MockHttpServletResponse processFile(String filename, TeleplanS21Dao headers, String... records) throws Exception {
         var response = new MockHttpServletResponse();
         Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
@@ -168,7 +174,9 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         try (var context = Mockito.mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
             context.when(ServletActionContext::getResponse).thenReturn(response);
-            new GenTa2Action().execute();
+            var importer = new GenTa2Action();
+            org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
+            importer.execute();
             return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");
@@ -379,6 +387,54 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
         assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
                 String.class, "C12:" + old.getId())).containsExactly("C12_RECORDED");
+    }
+
+    @Test
+    void shouldReadTheCommittedReceipt_whenASettledClaimIsImportedFromOverlappingSnapshots() throws Exception {
+        // Let the action open its production transaction instead of joining the test's.
+        TestTransaction.end();
+        int masterId = MASTER + 18;
+        String folio = String.valueOf(masterId);
+        String filename = "second-refusal.txt";
+        var separate = new TransactionTemplate(transactions);
+        separate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        separate.executeWithoutResult(status -> master(masterId, MSPReconcile.SETTLED, "20261015", "10.00"));
+        try {
+            // Deterministically commit one upload on a second connection between the
+            // real S21 lookup and the first C12 of the file under test.
+            var headers = Mockito.mock(TeleplanS21Dao.class, org.mockito.AdditionalAnswers.delegatesTo(summaries));
+            Mockito.doAnswer(call -> {
+                var rows = summaries.findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+                Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+                separate.executeWithoutResult(first -> {
+                    assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(connection);
+                    refusals.applyRefusal(refusal(masterId, "0000005"));
+                });
+                return rows;
+            }).when(headers).findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+            String line = "C12T999900000058123491234HADRFXABCDXYZZ" + folio + " ".repeat(24);
+            assertThat(processFile(filename, headers, summary("81234"), line, line.replace("XYZZ", "XYBG"))
+                    .getStatus()).isEqualTo(200);
+            Mockito.verify(headers).findByFilenamePaymentPayeeNo(filename, "20261016", "81234");
+            separate.executeWithoutResult(check -> {
+                assertThat(refusals.findByOfficeClaimNo(folio)).extracting(TeleplanC12::getExp7)
+                        .containsExactlyInAnyOrder("ZZ", "BG");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM teleplan_response_log r JOIN teleplanC12 c"
+                        + " ON r.transaction_no=CONCAT('C12:', c.c12_id) WHERE c.t_officefolioclaimno=?",
+                        Integer.class, folio)).isEqualTo(2);
+                assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",
+                        String.class, masterId)).isEqualTo(MSPReconcile.SETTLED);
+            });
+        } finally {
+            separate.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE r FROM teleplan_response_log r JOIN teleplanC12 c ON r.transaction_no=CONCAT('C12:', c.c12_id)"
+                        + " WHERE r.result='C12_RECORDED' AND c.t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanC12 WHERE t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename=?", filename);
+                jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no=?", masterId);
+            });
+            TestTransaction.start();
+        }
     }
 
     @Test

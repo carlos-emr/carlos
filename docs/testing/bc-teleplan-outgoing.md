@@ -100,6 +100,11 @@ must leave a corrected claim alone. Separate pre-edit explanations on one
 submission remain available. A reused sequence at a different originating
 centre still identifies a distinct claim.
 
+The two-connection test starts an S21 read before a competing upload
+commits a refusal on a settled claim. At `READ COMMITTED`, the waiting
+upload sees the current receipts after locking the claim, suppresses the
+duplicate and keeps a second explanation.
+
 Each upload runs in one database transaction. The importer records the C12
 row ID and the matching outbound log ID in `teleplan_response_log` without
 copying the claim. Without a matching log, identical refusals are treated
