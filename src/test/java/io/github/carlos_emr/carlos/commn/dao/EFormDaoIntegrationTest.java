@@ -83,6 +83,15 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldProtectImages_whenReferencedByRetiredTemplate() {
+        String name = "pdf-" + "7".repeat(32) + ".png";
+        dao.findById(inactiveFormId).setFormHtml("<img src='" + name + "'>");
+        hibernateTemplate.flush();
+        assertThat(dao.referencesImage(name)).isTrue();
+        assertThat(dao.referencesImage("other.png")).isFalse();
+    }
+
+    @Test
     void shouldRefusePdfUpdate_whenTemplateIsRetiredWithUnchangedHtml() {
         EForm active = dao.findById(activeFormId);
         active.setFormHtml("original");
@@ -90,8 +99,8 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         hibernateTemplate.clear();
 
-        assertThat(dao.updateActiveTemplate(activeFormId, EFormEditorResolver.fingerprint("original"), "edited", "new")).isFalse();
-        assertThat(dao.updateActiveTemplate(-1, "", "edited", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", EFormEditorResolver.fingerprint("original"), "edited", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(-1, "", "", "edited", "new")).isFalse();
         EForm retired = dao.findById(activeFormId);
         assertThat(retired.isCurrent()).isFalse();
         assertThat(retired.getFormHtml()).isEqualTo("original");
@@ -105,12 +114,14 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         hibernateTemplate.clear();
         String base = EFormEditorResolver.fingerprint("original");
-        assertThat(dao.updateActiveTemplate(activeFormId, base, "edited", "new")).isTrue();
+        assertThat(dao.updateActiveTemplate(activeFormId, "previous name", base, "edited", "new")).isFalse();
+        assertThat(dao.findById(activeFormId).getFormName()).isEqualTo("TESTFORM_ACTIVE");
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "edited", "new")).isTrue();
         hibernateTemplate.flush();
         hibernateTemplate.clear();
-        assertThat(dao.updateActiveTemplate(activeFormId, base, "edited", "new")).isTrue();
-        assertThat(dao.updateActiveTemplate(activeFormId, base, "stale", "new")).isFalse();
-        assertThat(dao.updateActiveTemplate(activeFormId, base, "stale", "another")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "edited", "new")).isTrue();
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "stale", "new")).isFalse();
+        assertThat(dao.updateActiveTemplate(activeFormId, "TESTFORM_ACTIVE", base, "stale", "another")).isFalse();
         EForm updated = dao.findById(activeFormId);
         assertThat(updated.getSubject()).isEqualTo("latest subject");
         assertThat(updated.getFormName()).isEqualTo("edited");

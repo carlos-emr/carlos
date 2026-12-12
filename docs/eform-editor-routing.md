@@ -119,6 +119,15 @@ a label, place or tag the field manually. For a large scan, import smaller secti
 
 Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
 to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
-or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. The editor checks the stored
-template fingerprint on PDF updates. If someone else has changed the form, reopen the current version
+or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. The visual editor checks the stored
+name and template fingerprint on updates. If someone else has changed the form, reopen the current version
 before applying the changes again.
+
+### Background recovery
+
+The Image Library refuses to replace generated page images or delete one referenced by a template,
+including a retired template. To change a reviewed background, import its replacement in the editor.
+Normal save failures roll back newly published files. A process interruption can leave unreferenced
+pages behind. After recovery, a library administrator can compare the image list with the affected
+save and remove confirmed, unused `pdf-<32 hex digits>.png` pages through the Image Library. Check
+for an interrupted save waiting to retry first. Do not remove files directly from shared storage.

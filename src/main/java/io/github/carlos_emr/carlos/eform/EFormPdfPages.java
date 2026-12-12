@@ -34,6 +34,11 @@ public final class EFormPdfPages {
 
     private EFormPdfPages() { }
 
+    /** Recognizes names reserved for generated pages, including case-insensitive filesystem matches. */
+    public static boolean isPageName(String filename) {
+        return PAGE.matcher(filename.toLowerCase(java.util.Locale.ROOT)).matches();
+    }
+
     /** Whether the visual editor may import PDFs. The eform.pdf_import.enabled property defaults to true. */
     public static boolean enabled() {
         return Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("eform.pdf_import.enabled", "true"));

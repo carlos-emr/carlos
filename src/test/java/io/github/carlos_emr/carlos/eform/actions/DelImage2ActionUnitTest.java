@@ -5,6 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -27,6 +30,45 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class DelImage2ActionUnitTest {
+    @Test
+    void shouldProtectImportedImage_whenInUseAndAllowOrphanCleanup(@TempDir Path images) throws Exception {
+        String name = "pdf-" + "a".repeat(32) + ".png";
+        Path original = Files.writeString(images.resolve(name), "reviewed");
+        Path upload = Files.writeString(images.resolve("upload.png"), "replacement");
+        var request = new MockHttpServletRequest("POST", "/eform/deleteImage");
+        var response = new MockHttpServletResponse();
+        request.addParameter("filename", name);
+        LoggedInInfo login = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_admin.eform", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        var properties = mock(CarlosProperties.class);
+        when(properties.getEformImageDirectory()).thenReturn(images.toString());
+        var dao = mock(EFormDao.class);
+        when(dao.referencesImage(name)).thenReturn(true, false);
+        try (var spring = mockStatic(SpringUtils.class);
+             var servlet = mockStatic(ServletActionContext.class);
+             var config = mockStatic(CarlosProperties.class);
+             var folders = mockStatic(ImageUpload2Action.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(dao);
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            var action = new ImageUpload2Action();
+            action.setImage(upload.toFile());
+            action.setImageFileName(name);
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.getActionErrors()).anyMatch(error -> error.contains("generated PDF page"));
+            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(original).hasContent("reviewed");
+            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(original).doesNotExist();
+        }
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"1", "0", "true", "1&other=value"})

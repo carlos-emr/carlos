@@ -1569,6 +1569,7 @@ var EFORM_I18N = {
         // stores the current eform id. 0 if new eform.
         var eFormFid = 0;
         var eFormBaseFingerprint;
+        var eFormBaseName;
 
         // The stored template this page was opened for, loaded once init() has built the editor.
         // 0 when the editor was opened to create a new eForm.
@@ -2183,13 +2184,15 @@ var EFORM_I18N = {
                     "id": eFormFid,
                     "formName": eformName,
                     "formHtml": eformCode,
-                    "baseFingerprint": hasPages && eFormFid > 0 ? eFormBaseFingerprint : undefined,
+                    "baseName": eFormFid > 0 ? eFormBaseName : undefined,
+                    "baseFingerprint": eFormFid > 0 ? eFormBaseFingerprint : undefined,
                     "pdfPages": hasPages ? pdfPages : undefined
                 }),
                 success: function(data) {
                     console.info(data);
                     var status = data.status;
                     if (status === "SUCCESS") {
+                        eFormBaseName = eformName;
                         eFormBaseFingerprint = eformFingerprint(eformCode);
                         if (pdfPages) window.pdfEditor.saved(pdfPages);
                         custom_alert(EFORM_I18N.alertSaveSuccessful);
@@ -3091,6 +3094,7 @@ var EFORM_I18N = {
                     if (!loaded) {
                         return;
                     }
+                    eFormBaseName = data.body.formName;
                     eFormBaseFingerprint = eformFingerprint(formHtml);
                     setEformId(data.body.id);
                     showEditingBanner(data.body.id, !authored);

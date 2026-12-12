@@ -92,7 +92,7 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
     }
 
     @Override
-    public boolean updateActiveTemplate(Integer id, String baseFingerprint, String name, String html) {
+    public boolean updateActiveTemplate(Integer id, String baseName, String baseFingerprint, String name, String html) {
         // The DAO transaction holds the lock through dirty checking and commit. A retirement
         // changes the status without changing the fingerprint. Never merge a detached copy.
         EForm current = entityManager.find(EForm.class, id, LockModeType.PESSIMISTIC_WRITE);
@@ -103,12 +103,19 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
         if (html.equals(stored) && name.equals(current.getFormName())) {
             return true; // Retry after a lost response.
         }
-        if (stored == null || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
+        if (!java.util.Objects.equals(baseName, current.getFormName()) || stored == null
+                || !EFormEditorResolver.fingerprint(stored).equals(baseFingerprint)) {
             return false;
         }
         current.setFormName(name);
         current.setFormHtml(html);
         return true;
+    }
+
+    @Override
+    public boolean referencesImage(String filename) {
+        return !entityManager.createQuery("select e.id from EForm e where locate(:filename, e.formHtml) > 0",
+                Integer.class).setParameter("filename", filename).setMaxResults(1).getResultList().isEmpty();
     }
 
     @Override

@@ -90,6 +90,11 @@ function askedFor(words) {
     // (one field for two details holds neither alone: "Phone & Fax: ____", "Address and telephone number")
     if (hasWord('fax|address') && hasWord('phone|telephone|tel')) return '';
     if (hasWord('fax')) return 'fax';
+    if (
+        hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard|msp|ohip') &&
+        hasWord('date|exp|expiry|expires|expiration|expired|valid|issued|renewal|yyyy|mm|dd')
+    )
+        return '';
     if (hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard'))
         return hasWord('version') ? 'hinVersion' : 'hin';
     if (hasWord('version_code')) return 'hinVersion';

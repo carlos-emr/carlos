@@ -378,19 +378,21 @@ public class EFormService extends AbstractServiceImpl {
 			return RestResponse.errorResponse("Invalid PDF page request");
 		}
 
-		if (withPages) {
+		// Use the same concurrency check for subsequent visual edits without new pages.
+		if (withPages || jsonObject.has("baseFingerprint")) {
 			if (formName.isBlank() || formHtml.isBlank()) {
 				return RestResponse.errorResponse("Invalid Eform Data");
 			}
 			try {
 				String base = jsonObject.path("baseFingerprint").asText();
+				String baseName = jsonObject.path("baseName").asText();
 				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
-					if (!eFormDao.updateActiveTemplate(dataId, base, formName, formHtml)) {
-						throw new PersistenceException("Template changed or retired during PDF import");
+					if (!eFormDao.updateActiveTemplate(dataId, baseName, base, formName, formHtml)) {
+						throw new PersistenceException("Template changed or retired during visual editing");
 					}
 				});
 			} catch (IOException | SecurityException | PersistenceException | org.springframework.dao.DataAccessException e) {
-				logger.error("Failed to update PDF-backed eForm id={}", dataId, e);
+				logger.error("Failed to update visual eForm id={}", dataId, e);
 				return RestResponse.errorResponse("Failed to update EForm");
 			}
 			LogAction.addLog(getLoggedInInfo().getLoggedInProviderNo(), LogConst.UPDATE,

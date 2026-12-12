@@ -93,6 +93,9 @@ async function checkReviewCases(page, getSaved) {
         'Partner DOB',
         'Mother Date of Birth',
         'Spouse PHN',
+        'Patient health card expiry date',
+        'Patient PHN expiry',
+        'Patient health card number',
         'Patient DOB year',
         'Patient DOB month',
         'Patient DOB day',
@@ -120,7 +123,7 @@ async function checkReviewCases(page, getSaved) {
     ]);
     await page.waitForSelector('#pdfResults select');
     const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
-    assert.deepEqual(tags, ['', '', '', 'dob_year', 'dob_month', 'dob_day', '', '']);
+    assert.deepEqual(tags, ['', '', '', '', '', 'hin', 'dob_year', 'dob_month', 'dob_day', '', '']);
     const names = await page
         .locator('#pdfResults input:not([type=checkbox])')
         .evaluateAll((els) => els.map((e) => e.value));
@@ -361,6 +364,7 @@ async function run() {
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
+        assert.equal(updates[0].baseName, 'Synthetic');
         assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
         assert.equal(
             updates[0].baseFingerprint,
@@ -370,6 +374,11 @@ async function run() {
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
+        assert.equal(updates[2].baseName, 'Synthetic');
+        assert.equal(
+            updates[2].baseFingerprint,
+            await page.evaluate((html) => eformFingerprint(html), updates[1].formHtml)
+        );
         await page.reload();
         await checkReviewCases(page, () => saved.formHtml);
         assert.deepEqual(errors, []);

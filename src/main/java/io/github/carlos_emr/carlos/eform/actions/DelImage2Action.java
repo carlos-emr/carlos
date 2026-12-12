@@ -48,6 +48,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -96,10 +99,17 @@ public class DelImage2Action extends ActionSupport {
         // nosemgrep: carlos.httpservlet-path-traversal
         File image = new File(imageDir, sanitizedFilename);
         
-        try {
+        boolean pdfPage = EFormPdfPages.isPageName(sanitizedFilename);
+        try (var _ = pdfPage ? EFormImagePublicationLock.acquire(imageDir) : null) {
             // Validate using PathValidationUtils to ensure the path is within the expected directory
             image = PathValidationUtils.validateExistingPath(image, imageDir);
 
+            // A PDF save holds the same lock until the database commit or rollback.
+            if (pdfPage && SpringUtils.getBean(EFormDao.class)
+                    .referencesImage(sanitizedFilename.toLowerCase(java.util.Locale.ROOT))) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "A template still uses this PDF page");
+                return NONE;
+            }
             // Delete the file
             Path imagePath = image.toPath();
             Files.delete(imagePath);
