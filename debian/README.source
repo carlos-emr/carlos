@@ -99,8 +99,8 @@ CARLOS_NAR_ZIP=/absolute/path/to/202606.zip dpkg-buildpackage -us -uc -b.
 The same byte count and SHA-256 checks apply to downloaded and local files.
 The two published acquisition records below report the same digest.
 
-  https://github.com/Mokto/opengeocoding/blob/main/docs/evaluation/registry/ca.md
-  https://github.com/adminatthebunker/CanadianPoliticalData/blob/main/data/boundaries/_geocoding/PROVENANCE.md
+  https://github.com/Mokto/opengeocoding/blob/7d70668d3feb139c2e9a95a85c4a9ef5ec68e23c/docs/evaluation/registry/ca.md
+  https://github.com/adminatthebunker/CanadianPoliticalData/blob/c6223131c41a559eb2281402ae6296638840fad9/data/boundaries/_geocoding/PROVENANCE.md
 
 The build reads only address CSV members. It checks the schema, row count,
 province coverage and number of usable rows, discards non-address fields,

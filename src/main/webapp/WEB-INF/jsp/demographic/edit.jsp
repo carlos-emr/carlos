@@ -97,7 +97,7 @@
         <link rel="stylesheet" href="<%=request.getContextPath() %>/demographic/demographiceditdemographic.css"
               type="text/css"/>
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css"/>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
         <!-- main calendar program -->
         <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js" integrity="sha384-1FU2UOTAm69qMTI55Y5MTOGZNtFfZ/6vzxhJRloWgXSnXj6iBBnhVvxIdMgCXqAJ"></script>

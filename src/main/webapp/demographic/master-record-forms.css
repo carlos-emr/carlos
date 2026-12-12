@@ -1,10 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /* Compact CARLOS palette shared by the registration, summary and update screens. */
 #addDemographicPage, #editDemographicWrapper {
-    --record-title: #003399;
-    --record-heading: #cfe5f8;
-    --record-panel: #f4f5f6;
-    --record-ink: #172b45;
+    --record-title: #005b89;
+    --record-heading: #b9e5fa;
+    --record-panel: #f3f3f3;
+    --record-ink: #153347;
 }
 
 body#demographiceditdemographic .demographicSection > h3,
@@ -92,7 +92,7 @@ body#demographiceditdemographic .demographicSection > h3,
 
 #addDemographicTbl :is(.form-control, .form-select) {
     padding-left: 5px;
-    border-color: #aec0d6;
+    border-color: #a0b9c6;
 }
 
 #addDemographicTbl .btn-primary {
@@ -107,11 +107,17 @@ body#demographiceditdemographic .demographicSection > h3,
     width: 100%;
     min-height: var(--record-control-height, 26px);
     padding: 2px 5px;
-    border: 1px solid #aec0d6;
+    border: 1px solid #a0b9c6;
     border-radius: 3px;
 }
 
 #addDemographicTbl .record-submit { padding-block: 4px; background: white; }
+
+/* At tablet widths let Preferred move below the number and extension. */
+@media (min-width: 576px) and (max-width: 899px) {
+    #addDemographicTbl :is(#phoneCell, #phoneWorkCell) > .d-flex { flex-wrap: wrap; }
+    #addDemographicTbl :is(#phone, #phone2) { flex: 1 1 6rem; min-width: 0; }
+}
 
 @media (max-width: 575px) {
     #addDemographicTbl .text-end { text-align: left !important; }
@@ -138,16 +144,16 @@ body#demographiceditdemographic .record-address-line > button,
     width: min(30rem, 96vw);
     max-height: 90dvh;
     overflow: auto;
-    border: 1px solid #6699cc;
+    border: 1px solid #6996ae;
     padding: 12px;
-    color: #172b45;
-    background: #f4f5f6;
+    color: #153347;
+    background: #f3f3f3;
     font-size: var(--record-font, 15px);
     overflow-wrap: anywhere;
 }
 .record-address-picker::backdrop { background: rgb(18 35 60 / 36%); }
 .record-address-picker h2 {
-    background: #003399;
+    background: #005b89;
     color: white;
     font-size: 1.1em;
     padding: 7px 12px;
@@ -160,9 +166,9 @@ body .record-address-picker .record-address-actions button { font-size: 1em; pad
 .record-address-picker ul { list-style: none; margin: 5px 0; padding: 0; max-height: 33dvh; overflow: auto; }
 body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker li button {
     width: 100%;
-    border: 1px solid #abbfd5;
+    border: 1px solid #a0b9c6;
     background: white;
-    color: #143967;
+    color: #17415a;
     font-size: 1em;
     white-space: normal;
     text-align: left;
@@ -170,9 +176,9 @@ body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker
 }
 body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker li button:is(:hover, :focus) {
     color: white;
-    background: #003399;
+    background: #005b89;
 }
-.record-address-picker :focus-visible { outline: 2px solid #003399; outline-offset: 1px; }
+.record-address-picker :focus-visible { outline: 2px solid #005b89; outline-offset: 1px; }
 @media (min-width: 576px) and (max-width: 1199px) {
     .record-address-open span { display: none; }
 }

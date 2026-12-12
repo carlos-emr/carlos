@@ -171,10 +171,10 @@ async function checkMasterRecordLayout(page, timeout) {
       const headers = document.querySelectorAll(selector);
       return headers.length > 0 && [...headers].every(el => getComputedStyle(el).backgroundColor === expected);
     };
-    return matches('.MainTableTopRowLeftColumn', 'rgb(0, 51, 153)')
-      && matches('.MainTableLeftColumn .Header td', 'rgb(207, 229, 248)')
-      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(207, 229, 248)')
-      && matches('#viewDemographics2 .demographicSection', 'rgb(244, 245, 246)')
+    return matches('.MainTableTopRowLeftColumn', 'rgb(0, 91, 137)')
+      && matches('.MainTableLeftColumn .Header td', 'rgb(185, 229, 250)')
+      && matches('#viewDemographics2 .demographicSection > h3', 'rgb(185, 229, 250)')
+      && matches('#viewDemographics2 .demographicSection', 'rgb(243, 243, 243)')
       && [...document.querySelectorAll('.demo-toolbar button, .record-print summary, .record-actions input[type="button"], .record-actions a')]
         .every(button => {
           const style = getComputedStyle(button);

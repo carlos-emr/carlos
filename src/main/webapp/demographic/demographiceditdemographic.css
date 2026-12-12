@@ -53,9 +53,9 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
    2. Patient banner and OSCAR-style navigation
    ============================================================ */
 #editDemographicWrapper {
-    --record-rule: #cbd9e5;
+    --record-rule: #c4d5dd;
     --record-link: #215e91;
-    --record-tint: #e5eff9;
+    --record-tint: #e0f2fb;
     background: #fff;
     color: var(--record-ink);
 }
@@ -175,9 +175,9 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
     grid-template-columns: clamp(7rem, 38%, 12em) minmax(0, 1fr);
     gap: 0 10px;
 }
-.demographicSection .label { color: #394762; }
+.demographicSection .label { color: #344857; }
 .demographicSection .info { font-weight: 500; }
-.demographicSection li:hover { background: #ebf3fc; }
+.demographicSection li:hover { background: #e5f5fc; }
 #legacyDemographicText, #alert > b { display: block; padding: 2px 5px; }
 
 #viewDemographics2 { background-color: #fff; }
@@ -282,7 +282,7 @@ table#editDemographic tr td textarea {
     min-height: var(--record-control-height, 24px);
     font-size: var(--record-font, 13px);
     padding: 2px 5px;
-    border: 1px solid #aec0d6;
+    border: 1px solid #a0b9c6;
     border-radius: 3px;
     background-color: #fff;
     color: var(--carlos-text, #333);
@@ -306,7 +306,7 @@ table#editDemographic tr td textarea:focus {
 }
 
 table#editDemographic tr td b,
-table#editDemographic tr td strong { font-size: var(--record-label-font, 12px); color: #35455a; text-indent: 5px; }
+table#editDemographic tr td strong { font-size: var(--record-label-font, 12px); color: #344857; text-indent: 5px; }
 
 table#editDemographic tr td input#age { width: 7rem; }
 table#editDemographic tr td input#hinBox { width: 55%; }
@@ -558,7 +558,7 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
 #historyItems { margin-block: 8px; }
 #recordHistory ul { padding-left: 20px; }
 #editDemographicWrapper [role="button"]:focus-visible { outline: 2px solid var(--record-title); }
-#editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid #003399; outline-offset: -2px; }
+#editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid var(--record-title); outline-offset: -2px; }
 #editDemographicWrapper .btn-primary:focus-visible,
 #editDemographicWrapper .record-actions :is(a, input, summary):focus-visible {
     outline: 2px solid white;
