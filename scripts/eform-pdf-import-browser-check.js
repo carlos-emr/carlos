@@ -212,6 +212,40 @@ async function checkReviewCases(page, getSaved) {
     assert.deepEqual(answers, ['X', '', 'X', '', '']);
 }
 
+async function checkStalledOcr(page) {
+    await page.route('**/vendor/tesseract.min.js', (route) =>
+        route.fulfill({
+            contentType: 'text/javascript',
+            body: `window.started = window.stopped = 0;
+                export default { createWorker: async () => ({
+                    setParameters() {},
+                    recognize() { window.started++; return new Promise(() => {}); },
+                    terminate() { window.stopped++; }
+                }) };`,
+        })
+    );
+    await page.clock.install();
+    await page.reload();
+    const drawing = '100 600 m 350 600 l S';
+    const buffer = pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R >>',
+        '<< /Length ' + drawing.length + ' >>\nstream\n' + drawing + '\nendstream',
+    ]);
+    const upload = () => page.setInputFiles('#pdfFile', { name: 'scan.pdf', mimeType: 'application/pdf', buffer });
+    await upload();
+    await page.waitForFunction(() => window.started === 1);
+    await page.click('#pdfCancel');
+    await page.waitForFunction(() => window.stopped === 1);
+    await upload();
+    await page.waitForFunction(() => window.started === 2);
+    await page.clock.fastForward(60_001);
+    await page.waitForFunction(() => window.stopped === 2 && !document.querySelector('#pdfApply').disabled);
+    assert.ok((await page.innerText('#pdfStatus')).includes(labels['eform.visual.pdf.unread']));
+    await page.click('#pdfCancel');
+}
+
 async function run() {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     try {
@@ -415,6 +449,7 @@ async function run() {
         assert.equal(updates[2].baseFormName, undefined);
         await page.reload();
         await checkReviewCases(page, () => saved.formHtml);
+        await checkStalledOcr(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         console.log('Import, detection, OCR, undo, serialization and reopen passed.');

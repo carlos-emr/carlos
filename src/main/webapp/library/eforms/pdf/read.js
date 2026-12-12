@@ -14,10 +14,11 @@ async function readScan(canvas, signal) {
         workerBlobURL: false,
         cacheMethod: 'none',
     });
-    // Cancellation should release the OCR worker even during recognition.
-    let stop;
+    // A stalled recognition must still release its worker and allow manual review.
+    let stop, timer;
     const cancelled = new Promise((_, reject) => {
         stop = () => reject(signal.reason);
+        timer = setTimeout(() => reject(new DOMException('OCR timed out', 'TimeoutError')), 60_000);
     });
     signal.addEventListener('abort', stop, { once: true });
     try {
@@ -38,6 +39,7 @@ async function readScan(canvas, signal) {
         }
         return words;
     } finally {
+        clearTimeout(timer);
         signal.removeEventListener('abort', stop);
         await worker.terminate();
     }
