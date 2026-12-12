@@ -64,7 +64,7 @@ class FlywayRunnerSelfTestUnitTest {
     private static final List<String> WAR_LIBRARIES = List.of("flyway-core", "flyway-mysql", "mariadb-java-client");
     private static final String PINNED_CONNECTOR = "mariadb-java-client-3.5.11.jar";
     private static final Pattern COMPATIBILITY_CLASS = Pattern.compile(
-            "(MariaDbJdbcCompatibility|MariaDbCompatibilityDriver|MariaDbPreferredTlsPlugin)([$][^/]+)?[.]class");
+            "(MariaDbJdbcCompatibility|MariaDbCompatibilityDriver|MariaDbPreferredTlsPlugin|TemporalSessionValidator)([$][^/]+)?[.]class");
     private static final String TLS_SERVICE = "META-INF/services/org.mariadb.jdbc.plugin.TlsSocketPlugin";
 
     @TempDir
@@ -168,6 +168,9 @@ class FlywayRunnerSelfTestUnitTest {
         }
         assertThat(copied).contains("MariaDbJdbcCompatibility.class", "MariaDbCompatibilityDriver.class",
                 "MariaDbPreferredTlsPlugin.class");
+        Path zone = Path.of("io/github/carlos_emr/carlos/temporal/ClinicZone.class");
+        Files.createDirectories(target.resolve(zone).getParent());
+        Files.copy(webInfClasses.resolve(zone), target.resolve(zone));
         Path service = webInfClasses.resolve(TLS_SERVICE);
         assertThat(service).as("the MariaDB TLS compatibility service registration").isRegularFile();
         Files.createDirectories(target.resolve(TLS_SERVICE).getParent());

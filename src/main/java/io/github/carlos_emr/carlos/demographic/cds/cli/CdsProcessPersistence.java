@@ -39,6 +39,7 @@ public final class CdsProcessPersistence {
 
     public static OscarTrackingBasicDataSource dataSource(Properties properties) {
         OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource();
+        if (io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) source.setTemporalSettings(properties);
         source.setBoundedCdsConnections(true);
         source.setDriverClassName(required(properties, "db_driver"));
         String metadata = properties.getProperty("db_default_use_information_schema");

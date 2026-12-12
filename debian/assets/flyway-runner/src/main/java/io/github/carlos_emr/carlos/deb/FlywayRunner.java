@@ -271,6 +271,9 @@ public final class FlywayRunner {
                 "V1.0.1__bc_schema.sql", "V1.0.2__bc_data.sql");
 
         @Override public boolean supports(Event event, Context context) {
+            if (event == Event.BEFORE_EACH_MIGRATE && System.getenv("CARLOS_TEMPORAL_REHEARSAL") != null) {
+                return true;
+            }
             return event == Event.BEFORE_EACH_MIGRATE_STATEMENT && context.getMigrationInfo() != null
                     && GENESIS_SCRIPTS.contains(context.getMigrationInfo().getScript())
                     && replacementFor(context.getStatement().getSql()) != null;
@@ -291,6 +294,22 @@ public final class FlywayRunner {
         }
 
         @Override public void handle(Event event, Context context) {
+            if (event == Event.BEFORE_EACH_MIGRATE) {
+                try {
+                    String expected = System.getenv("CARLOS_TEMPORAL_REHEARSAL");
+                    if (expected == null || !expected.matches("temporal_rehearsal_[a-z0-9_]{1,44}")
+                            || !expected.equals(context.getConnection().getCatalog())) {
+                        throw new SQLException("Wrong rehearsal database");
+                    }
+                    var zone = new io.github.carlos_emr.carlos.temporal.ClinicZone(
+                            java.time.ZoneId.of(System.getenv("CARLOS_TEMPORAL_ZONE")));
+                    io.github.carlos_emr.carlos.utility.TemporalSessionValidator.verifyClinical(
+                            context.getConnection(), zone);
+                } catch (SQLException | RuntimeException failure) {
+                    throw new FlywayException("Temporal rehearsal migration session mismatch");
+                }
+                return;
+            }
             final String replacement = replacementFor(context.getStatement().getSql());
             try (var statement = context.getConnection().createStatement()) {
                 statement.execute(replacement);

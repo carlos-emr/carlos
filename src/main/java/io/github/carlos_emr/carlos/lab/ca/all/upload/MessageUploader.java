@@ -46,6 +46,8 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.*;
 import java.util.Base64;
+import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -98,6 +100,49 @@ public final class MessageUploader {
     }
 
     public static String routeReport(LoggedInInfo loggedInInfo, String serviceName, MessageHandler h, String hl7Body, int fileId, RouteReportResults results, String type) throws Exception {
+        return routeReport(loggedInInfo, serviceName, h, hl7Body, fileId, results, type, null);
+    }
+
+    public record EpsilonUpload(String audit, List<Integer> labIds) {
+        public EpsilonUpload { labIds = List.copyOf(labIds); }
+        @Override public String toString() { return "EpsilonUpload[protected]"; }
+    }
+
+    private record Capture(EpsilonEnvelope file, EpsilonEnvelope.Fragment fragment) {}
+
+    /** Only the owned, all-or-nothing upload transaction may route the rehearsal. */
+    public static EpsilonUpload routeEpsilon(LoggedInInfo info, String service, EpsilonEnvelope file, int fileId)
+            throws Exception {
+        LabMeasurementFilingQueueDao queue = SpringUtils.getBean(LabMeasurementFilingQueueDao.class);
+        queue.rehearsal(dao -> { dao.claim(file, fileId); return null; });
+        var audit = new StringBuilder();
+        var ids = new ArrayList<Integer>();
+        for (var fragment : file.fragments()) {
+            var report = fragment.reportClock().interpret(TemporalRehearsal.configured().sender());
+            if (fragment.restricted() || report.sourceDate().flatMap(date -> date.exactDate()).isEmpty()) {
+                throw new IllegalStateException("EPSILON report requires intake review");
+            }
+            var handler = Factory.getHandler("EPSILON", fragment.body());
+            if (!(handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler)
+                    || !"EPSILON".equals(handler.getMsgType())) {
+                throw new IllegalStateException("Unexpected EPSILON parser");
+            }
+            var result = new RouteReportResults();
+            String line = routeReport(info, service, handler, fragment.body(), fileId, result,
+                    "EPSILON", new Capture(file, fragment));
+            if (result.segmentId <= 0) throw new IllegalStateException("Missing stored report");
+            ids.add(result.segmentId);
+            audit.append(line).append('\n');
+        }
+        return new EpsilonUpload(audit.toString(), ids);
+    }
+
+    private static String routeReport(LoggedInInfo loggedInInfo, String serviceName, MessageHandler h,
+            String hl7Body, int fileId, RouteReportResults results, String type, Capture capture) throws Exception {
+        if (capture == null && TemporalRehearsal.enabled() && ("EPSILON".equalsIgnoreCase(type)
+                || h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler)) {
+            throw new IllegalStateException("EPSILON rehearsal requires the complete envelope");
+        }
 
         String retVal = "";
 
@@ -230,7 +275,7 @@ public final class MessageUploader {
 
         String demProviderNo = null;
 
-        demProviderNo = patientRouteReport(loggedInInfo, type, insertID, lastName, firstName, sex, dob, hin);
+        demProviderNo = patientRouteReport(loggedInInfo, type, insertID, lastName, firstName, sex, dob, hin, capture);
 
         Integer limit = null;
         boolean orderByLength = false;
@@ -431,7 +476,7 @@ public final class MessageUploader {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String patientRouteReport(LoggedInInfo loggedInInfo, String labType, int labId, String lastName, String firstName, String sex, String dob, String hin) throws SQLException {
+    private static String patientRouteReport(LoggedInInfo loggedInInfo, String labType, int labId, String lastName, String firstName, String sex, String dob, String hin, Capture capture) throws SQLException {
         PatientLabRoutingResult result = null;
 
         List<LabRoutingLookupDao.Patient> matches = SpringUtils.getBean(LabRoutingLookupDao.class)
@@ -480,7 +525,15 @@ public final class MessageUploader {
             patientLabRouting.setCreated(new Date());
 
             patientLabRoutingDao.persist(patientLabRouting);
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(labId), demographicNo);
+        }
+        if (capture != null) {
+            SpringUtils.getBean(LabMeasurementFilingQueueDao.class).rehearsal(dao -> {
+                dao.capture(dao.source(labId), capture.file(), capture.fragment());
+                return null;
+            });
+        }
+        if (result != null) {
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(labId), java.util.Objects.toString(result.getDemographicNo(), "0"));
         }
 
         return (result != null) ? result.getProviderNo() : "0";

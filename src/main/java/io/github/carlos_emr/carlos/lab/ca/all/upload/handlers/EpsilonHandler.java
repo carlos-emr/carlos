@@ -40,32 +40,22 @@ public class EpsilonHandler implements MessageHandler {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    /*
-    @SuppressWarnings("unchecked")
-    public String parse(String fileName, int fileId) {
-
-        Utilities u = new Utilities();
-        MessageUploader uploader = new MessageUploader();
-        int i = 0;
-        try {
-            ArrayList messages = u.separateMessages(fileName);
-            for (i = 0; i < messages.size(); i++) {
-
-                String msg = (String) messages.get(i);
-                uploader.routeReport("Epsilon", msg, fileId);
-
-            }
-        } catch (Exception e) {
-            uploader.clean(fileId);
-            logger.error("Could not upload message: ", e);
-            return null;
-        }
-        return ("success");
-
-    }
-    */
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        if (io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) {
+            try {
+                var file = io.github.carlos_emr.carlos.utility.PathValidationUtils
+                        .validateExistingDocumentPath(fileName).toPath();
+                try (var input = java.nio.file.Files.newInputStream(file)) {
+                    var envelope = io.github.carlos_emr.carlos.temporal.EpsilonEnvelope.read(
+                            input, java.nio.file.Files.size(file));
+                    return MessageUploader.routeEpsilon(loggedInInfo, serviceName, envelope, fileId).audit();
+                }
+            } catch (Exception failure) {
+                // Unwind the enclosing checksum transaction. Never return a partial audit.
+                throw new IllegalStateException("EPSILON rehearsal upload rejected");
+            }
+        }
         int i = 0;
         try {
 

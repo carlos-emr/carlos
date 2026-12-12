@@ -45,8 +45,9 @@ fi
 # Older carlos-ctl installations still pass jdbc:mysql URLs and Connector/J
 # option names. Use the WAR's exact compatibility translation, including its
 # TLS policy, instead of independently guessing at those settings here.
-for name in MariaDbJdbcCompatibility MariaDbCompatibilityDriver MariaDbPreferredTlsPlugin; do
-    compat="io/github/carlos_emr/carlos/utility/$name"
+for name in utility/MariaDbJdbcCompatibility utility/MariaDbCompatibilityDriver utility/MariaDbPreferredTlsPlugin \
+            utility/TemporalSessionValidator temporal/ClinicZone; do
+    compat="io/github/carlos_emr/carlos/$name"
     "$javahome/bin/jar" --list --file "$war" \
         | awk -v prefix="WEB-INF/classes/$compat" \
             'index($0, prefix) == 1 && substr($0, length(prefix) + 1) ~ /^([$][^/]+)?[.]class$/ { print }' \

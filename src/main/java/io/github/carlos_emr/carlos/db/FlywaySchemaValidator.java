@@ -189,6 +189,15 @@ public class FlywaySchemaValidator implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() {
+        if (io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) {
+            // The rehearsal copy must already be migrated and provisioned offline.
+            // The application and CDS pools check every lease, including this one.
+            try (var connection = dataSource.getConnection()) {
+                io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().requireDatabase(connection);
+            } catch (java.sql.SQLException failure) {
+                throw new IllegalStateException("Temporal rehearsal startup check failed", failure);
+            }
+        }
         if (MODE_OFF.equals(mode)) {
             logger.info("Flyway boot gate disabled (carlos.flyway.onBoot=off); schema managed out of band");
             return;

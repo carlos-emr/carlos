@@ -30,6 +30,8 @@ import java.util.List;
  * @param accession the report's accession number used to lock the rows of its chain, when supplied and non-blank
  * @param fillerOrderNumber the report's filler order number, which locks a glucose tolerance
  *                          series filed under several accession numbers; may be blank
+ * @param temporalAttempt null for the ordinary path, zero before an EPSILON rehearsal enqueue,
+ *                        otherwise the exact committed attempt that may spend the pending entry
  * @param measurements the viewable results, as they will be filed
  */
 public record LabMeasurementFilingDto(
@@ -39,7 +41,20 @@ public record LabMeasurementFilingDto(
         boolean ontario,
         String accession,
         String fillerOrderNumber,
-        List<FiledMeasurementDto> measurements) {
+        List<FiledMeasurementDto> measurements,
+        Long temporalAttempt) {
+
+    public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, boolean ontario,
+                                  String accession, String fillerOrderNumber, List<FiledMeasurementDto> measurements) {
+        this(labNo, patient, revisionOrdered, ontario, accession, fillerOrderNumber, measurements, null);
+    }
+
+    LabMeasurementFilingDto withAttempt(long attempt) {
+        return new LabMeasurementFilingDto(labNo, patient, revisionOrdered, ontario, accession,
+                fillerOrderNumber, measurements, attempt);
+    }
+
+    int routedPatient() { return patient == null ? 0 : patient; }
 
     public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, String accession,
                                   String fillerOrderNumber, List<FiledMeasurementDto> measurements) {

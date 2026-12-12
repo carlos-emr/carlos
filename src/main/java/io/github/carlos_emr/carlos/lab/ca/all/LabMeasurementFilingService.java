@@ -16,6 +16,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -117,6 +118,7 @@ public class LabMeasurementFilingService {
         /** The report is gone (its upload was cleaned up before this ran): nothing was written. */
         LAB_REMOVED,
         /** This pending filing has already been processed or its patient match has changed. */
+        HELD,
         NO_PENDING_FILING
     }
 
@@ -240,17 +242,20 @@ public class LabMeasurementFilingService {
             file(dto);
             return;
         }
-        filingQueue.enqueue(Integer.parseInt(dto.labNo()), dto.patient());
+        int lab = Integer.parseInt(dto.labNo());
+        filingQueue.enqueue(lab, dto.patient());
+        LabMeasurementFilingDto submitted = dto.temporalAttempt() == null ? dto
+                : dto.withAttempt(filingQueue.rehearsal(dao -> dao.enqueue(lab, dto.routedPatient())));
         for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof CommittedFiling filing) {
-                filing.callbacks.add(() -> filedAfterCommit(dto));
+                filing.callbacks.add(() -> filedAfterCommit(submitted));
                 return;
             }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                filedAfterCommit(dto);
+                filedAfterCommit(submitted);
             }
         });
     }
@@ -259,6 +264,9 @@ public class LabMeasurementFilingService {
     void filedAfterCommit(LabMeasurementFilingDto dto) {
         try {
             Result result = attempts(dto, TransactionDefinition.PROPAGATION_REQUIRES_NEW, true);
+            if (result == Result.HELD) {
+                logger.warn("EPSILON rehearsal held a complete measurement set for review");
+            }
             if (result == Result.LAB_REMOVED) {
                 logger.info("Lab {} was removed before its measurements were filed; nothing was filed",
                         () -> LogSafe.sanitize(dto.labNo()));
@@ -267,7 +275,7 @@ public class LabMeasurementFilingService {
             if (failure instanceof VirtualMachineError error) {
                 throw error;
             }
-            deferFailedFiling(dto.labNo(), dto.patient(), failure);
+            deferFailedFiling(dto.labNo(), dto.patient(), dto.temporalAttempt(), failure);
         }
     }
 
@@ -282,18 +290,32 @@ public class LabMeasurementFilingService {
         for (var filing : pending) {
             if (Thread.currentThread().isInterrupted()) return;
             String lab = filing.getId().toString();
+            Long revision = null;
             try {
                 String patient = java.util.Objects.toString(filing.getPatient(), "0");
-                filedAfterCommit(Hl7textResultsData.readMeasurementFiling(lab, patient));
+                if (TemporalRehearsal.enabled()) {
+                    var tx = new TransactionTemplate(transactions);
+                    tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                    revision = tx.execute(status -> filingQueue.rehearsal(dao -> dao.tracked(filing.getId())
+                            ? dao.pending(filing.getId(), Integer.parseInt(patient)) : null));
+                    if (revision != null && revision == 0) {
+                        throw new IllegalStateException("Missing current EPSILON filing revision");
+                    }
+                }
+                var dto = Hl7textResultsData.readMeasurementFiling(lab, patient);
+                if ((dto.temporalAttempt() == null) != (revision == null)) {
+                    throw new IllegalStateException("Filing source changed");
+                }
+                filedAfterCommit(revision == null ? dto : dto.withAttempt(revision));
             } catch (RuntimeException unreadable) {
-                deferFailedFiling(lab, filing.getPatient(), unreadable);
+                deferFailedFiling(lab, filing.getPatient(), revision, unreadable);
             }
             recoveryCursor = filing.getId();
         }
         if (pending.size() < RECOVERY_BATCH_SIZE || recoveryCursor >= recoverySweepEnd) recoveryCursor = 0;
     }
 
-    private void deferFailedFiling(String lab, Integer patient, Throwable failure) {
+    private void deferFailedFiling(String lab, Integer patient, Long revision, Throwable failure) {
         var transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -301,7 +323,17 @@ public class LabMeasurementFilingService {
         try {
             boolean firstFailure = Boolean.TRUE.equals(transaction.execute(status -> {
                 int report = Integer.parseInt(lab);
-                if (filingQueue.discardIfReportInfoMissing(report, patient)) return false;
+                if (TemporalRehearsal.enabled() && filingQueue.rehearsal(dao -> {
+                    if (!dao.tracked(report)) return revision != null;
+                    if (revision == null || revision == 0) {
+                        throw new IllegalStateException("Cannot defer unversioned EPSILON work");
+                    }
+                    return dao.pending(report, patient == null ? 0 : patient) != revision;
+                })) return false;
+                if (filingQueue.discardIfReportInfoMissing(report, patient)) {
+                    if (revision != null) finish(revision, Result.LAB_REMOVED);
+                    return false;
+                }
                 var now = java.time.Instant.now();
                 return filingQueue.deferAfterFailure(report, patient, now, now.plus(RECOVERY_RETRY_DELAY));
             }));
@@ -408,20 +440,30 @@ public class LabMeasurementFilingService {
         locks.lockByAccession(dto.accession()).forEach(row -> routingVersions.add(row.getLabNumber()));
         locks.lockByFillerOrderNumber(dto.fillerOrderNumber()).forEach(row -> routingVersions.add(row.getLabNumber()));
         Hl7TextInfo own = locks.lockByLabNumber(report);
-        if (own == null) {
-            if (pending) filingQueue.complete(report, dto.patient());
-            return Result.LAB_REMOVED;
+        if (own != null) {
+            // Take routing locks in numeric order before opening a read snapshot.
+            routingVersions.add(report);
+            routingVersions.forEach(routingLocks::lockRoutingReport);
         }
-        // The accession and filler-order rows cover the chain before a snapshot is opened.
-        // Matchers take routing locks in this same numeric order.
-        routingVersions.add(report);
-        routingVersions.forEach(routingLocks::lockRoutingReport);
+        Long revision = dto.temporalAttempt();
+        if (TemporalRehearsal.enabled() && filingQueue.rehearsal(dao -> dao.tracked(report)) != (revision != null)) {
+            throw new IllegalStateException("Missing or changed EPSILON filing source");
+        }
+        if (revision != null) {
+            if (pending) {
+                long currentRevision = filingQueue.rehearsal(dao -> dao.pending(report, dto.routedPatient()));
+                if (currentRevision == 0 || currentRevision != revision) return Result.NO_PENDING_FILING;
+            } else {
+                revision = filingQueue.rehearsal(dao -> dao.immediate(report, dto.routedPatient()));
+            }
+        }
         if (pending && !filingQueue.complete(report, dto.patient())) {
             return Result.NO_PENDING_FILING;
         }
+        if (own == null) return finish(revision, Result.LAB_REMOVED);
         var reportRoutings = patientRoutings.findByLabNoAndLabTypeForUpdate(report, PatientLabRoutingDao.HL7);
         if (!matchesPatient(reportRoutings, dto.patient())) {
-            return Result.PATIENT_CHANGED;
+            return finish(revision, Result.PATIENT_CHANGED);
         }
 
         // Reused accessions can span patients. Select this chart's reports before ranking revisions.
@@ -435,6 +477,16 @@ public class LabMeasurementFilingService {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
         String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()).trim();
+        if (revision != null) {
+            if (!labNo.equals(current)) return finish(revision, Result.NOT_CURRENT);
+            return fileEpsilon(dto, report, revision, new LinkedHashSet<>(Arrays.asList(patientChain)));
+        }
+        if (TemporalRehearsal.enabled() && filingQueue.rehearsal(dao -> {
+            for (String version : patientChain) {
+                if (dao.tracked(reportNumber(version))) return true;
+            }
+            return false;
+        })) throw new IllegalStateException("Mixed EPSILON and legacy version chain");
         if (!labNo.equals(current)) {
             if (!dto.ontario() || dto.patient() == null || hasReadings(current, dto.patient())) {
                 return Result.NOT_CURRENT;
@@ -465,6 +517,47 @@ public class LabMeasurementFilingService {
     }
 
     /** The numeric id of a lab number from an Ontario version chain; a non-numeric one is a data fault. */
+    private Result finish(Long revision, Result result) {
+        if (revision != null) {
+            filingQueue.rehearsal(dao -> {
+                dao.finish(revision, result.name());
+                return null;
+            });
+        }
+        return result;
+    }
+
+    private Result fileEpsilon(LabMeasurementFilingDto dto, int report, long revision, Set<String> versions) {
+        var evidence = filingQueue.rehearsal(dao -> dao.verify(dao.source(report)));
+        var projected = EpsilonFilingProjection.project(dto, evidence, TemporalRehearsal.configured().clinic().zone());
+        if (projected.isEmpty()) return finish(revision, Result.HELD);
+        for (String version : versions) {
+            int prior = reportNumber(version);
+            if (prior != report && !filingQueue.rehearsal(dao -> {
+                if (!dao.tracked(prior)) return false;
+                var source = dao.source(prior);
+                return source.patient() == dto.routedPatient()
+                        && "CANDIDATE".equals(dao.verify(source).disposition());
+            })) return finish(revision, Result.HELD);
+            for (Measurement old : measurementDao.findByValue("lab_no", version)) {
+                if (!dto.patient().equals(old.getDemographicId())
+                        || !filingQueue.rehearsal(dao -> dao.linked(old.getId(), prior, dto.patient()))) {
+                    return finish(revision, Result.HELD);
+                }
+            }
+        }
+        archive(dto.labNo(), dto.patient(), versions, true);
+        var ids = store(projected);
+        filingQueue.rehearsal(dao -> {
+            for (int i = 0; i < ids.size(); i++) {
+                var clock = evidence.group().results().get(i).clock();
+                dao.link(revision, report, dto.patient(), ids.get(i), clock.order(), clock.observation(), 1);
+            }
+            return null;
+        });
+        return finish(revision, Result.FILED);
+    }
+
     private static int reportNumber(String labNo) {
         try {
             return Integer.parseInt(labNo);
@@ -502,6 +595,10 @@ public class LabMeasurementFilingService {
      * accession can put another patient's report in it.
      */
     private void archive(String labNo, Integer patient, Set<String> versions) {
+        archive(labNo, patient, versions, false);
+    }
+
+    private void archive(String labNo, Integer patient, Set<String> versions, boolean linked) {
         List<MeasurementsDeleted> deleted = new ArrayList<>();
         List<Measurement> removed = new ArrayList<>();
         for (String version : versions) {
@@ -518,10 +615,15 @@ public class LabMeasurementFilingService {
             }
         }
         measurementsDeletedDao.batchPersistAtomically(deleted);
+        if (linked) filingQueue.rehearsal(dao -> {
+            for (var row : deleted) dao.archive(row.getOriginalId(), row.getDemographicNo(), row.getId());
+            return null;
+        });
         measurementDao.batchRemoveAtomically(removed);
     }
 
-    private void store(List<FiledMeasurementDto> results) {
+    private List<Integer> store(List<FiledMeasurementDto> results) {
+        List<Integer> ids = new ArrayList<>(results.size());
         List<MeasurementsExt> extensions = new ArrayList<>();
         for (FiledMeasurementDto result : results) {
             // Fresh transient entity per attempt: a rolled-back attempt's persist() may have already
@@ -529,6 +631,7 @@ public class LabMeasurementFilingService {
             Measurement measurement = result.newTransientMeasurement();
             measurementDao.persist(measurement);
             int measurementId = measurement.getId();
+            ids.add(measurementId);
             for (Map.Entry<String, String> extension : result.extensions().entrySet()) {
                 MeasurementsExt me = new MeasurementsExt();
                 me.setMeasurementId(measurementId);
@@ -539,5 +642,6 @@ public class LabMeasurementFilingService {
         }
         // Every extension in one list, the "blocked" one included: a failure rolls back them all.
         measurementsExtDao.batchPersistAtomically(extensions, 50);
+        return ids;
     }
 }

@@ -46,7 +46,7 @@ public final class TemporalSessionValidator {
      * Opt-in preflight for a restricted pilot connection, including every reborrow.
      * Compare the independently approved site and revision with the connected database.
      * Call inside the borrower's try-with-resources block, before doing pilot work.
-     * The pilot configuration table is currently provisioned only by isolated tests.
+     * Only offline setup on a rehearsal copy can provision the site record.
      *
      * @param connection caller-owned clinical connection, left open
      * @param clinic approved clinic zone, independent of the restore host

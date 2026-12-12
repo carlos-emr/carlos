@@ -103,7 +103,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
 
     /** Uses the configured driver/credentials directly, never an abandoned-reclaimable pool lease. */
     public Connection openUnpooledCdsMaintenanceConnection() throws SQLException {
-        return controlledConnectionFactory().createConnection();
+        return verified(controlledConnectionFactory().createConnection());
     }
 
     /**
@@ -113,7 +113,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
     public io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.OrdinaryAdmissionLease acquireOrdinaryAdmissionLease() throws SQLException {
         if (isClosed()) throw new SQLException("Data source closed", "08003");
         return io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.ordinaryLease(
-                controlledConnectionFactory().createConnection(), cdsAdmissionState.get());
+                verified(controlledConnectionFactory().createConnection()), cdsAdmissionState.get());
     }
 
     private Connection cdsAdmission(Connection connection) {
@@ -122,6 +122,30 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
         return cdsMetadataGuardReady
                 ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrapMetadataOnly(connection)
                 : connection;
+    }
+
+    private Properties temporalSettings;
+
+    /** The standalone CDS context uses its own incoming properties. */
+    public void setTemporalSettings(Properties settings) {
+        temporalSettings = settings;
+    }
+
+    private Connection verified(Connection connection) throws SQLException {
+        if (!io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) return connection;
+        try {
+            Properties settings = temporalSettings == null
+                    ? io.github.carlos_emr.CarlosProperties.getInstance() : temporalSettings;
+            io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().verify(connection, settings, false);
+            return connection;
+        } catch (SQLException | RuntimeException | Error failure) {
+            try {
+                connection.close();
+            } catch (SQLException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
     }
 
     private String configuredUrl;
@@ -307,7 +331,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
 
     public Connection getConnection() throws SQLException {
         try {
-            return trackConnection(cdsAdmission(super.getConnection()));
+            return trackConnection(cdsAdmission(verified(super.getConnection())));
         } catch (RuntimeException e) {
             logger.error("Error:", e);
             logDebugMapToError();
@@ -317,7 +341,7 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
 
     public Connection getConnection(String username, String password) throws SQLException {
         try {
-            return trackConnection(cdsAdmission(super.getConnection(username, password)));
+            return trackConnection(cdsAdmission(verified(super.getConnection(username, password))));
         } catch (RuntimeException e) {
             logger.error("Error:", e);
             logDebugMapToError();

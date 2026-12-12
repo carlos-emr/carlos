@@ -28,6 +28,10 @@ fi
 
 CARLOS_JAVA_XMS="${CARLOS_JAVA_XMS:-2g}"
 CARLOS_JAVA_XMX="${CARLOS_JAVA_XMX:-2g}"
+# Retain the operator value before the ordinary launcher supplies a default.
+if [ -n "${CARLOS_TEMPORAL_REHEARSAL+x}" ]; then
+    export CARLOS_TEMPORAL_ORIGINAL_TZ="${CARLOS_TZ-}"
+fi
 CARLOS_TZ="${CARLOS_TZ:-America/Toronto}"
 CARLOS_DB_HOST="${CARLOS_DB_HOST:-127.0.0.1}"
 CARLOS_DB_PORT="${CARLOS_DB_PORT:-3306}"

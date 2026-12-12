@@ -169,6 +169,14 @@ public class Hl7textResultsData {
         // The chain check ("absent from its chain", "not the current version"), the archive of the
         // replaced versions' values and the filing itself run in LabMeasurementFilingService, under
         // the chain's row locks (#6391), after the upload that called this has committed.
+        boolean rehearsal = false;
+        if (io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) {
+            var source = currentMessageDao().find(Integer.parseInt(labNo));
+            rehearsal = source != null && "EPSILON".equals(source.getType());
+            if (rehearsal && !(h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler)) {
+                throw new IllegalStateException("Unexpected EPSILON replay parser");
+            }
+        }
         return new LabMeasurementFilingDto(
                 labNo,
                 patientNumber(demographicNo),
@@ -176,7 +184,7 @@ public class Hl7textResultsData {
                 "ExcellerisON".equals(h.getMsgType()),
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographicNo));
+                buildFiledMeasurements(h, labNo, demographicNo), rehearsal ? 0L : null);
     }
 
     /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */
@@ -437,8 +445,12 @@ public class Hl7textResultsData {
                     /*
                      * This should be the OBR date - not the date the lab or measurement was received.
                      */
-                    Date observed = parseObservationDate(observationDate);
-                    if (observed == null) {
+                    // The rehearsal derives the clock from authenticated OBX-14 under the
+                    // filing locks. A formatted date cannot supply missing seconds or offsets.
+                    boolean pendingClock = io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()
+                            && h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler;
+                    Date observed = pendingClock ? null : parseObservationDate(observationDate);
+                    if (!pendingClock && observed == null) {
                         logger.warn("Unparseable HL7 observation time for lab " + LogSafe.sanitize(lab_no)
                                 + "; filing the measurement as observed now");
                         observed = new Date();

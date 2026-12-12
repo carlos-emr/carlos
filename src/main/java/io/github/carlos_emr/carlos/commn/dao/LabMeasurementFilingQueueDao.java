@@ -24,6 +24,20 @@ public class LabMeasurementFilingQueueDao extends AbstractDaoImpl<PendingLabMeas
         super(PendingLabMeasurementFiling.class);
     }
 
+    @FunctionalInterface
+    public interface RehearsalWork<T> {
+        T execute(io.github.carlos_emr.carlos.temporal.TemporalPilotDao dao) throws java.sql.SQLException;
+    }
+
+    /** Run evidence writes on the very same physical transaction as the upload or filing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public <T> T rehearsal(RehearsalWork<T> work) {
+        entityManager.flush();
+        return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection ->
+                work.execute(new io.github.carlos_emr.carlos.temporal.TemporalPilotDao(connection,
+                        io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured())));
+    }
+
     @NativeSql({"labMeasurementFilingQueue"})
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(int labNo, Integer patient) {

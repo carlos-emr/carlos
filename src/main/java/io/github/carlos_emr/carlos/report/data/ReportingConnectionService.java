@@ -199,6 +199,9 @@ public class ReportingConnectionService {
         int timeoutMillis = deadlineNanos == null ? 0 : remainingMillis(deadlineNanos);
         Connection connection = connect(settings, timeoutMillis);
         try {
+            if (io.github.carlos_emr.carlos.temporal.TemporalRehearsal.enabled()) {
+                io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().verify(connection, properties, true);
+            }
             if (deadlineNanos == null) {
                 verifyGrants(connection, settings, grantList);
             } else {
