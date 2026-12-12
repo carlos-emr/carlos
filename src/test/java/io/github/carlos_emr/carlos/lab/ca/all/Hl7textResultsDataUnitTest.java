@@ -1204,7 +1204,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "second delivery {0}")
-    @CsvSource({"absent, Missing", "from another lab, Incomplete", "without a message, Incomplete"})
+    @CsvSource({"absent, Missing", "from another lab, Inconsistent", "without a message, Inconsistent"})
     void shouldRefuseTheOntarioHistory_whenADeliveryCannotBeCompared(String second, String refusal) {
         var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         var reports = new java.util.ArrayList<>(List.of(delivery(101, "ExcellerisON", encoded("OBX|1"))));
@@ -1214,14 +1214,14 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "102"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage(refusal + " Ontario report in version history");
+                .hasMessage(refusal + " report in version history");
     }
 
     @Test
     void shouldRefuseTheOntarioHistory_whenALabNumberIsMalformed() {
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "x"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Malformed lab number in Ontario version history")
+                .hasMessage("Malformed lab number in version history")
                 .hasCauseInstanceOf(NumberFormatException.class);
     }
 
@@ -1230,7 +1230,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // A bare "MSH" and a header too short to hold MSH-7 and MSH-10 are compared as written; an empty line is not.
         String shortHeader = "MSH|^~\\&|SYNTHETIC";
 
-        assertThat(Hl7textResultsData.ontarioReportIdentity(encoded("MSH\r\r" + shortHeader + "\rOBX|1")))
+        assertThat(Hl7textResultsData.storedReportIdentity(encoded("MSH\r\r" + shortHeader + "\rOBX|1")))
                 .isEqualTo("MSH\r" + shortHeader + "\rOBX|1\r");
     }
 
