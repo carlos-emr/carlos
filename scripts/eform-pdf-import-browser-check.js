@@ -69,7 +69,13 @@ function pdf(objects) {
     );
 }
 
-async function checkReviewCases(page, getSaved) {
+async function reopenSavedForm(page) {
+    await page.evaluate(() => loadEformById(42));
+    await page.waitForFunction(() => !eformLoadPending);
+    assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
+}
+
+async function checkReviewCases(page) {
     const upload = (objects) =>
         page.setInputFiles('#pdfFile', {
             name: 'test.pdf',
@@ -188,7 +194,7 @@ async function checkReviewCases(page, getSaved) {
         eformName = 'Radio';
         saveToOscarEforms(false);
     });
-    assert.equal(await page.evaluate((html) => loadEformData(html), getSaved()), true);
+    await reopenSavedForm(page);
     const imported = await page.locator('#inputForm .TextBox').evaluateAll((els) =>
         els.map((el) => [el.getAttribute('oscarDB') || '', el.classList.contains('hasDatepicker')])
     );
@@ -404,9 +410,7 @@ async function run() {
         assert.equal(Object.keys(saved.pdfPages).length, 3);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
         assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
-        await page.evaluate(() => loadEformById(42));
-        await page.waitForFunction(() => !eformLoadPending);
-        assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');
+        await reopenSavedForm(page);
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
         assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
         await page.evaluate(() => dragAndDropEnable(true));
@@ -452,7 +456,7 @@ async function run() {
             await page.evaluate((html) => eformFingerprint(html), updates[1].formHtml)
         );
         await page.reload();
-        await checkReviewCases(page, () => saved.formHtml);
+        await checkReviewCases(page);
         await checkStalledOcr(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
