@@ -9,6 +9,14 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import java.util.Properties;
+import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -145,5 +153,41 @@ class MobileClinicalUnitTest {
         var standard = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
         assertThrows(IllegalArgumentException.class,
                 () -> standard.getProviderHistory(1, "1", 1, null, null, 0, 251));
+    }
+
+    @Test
+    void shouldWithholdResponse_whenAuditOrAScopeIsMissing() {
+        var props = new Properties();
+        props.setProperty("mobile.facilityMapping", "program");
+        props.setProperty("mobile.statuses", "H:arrived");
+        var schedule = org.mockito.Mockito.mock(ScheduleManager.class);
+        var clinical = new MobileClinical(schedule, null, null, null, null, null, new MobileSettings(props));
+        var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
+        var actor = new LoggedInInfo();
+        var facility = new Facility();
+        facility.setId(7);
+        actor.setCurrentFacility(facility);
+        var login = new Security();
+        login.setId(1);
+        actor.setLoggedInSecurity(login);
+        var grant = org.mockito.Mockito.mock(OAuth2Authorization.class);
+        org.mockito.Mockito.when(grant.getId()).thenReturn("synthetic");
+        var access = new MobileGrants.Access(actor, grant, Set.of("schedule.read"));
+        assertThat(assertThrows(MobileError.class, () ->
+                clinical.read(access, config, "card", "test", Map.of(), Locale.ENGLISH)).status).isEqualTo(403);
+        var code = new AppointmentStatus();
+        code.setStatus("H");
+        code.setActive(1);
+        org.mockito.Mockito.when(schedule.getStatusCatalogue(actor, true)).thenReturn(List.of(code));
+        try (var logs = org.mockito.Mockito.mockStatic(LogAction.class)) {
+            logs.when(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.statuses", "authorized",
+                    MobileProof.digest("synthetic:statuses"), null, "login=1 facility=7"))
+                    .thenThrow(new IllegalStateException("unavailable"));
+            var failure = assertThrows(MobileError.class, () ->
+                    clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH));
+            assertThat(failure.status).isEqualTo(503);
+            assertThat(failure.code).isEqualTo("audit_unavailable");
+            assertThat(clinical.features(config, access.scopes())).isEmpty();
+        }
     }
 }

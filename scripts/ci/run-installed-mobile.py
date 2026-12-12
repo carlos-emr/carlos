@@ -130,6 +130,7 @@ def run(args):
 
     server = http.server.HTTPServer(("127.0.0.1", 9444), Receiver)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(tls / "test.pem", tls / "test.key")
     server.socket = ctx.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -243,7 +244,7 @@ def run(args):
             conn = http.client.HTTPSConnection(
                 target.hostname,
                 target.port,
-                context=ssl.create_default_context(cafile=tls / "test.pem"),
+                context=ssl.create_default_context(cafile=os.environ.get("MOBILE_TEST_CA_FILE",tls / "test.pem")),
                 timeout=60,
             )
             try:
@@ -282,7 +283,6 @@ def run(args):
                     "DPoP": proof(url, method, token),
                 },
             )
-            print("Resource", path.split("/")[1].split("?")[0], r.status, flush=True)
             assert r.status == expected and "no-store" in r.headers["cache-control"]
             if expected != 204:
                 assert r.headers["content-type"].startswith("application/json")

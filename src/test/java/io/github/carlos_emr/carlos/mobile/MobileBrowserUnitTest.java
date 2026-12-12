@@ -85,6 +85,7 @@ class MobileBrowserUnitTest {
         var device = new MobileDao.Device("key", 17, "771", 5, Long.MAX_VALUE, true);
         Security login = new Security();
         login.setId(17);
+        login.setForcePasswordReset(false);
         login.setProviderNo("771");
         Provider provider = new Provider();
         provider.setProviderNo("771");

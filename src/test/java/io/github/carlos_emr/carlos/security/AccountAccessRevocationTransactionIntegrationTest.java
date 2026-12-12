@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.mobile.MobileAdministration;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
@@ -154,6 +155,29 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         assertThat(storedLogin(deletedLogin)).isNull();
         assertThat(storedLogin(otherLogin)).isNotNull();
         assertThat(grantsRemain()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should roll back the exact login and preserve OAuth grants when mobile withdrawal fails")
+    void shouldAbortMfaResetAndDeletion_whenMobileWithdrawalFails() {
+        Integer loginId = persistLogin("txmobileuser", "FAKE-mobile-secret");
+        Integer other = persistLogin("txseconduser", "FAKE-second-secret");
+        persistGrants();
+        MobileAdministration mobile = mock(MobileAdministration.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "mobile", mobile);
+        org.mockito.Mockito.doThrow(new IllegalStateException("synthetic mobile storage failure"))
+                .when(mobile).withdrawLogin(loginId);
+        Security verified = requiresNew().execute(status -> securityDao.find(loginId));
+        assertThatThrownBy(() -> requiresNew().execute(status -> service.resetMfaAndRevoke(admin, verified, null)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(storedLogin(loginId).getMfaSecret()).isEqualTo("FAKE-mobile-secret");
+        assertThatThrownBy(() -> requiresNew().execute(status -> service.deleteLoginAndRevoke(admin, loginId, null)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(storedLogin(loginId)).isNotNull();
+        assertThat(storedLogin(other)).isNotNull();
+        assertThat(grantsRemain()).isTrue();
+        org.mockito.Mockito.verify(mobile, org.mockito.Mockito.times(2)).withdrawLogin(loginId);
+        org.mockito.Mockito.verify(mobile, org.mockito.Mockito.never()).withdrawLogin(other);
     }
 
     private TransactionTemplate requiresNew() {
