@@ -146,7 +146,7 @@ rows.
 A focused run is for development only. Under
 `node scripts/run-playwright-suite.js --strict-release`, the runner fails the
 `oauth-clinical-api` check without starting it when `OAUTH_CLINICAL_API_ONLY`
-is set to anything but `all`. A partial run cannot count as release coverage.
+selects a subset or `LAB_UPLOAD_DOCUMENT_STORE` is missing or blank. A partial run cannot count as release coverage.
 
 `EXPECT_OAUTH_MODE` is an assertion, not a server configuration mechanism.
 The script refuses a non-scoped expectation, and the OAuth consent page must
@@ -164,14 +164,17 @@ that details can be loaded.
 
 The check creates one uniquely marked synthetic demographic, two BP
 measurements (a SQL fixture and, when the measurement-write group runs, the
-API reading), one synthetic medication/prescription, two eForm templates with
+API reading), two 4,000-character ECG readings on a temporary text type, one
+synthetic medication and prescription, two eForm templates with
 the patient's saved instances, and
 one temporary OAuth client with issued tokens/nonces. When the `demographics`
 group runs, the API soft-deletes the synthetic demographic (the row stays with
 `patient_status` `DE`, which the check verifies). Final cleanup removes the
 demographic row and verifies/removes any remaining owned clinical rows, OAuth
 records, the eForm templates and instances, and (when configured) the imported lab rows, the
-lab routing lock rows the run created, and the archived file. Run it serially
+new lab routing locks that no other routing uses, and the archived file. Cleanup
+compares against the pre-upload lock keys. If the patient creation response
+was lost, it polls the run marker for up to five seconds. Run it serially
 and never against a shared or production database.
 
 ## API capability follow-up

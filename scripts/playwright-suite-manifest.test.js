@@ -931,7 +931,7 @@ test('shouldRunFullOauthClinicalApi_whenSelectorIsAllOrUnsetInStrictRelease', ()
   const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
   for (const env of [{}, { OAUTH_CLINICAL_API_ONLY: '' }, { OAUTH_CLINICAL_API_ONLY: 'all' }]) {
     const seen = [];
-    const result = runOne(oauth, { strictRelease: true, env },
+    const result = runOne(oauth, { strictRelease: true, env: { ...env, LAB_UPLOAD_DOCUMENT_STORE: '/fixture' } },
       child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } }));
     assert.equal(seen.length, 1, `the check must run for ${JSON.stringify(env)}`);
     assert.equal(result.outcome, 'PASS', `full coverage must pass for ${JSON.stringify(env)}`);
@@ -941,8 +941,21 @@ test('shouldRunFullOauthClinicalApi_whenSelectorIsAllOrUnsetInStrictRelease', ()
 test('shouldAllowFocusedOauthClinicalApiRun_whenNotStrictRelease', () => {
   const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
   const seen = [];
+  const run = child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } });
   const result = runOne(oauth, { env: { OAUTH_CLINICAL_API_ONLY: 'measurements' } },
-    child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } }));
+    (command, args, options) => {
+      assert.equal(options.env.OAUTH_CLINICAL_API_ONLY, 'measurements');
+      return run(command, args, options);
+    });
   assert.equal(seen.length, 1);
   assert.equal(result.outcome, 'PASS');
+});
+
+test('shouldRefuseIncompleteLabCoverage_whenStrictReleaseHasNoDocumentStore', () => {
+  const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
+  for (const env of [{}, { LAB_UPLOAD_DOCUMENT_STORE: ' ' }]) {
+    const result = runOne(oauth, { strictRelease: true, env }, () => assert.fail('unexpected spawn'));
+    assert.equal(result.outcome, 'FAIL');
+    assert.match(result.detail, /LAB_UPLOAD_DOCUMENT_STORE/);
+  }
 });

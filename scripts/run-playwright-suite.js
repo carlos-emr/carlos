@@ -418,13 +418,18 @@ function classifyResult(check, raw) {
  * but `full`, a strict run fails the check instead of reporting a partial run as a PASS. A focused
  * run outside strict mode is unaffected. Returns the failure detail, or null.
  */
-function strictReleaseSelectorNarrowing(check, options) {
+function strictReleaseProblem(check, options) {
   const selector = check.strictReleaseSelector;
-  if (!options.strictRelease || !selector || !selector.name) return null;
+  if (!options.strictRelease) return null;
   const env = { ...(options.env || process.env), ...check.envSet };
-  const value = env[selector.name];
-  if (value === undefined || value === '' || value === selector.full) return null;
-  return `strict release: ${selector.name}=${value} runs only part of this check; unset it or set ${selector.full}`;
+  if (selector?.name) {
+    const value = env[selector.name];
+    if (value && value !== selector.full) {
+      return `strict release: ${selector.name}=${value} runs only part of this check; unset it or set ${selector.full}`;
+    }
+  }
+  const missing = check.strictReleaseRequires?.find((name) => !env[name]?.trim());
+  return missing ? `strict release: ${missing} is required for ${check.name}` : null;
 }
 
 function runOne(check, options, run = spawnSync) {
@@ -447,7 +452,7 @@ function runOne(check, options, run = spawnSync) {
     // with an expectedFailure then reads failed-elsewhere, which fails safe.
   }
   const resultPath = resultDirectory ? path.join(resultDirectory, 'result.json') : null;
-  const narrowed = strictReleaseSelectorNarrowing(check, options);
+  const narrowed = strictReleaseProblem(check, options);
   if (narrowed) {
     if (resultDirectory) fs.rmSync(resultDirectory, { recursive: true, force: true });
     return {name: check.name, outcome: 'FAIL', durationMs: Date.now() - started, detail: narrowed};

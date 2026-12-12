@@ -21118,6 +21118,7 @@
       "envSet": {
         "EXPECT_OAUTH_MODE": "scoped"
       },
+      "strictReleaseRequires": ["LAB_UPLOAD_DOCUMENT_STORE"],
       "strictReleaseSelector": {
         "name": "OAUTH_CLINICAL_API_ONLY",
         "full": "all"

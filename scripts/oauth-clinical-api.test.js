@@ -200,3 +200,57 @@ test('removeOwnedLabFile removes only matching regular files and refuses symlink
   );
   assert.equal(fs.existsSync(symlinkTarget), true);
 });
+
+test('cleanup waits for a dispatched demographic create to commit and bounds the wait', async () => {
+  const { cleanupPatientId } = require('./oauth-clinical-api-playwright-checks');
+  let lookups = 0;
+  const state = {
+    marker: 'FAKE', providerNo: '999998',
+    sql: { value: (query, args) => {
+      assert.deepEqual(args, ['FAKE', '999998']);
+      return ++lookups === 3 ? '42' : '';
+    } },
+  };
+  const wait = async (ms) => assert.equal(ms, 500);
+  assert.equal(await cleanupPatientId(state, wait), null);
+  assert.equal(lookups, 0);
+  state.patientCreateStarted = true;
+  assert.equal(await cleanupPatientId(state, wait), '42');
+  assert.equal(lookups, 3);
+  assert.equal(await cleanupPatientId(state, wait), null);
+  assert.equal(lookups, 14);
+  assert.equal(await cleanupPatientId({ ...state, patientNo: '43' }, wait), '43');
+  assert.equal(lookups, 14);
+});
+
+test('cleanup preserves pre-existing routing locks and requires that no other routing remains', () => {
+  const { removeNewRoutingLocks } = require('./oauth-clinical-api-playwright-checks');
+  const writes = [];
+  const sql = { execute: (query, ids) => writes.push({ query, ids }) };
+  removeNewRoutingLocks(sql, ['1', '2'], new Set(['1']));
+  removeNewRoutingLocks(sql, ['1'], new Set(['1']));
+  removeNewRoutingLocks(sql, ['3'], undefined);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].ids, ['2']);
+  assert.match(writes[0].query, /NOT EXISTS \(SELECT 1 FROM providerLabRouting r/);
+});
+
+test('Rx list checks distinguish active and archived medication IDs and fail empty responses', async () => {
+  const { checkRxReads } = require('./oauth-clinical-api-playwright-checks');
+  const failures = [];
+  const ctx = {
+    patientNo: '42', recordEndpoint() {}, recordFailure: (_method, path) => failures.push(path),
+  };
+  for (const archived of [false, true]) {
+    ctx.signedRequest = async (_method, path) => {
+      const present = path.includes('archived') ? archived
+        : path.includes('current') || path.includes('longterm') ? !archived : true;
+      return { status: () => 200, json: async () => ({ drug: [{ drugId: present ? 12 : 99 }] }) };
+    };
+    await checkRxReads(ctx, '12', archived);
+    assert.deepEqual(failures, []);
+  }
+  ctx.signedRequest = async () => ({ status: () => 200, json: async () => ({ drug: [] }) });
+  await checkRxReads(ctx, '12', false);
+  assert.equal(failures.length, 4);
+});

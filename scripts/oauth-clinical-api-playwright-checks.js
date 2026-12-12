@@ -35,6 +35,8 @@
  * saved form opened in the browser, and the deleted-eForms list.
  */
 const crypto = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const { initialRoutingLocks } = require('./lab-upload-playwright-checks');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -134,6 +136,31 @@ function removeOwnedLabFile(state) {
   assert(ownedFiles().length === 0, 'The owned synthetic HL7 upload file was not removed');
 }
 
+// A lost response can precede the commit. Poll only after a create attempt with no returned ID.
+async function cleanupPatientId({ sql, patientNo, patientCreateStarted, marker, providerNo }, wait = delay) {
+  if (patientNo) return patientNo;
+  if (!patientCreateStarted) return null;
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    if (attempt) await wait(500);
+    const id = sql.value(`SELECT demographic_no FROM demographic
+      WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
+        AND provider_no=?`, [marker, providerNo]);
+    if (id) return id;
+  }
+  return null;
+}
+
+// Bare lab numbers are shared across lab types. Keep every pre-existing or still-referenced lock.
+function removeNewRoutingLocks(sql, labIds, initialLocks) {
+  if (!initialLocks) return;
+  const introduced = labIds.filter((id) => !initialLocks.has(id));
+  if (!introduced.length) return;
+  sql.execute(`DELETE FROM providerLabRoutingLock
+    WHERE lab_no IN (${introduced.map(() => '?').join(',')})
+      AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
+        WHERE r.lab_no = providerLabRoutingLock.lab_no)`, introduced);
+}
+
 async function cleanup(state) {
   const { sql, consumerKey, marker, formName, providerNo } = state;
   // A browser that fails to close must not skip the database cleanup, and its error must still
@@ -147,9 +174,7 @@ async function cleanup(state) {
   if (sql) {
     try {
       if (marker && providerNo) {
-        const patient = state.patientNo || sql.value(`SELECT demographic_no FROM demographic
-          WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
-            AND provider_no=?`, [marker, providerNo]);
+        const patient = await cleanupPatientId(state);
         if (patient) {
           const id = sqlId(patient, 'owned synthetic demographic id');
           const ownedRows = sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=?
@@ -230,19 +255,7 @@ async function cleanup(state) {
                     WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
                   labIds,
                 );
-                // providerLabRoutingLock is keyed by a bare lab_no that other lab types (documents,
-                // other HL7 sources) share and that the row's upsert never re-stamps. Remove only a
-                // lock row this run created (stamped at or after the pre-upload floor) for an owned
-                // lab that no remaining routing row of any type still uses.
-                if (state.labLockFloor) {
-                  sql.execute(
-                    `DELETE FROM providerLabRoutingLock
-                      WHERE lab_no IN (${labIdPlaceholders}) AND lastUpdateDate >= ?
-                        AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
-                          WHERE r.lab_no = providerLabRoutingLock.lab_no)`,
-                    [...labIds, state.labLockFloor],
-                  );
-                }
+                removeNewRoutingLocks(sql, labIds, state.initialLabLocks);
                 sql.execute(
                   `DELETE FROM patientLabRouting
                     WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
@@ -689,6 +702,7 @@ async function setUpRun(state) {
   const anonContext = await newContext(state.browser, config);
   const anon = anonContext.request;
   const sessionContext = await newContext(state.browser, config);
+  state.throwIfCancelled?.();
   await login(sessionContext, config, recorder, { label: 'oauth-clinical-api-login' });
 
   const authorize = createAuthorizer({
@@ -730,6 +744,7 @@ async function createPatientFixture(ctx) {
   // patient; later fixtures that identify the patient by name (the HL7 PID segment) read this
   // instead of assuming that rename ran, so a focused run (OAUTH_CLINICAL_API_ONLY=labs) matches too.
   let patientFirstName = 'FAKE-OAuth';
+  state.patientCreateStarted = true;
   const createDemographicResponse = await signedRequest('POST', '/ws/services/demographics/', fullToken, {
     firstName: patientFirstName,
     lastName: marker,
@@ -883,12 +898,20 @@ async function checkDemographics(ctx) {
     'updated field persisted on read-after-write');
 
   const limitedDemographicUpdate = await signedRequest(
-    'PUT', '/ws/services/demographics/', limitedToken, reloadedDemographic,
+    'PUT', '/ws/services/demographics/', limitedToken,
+    { ...reloadedDemographic, firstName: 'FAKE-OAuth' },
   );
   await expectInsufficientScope(limitedDemographicUpdate,
     'OAuth demographic update with a token lacking demographic.write');
   recordEndpoint('PUT', '/ws/services/demographics/', limitedDemographicUpdate,
     'missing demographic.write refused with insufficient_scope');
+  const afterRefusal = await signedRequest('GET', demographicPath, fullToken);
+  await expectStatus(afterRefusal, 200, 'OAuth demographic read after refused update');
+  const unchanged = await afterRefusal.json();
+  assert(String(unchanged.demographicNo) === patientNo && unchanged.firstName === 'FAKE-OAuth Updated',
+    'The refused demographic update changed the stored patient');
+  recordEndpoint('GET', '/ws/services/demographics/{demographicNo}', afterRefusal,
+    'refused update left the authorized name intact');
 }
 
 async function checkMeasurementRead({
@@ -1109,7 +1132,8 @@ async function checkMeasurementWrite({
     );
     try {
       const dataCells = await page.locator('tr.data td[title="data"]').allTextContents();
-      assert(dataCells.some((text) => text.trim() === freeTextReport),
+      assert(dataCells.length === 2 && [freeTextReport, freeTextCaseVariant]
+        .every((report) => dataCells.some((text) => text.trim() === report)),
         `Measurement history did not display the exact 4,000-char free-text report for the uncached type (rows=${dataCells.length}, lengths=${dataCells.map((t) => t.trim().length).join(',')})`);
       assert(await page.locator('#pw-meas-xss').count() === 0,
         'Markup inside the free-text measurement became a DOM element on DisplayHistory');
@@ -1206,9 +1230,7 @@ async function checkLabs(ctx) {
     state.labRunMarker = runMarker;
     state.labAccession = labAccession;
     state.labFilePrefix = `LabUpload.oauth-clinical-${runMarker}.xml.`;
-    // Database time before the upload: cleanup removes only providerLabRoutingLock rows created
-    // from here on (the lock key is a bare lab_no shared with other lab types' ids).
-    state.labLockFloor = sql.value('SELECT NOW()');
+    state.initialLabLocks = new Set(initialRoutingLocks(sql));
 
     const hl7Timestamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     const hl7Segments = [
@@ -1319,15 +1341,15 @@ async function checkDrugDetails({ signedRequest, fullToken, recordEndpoint, reco
   }
 }
 
-async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo }) {
+async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo }, drugId, archived) {
   const rxReadRoutes = [
-    ['/rx/drugs', 'all drugs'],
-    [`/rx/drugs/all/${patientNo}`, 'all-drugs view'],
-    [`/rx/drugs/current/${patientNo}`, 'current-drugs view'],
-    [`/rx/drugs/longterm/${patientNo}`, 'long-term-drugs view'],
-    [`/rx/drugs/archived/${patientNo}`, 'archived-drugs view'],
+    ['/rx/drugs', 'all drugs', true],
+    [`/rx/drugs/all/${patientNo}`, 'all-drugs view', true],
+    [`/rx/drugs/current/${patientNo}`, 'current-drugs view', !archived],
+    [`/rx/drugs/longterm/${patientNo}`, 'long-term-drugs view', !archived],
+    [`/rx/drugs/archived/${patientNo}`, 'archived-drugs view', archived],
   ];
-  for (const [route, description] of rxReadRoutes) {
+  for (const [route, description, expected] of rxReadRoutes) {
     const requestPath = route === '/rx/drugs'
       ? `${route}?demographicNo=${patientNo}` : route;
     let response;
@@ -1340,6 +1362,10 @@ async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFa
           : typeof body;
       assert(body && Array.isArray(body.drug),
         `${description} did not return a drug list (response shape: ${bodyShape})`);
+      if (drugId) {
+        const present = body.drug.some((row) => String(row.drugId) === drugId);
+        assert(present === expected, `${description} has incorrect membership for the synthetic medication`);
+      }
       recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
     } catch (error) {
       const verification = `${description} failed: ${error.message || 'response validation failed'}`;
@@ -1348,9 +1374,8 @@ async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFa
   }
 }
 
-async function checkMedicationLifecycle({
-  sql, signedRequest, fullToken, recordEndpoint, runMarker, providerNo, patientNo, isoDate, nextIsoDate,
-}) {
+async function checkMedicationLifecycle(ctx) {
+  const { sql, signedRequest, fullToken, recordEndpoint, runMarker, providerNo, patientNo, isoDate, nextIsoDate } = ctx;
   const medicationName = `OAuth clinical API synthetic medication ${runMarker}`;
   const medication = {
     customName: medicationName,
@@ -1375,7 +1400,7 @@ async function checkMedicationLifecycle({
     repeats: 0,
     quantity: 14,
     instructions: 'OAuth clinical API test fixture: take one tablet twice daily',
-    longTerm: false,
+    longTerm: true,
     noSubstitutions: false,
   };
   const addDrugResponse = await signedRequest(
@@ -1390,6 +1415,7 @@ async function checkMedicationLifecycle({
   const addedDrug = addedDrugBody.drug;
   recordEndpoint('POST', '/ws/services/rx/new', addDrugResponse,
     'synthetic medication created for the owned patient');
+  await checkRxReads(ctx, sqlId(addedDrug.drugId, 'created drug id'), false);
 
   const represcribeResponse = await signedRequest(
     'POST', `/ws/services/rx/drug/${addedDrug.drugId}`, fullToken, {},
@@ -1431,6 +1457,7 @@ async function checkMedicationLifecycle({
   recordEndpoint('POST', '/ws/services/rx/prescribe', prescribeResponse,
     'prescription created for the synthetic patient');
 
+  await checkRxReads(ctx, latestDrugId, false);
   const discontinueResponse = await signedRequest(
     'POST',
     `/ws/services/rx/discontinue?drugId=${latestDrugId}&demographicNo=${patientNo}&reason=other`,
@@ -1449,6 +1476,7 @@ async function checkMedicationLifecycle({
   recordEndpoint('POST', '/ws/services/rx/discontinue', discontinueResponse,
     'drug row archived in the database with reason "other" and an archived date');
 
+  await checkRxReads(ctx, latestDrugId, true);
   const rxHistoryResponse = await signedRequest(
     'GET', `/ws/services/rx/history?id=${latestDrugId}&demographicNo=${patientNo}`, fullToken,
   );
@@ -2058,6 +2086,9 @@ if (require.main === module) {
 module.exports = {
   main,
   cleanup,
+  cleanupPatientId,
+  removeNewRoutingLocks,
+  checkRxReads,
   createAuthorizer,
   createEndpointRecorder,
   createInstanceProbes,
