@@ -41,9 +41,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Verify temporal field coverage and lab access
+      - name: Verify temporal inventories, blocked release gates and lab access
         run: |
           python3 -B scripts/ci/temporal_contract.py
+          python3 -B -m unittest discover -s scripts/ci -p 'test_temporal_contract.py'
           classes=$(mktemp -d)
           javac --release 25 -d "$classes" -sourcepath src/main/java \
             docs/temporal/7177/TemporalReview.java docs/temporal/7177/ParserCheck.java

@@ -28,6 +28,8 @@ python3 -B -m unittest discover -s scripts/ci -p 'test_temporal_contract.py'
 
 The checker compares columns by province, table and name. It checks physical attributes, primary keys, index positions, mapping category, warning flags, required associations and pilot membership. The import comparison checks whether a value expression exists. Review its actual SQL whenever the manifest changes. For a new field, add the reviewed metadata, disposition, handling rule and source commit to the CSV. Keep the approved design snapshot intact and record the reason in the PR.
 
+The reader inventory records the lexical search at the pinned release commit. The checker verifies each link and compares the sorted paths, rules, counts and line references with an independent SHA-256 fingerprint. To refresh that snapshot, verify the locations against the new release tree before updating the pin and fingerprint. The release checklist is a blank template. All 29 gates must stay blocked here. Record decisions and evidence in a separate run copy.
+
 The [lab access list](../../../scripts/ci/temporal-lab-access.tsv) covers the original 93 lab paths plus additional source, query, CDS, wire schema and metadata references. Each line holds a path, matching line count and SHA-256 of the sorted matching lines after trimming. This detects same-count replacements while ignoring indentation and line moves. Generate a candidate separately and inspect the source diff for every affected path.
 
 ```bash

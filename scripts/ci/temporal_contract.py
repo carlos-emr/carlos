@@ -17,6 +17,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 KIT = ROOT / 'docs/temporal/7177'
 FIELDS = KIT / 'CARLOS-2026.08-temporal-fields.csv'
+READERS = KIT / 'CARLOS-2026.08-reader-candidates.csv'
+CHECKLIST = KIT / 'release-checklist.csv'
+RELEASE = '489299ebf2ff31208d093583673bc5fb3b12df7f'
+READER_HEADER = ('release_path', 'lexical_rule', 'matches', 'lines_in_first_20_matches',
+                 'first_match', 'status')
+# The lexical search is a frozen snapshot. Pin its verified locations independently
+# of the distributable SHA256SUMS so shallow CI checkouts need no historical tree.
+READER_LOCATIONS = '6ab64f1ee64f1378483c54cd6e4d900ee9a3aec27dba31f65fb151a3a9459d6d'
+GATE_HEADER = ('gate', 'area', 'review_role', 'exercise', 'acceptance', 'status', 'build_and_run',
+               'environment_and_province', 'reviewer', 'restricted_evidence_reference', 'disposition')
+GATE_AREAS = (
+    'Scope', 'Installation', 'Zone', 'Pilot off', 'Evidence', 'Files', 'Routes', 'Clock semantics',
+    'Collection', 'Cardinality', 'Persistence', 'Time boundaries', 'Atomicity', 'Recovery', 'Chain',
+    'Permissions', 'Recency', 'Presentation', 'Clients', 'Reporting', 'Interchange', 'Backfill',
+    'Verifier', 'Replay', 'Capacity', 'Rollback', 'CI', 'Cutover', 'Sign-off',
+)
 ACCESS = Path(__file__).with_name('temporal-lab-access.tsv')
 TYPES = {'date', 'datetime', 'time', 'timestamp', 'year'}
 TEXT_TYPES = {'varchar', 'char', 'tinytext', 'text', 'mediumtext', 'longtext'}
@@ -140,11 +156,61 @@ def expected_fields():
     return fields
 
 
-def read_inventory(source):
+def read_inventory(source, header=HEADER):
     rows = csv.DictReader(source, strict=True)
-    if tuple(rows.fieldnames or ()) != HEADER:
-        raise ValueError('Unexpected field inventory header')
+    if tuple(rows.fieldnames or ()) != header:
+        raise ValueError(f'Unexpected inventory header in {getattr(source, "name", "input")}')
     return list(rows)
+
+
+def reader_errors(rows):
+    seen = set()
+    locations = []
+    for number, row in enumerate(rows, 2):
+        if None in row or None in row.values():
+            yield f'Reader row {number} has the wrong number of columns'
+            continue
+        path, rule, count, lines, link, status = (row[name] for name in READER_HEADER)
+        if any(char in path or char in rule for char in '\t\n\r'):
+            yield f'Invalid path or rule at reader row {number}'
+            continue
+        if (path, rule) in seen:
+            yield f'Duplicate reader {path} ({rule})'
+        seen.add((path, rule))
+        if status != 'review required':
+            yield f'Reader row {number} cannot record a review decision'
+        if not re.fullmatch(r'[1-9][0-9]*', count) or not re.fullmatch(r'[1-9][0-9]*(, [1-9][0-9]*)*', lines):
+            yield f'Invalid reader references at row {number}'
+            continue
+        refs = [int(line) for line in lines.split(', ')]
+        if refs != sorted(set(refs)) or len(refs) > min(20, int(count)):
+            yield f'Invalid reader line sequence at row {number}'
+        if link != f'https://github.com/carlos-emr/carlos/blob/{RELEASE}/{path}#L{refs[0]}':
+            yield f'Invalid reader source link at row {number}'
+        locations.append('\t'.join((path, rule, count, lines)))
+    if hashlib.sha256('\n'.join(sorted(locations)).encode()).hexdigest() != READER_LOCATIONS:
+        yield 'Reader paths, rules or matches differ from the verified release snapshot'
+
+
+def checklist_errors(rows):
+    expected = {f'T{i:02}': area for i, area in enumerate(GATE_AREAS, 1)}
+    seen = set()
+    for number, row in enumerate(rows, 2):
+        if None in row or None in row.values():
+            yield f'Checklist row {number} has the wrong number of columns'
+            continue
+        gate = row['gate']
+        if gate in seen:
+            yield f'Duplicate release gate {gate}'
+        seen.add(gate)
+        if expected.get(gate) != row['area']:
+            yield f'Unknown or mislabelled release gate {gate}'
+        if any(not row[key].strip() for key in ('review_role', 'exercise', 'acceptance')):
+            yield f'Incomplete release criteria for {gate}'
+        if row['status'] != 'BLOCKED' or any(row[key] for key in GATE_HEADER[6:]):
+            yield f'Release gate {gate} must be BLOCKED with blank evidence in the template'
+    for gate in sorted(expected.keys() - seen):
+        yield f'Missing release gate {gate}'
 
 
 def field_errors(rows, expected):
@@ -171,8 +237,8 @@ def field_errors(rows, expected):
             yield f'{label} pilot scope mismatch'
         if not row['review_topic'].strip() or not row['proposed_handling'].strip():
             yield f'{label} requires a review topic and handling rule'
-        if not re.fullmatch('[0-9a-f]{40}', row['release_commit']):
-            yield f'{label} requires a release commit'
+        if row['release_commit'] != RELEASE:
+            yield f'{label} requires the pinned release commit'
     for key in sorted(expected.keys() - seen):
         yield f'{".".join(key)} missing inventory row'
 
@@ -210,11 +276,18 @@ def main():
     fields = expected_fields()
     with FIELDS.open(encoding='utf-8', newline='') as source:
         errors = list(field_errors(read_inventory(source), fields))
+    with READERS.open(encoding='utf-8', newline='') as source:
+        readers = read_inventory(source, READER_HEADER)
+        errors.extend(reader_errors(readers))
+    with CHECKLIST.open(encoding='utf-8', newline='') as source:
+        gates = read_inventory(source, GATE_HEADER)
+        errors.extend(checklist_errors(gates))
     errors.extend(access_errors(ACCESS.read_text(encoding='utf-8').splitlines(), current))
     if errors:
         print(*errors, sep='\n', file=sys.stderr)
         return 1
-    print(f'Checked {len(fields)} provincial field candidates and {len(current)} lab access paths.')
+    print(f'Checked {len(fields)} provincial field candidates, {len(current)} lab access paths, '
+          f'{len(readers)} reader entries and {len(gates)} blocked release gates.')
     return 0
 
 

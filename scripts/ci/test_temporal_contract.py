@@ -38,7 +38,7 @@ class TemporalFieldsTest(unittest.TestCase):
             for column, value in [('sql_type', 'timestamp(6)'), ('nullable', 'NO'),
                                   ('sql_default', '(no default)'), ('extra', 'on update current_timestamp()'),
                                   ('o19_mapping', 'not listed'), ('indexes', ''), ('primary_key', 'other'),
-                                  ('check', 'ON UPDATE'), ('release_commit', ''),
+                                  ('check', 'ON UPDATE'), ('release_commit', 'a' * 40),
                                   ('proposed_track', 'review'), ('proposed_handling', ' ')]:
                 with self.subTest(province=province, field=column):
                     errors = list(contract.field_errors([dict(row, **{column: value})],
@@ -72,6 +72,55 @@ class TemporalFieldsTest(unittest.TestCase):
         row[2] = 'bigint'
         with self.assertRaisesRegex(ValueError, 'pilot field type'):
             list(contract.schema_fields('BC', schema, {}))
+
+
+class ReviewKitTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with contract.READERS.open(encoding='utf-8', newline='') as source:
+            cls.readers = contract.read_inventory(source, contract.READER_HEADER)
+        with contract.CHECKLIST.open(encoding='utf-8', newline='') as source:
+            cls.gates = contract.read_inventory(source, contract.GATE_HEADER)
+
+    def test_kit_is_order_independent(self):
+        self.assertEqual([], list(contract.reader_errors(reversed(self.readers))))
+        self.assertEqual([], list(contract.checklist_errors(reversed(self.gates))))
+
+    def test_duplicate_reader_cannot_replace_missing_pair(self):
+        errors = list(contract.reader_errors([self.readers[1], *self.readers[1:]]))
+        self.assertTrue(any('Duplicate reader' in e for e in errors))
+        self.assertTrue(any('snapshot' in e for e in errors))
+
+    def test_invalid_references_or_decisions_cannot_pass_with_a_new_checksum(self):
+        first = self.readers[0]
+        for changes in ({'matches': '0'}, {'lines_in_first_20_matches': '2, 1'},
+                        {'first_match': first['first_match'].replace(contract.RELEASE, 'main')},
+                        {'first_match': first['first_match'] + '0'}, {'status': 'approved'},
+                        {'release_path': 'other', 'first_match': first['first_match'].replace(first['release_path'], 'other')},
+                        {'lexical_rule': 'unknown'}, {'release_path': None}, {None: ['extra']}):
+            with self.subTest(changes=changes):
+                rows = [{**first, **changes}, *self.readers[1:]]
+                self.assertTrue(list(contract.reader_errors(rows)))
+
+    def test_all_gates_must_be_present_exactly_once(self):
+        errors = list(contract.checklist_errors([self.gates[1], *self.gates[1:]]))
+        self.assertIn('Duplicate release gate T02', errors)
+        self.assertIn('Missing release gate T01', errors)
+
+    def test_template_cannot_grant_approval_or_lose_criteria(self):
+        for key in contract.GATE_HEADER:
+            with self.subTest(key=key):
+                value = ' ' if key in ('review_role', 'exercise', 'acceptance') else 'PASS'
+                rows = [{**self.gates[0], key: value}, *self.gates[1:]]
+                self.assertTrue(list(contract.checklist_errors(rows)))
+        for key in (None, 'reviewer'):
+            rows = [{**self.gates[0], key: None}, *self.gates[1:]]
+            self.assertTrue(list(contract.checklist_errors(rows)))
+
+    def test_wrong_or_duplicated_headers_fail_closed(self):
+        for header in (contract.READER_HEADER, contract.GATE_HEADER):
+            with self.assertRaisesRegex(ValueError, 'header'):
+                contract.read_inventory(io.StringIO(','.join((*header, 'status')) + '\n'), header)
 
 
 class LabAccessTest(unittest.TestCase):
