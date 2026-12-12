@@ -76,6 +76,25 @@ class MobileBrowserUnitTest {
     }
 
     @Test
+    void shouldFinishDenialInANewDocument_whenLoginOrFacilityPostResumesConsent() {
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
+                ZoneId.of("America/Toronto"), true, false);
+        var request = new MockHttpServletRequest("GET", MobileBrowser.CONSENT);
+        var response = new MockHttpServletResponse();
+        MobileStaff.deny(request, response, config, "test&state", "access_denied");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(config.redirect()
+                + "?error=access_denied&state=test%26state&iss=https%3A%2F%2Fclinic.example");
+
+        request = new MockHttpServletRequest("GET", "/oauth2/authorize");
+        MobileStaff.deny(request, response, config, "test&state", "invalid_scope");
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(request.getAttribute("mobileDeniedReturn")).isNull();
+        assertThat(response.getHeader("Location")).startsWith(config.redirect() + "?error=invalid_scope&");
+    }
+
+    @Test
     void shouldDenyDeviceImmediately_whenLoginOrMembershipChanges() {
         var security = mock(SecurityDao.class);
         var providers = mock(ProviderDao.class);

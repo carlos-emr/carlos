@@ -59,9 +59,14 @@ public class MobileStaff extends OncePerRequestFilter {
             if (!Set.of("GET", "POST").contains(req.getMethod())) throw new MobileError(405, "method_not_allowed");
             csrf(req);
             boolean consent = MobileBrowser.CONSENT.equals(ContainerRequestPath.of(req));
-            if (consent ? consent(req, res, staff) : manage(req, res, staff)) {
-                req.getRequestDispatcher(consent ? "/WEB-INF/jsp/mobile/consent.jsp" : "/WEB-INF/jsp/mobile/admin.jsp")
-                        .forward(req, res);
+            if (consent) {
+                if (consent(req, res, staff)) {
+                    req.getRequestDispatcher("/WEB-INF/jsp/mobile/consent.jsp").forward(req, res);
+                } else if (req.getAttribute("mobileDeniedReturn") != null) {
+                    req.getRequestDispatcher("/WEB-INF/jsp/mobile/denied.jsp").forward(req, res);
+                }
+            } else if (manage(req, res, staff)) {
+                req.getRequestDispatcher("/WEB-INF/jsp/mobile/admin.jsp").forward(req, res);
             }
         } catch (MobileError failure) {
             res.setStatus(failure.status);

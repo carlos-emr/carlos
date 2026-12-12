@@ -63,7 +63,7 @@ def run(args):
     def status(p, label):
         print(label, flush=True)
 
-    def login(p):
+    def login(p, facility=1):
         p.locator("#username").fill("mobilepilot")
         p.locator("#password").fill(password)
         if p.locator("#pin").is_visible():
@@ -75,7 +75,7 @@ def run(args):
             base64.b32decode(secret), struct.pack(">Q", int(time.time()) // 30), "sha1"
         )
         otp = (int.from_bytes(b[b[-1] & 15 :][:4], "big") & 0x7FFFFFFF) % 1000000
-        p.locator("#otpInput").fill("%06d" % otp)
+        p.locator("#otpInput").fill(f"{otp:06d}")
         p.wait_for_url(
             lambda u: "/login" not in urlsplit(u).path,
             wait_until="commit",
@@ -83,30 +83,35 @@ def run(args):
         )
         p.wait_for_load_state("domcontentloaded")
         status(p, "MFA")
-        if urlsplit(p.url).path.endswith("/select_facility"):
-            p.locator('form:has([name=selectedFacilityId][value="1"]) button').click()
+        selection = urlsplit(p.url).path.endswith("/select_facility")
+        if args.test_facility_selection:
+            assert selection, "The fixture requires two active facility memberships"
+        if selection:
+            p.locator(
+                f'form:has([name=selectedFacilityId][value="{facility}"]) button'
+            ).click()
 
     key = ec.generate_private_key(ec.SECP256R1())
     pub = key.public_key().public_numbers()
-    jwk = dict(
-        kty="EC",
-        crv="P-256",
-        x=b64(pub.x.to_bytes(32, "big")),
-        y=b64(pub.y.to_bytes(32, "big")),
-    )
+    jwk = {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": b64(pub.x.to_bytes(32, "big")),
+        "y": b64(pub.y.to_bytes(32, "big")),
+    }
     jkt = sha(js(jwk))
 
     def proof(url, method, token=None):
-        payload = dict(
-            htu=url.split("?")[0],
-            htm=method,
-            iat=int(time.time()),
-            jti=secrets.token_urlsafe(18),
-        )
+        payload = {
+            "htu": url.split("?")[0],
+            "htm": method,
+            "iat": int(time.time()),
+            "jti": secrets.token_urlsafe(18),
+        }
         if token:
             payload["ath"] = sha(token)
         data = (
-            b64(js(dict(typ="dpop+jwt", alg="ES256", jwk=jwk)).encode())
+            b64(js({"typ": "dpop+jwt", "alg": "ES256", "jwk": jwk}).encode())
             + "."
             + b64(js(payload).encode())
         )
@@ -199,7 +204,7 @@ def run(args):
         p = tab()
         verifier = secrets.token_urlsafe(40)
         state = secrets.token_urlsafe(24)
-        common = dict(client_id="carlos-mobileapp", redirect_uri=redirect)
+        common = {"client_id": "carlos-mobileapp", "redirect_uri": redirect}
         auth = dict(
             **common,
             state=state,
@@ -214,6 +219,21 @@ def run(args):
             base + "/oauth2/authorize?" + urlencode(invalid), max_redirects=0
         )
         assert local.status == 400 and "location" not in local.headers
+        if args.test_facility_selection:
+            wrong = tab()
+            other = dict(auth, state=secrets.token_urlsafe(24))
+            wrong.goto(
+                base + "/oauth2/authorize?" + urlencode(other),
+                wait_until="domcontentloaded",
+            )
+            login(wrong, facility=2)
+            wrong.wait_for_url(lambda u: urlsplit(u).path == "/callback")
+            assert callback[-1] == {
+                "state": [other["state"]],
+                "iss": [base],
+                "error": ["access_denied"],
+            }
+            wrong.close()
         p.goto(
             base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
         )
@@ -452,19 +472,19 @@ def run(args):
     server.shutdown()
     server.server_close()
     details = args.output.parent / "mobile-state.json"
-    details.write_text(js(dict(profile=args.profile, checks=checks)))
+    details.write_text(js({"profile": args.profile, "checks": checks}))
     args.output.write_text(
         js(
-            dict(
-                schemaVersion=1,
-                assertions=checks,
-                inputs=[
-                    dict(
-                        path=details.name,
-                        sha256=hashlib.sha256(details.read_bytes()).hexdigest(),
-                    )
+            {
+                "schemaVersion": 1,
+                "assertions": checks,
+                "inputs": [
+                    {
+                        "path": details.name,
+                        "sha256": hashlib.sha256(details.read_bytes()).hexdigest(),
+                    }
                 ],
-            )
+            }
         )
     )
 
@@ -473,11 +493,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", choices=("ON", "BC"), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--test-facility-selection",
+        action="store_true",
+        help="Require both fixture memberships and verify the unapproved selection",
+    )
     args = parser.parse_args()
     try:
         args.output.unlink(missing_ok=True)
         run(args)
-    except Exception as failure:
+    except Exception as failure:  # noqa: BLE001 - prevent URL disclosure for all test failures
         # Playwright exceptions can contain redirect queries. Emit only a code location.
         import traceback
 

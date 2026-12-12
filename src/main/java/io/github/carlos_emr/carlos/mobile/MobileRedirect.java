@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -30,7 +31,7 @@ final class MobileRedirect implements AuthenticationSuccessHandler, Authenticati
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
             Authentication authentication) {
         var success = (OAuth2AuthorizationCodeRequestAuthenticationToken) authentication;
-        redirect(response, success, "code", success.getAuthorizationCode().getTokenValue());
+        redirect(response, location(success, "code", success.getAuthorizationCode().getTokenValue()));
     }
 
     @Override
@@ -40,18 +41,28 @@ final class MobileRedirect implements AuthenticationSuccessHandler, Authenticati
         OAuth2Error error = failure.getError();
         String code = Set.of("access_denied", "invalid_scope", "unsupported_response_type",
                 "temporarily_unavailable").contains(error.getErrorCode()) ? error.getErrorCode() : "invalid_request";
-        redirect(response, failure.getAuthorizationCodeRequestAuthentication(), "error", code);
+        String target = location(failure.getAuthorizationCodeRequestAuthentication(), "error", code);
+        // A login or facility POST can reach this GET by redirection. Chromium applies the
+        // submitting page's same-origin form policy until a new document has loaded.
+        if ("GET".equals(request.getMethod()) && MobileBrowser.CONSENT.equals(ContainerRequestPath.of(request))) {
+            request.setAttribute("mobileDeniedReturn", target);
+            return;
+        }
+        redirect(response, target);
     }
 
-    private void redirect(HttpServletResponse response, OAuth2AuthorizationCodeRequestAuthenticationToken token,
-                          String name, String value) {
+    private static void redirect(HttpServletResponse response, String target) {
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
+    }
+
+    private String location(OAuth2AuthorizationCodeRequestAuthenticationToken token, String name, String value) {
         if (token == null || !MobileSettings.CLIENT.equals(token.getClientId())
                 || !config.redirect().equals(token.getRedirectUri()) || !validState(token.getState())) {
             throw new MobileError(400, "invalid_request");
         }
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", config.redirect() + "?" + name + "=" + encode(value)
-                + "&state=" + encode(token.getState()) + "&iss=" + encode(config.issuer()));
+        return config.redirect() + "?" + name + "=" + encode(value)
+                + "&state=" + encode(token.getState()) + "&iss=" + encode(config.issuer());
     }
 
     static boolean validState(String state) {

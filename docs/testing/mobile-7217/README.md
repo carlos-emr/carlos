@@ -28,7 +28,9 @@ python3 scripts/ci/run-installed-mobile.py --profile "$CARLOS_SUITE_PROVINCE" --
 
 Repeat for BC on a separate BC clinic. The release matrix entry is `installed-mobile`. Require a zero exit status and both JSON files from the current run. The command refuses optimized Python and mismatched profiles. A missing result, timeout or skipped run is missing evidence. Never upload browser storage, raw HTTP dumps, SQL logs, login files, callback queries, private keys or recordings.
 
-For the persistence test use an **empty, disposable** local MariaDB schema whose name matches `mobile_test_[0-9]+`. Set `MOBILE_TEST_USER` and `MOBILE_TEST_PASSWORD` privately in the process environment. The test executes the migration twice, then exercises concurrent exchange, rehydration, withdrawal, rollback and audit redelivery. Without the URL the normal test suite uses H2 in MariaDB mode.
+For the two-facility regression, start with a separate copy of the same fixture. Grant the synthetic provider active staff membership in facility 2 as well as 1. Keep device approval limited to facility 1. Repeat the command with `--test-facility-selection`. The browser must return an exact denial with the original state and issuer after choosing facility 2. A fresh attempt with facility 1 must reach consent and pass the full suite. The option fails if the selection page never appears. Returning to the app after a mismatched login or facility goes through a local denial page so the staff forms keep their same-origin policy.
+
+For the persistence test use an **empty, disposable** local MariaDB schema whose name matches `mobile_test_[0-9]+`. Set `MOBILE_TEST_USER` and `MOBILE_TEST_PASSWORD` privately in the process environment. The test executes the migration twice, then exercises concurrent exchange, rehydration, withdrawal, rollback and audit redelivery. It also races a pending exchange against withdrawal of one login, checks the other login still has access and then withdraws both through their shared provider. Without the URL the normal test suite uses H2 in MariaDB mode.
 
 ```sh
 mvn -B -ntp test -Dtest=MobilePersistenceIntegrationTest \
