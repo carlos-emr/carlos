@@ -65,7 +65,7 @@ public class FrmMentalHealthRecord extends FrmRecord {
                     //props.setProperty("formEdited", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
                     props.setProperty("c_address", Misc.getString(rs, "address"));
                     props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                    props.setProperty("c_homePhone", Misc.getString(rs, "phone"));
+                    props.setProperty("c_homePhone", patientPhone(rs, "phone"));
                     props.setProperty("demo_roster_status", Misc.getString(rs, "roster_status"));
                 }
             }

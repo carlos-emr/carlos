@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.fax.dto;
 
+import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,12 +48,12 @@ public class FaxJobParams {
 
     private String faxFilePath;
     private String recipient;
-    private String recipientFaxNumber;
+    private PhoneNumber recipientFaxNumber;
     private String senderFaxNumber;
     private Integer demographicNo;
     private String comments;
     private String coverpage;
-    private String[] copyToRecipients;
+    private FaxRecipient[] copyToRecipients;
 
     private FaxJobParams() {
         // Private constructor - use builder()
@@ -118,7 +120,7 @@ public class FaxJobParams {
          * @param recipientFaxNumber fax number to send to
          * @return this builder for method chaining
          */
-        public Builder recipientFaxNumber(String recipientFaxNumber) {
+        public Builder recipientFaxNumber(PhoneNumber recipientFaxNumber) {
             params.recipientFaxNumber = recipientFaxNumber;
             return this;
         }
@@ -173,7 +175,7 @@ public class FaxJobParams {
          * @param copyToRecipients array of additional recipients
          * @return this builder for method chaining
          */
-        public Builder copyToRecipients(String[] copyToRecipients) {
+        public Builder copyToRecipients(FaxRecipient[] copyToRecipients) {
             params.copyToRecipients = copyToRecipients;
             return this;
         }
@@ -198,7 +200,7 @@ public class FaxJobParams {
         return recipient;
     }
 
-    public String getRecipientFaxNumber() {
+    public PhoneNumber getRecipientFaxNumber() {
         return recipientFaxNumber;
     }
 
@@ -218,7 +220,7 @@ public class FaxJobParams {
         return coverpage;
     }
 
-    public String[] getCopyToRecipients() {
+    public FaxRecipient[] getCopyToRecipients() {
         return copyToRecipients;
     }
 }

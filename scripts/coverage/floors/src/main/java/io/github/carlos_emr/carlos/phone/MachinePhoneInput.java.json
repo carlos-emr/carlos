@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/MachinePhoneInput.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.0,
+    "instructions": 94.60093896713614,
+    "branches": 81.70731707317073,
+    "sourceBlob": "a7b8af92c8041ee400988d31ed809127f2615e98"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

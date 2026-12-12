@@ -139,6 +139,13 @@ fi
 [ "$(g "$POST" flyway.count)" = "$EXPECT_FLYWAY" ] && [ "$(g "$POST" flyway.failed)" = 0 ] && ok "Flyway at $EXPECT_FLYWAY applied, 0 failed" || bad "flyway count=$(g "$POST" flyway.count) failed=$(g "$POST" flyway.failed)"
 newv=$(comm -13 <(g "$PRE" flyway.versions | tr , '\n' | sort) <(g "$POST" flyway.versions | tr , '\n' | sort) | sort -V | tr '\n' ' ' | sed 's/ $//')
 [ "$newv" = "$EXPECT_NEW" ] && ok "exactly the expected new migrations applied: $newv" || bad "new migrations were: '$newv' (expected '$EXPECT_NEW')"
+# A successful version row alone cannot prove that the conversion ran.
+if [[ " $EXPECT_NEW " == *" 1.0.59.72 "* ]]; then
+  completed=$(db_query "SELECT COUNT(*) FROM phone_number_original
+    WHERE kind='run' AND route='migration' AND JSON_VALID(detail)
+      AND JSON_EXTRACT(detail,'$.notStored')=0") || completed=''
+  [ "$completed" = 1 ] && ok "phone conversion completed with no remaining legacy values" || bad "missing or incomplete phone conversion report"
+fi
 lost=$(comm -23 <(g "$PRE" flyway.versions | tr , '\n' | sort) <(g "$POST" flyway.versions | tr , '\n' | sort) | tr '\n' ' ')
 [ -z "$lost" ] && ok "no previously applied migration disappeared from history" || bad "migrations missing after upgrade: $lost"
 [ "$(g "$PRE" admin.hash)" = "$(g "$POST" admin.hash)" ] && ok "operator password digest unchanged (bootstrap-admin is idempotent)" || bad "selected administrator password CHANGED across upgrade"

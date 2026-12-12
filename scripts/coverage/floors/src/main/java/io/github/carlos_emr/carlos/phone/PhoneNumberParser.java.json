@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumberParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.56527977044476,
+    "instructions": 99.29257200606366,
+    "branches": 94.96644295302013,
+    "sourceBlob": "9823449af74f4f2db1cb513145fa45e4d4fbd9fd"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

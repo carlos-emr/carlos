@@ -9,7 +9,6 @@
 		<![CDATA[select d.demographic_no, d.last_name, IFNULL(d.chart_no,'') AS chart_no, d.first_name,
 			CONCAT(IFNULL(d.address,''),' ') AS address, CONCAT(IFNULL(d.city,''),' ') AS city,
 			CONCAT(IFNULL(d.province,''), ' ') AS province, CONCAT(IFNULL(d.postal,''),' ') AS postal,
-			IFNULL(d.phone,'') AS phone, IFNULL(d.phone2,'') AS phone2,
 			d.year_of_birth, d.month_of_birth, d.date_of_birth,
 			(DATE_FORMAT(NOW(),'%Y')-DATE_FORMAT(CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth),'%Y')-(DATE_FORMAT(NOW(),'00-%m-%d')<DATE_FORMAT(CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth),'00-%m-%d'))) AS age,
 			CONCAT(IFNULL(d.hin,''),' ') AS hin, CONCAT(IFNULL(d.ver,''),' ') AS ver, d.sex,
@@ -25,8 +24,6 @@
 	<field name="city" class="java.lang.String" />
 	<field name="province" class="java.lang.String" />
 	<field name="postal" class="java.lang.String" />
-	<field name="phone" class="java.lang.String" />
-	<field name="phone2" class="java.lang.String" />
 	<field name="year_of_birth" class="java.lang.String" />
 	<field name="month_of_birth" class="java.lang.String" />
 	<field name="date_of_birth" class="java.lang.String" />

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.65217391304348,
+    "instructions": 95.58974358974359,
+    "branches": 80.58252427184466,
+    "sourceBlob": "1cdb7a7c97390be4d8d4da27a7514a352bcc5bc6"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

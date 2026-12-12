@@ -56,6 +56,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="coverPage.ph.faxNumber" var="phFaxNumber"/>
 <fmt:message key="consultation.hrm.removeFailed" var="hrmDetachFailureText"/>
 
 
@@ -88,6 +89,7 @@
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao, io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@page import="io.github.carlos_emr.carlos.demographic.data.DemographicData, io.github.carlos_emr.carlos.prescript.data.RxProviderData, io.github.carlos_emr.carlos.prescript.data.RxProviderData.Provider, io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxDestination" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao" %>
@@ -287,7 +289,7 @@
             MiscUtils.getLogger().debug("Missing both requestId and segmentId.");
         }
 
-        if (request.getParameter("error") != null) {
+        if (request.getParameter("error") != null && request.getAttribute("phoneFaxError") == null) {
             String errorMessage = (String) request.getAttribute("errorMessage");
             if (StringUtils.isNullOrEmpty(errorMessage)) {
                 // The "error" result is shared by the save, print and fax actions on this form, so the
@@ -542,7 +544,7 @@
                 var contact = {};
                 contact.contactId = "${ carlos:forJavaScript(demographicContact.details.id) }";
                 contact.specNbr = "${ carlos:forJavaScript(demographicContact.details.cpso) }";
-                contact.phoneNum = "${ carlos:forJavaScript(demographicContact.details.workPhone) }";
+                contact.phoneNum = "${ carlos:forJavaScript(demographicContact.details.workPhoneForDisplay()) }";
                 contact.specName = "${ carlos:forJavaScript(demographicContact.details.formattedName) }";
                 contact.service = "${ carlos:forJavaScript(demographicContact.role) }";
                 contact.specFax = "${ carlos:forJavaScript(demographicContact.details.fax) }";
@@ -1108,6 +1110,10 @@
                 minLength: 0,
                 source: function(request, response) {
                     var term = request.term.toLowerCase();
+                    var digits = term.replace(/\D/g, '').replace(/^1(?=\d{10}$|310\d{4}$)/, '');
+                    function numberMatches(value) {
+                        return digits !== '' && value && value.replace(/\D/g, '').indexOf(digits) >= 0;
+                    }
                     var selectedServiceId = jQuery('#service').val();
                     var filtered = allSpecialistsData.filter(function(s) {
                         if (selectedServiceId && selectedServiceId !== '' && selectedServiceId !== '-1') {
@@ -1116,8 +1122,7 @@
                         if (!term) return true;
                         return (s.name && s.name.toLowerCase().indexOf(term) >= 0) ||
                                (s.address && s.address.toLowerCase().indexOf(term) >= 0) ||
-                               (s.phone && s.phone.indexOf(term) >= 0) ||
-                               (s.fax && s.fax.indexOf(term) >= 0) ||
+                               numberMatches(s.phone) || numberMatches(s.fax) ||
                                (s.serviceNames && s.serviceNames.join(' ').toLowerCase().indexOf(term) >= 0);
                     });
                     response(filtered.slice(0, 25));
@@ -2050,6 +2055,15 @@
         pageContext.setAttribute("referringProviderDefault", referringProviderDefault);
         pageContext.setAttribute("lhndType", lhndType);
         pageContext.setAttribute("providerDefault", providerDefault);
+        List<FaxConfig> faxConfigs = canFaxConsult
+                ? SpringUtils.getBean(FaxConfigDao.class).findAll(null, null).stream()
+                    .filter(account -> account.isActive() && account.getFaxNumber() != null).toList()
+                : List.of();
+        java.util.Set<String> faxAccountNumbers = faxConfigs.stream().map(FaxConfig::getFaxNumber)
+                .collect(java.util.stream.Collectors.toSet());
+        String clinicFaxAccount = FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, clinic.getClinicFax());
+        String letterheadFaxAccount = FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers,
+                consultUtil.letterheadFax == null ? clinic.getClinicFax() : consultUtil.letterheadFax);
     %>
 
     <script>
@@ -2081,6 +2095,8 @@
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].address = addr;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].phone = ph;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].fax = fx;
+        providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].faxAccount =
+            '<carlos:encode value='<%= letterheadFaxAccount %>' context="javaScriptBlock"/>';
 
 
         <%
@@ -2094,6 +2110,8 @@ for (Provider providerItem: prList) {
         providerData['<%=prov_no%>'].address = "<carlos:encode value='<%= providerItem.getFullAddress() %>' context="javaScriptBlock"/>";
         providerData['<%=prov_no%>'].phone = "<carlos:encode value='<%= providerItem.getClinicPhone() %>' context="javaScriptBlock"/>";
         providerData['<%=prov_no%>'].fax = "<carlos:encode value='<%= providerItem.getClinicFax() %>' context="javaScriptBlock"/>";
+        providerData['<carlos:encode value='<%= prov_no %>' context="javaScriptBlock"/>'].faxAccount =
+            '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, providerItem.getClinicFax()) %>' context="javaScriptBlock"/>';
 
         <%	}
 }
@@ -2105,11 +2123,14 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
 	if (programList != null) {
 		for (Program program : programList) {
 			String progNo = "prog_" + program.getId();
+            String programFax = program.getFax() == null || program.getFax().isBlank() ? clinic.getClinicFax() : program.getFax();
 %>
         providerData['<%=progNo %>'] = {};
         providerData['<%=progNo %>'].address = '<%=(program.getAddress() != null && !program.getAddress().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getAddress()) : (SafeEncode.forJavaScript(clinic.getClinicAddress()) + " " + SafeEncode.forJavaScript(clinic.getClinicCity()) + " " + SafeEncode.forJavaScript(clinic.getClinicProvince()) + " " + SafeEncode.forJavaScript(clinic.getClinicPostal())) %>';
         providerData['<%=progNo %>'].phone = '<%=(program.getPhone() != null && !program.getPhone().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getPhone()) : SafeEncode.forJavaScript(clinic.getClinicPhone()) %>';
-        providerData['<%=progNo %>'].fax = '<%=(program.getFax() != null && !program.getFax().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getFax()) : SafeEncode.forJavaScript(clinic.getClinicFax()) %>';
+        providerData['<%=progNo %>'].fax = '<carlos:encode value='<%= programFax %>' context="javaScriptBlock"/>';
+        providerData['<carlos:encode value='<%= progNo %>' context="javaScriptBlock"/>'].faxAccount =
+            '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
         <%
 		}
 	}
@@ -2136,14 +2157,7 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
 
                 let faxAccountOptions = document.getElementById("faxAccount");
                 if (faxAccountOptions) {
-                    faxAccountOptions.value = "<carlos:encode value='<%= clinic.getClinicFax() %>' context="javaScriptBlock"/>".replace(/[^0-9.]/g, '');
-                    for(let i = 0; i < faxAccountOptions.options.length; i++) {
-                        let option = faxAccountOptions.options[i];
-                        if(option.value === "<carlos:encode value='<%= clinic.getClinicFax() %>' context="javaScriptBlock"/>".replace(/[^0-9.]/g, '')) {
-                            faxAccountOptions.value = "<carlos:encode value='<%= clinic.getClinicFax() %>' context="javaScriptBlock"/>".replace(/[^0-9.]/g, '');
-                            break;
-                        }
-                    }
+                    faxAccountOptions.value = '<carlos:encode value='<%= clinicFaxAccount %>' context="javaScriptBlock"/>';
                 }
             } else {
                 let origValue = value;
@@ -2171,12 +2185,7 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
 
                 let faxAccountOptions = document.getElementById("faxAccount");
                 if (faxAccountOptions) {
-                    for(let option in faxAccountOptions.options) {
-                        if(faxAccountOptions.options[option].value === providerData[resolvedValue]['fax'].replace(/[^0-9.]/g, '')) {
-                            faxAccountOptions.value = providerData[resolvedValue]['fax'].replace(/[^0-9.]/g, '');
-                            break;
-                        }
-                    }
+                    faxAccountOptions.value = providerData[resolvedValue].faxAccount;
                 }
             }
         }
@@ -2362,23 +2371,23 @@ if (userAgent != null) {
 
         function AddOtherFaxProvider() {
             var name = jQuery("#searchHealthCareTeamInput").val();
-            var fax = jQuery("#copytoSpecialistFax").val();
-            if (checkPhone(fax)) {
-                _AddOtherFax(name, fax);
-                jQuery("#searchHealthCareTeamInput").val("");
-                jQuery("#copytoSpecialistFax").val("");
-            } else {
-                alert("The fax number you entered is invalid.");
+            const input = document.getElementById('copytoSpecialistFax');
+            const phone = window.carlosPhoneInput;
+            if (phone && !phone.check(input)) return;
+            const answer = phone?.read(input.value, 'fax');
+            if (answer?.outcome === 'flagged' || answer?.outcome === 'empty') {
+                alert(phone.messageText(answer) || phone.messageText({messageKey: 'phone.error.notANumber'}));
+                return;
             }
+            if (!input.value.trim()) return;
+            _AddOtherFax(name, answer?.shown ?? input.value);
+            jQuery("#searchHealthCareTeamInput").val("");
+            setCopyFax(input, '');
         }
 
-        function AddOtherFax() {
-            var number = jQuery("#otherFaxInput").val();
-            if (checkPhone(number)) {
-                _AddOtherFax(number, number);
-            } else {
-                alert("The fax number you entered is invalid.");
-            }
+        function setCopyFax(input, value) {
+            if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(input, value);
+            else input.value = value ?? '';
         }
 
         function _AddOtherFax(name, number) {
@@ -2398,16 +2407,6 @@ if (userAgent != null) {
             row.append(jQuery('<td>').addClass('tite1').append(removeLink).append(' ').append(hiddenInput));
             jQuery("#addFaxRecipient").append(row);
             updateFaxButton();
-        }
-
-        function checkPhone(str) {
-            str = str.trim().replace(/\D/g, '');
-            var phone = /^((\+\d{1,3}(-| )?\(?\d\)?(-| )?\d{1,5})|(\(?\d{2,6}\)?))(-| )?(\d{3,4})(-| )?(\d{4})(( x| ext)\d{1,5}){0,1}$/
-            if (str.match(phone)) {
-                return true;
-            } else {
-                return false;
-            }
         }
 
         function removeRecipient(el) {
@@ -2519,6 +2518,10 @@ if (userAgent != null) {
     <%=WebUtils.popErrorMessagesAsAlert(session)%>
 
     <body onload="window.focus();disableDateFields();disableEditing();showSignatureImage();">
+        <c:if test="${not empty requestScope.phoneFaxError}">
+            <p class="alert alert-danger" role="alert"><carlos:encode value="${requestScope.errorMessage}" context="html"/></p>
+        </c:if>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <%
     java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
@@ -3455,16 +3458,11 @@ if (userAgent != null) {
 										<label for="faxAccount">Select Account</label>
 									</td>
 									<td class="consult-form-value" style="width:70%;">
-                                            <%
-                                                FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
-                                                List<FaxConfig> faxConfigs = faxConfigDao.findAll(null, null);
-                                            %>
 										<select name="faxAccount" id="faxAccount" class="form-select form-select-sm">
 								<%
                                     for (FaxConfig faxConfig : faxConfigs) {
-                                        if (!faxConfig.isActive() || faxConfig.getFaxNumber() == null) continue;
                                 %>
-										<option value="<carlos:encode value='<%= faxConfig.getFaxNumber() %>' context="htmlAttribute"/>" <%=faxConfig.getFaxNumber().equalsIgnoreCase(consultUtil.letterheadFax) ? "selected" : ""%>><carlos:encode value='<%= faxConfig.getAccountName() %>' context="html"/></option>
+										<option value="<carlos:encode value='<%= faxConfig.getFaxNumber() %>' context="htmlAttribute"/>" <%=faxConfig.getFaxNumber().equals(letterheadFaxAccount) ? "selected" : ""%>><carlos:encode value='<%= faxConfig.getAccountName() %>' context="html"/></option>
 								<%
                                     }
                                 %>
@@ -3480,8 +3478,9 @@ if (userAgent != null) {
                                                         placeholder="last, first"/>
                                         </td>
                                         <td class="consult-form-label">
-                                            Fax <input type="text" id="copytoSpecialistFax" placeholder="xxx-xxx-xxxx"
+                                            <label for="copytoSpecialistFax">Fax</label> <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"
                                                        value=""/>
+                                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
                                         </td>
                                         <td class="consult-form-label">
                                             <button onclick="AddOtherFaxProvider(); return false;"> Add Recipient
@@ -3866,7 +3865,7 @@ function removeUnavailableHrmAttachments(button) {
                 },
                 select: function (event, ui) {
                     event.preventDefault();
-                    jQuery("#copytoSpecialistFax").val(ui.item.contact.fax);
+                    setCopyFax(document.getElementById('copytoSpecialistFax'), ui.item.contact.fax);
                     jQuery("#searchHealthCareTeamInput").val(ui.item.contact.lastName + ", " + ui.item.contact.firstName);
                 }
             });

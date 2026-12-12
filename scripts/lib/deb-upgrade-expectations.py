@@ -26,8 +26,8 @@ def expectations(before, migration_root, province):
         directory = pathlib.Path(migration_root) / location
         if not directory.is_dir():
             raise ValueError("Target package migration location is missing")
-        for file in directory.glob("V*__*.sql"):
-            match = re.fullmatch(r"V([0-9]+(?:[._][0-9]+)*)__.+\.sql", file.name)
+        for file in [*directory.glob("V*__*.sql"), *directory.glob("V*__*.java")]:
+            match = re.fullmatch(r"V([0-9]+(?:[._][0-9]+)*)__.+\.(?:sql|java)", file.name)
             if not match or not file.is_file() or file.is_symlink():
                 raise ValueError("Invalid target package migration")
             value = match[1].replace("_", ".")

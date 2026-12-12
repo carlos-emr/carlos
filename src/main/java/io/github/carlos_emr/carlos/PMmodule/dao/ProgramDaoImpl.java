@@ -411,7 +411,11 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         }
         program.setLastUpdateDate(new Date());
 
-        entityManager.merge(program); // Use merge to save or update
+        Program saved = entityManager.merge(program);
+        if (program.getId() == null) {
+            // The caller signs the new program and archives corrections under this physical key.
+            program.setId(saved.getId());
+        }
         if (log.isDebugEnabled()) {
             log.debug("saveProgram: " + program.getId());
         }

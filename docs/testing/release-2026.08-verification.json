@@ -5442,6 +5442,138 @@
               "container": ""
             }
           ]
+        },
+        "io.github.carlos_emr.carlos.phone.PhoneSchemaMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldSkipFormTable_whenProvinceDoesNotHaveIt",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveColumn_whenAlready32OrWider",
+              "container": ""
+            },
+            {
+              "name": "shouldNotRebuildInnoDbTable_whenWidening",
+              "container": ""
+            },
+            {
+              "name": "shouldConvertMyIsamContactTable_toInnoDb",
+              "container": ""
+            },
+            {
+              "name": "shouldCreateArchiveTable_withContractColumns",
+              "container": ""
+            },
+            {
+              "name": "shouldChangeNothing_whenAppliedTwice",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenNarrowColumns_keepingNullabilityAndDefault",
+              "container": ""
+            },
+            {
+              "name": "shouldCollateLegacyPreferenceSpelling_onThePublishedUniqueIndex",
+              "container": ""
+            },
+            {
+              "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldActivatePhoneStorage_afterAFlywayUpgradeAndRestart",
+              "container": ""
+            },
+            {
+              "name": "rollbackRepeatOriginalsAndPatientHistory",
+              "container": ""
+            },
+            {
+              "name": "failBeforeWritingWhenPhysicalIdentifiersWouldPointToAnotherChart",
+              "container": ""
+            },
+            {
+              "name": "preflightCountsAnnotatedLocalNumbersAndMigratesUnicodeSpaces",
+              "container": ""
+            },
+            {
+              "name": "cliRollsBackStaleCleanupAndOnlyRemovesRunOriginalsOnTheFirstImport",
+              "container": ""
+            },
+            {
+              "name": "refuseAfterImageSubstitutionEvenWhenTheUpdateReportedSuccess",
+              "container": ""
+            },
+            {
+              "name": "keepCompoundColumnsIntactAndOnlyUseExactDirectoryKeys",
+              "container": ""
+            },
+            {
+              "name": "refuseNonTransactionalWritesAndNeverTruncateOnANonStrictConnection",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.phone.review.PhoneReviewDaoMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldFilterByFlagWithoutTreatingFalseAsAReviewItem",
+              "container": ""
+            },
+            {
+              "name": "shouldAcknowledgeInIdOrderKeepingHistoryAndRecordsIntact",
+              "container": ""
+            },
+            {
+              "name": "shouldListCompletedValuesOnlyUntilEdited",
+              "container": ""
+            },
+            {
+              "name": "shouldMatchTheSignedPhysicalClinicAndDuplicateCompanyNames",
+              "container": ""
+            },
+            {
+              "name": "shouldCheckTheCompletedFragmentEvenIfAnotherEntryChanged",
+              "container": ""
+            },
+            {
+              "name": "shouldReadLiveValuesWithExactKeysDeletedRowsAndChartRestrictions",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.phone.PhoneStorageCheckMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReportMissingColumn_asSkipped",
+              "container": ""
+            },
+            {
+              "name": "shouldCountByBytes_notByCollation",
+              "container": ""
+            },
+            {
+              "name": "shouldCountKeysTagsAndListEntries_perField",
+              "container": ""
+            },
+            {
+              "name": "shouldCheckEveryContactField_onTheFlywaySchema",
+              "container": ""
+            },
+            {
+              "name": "shouldFindRunRecord_onlyForARowOfKindRun",
+              "container": ""
+            }
+          ]
         }
       },
       "runtimeConstraints": {
@@ -5588,7 +5720,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5650,7 +5782,11 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "Oscar19ImportedBillingMariaDbIntegrationTest": 1
+        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
+        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneStorageCheckMariaDbIntegrationTest": 5,
+        "PhoneNumberConversionMariaDbIntegrationTest": 8,
+        "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5680,7 +5816,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5735,7 +5871,11 @@
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
-        "Oscar19ImportedTextMariaDbIntegrationTest": 1
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
+        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneStorageCheckMariaDbIntegrationTest": 5,
+        "PhoneNumberConversionMariaDbIntegrationTest": 8,
+        "PhoneReviewDaoMariaDbIntegrationTest": 6
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -8502,7 +8642,7 @@
         "CdsClinicalSyntheticDatesUnitTest": 7,
         "CdsContractCorpusUnitTest": 1,
         "CdsControlPollBackoffUnitTest": 3,
-        "CdsCoreProjectionUnitTest": 72,
+        "CdsCoreProjectionUnitTest": 83,
         "CdsCorrectionLookupServiceUnitTest": 1,
         "CdsDemographicRelationsServiceUnitTest": 10,
         "CdsDemographicStorageMariaDbIntegrationTest": 1,
@@ -13662,8 +13802,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImpl.java": {
-      "reason": "Pins the packaged Attach Client search reaching the demographic DAO through the client manager: bounded 10-row pages, full traversal without omission or repeat, and sort honoured (#6134).",
+      "reason": "Pins the packaged Attach Client search reaching the demographic DAO through the client manager: bounded 10-row pages, full traversal without omission or repeat, and sort honoured (#6134). Exercise inserts, managed-row refresh, original values and companion updates for client phones.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImplPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
         "scripts/server-table-installed-playwright-checks.js"
@@ -18429,6 +18570,4021 @@
       ],
       "workstreams": [
         "T20"
+      ]
+    },
+    ".devcontainer/db/scripts/populate_db.sh": {
+      "reason": "Development database setup participates in the migration version checks and the replay of the demo seed sequence.",
+      "tests": [
+        "scripts/flyway-migration-versions.test.js",
+        "scripts/demo-dataset-contract.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T25"
+      ]
+    },
+    ".devcontainer/development/scripts/make": {
+      "reason": "Check the demo seed sequence and the conversion command used by the development build. A complete development container boot remains a separate check.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "scripts/demo-dataset-contract.test.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "node-all"
+      ],
+      "workstreams": [
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.71.1__complete_adopted_phone_columns.sql": {
+      "reason": "Check the physical widths and archive table in the migrated schema before exercising number conversion on scratch copies of the contact tables.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneSchemaMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "scripts/flyway-migration-versions.test.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "node-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql": {
+      "reason": "Check the physical widths and archive table in the migrated schema before exercising number conversion on scratch copies of the contact tables.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneSchemaMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "scripts/flyway-migration-versions.test.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "node-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "database/mysql/schema-contract/o19-pre-copy-transitions.json": {
+      "reason": "OSCAR 19 migration checks read the pre-copy transition inventory and reconcile the manifest against database schema inputs.",
+      "tests": [
+        "scripts/ci/test_package_lifecycle.py",
+        "scripts/migration/o19/tests/test_manifest_integrity.py"
+      ],
+      "checks": [
+        "package-beta10-o19-resume",
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "scripts/schema-contract.py": {
+      "reason": "Check that the schema history contains exactly one successful Java phone migration. Prebuilt WAR tests require the CLI, migration, converter, exact public corrections and matching dependency digest.",
+      "tests": [
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java": {
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/SxmlMisc.java": {
+      "reason": "Provider comment tag tests cover extracting and replacing phone values in the existing XML text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/SxmlMiscPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoImpl.java": {
+      "reason": "Program persistence and the program editor exercise directory contact fields and the checked save path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDao.java": {
+      "reason": "Provider DAO tests exercise the provider lookup contract and its fax projections.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/Program.java": {
+      "reason": "Program persistence and the program editor exercise directory contact fields and the checked save path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+      "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContact.java": {
+      "reason": "Check selection of appointment card contacts and the presentation of the appointment card.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardJspRegressionTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T09",
+        "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/dto/PatientAppointmentExportRow.java": {
+      "reason": "Feed projected stored, null and legacy values into appointment, specialist and patient display readers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
+      "reason": "The appointment mailer test covers message assembly and header handling. Null clinic phone substitution still needs an explicit mail delivery fixture.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/appt/AppointmentMailerHeaderUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/model/Billing3rdPartyAddress.java": {
+      "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhone.java": {
+      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCB.java": {
+      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "reason": "Exercise the two projected chart contact columns in BillingmasterDAO.PatientPhones before WCB formatting.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2Action.java": {
+      "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/OnAddEdit3rdAddr2Action.java": {
+      "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
+      "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyService.java": {
+      "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnThirdPartyAddressEdit2Action.java": {
+      "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentDaySheetRow.java": {
+      "reason": "Feed projected stored, null and legacy values into appointment, specialist and patient display readers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Billing3rdPartyAddressDaoImpl.java": {
+      "reason": "Check prefix matching against formatted telephone and fax input and refusal of a wildcard-only number.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Billing3rdPartyAddressDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoImpl.java": {
+      "reason": "The directory and patient searches use digit comparisons without discarding the original prefix and equality distinctions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtDaoImpl.java": {
+      "reason": "Read report projections for a mobile phone, extension and comment, checking that only the mobile value receives phone display formatting.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T17"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoImpl.java": {
+      "reason": "Check persistence and lookup of configured fax accounts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoImpl.java": {
+      "reason": "Pharmacy integration cases exercise the directory query and fax recipient filtering.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PhoneSearchPredicate.java": {
+      "reason": "The directory and patient searches use digit comparisons without discarding the original prefix and equality distinctions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalContactDaoImpl.java": {
+      "reason": "The directory and patient searches use digit comparisons without discarding the original prefix and equality distinctions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Billingreferral.java": {
+      "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Clinic.java": {
+      "reason": "Exercise the clinic list fields and the entity contact mapping. Empty positions must survive the list conversion.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/ClinicDelimitedPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicArchive.java": {
+      "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "reason": "Exercise keyed patient contact access and report reads, preserving unrelated values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicExtPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
+      "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Facility.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxJob.java": {
+      "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Institution.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalSpecialist.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Property.java": {
+      "reason": "Check the key-specific distinction between contact numbers and ordinary preference text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Provider.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderData.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Site.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/UserProperty.java": {
+      "reason": "Check the key-specific distinction between contact numbers and ordinary preference text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
+      "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Demographic2Action.java": {
+      "reason": "History cases compare changes to the base or extension and ignore equivalent legacy spelling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "reason": "The demographic extension endpoint tests cover its write boundary for keyed contact data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoComplete2Action.java": {
+      "reason": "Patient lookup tests cover access filtering and searchable complete 310 service numbers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicPatientLockUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SitesManage2Action.java": {
+      "reason": "Check phone handling on site administration writes and site persistence.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/consultation/dto/SpecialistListRow.java": {
+      "reason": "Feed projected stored, null and legacy values into appointment, specialist and patient display readers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecProviderDaoImpl.java": {
+      "reason": "Provider lookup tests cover base matching and exact extension comparisons before conversion.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/daos/security/SecProviderDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/DrilldownQueryHandler.java": {
+      "reason": "Exercise indicator column configuration and restrict contact formatting to designated display cells, retaining raw row values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/DrilldownQueryHandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXMLUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T17",
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXML.java": {
+      "reason": "Exercise indicator column configuration and restrict contact formatting to designated display cells, retaining raw row values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/DrilldownQueryHandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXMLUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T17",
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/query/Column.java": {
+      "reason": "Exercise indicator column configuration and restrict contact formatting to designated display cells, retaining raw row values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/DrilldownQueryHandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXMLUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T17",
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedDemographicDefaults.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConsultationLetterComposer.java": {
+      "reason": "The consultation letter tests cover the CDS print reader and its displayed contact fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConsultationLetterComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T18",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconciler.java": {
+      "reason": "CDS personal contact mapping and reconciliation cases check which retained contact fields can be emitted.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidence.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconciler.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeFieldAssessments.java": {
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactMapper.java": {
+      "reason": "CDS personal contact mapping and reconciliation cases check which retained contact fields can be emitted.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapper.java": {
+      "reason": "Pharmacy mapping and retained binding checks cover CDS pharmacy contact projections.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBinding.java": {
+      "reason": "Pharmacy mapping and retained binding checks cover CDS pharmacy contact projections.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java": {
+      "reason": "Exercise reading the retained preparation and carrying forward the correct demographic and pharmacy bindings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsContactDto.java": {
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicNativeDto.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicRelationsDto.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsPhoneChangeDto.java": {
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactNormalizationService.java": {
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactPersister.java": {
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "reason": "Check the standalone import context for its phone archive writer and round-trip a merged chart through the actual CLI services.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliProtocolUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java": {
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsNativePreparationService.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPhoneProjection.java": {
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "reason": "Check reproducibility of the CDS ruleset fingerprint and the mapping inputs that affect it.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprintUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprintMappingUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-import",
+        "java-cds-native"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/dto/DemographicListItemDTO.java": {
+      "reason": "Feed projected stored, null and legacy values into appointment, specialist and patient display readers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+      "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditVersion.java": {
+      "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
+      "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitution2Action.java": {
+      "reason": "Directory creation tests exercise the consultation institution contact writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitution2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+      "reason": "Check specialist contact form validation and its registered writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWrites2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFaxForm.java": {
+      "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10",
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
+      "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10",
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10",
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
+      "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10",
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContacts2Action.java": {
+      "reason": "Exercise the chart contact panel and verify that its heading and tooltip preserve a ten-digit extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContactsPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043SpringLifecycleIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043FieldShimRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T10"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java": {
+      "reason": "The facility save test and inventory check the registered facility contact writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/FacilityManager2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "reason": "Check fax account administration and handling of the submitted number.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxCoverForm.java": {
+      "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxRecipient.java": {
+      "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/dto/FaxJobParams.java": {
+      "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxNumberRefusedException.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClient.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java": {
+      "reason": "The cover sheet test checks displayed fax details in the generated document.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreatorUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmAdfV2Record.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCClientChartChecklistRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCHPRecord.java": {
+      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCINRRecord.java": {
+      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmConsultantRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmGrowthChartRecord.java": {
+      "reason": "Verify the growth chart continues to prefill without requesting unused contact columns.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmInvoiceRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecord.java": {
+      "reason": "Exercise the shared display helper through the seven live form readers that request one or both patient contact columns.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java": {
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/FormIntakeInfo.java": {
+      "reason": "Rehab form checks cover the matching intake schema and field definitions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/rehab/RehabStudyEntitySchemaContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/RehabStudyFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "reason": "PDF servlet tests exercise the form rendering path that consumes clinical contact values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServletUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/manager/OscarFhirResourceManager.java": {
+      "reason": "FHIR contact tests exercise patient serialization, ContactPoint formatting and compatibility of the resource representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibilityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/Organization.java": {
+      "reason": "FHIR contact tests exercise patient serialization, ContactPoint formatting and compatibility of the resource representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibilityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/Patient.java": {
+      "reason": "FHIR contact tests exercise patient serialization, ContactPoint formatting and compatibility of the resource representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibilityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/Practitioner.java": {
+      "reason": "FHIR contact tests exercise patient serialization, ContactPoint formatting and compatibility of the resource representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibilityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/BasePhsStarHandler.java": {
+      "reason": "Check clinical XML handling and XTN phone conversion at the HL7 boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandlerXmlBoundaryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "reason": "Check clinical XML handling and XTN phone conversion at the HL7 boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandlerXmlBoundaryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManager.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
+      "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerate.java": {
+      "reason": "Transfer generation checks readable contacts in the display section and physical values in the machine data section.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerateIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/model/security/SecProvider.java": {
+      "reason": "Use the registered contact field inventory to check entity mappings, display accessors and persistence types.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityBeanShapeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/ExtensionReading.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/MachinePhoneInput.java": {
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PatientPhoneCompanions.java": {
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumn.java": {
+      "reason": "Check setter preservation, stored shapes, separate extensions and mapped values through the persistence boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneColumnUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneExtensionConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneNumberConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumnForm.java": {
+      "reason": "Form validation cases cover corrections, refusals and extension controls. The writer inventory checks the route from contact editors to validation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoader.java": {
+      "reason": "Check startup selection of conversion state and physical stored-value checks in MariaDB.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneField.java": {
+      "reason": "Cross-check the contact field registry with entity mappings and the JSP control declarations.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFieldKind.java": {
+      "reason": "Cross-check the contact field registry with entity mappings and the JSP control declarations.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "reason": "Cross-check the contact field registry with entity mappings and the JSP control declarations.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneMappingPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFix.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormErrors.java": {
+      "reason": "Form validation cases cover corrections, refusals and extension controls. The writer inventory checks the route from contact editors to validation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormResult.java": {
+      "reason": "Form validation cases cover corrections, refusals and extension controls. The writer inventory checks the route from contact editors to validation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValidator.java": {
+      "reason": "Form validation cases cover corrections, refusals and extension controls. The writer inventory checks the route from contact editors to validation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValue.java": {
+      "reason": "Form validation cases cover corrections, refusals and extension controls. The writer inventory checks the route from contact editors to validation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNoteComposer.java": {
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08",
+        "T39"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumber.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumberParser.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneReadContext.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneReading.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneRefusal.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneRoute.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java": {
+      "reason": "Check startup selection of conversion state and physical stored-value checks in MariaDB.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageState.java": {
+      "reason": "Check startup selection of conversion state and physical stored-value checks in MariaDB.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneWire.java": {
+      "reason": "Exercise the shared wire display rules for marked legacy numbers, preferred contacts and both SOAP demographic transfer classes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/StoredPhoneExtensionConverter.java": {
+      "reason": "Check setter preservation, stored shapes, separate extensions and mapped values through the persistence boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneColumnUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneExtensionConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneNumberConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/StoredPhoneNumberConverter.java": {
+      "reason": "Check setter preservation, stored shapes, separate extensions and mapped values through the persistence boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneColumnUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneExtensionConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/StoredPhoneNumberConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneComposer.java": {
+      "reason": "Exercise the CDS parser and composer and their representation in demographic transfer data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": {
+      "reason": "Exercise the CDS parser and composer and their representation in demographic transfer data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneComposer.java": {
+      "reason": "Check the FHIR ContactPoint representation and its use by patient resources.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneComposer.java": {
+      "reason": "Check the XTN parser and composer against telephone and extension component cases.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneParser.java": {
+      "reason": "Check the XTN parser and composer against telephone and extension component cases.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/package-info.java": {
+      "reason": "Exercise the CDS parser and composer and their representation in demographic transfer data.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalDao.java": {
+      "reason": "Archive integration exercises preservation of original contacts within the caller transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriterIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalRow.java": {
+      "reason": "Archive integration exercises preservation of original contacts within the caller transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriterIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriter.java": {
+      "reason": "Archive integration exercises preservation of original contacts within the caller transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriterIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/package-info.java": {
+      "reason": "Archive integration exercises preservation of original contacts within the caller transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriterIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ClinicSqlScan.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ConversionRegion.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ConversionSchema.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReport.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionValue.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java": {
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionCli.java": {
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PublicSourceCorrections.java": {
+      "reason": "Verify the corrections for identified public directory seed values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PublicSourceCorrectionsUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/package-info.java": {
+      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/package-info.java": {
+      "reason": "Parser and value object fixtures exercise whole numbers, extensions, refusal reasons, permitted corrections and extraction of text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberCasesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneNumberUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFixUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneTakeOutUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2Action.java": {
+      "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T23",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T23",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModel.java": {
+      "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T23",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssembler.java": {
+      "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T23",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java": {
+      "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T23",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyData.java": {
+      "reason": "Prescription pharmacy tests cover composition and retrieval of contact details.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java": {
+      "reason": "Check the pharmacy management action and its contact validation call.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java": {
+      "reason": "Check both provider preference submissions and appointment card contact overrides.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T09",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "reason": "Check both provider preference submissions and appointment card contact overrides.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T09",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "reason": "Check the user preference save route and confirm it delegates contact validation through the inventoried writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreference2ActionPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
+      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2Action.java": {
+      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2Action.java": {
+      "reason": "Provider telephone submission exercises the contact editor validation route.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java": {
+      "reason": "Exercise predefined report field selection and limit phone display conversion to contact projections.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumnsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T17"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "reason": "Check query classification and reporting grants for the restricted application tables.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ReportingGrantListUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleReportingClassificationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T29"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/PrescriptionQrCodeUIBean.java": {
+      "reason": "Check the prescription QR contact representation at the UI bean boundary.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/web/PrescriptionQrCodeUIBeanUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java": {
+      "reason": "Exercise service behavior and endpoint compatibility for persona responses.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PersonaServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PersonaServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestPatientPhones.java": {
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverter.java": {
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicExtConverter.java": {
+      "reason": "Check keyed cell reads and writes and preservation of non-contact keys. A dedicated XML response fixture for the extension converter remains separate.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicExtPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/PharmacyInfoConverter.java": {
+      "reason": "Check pharmacy persistence, endpoint responses and read authorization. These tests do not establish phone-specific write coverage for the pharmacy converter.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PharmacyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PharmacyServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DemographicTransfer.java": {
+      "reason": "The patient wire test exercises both SOAP transfer classes with a marked phone and checks the source value is unchanged. Endpoint checks cover the SOAP contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/DemographicWsEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DemographicTransfer2.java": {
+      "reason": "The patient wire test exercises both SOAP transfer classes with a marked phone and checks the source value is unchanged. Endpoint checks cover the SOAP contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/DemographicWsEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T08"
+      ]
+    },
+    "src/main/resources/DocXferConfig.xml": {
+      "reason": "Transfer generation checks readable contacts in the display section and physical values in the machine data section.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerateIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T29"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/Contact.json": {
+      "reason": "The CDS source catalogue checks compare source column contracts with the physical schema inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T20",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/demographic.json": {
+      "reason": "The CDS source catalogue checks compare source column contracts with the physical schema inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T20",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/demographicArchive.json": {
+      "reason": "The CDS source catalogue checks compare source column contracts with the physical schema inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T20",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/pharmacyInfo.json": {
+      "reason": "The CDS source catalogue checks compare source column contracts with the physical schema inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T20",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/provider.json": {
+      "reason": "The CDS source catalogue checks compare source column contracts with the physical schema inputs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T20",
+        "T25"
+      ]
+    },
+    "src/main/resources/db/reporting/carlos_report_grants.sql": {
+      "reason": "Check query classification and reporting grants for the restricted application tables.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ReportingGrantListUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleReportingClassificationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T29"
+      ]
+    },
+    "src/main/resources/label-appt.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/label.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/log4j2.xml": {
+      "reason": "Check the metadata-only correction logger in the shipped log configuration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriterIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T22",
+        "T29"
+      ]
+    },
+    "src/main/resources/org/oscarehr/common/web/reflabel.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/oscar/eform/apconfig.xml": {
+      "reason": "Validate bundled AP SQL and exercise marked numbers, preferred line selection, scalar and JSON output and multi-value lists.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/eform/BundledDatabaseApSqlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/EFormApValuesUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/oscarDemographic/Chartlabel.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/oscar/oscarDemographic/SexualHealthClinicLabel.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/oscar/oscarDemographic/label.xml": {
+      "reason": "Compile the packaged label templates and fill the four that print the home phone with a stored number carrying an extension.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18"
+      ]
+    },
+    "src/main/resources/spring_jpa.xml": {
+      "reason": "Persistence tests exercise mapped contact columns, with separate state loader cases for startup selection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoaderUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T21",
+        "T25"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-admin.xml": {
+      "reason": "Exercise review page authorization, chart permission boundaries and POST requirements for state changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-billing.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-demographic.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-login.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-pmmodule.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-prescription.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-scheduling.xml": {
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "build"
+      ],
+      "workstreams": [
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/Facility/EditFacility.jsp": {
+      "reason": "Check facility controls against the contact registry and exercise the program module facility save.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/PmFacilityManager2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/general.jsp": {
+      "reason": "Check program controls against the contact registry and exercise the program save.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/clinicAdmin.jsp": {
+      "reason": "Check the clinic controls and contact validation on save.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp": {
+      "reason": "Verify the configured fax controls and the management action.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/phoneReview.jsp": {
+      "reason": "Check authorization and the template view model for the administrator phone review page. JSP compilation checks the template.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T23",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp": {
+      "reason": "Check provider editor contact markers and both registration writer paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp": {
+      "reason": "Check provider editor contact markers and both registration writer paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp": {
+      "reason": "Check provider editor contact markers and both registration writer paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp": {
+      "reason": "Check provider editor contact markers and both registration writer paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/sitesAdminDetail.jsp": {
+      "reason": "Check site administration contact controls and the corresponding action.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf": {
+      "reason": "Check the administrator access required by the review page linked from the administration menu. Menu navigation still requires browser verification.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T23",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp": {
+      "reason": "Check the billing referral editor controls and the checked write action.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T16",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp": {
+      "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T16",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onAddEdit3rdAddr.jsp": {
+      "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T16",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/common/phoneFormError.jsp": {
+      "reason": "Validation and postback tests exercise rejected values and errors consumed by the fragments. JSP compilation checks the including pages.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/add-form-personal.jsp": {
+      "reason": "Verify the add-patient controls and the registration submission path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/add.jsp": {
+      "reason": "Verify the add-patient controls and the registration submission path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp": {
+      "reason": "Verify personal contact fields and the checked contact submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/Contact2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp": {
+      "reason": "Check demographic edit script behavior and validation alongside contact form controls.",
+      "tests": [
+        "scripts/demographic-edit-update.test.js",
+        "scripts/demographic-postal-validation.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/demographicsearchresults.jsp": {
+      "reason": "Check patient lookup modes and phone result projections, with JSP compilation for the search results page.",
+      "tests": [
+        "scripts/patient-search-modes.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T39",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp": {
+      "reason": "Health care team cases check the shared consultation contact representation, while JSP compilation checks the display and management pages.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/DemographicContactCreatorHealthCareTeamUnitTest.java",
+        "scripts/consultation-health-care-team.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T10",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp": {
+      "reason": "Health care team cases check the shared consultation contact representation, while JSP compilation checks the display and management pages.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/DemographicContactCreatorHealthCareTeamUnitTest.java",
+        "scripts/consultation-health-care-team.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T10",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/phonePostback.jsp": {
+      "reason": "Validation and postback tests exercise rejected values and errors consumed by the fragments. JSP compilation checks the including pages.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormValidatorUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp": {
+      "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
+      "tests": [
+        "scripts/eform-toolbar-phone.test.js",
+        "scripts/fax-control-phone.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp": {
+      "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
+      "tests": [
+        "scripts/eform-toolbar-phone.test.js",
+        "scripts/fax-control-phone.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/eform/eformFloatingToolbar/eform_floating_toolbar.jspf": {
+      "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
+      "tests": [
+        "scripts/eform-toolbar-phone.test.js",
+        "scripts/fax-control-phone.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp": {
+      "reason": "Check institution contact declarations and the consultation configuration writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitution2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp": {
+      "reason": "Check specialist editor contact declarations and the configuration save path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWrites2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp": {
+      "reason": "Check the declared length of each of the four discharge summary phone controls.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formbchppg1.jsp": {
+      "reason": "Check the current phone values supplied to the BC forms and compile the JSP consumers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formbcinr.jsp": {
+      "reason": "Check the current phone values supplied to the BC forms and compile the JSP consumers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp": {
+      "reason": "Verify the preference fax control declaration and the preference writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreference2ActionPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
+      "reason": "Check provider fax form markers and server-side postback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
+      "reason": "Check provider phone form markers and server-side postback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp": {
+      "reason": "Check provider preference controls, validation and writer registration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/providerupdatepreference.jsp": {
+      "reason": "Check provider preference controls, validation and writer registration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
+      "reason": "Check override controls and appointment card contact selection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp": {
+      "reason": "Check the pharmacy contact controls and the pharmacy management submission.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp": {
+      "reason": "Exercise pharmacy phone display and fax preview behavior in the prescription views.",
+      "tests": [
+        "scripts/rx-pharmacy-preview.test.js",
+        "scripts/rx-fax-pharmacy-phone.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp": {
+      "reason": "Exercise the actual pharmacy JSP filters with formatted and unformatted phone, fax and text terms.",
+      "tests": [
+        "scripts/pharmacy-list-filters.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp": {
+      "reason": "Exercise pharmacy phone display and fax preview behavior in the prescription views.",
+      "tests": [
+        "scripts/rx-pharmacy-preview.test.js",
+        "scripts/rx-fax-pharmacy-phone.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jspf/carlos-phone-input.jspf": {
+      "reason": "Check browser phone handling and the expected shared include and control markers. Compile the JSP fragments in their page contexts.",
+      "tests": [
+        "scripts/carlos-phone-input.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jspf/carlos-phone-messages.jspf": {
+      "reason": "Check browser phone handling and the expected shared include and control markers. Compile the JSP fragments in their page contexts.",
+      "tests": [
+        "scripts/carlos-phone-input.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/eform/eformFloatingToolbar/eform_floating_toolbar.js": {
+      "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
+      "tests": [
+        "scripts/eform-toolbar-phone.test.js",
+        "scripts/fax-control-phone.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/faxRecipientAutocomplete.js": {
+      "reason": "Exercise fax recipient autocomplete when the shared phone reader is unavailable.",
+      "tests": [
+        "scripts/fax-recipient-missing-reader.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T15",
+        "T40"
+      ]
+    },
+    "src/main/webapp/library/eforms/faxControl.js": {
+      "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
+      "tests": [
+        "scripts/eform-toolbar-phone.test.js",
+        "scripts/fax-control-phone.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/share/javascript/carlosPhoneInput.js": {
+      "reason": "Check browser phone handling and the expected shared include and control markers. Compile the JSP fragments in their page contexts.",
+      "tests": [
+        "scripts/carlos-phone-input.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
       ]
     }
   },

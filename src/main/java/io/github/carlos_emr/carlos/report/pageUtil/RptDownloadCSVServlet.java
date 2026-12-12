@@ -23,6 +23,8 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -540,7 +542,8 @@ public class RptDownloadCSVServlet extends HttpServlet {
                     + ") k on x.key_val=k.extension_key where x.demographic_no in (" + patients
                     + ") order by x.date_time, x.id";
             for (var extension : ConfiguredReportQuery.read(sql, parameters.toArray()).rows()) {
-                String value = extension.value("value");
+                String value = PhoneColumn.shownKeyValue("demographicExt", extension.value("extension_key"),
+                        extension.value("value"));
                 extensionValues.put(new ExtensionValueKey(extension.value(DEMOGRAPHIC_NUMBER), extension.value("extension_key")),
                         value == null ? "" : value);
             }
@@ -574,7 +577,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
             csv.println();
             csv.print(String.valueOf(number));
             for (String name : fieldNames) {
-                csv.print(SpreadsheetCsv.sanitizeCell(row.getProperty(name, "")));
+                String value = io.github.carlos_emr.carlos.report.data.DemographicReportColumns.display(
+                        name, row.getProperty(name, ""));
+                csv.print(SpreadsheetCsv.sanitizeCell(value));
             }
             if (extensionColumns.selected) {
                 String demographic = row.getProperty(DEMOGRAPHIC_NUMBER);

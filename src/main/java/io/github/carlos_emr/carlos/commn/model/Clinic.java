@@ -30,6 +30,10 @@ package io.github.carlos_emr.carlos.commn.model;
 
 import java.io.Serializable;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -61,9 +65,13 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
     private String clinicCity;
     @Column(name = "clinic_postal")
     private String clinicPostal;
-    @Column(name = "clinic_phone")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "clinic_phone", length = 50)
     private String clinicPhone;
-    @Column(name = "clinic_fax")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "clinic_fax", length = 32)
     private String clinicFax;
     @Column(name = "clinic_location_code")
     private String clinicLocationCode;
@@ -71,8 +79,10 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
     @Column(name = "clinic_province")
     private String clinicProvince;
     @Column(name = "clinic_delim_phone")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     private String clinicDelimPhone;
     @Column(name = "clinic_delim_fax")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     private String clinicDelimFax;
 
     @Transient
@@ -127,20 +137,54 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
         this.clinicPostal = clinicPostal;
     }
 
+    /** @return the clinic phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getClinicPhone() {
-        return clinicPhone;
+        return PhoneColumn.shown(clinicPhone);
     }
 
+    /**
+     * Sets the clinic phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param clinicPhone the typed value
+     */
     public void setClinicPhone(String clinicPhone) {
-        this.clinicPhone = clinicPhone;
+        this.clinicPhone = PhoneColumn.assign(this.clinicPhone, clinicPhone, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The clinic phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber clinicPhoneAsNumber() {
+        return PhoneColumn.number(clinicPhone);
+    }
+
+    /** @return the clinic fax in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getClinicFax() {
-        return clinicFax;
+        return PhoneColumn.shown(clinicFax);
     }
 
+    /**
+     * Sets the clinic fax from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param clinicFax the typed value
+     */
     public void setClinicFax(String clinicFax) {
-        this.clinicFax = clinicFax;
+        this.clinicFax = PhoneColumn.assign(this.clinicFax, clinicFax, PhoneFieldKind.FAX);
+    }
+
+    /**
+     * The clinic fax as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber clinicFaxAsNumber() {
+        return PhoneColumn.number(clinicFax);
     }
 
     public String getClinicLocationCode() {
@@ -168,19 +212,46 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
     }
 
     public String getClinicDelimPhone() {
-        return clinicDelimPhone;
+        return shownList(clinicDelimPhone);
     }
 
     public void setClinicDelimPhone(String clinicDelimPhone) {
-        this.clinicDelimPhone = clinicDelimPhone;
+        this.clinicDelimPhone = assignList(this.clinicDelimPhone, clinicDelimPhone, PhoneFieldKind.PHONE);
     }
 
     public String getClinicDelimFax() {
-        return clinicDelimFax;
+        return shownList(clinicDelimFax);
     }
 
     public void setClinicDelimFax(String clinicDelimFax) {
-        this.clinicDelimFax = clinicDelimFax;
+        this.clinicDelimFax = assignList(this.clinicDelimFax, clinicDelimFax, PhoneFieldKind.FAX);
+    }
+
+    /** Native slot text for comparison and the one physical-column original on a clinic form save. */
+    public String storedClinicDelimPhone() { return clinicDelimPhone; }
+    public String storedClinicDelimFax() { return clinicDelimFax; }
+
+    private static String shownList(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        String[] entries = stored.split("\\|", -1);
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = PhoneColumn.shown(entries[i]);
+        }
+        return String.join("|", entries);
+    }
+
+    private static String assignList(String current, String typed, PhoneFieldKind kind) {
+        if (typed == null) {
+            return null;
+        }
+        String[] previous = current == null ? new String[0] : current.split("\\|", -1);
+        String[] entries = typed.split("\\|", -1);
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = PhoneColumn.assign(i < previous.length ? previous[i] : null, entries[i], kind);
+        }
+        return String.join("|", entries);
     }
 
     @Override

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.dto;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.io.Serializable;
 import java.util.Objects;
 
@@ -111,7 +113,7 @@ public class DemographicListItemDTO implements Serializable {
         this.rosterStatus = rosterStatus;
         this.providerNo = providerNo;
         this.chartNo = chartNo;
-        this.phone = phone;
+        this.phone = PhoneColumn.shown(phone);
         this.email = email;
         this.hin = hin;
         this.address = address;
@@ -279,7 +281,7 @@ public class DemographicListItemDTO implements Serializable {
     }
 
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.shown(phone);
     }
 
     public String getEmail() {
@@ -311,6 +313,6 @@ public class DemographicListItemDTO implements Serializable {
     }
 
     public void setCellPhone(String cellPhone) {
-        this.cellPhone = cellPhone;
+        this.cellPhone = PhoneColumn.shown(cellPhone);
     }
 }

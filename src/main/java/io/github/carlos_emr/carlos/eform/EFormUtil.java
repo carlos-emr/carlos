@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -651,6 +652,77 @@ public class EFormUtil {
         return readApValues(names, sql, false);
     }
 
+    /** A single legacy edge mark can supply a preference only when no setting exists. */
+    private static String patientPhone(String raw) {
+        String value = raw.strip();
+        int mark = value.indexOf('*');
+        if (mark >= 0 && mark == value.lastIndexOf('*') && (mark == 0 || mark == value.length() - 1)) {
+            return value.replace("*", "").strip();
+        }
+        return raw;
+    }
+
+    private static String preferredPhone(String json) {
+        try {
+            var row = objectMapper.readTree(json);
+            if (!row.isObject()) throw new IllegalArgumentException("Invalid preferred phone result");
+            String preference = row.path("preference").asText(null);
+            String first = "";
+            String marked = "";
+            int marks = 0;
+            for (String key : List.of("home", "cell", "work")) {
+                String raw = row.path(key).asText("");
+                String value = patientPhone(raw);
+                if (value.isBlank()) continue;
+                if (key.equals(preference)) return PhoneColumn.shown(value);
+                if (first.isEmpty()) first = value;
+                if (!value.equals(raw)) {
+                    marked = value;
+                    marks++;
+                }
+            }
+            return PhoneColumn.shown(preference == null && marks == 1 ? marked : first);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid preferred phone result", failure);
+        }
+    }
+
+    /** Bundled phone projections carry raw values until display formatting. */
+    private static String readApValue(ClinicalDataRow row, String name) {
+        String text = java.util.Objects.toString(row.raw(name), "");
+        if ("carlos_preferred_phone_json".equals(name)) return preferredPhone(text);
+        if ("carlos_patient_phone".equals(name) || "carlos_label_home_phone".equals(name)
+                || "carlos_label_work_phone".equals(name)) {
+            return PhoneColumn.shown(patientPhone(text));
+        }
+        if ("carlos_contact_phone".equals(name) || "carlos_contact_fax".equals(name)) {
+            return PhoneColumn.shown(text);
+        }
+        if ("carlos_delimited_phone".equals(name) || "carlos_delimited_fax".equals(name)) {
+            var values = new java.util.StringJoiner("|");
+            for (String value : text.split("\\|", -1)) {
+                values.add(PhoneColumn.shown(value));
+            }
+            return values.toString();
+        }
+        if (!"carlos_phone_list_json".equals(name) && !"carlos_fax_list_json".equals(name)) return row.text(name);
+        if (text.isBlank()) return "";
+        try {
+            var entries = objectMapper.readTree(text);
+            if (entries.isNull()) return "";
+            if (!entries.isArray()) throw new IllegalArgumentException("Invalid site phone list");
+            var values = new java.util.StringJoiner(";");
+            for (var entry : entries) {
+                if (entry.isNull()) continue;
+                if (!entry.isTextual()) throw new IllegalArgumentException("Invalid site phone");
+                values.add(PhoneColumn.shown(entry.asText()).replace(";ext=", " ext. ").replace(";", ""));
+            }
+            return values.toString();
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid site phone list", failure);
+        }
+    }
+
     private static ArrayList<String> readApValues(List<String> names, ParameterizedSql sql, boolean strict) {
         ArrayList<String> values = new ArrayList<>();
         try {
@@ -658,7 +730,7 @@ public class EFormUtil {
                 values = new ArrayList<>();
                 for (String name : names) {
                     try {
-                        values.add(row.text(name));
+                        values.add(readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         values.add("<(" + name + ")NotFound>");
@@ -712,7 +784,7 @@ public class EFormUtil {
                 ObjectNode value = objectMapper.createObjectNode();
                 for (String name : names) {
                     try {
-                        value.put(name, row.text(name));
+                        value.put(name, readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         value.put(name, "<(" + name + ")NotFound>");

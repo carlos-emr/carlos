@@ -29,6 +29,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.text.ParseException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -666,10 +668,10 @@ public class ScheduleService extends AbstractServiceImpl {
                     Character status = toCharacter(obj[8]);
                     String lastName = (String) obj[9];
                     String firstName = (String) obj[10];
-                    String phone = (String) obj[11];
-                    String phone2 = (String) obj[12];
+                    String phone = PhoneColumn.shown((String) obj[11]);
+                    String phone2 = PhoneColumn.shown((String) obj[12]);
                     String email = (String) obj[13];
-                    String demoCell = (String) obj[14];
+                    String demoCell = PhoneColumn.shown((String) obj[14]);
                     String reminderPreference = (String) obj[15];
                     String hPhoneExt = (String) obj[16];
                     String wPhoneExt = (String) obj[17];

@@ -207,6 +207,9 @@ public class MsgGenerate {
                     fld.setAttribute("name", cfgFld.getAttribute("name"));
                     fld.setAttribute("sql", cfgFld.getAttribute("sql"));
                     String value = row.fields().get(i);
+                    if ("true".equals(cfgFld.getAttribute("phone"))) {
+                        value = io.github.carlos_emr.carlos.phone.PhoneColumn.shown(value);
+                    }
                     if (value == null) value = "";
                     fld.setAttribute("value", value);
                 }

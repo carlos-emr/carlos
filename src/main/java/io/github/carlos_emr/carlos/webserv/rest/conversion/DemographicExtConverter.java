@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1;
@@ -58,7 +60,7 @@ public class DemographicExtConverter extends AbstractConverter<DemographicExt, D
         t.setDemographicNo(d.getDemographicNo());
         t.setProviderNo(d.getProviderNo());
         t.setKey(d.getKey());
-        t.setValue(d.getValue());
+        t.setValue("demo_cell".equals(d.getKey()) ? PhoneWire.shown(d.getValue()) : d.getValue());
         t.setDateCreated(d.getDateCreated());
         t.setHidden(d.isHidden());
         return t;

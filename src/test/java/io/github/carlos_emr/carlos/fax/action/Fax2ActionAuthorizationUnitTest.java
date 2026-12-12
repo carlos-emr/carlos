@@ -743,7 +743,7 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
             String result = action.queue();

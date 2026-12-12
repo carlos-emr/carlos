@@ -80,9 +80,6 @@ public final class EctConsultationFaxForm {
 		this.from = from;
 	}
 	public String getRecipientFaxNumber() {
-		if (recipientFaxNumber != null) {
-			recipientFaxNumber = recipientFaxNumber.trim().replaceAll("\\D", "");
-		}
 		return recipientFaxNumber;
 	}
 	public void setRecipientFaxNumber(String recipientFaxNumber) {

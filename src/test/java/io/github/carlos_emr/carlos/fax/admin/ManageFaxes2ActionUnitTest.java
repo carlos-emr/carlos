@@ -167,6 +167,30 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnLocalisedReason_whenResendRejectsTypedNumber() throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "ResendFax");
+        request.setParameter("jobId", "123");
+        request.setParameter("faxNumber", "604-555-010");
+        request.addHeader("Accept-Language", "en");
+        try (var servlet = mockStatic(ServletActionContext.class); var service = mockStatic(FaxManager.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            service.when(FaxManager::isEnabled).thenReturn(true);
+            when(faxManager.resendFax(any(), eq("123"), eq("604-555-010"))).thenAnswer(invocation ->
+                    io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(invocation.getArgument(2)));
+            new ManageFaxes2Action().execute();
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(json.path("success").asBoolean()).isFalse();
+            assertThat(json.path("messageKey").asText()).isEqualTo("phone.error.digitCount");
+            assertThat(json.path("message").asText()).contains("9").doesNotContain("604");
+            verifyNoInteractions(faxJobDao, faxProviderClientFactory);
+        }
+    }
+
+    @Test
     @DisplayName("should send 405 on HEAD with method CancelFax before any side effect")
     void shouldSend405_onHeadCancelFax() {
         setUpCommonMocks();
