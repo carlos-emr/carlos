@@ -910,7 +910,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 // Observe the publication boundary itself, not just final cleanup. The
                 // background sender can open DOCUMENT_DIR as soon as this path exists.
                 if (Files.exists(documentPdf)) {
-                    assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+                    assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent(SRFAX_DESTINATION);
                     assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
                 }
                 super.writeTo(output);
@@ -921,7 +921,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
             org.springframework.test.util.ReflectionTestUtils.invokeMethod(new FrmCustomedPDFServlet(),
                     "prepareValidatedFaxFiles", documentDir.toString(), "rx-123", "prescription_rx-123.pdf",
-                    "4165551212", bytes);
+                    SRFAX_DESTINATION, bytes);
             assertThat(documentPdf).hasContent("test pdf");
         } finally {
             restoreProperty("fax_file_location", previousFaxFileLocation);
@@ -1329,20 +1329,21 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MIDDLEWARE", "SRFAX"})
-    @DisplayName("should reject an undialable destination before writing files")
-    void shouldRejectFaxBeforeWriting_whenDestinationIsInvalidForProvider(String providerType, @TempDir Path tempDir) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"SRFAX,12345678", "MIDDLEWARE,123456789012", "MIDDLEWARE,4165551212"})
+    @DisplayName("should reject an undialable destination or retired account before writing files")
+    void shouldRejectFaxBeforeWriting_whenDestinationOrProviderIsUnavailable(
+            FaxConfig.ProviderType providerType, String destination, @TempDir Path tempDir) throws Exception {
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
         Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
         Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
         MockHttpServletRequest request = createFaxRequest();
-        request.setParameter("pharmaFax", "SRFAX".equals(providerType) ? "12345678" : "123456789012");
+        request.setParameter("pharmaFax", destination);
         MockHttpServletResponse response = new MockHttpServletResponse();
         stubStoredSignature();
         stubRecordDemographic();
         stubActiveFaxConfig();
-        faxConfigDao.getActiveConfigByNumber("4165553434").setProviderType(FaxConfig.ProviderType.valueOf(providerType));
+        faxConfigDao.getActiveConfigByNumber("4165553434").setProviderType(providerType);
         org.mockito.Mockito.clearInvocations(faxConfigDao);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
