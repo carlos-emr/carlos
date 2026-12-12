@@ -114,78 +114,18 @@
                 type="text/javascript"></script>
 
         <script type="text/javascript">
-            function popFeeItemList(form, field) {
-
-                var width = 575;
-
-                var height = 400;
-
-                var str = document.forms[form].elements[field].value;
-
-                var url = "support/billingfeeitem.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
-
-                var windowName = field;
-
-                popup(height, width, url, windowName);
-
+            function openCorrectionCodes(action, fieldId, width) {
+                const field = document.getElementById(fieldId);
+                const url = new URL("support/" + action, window.location.href);
+                url.searchParams.set("form", field.form.name);
+                url.searchParams.set("field", field.name);
+                url.searchParams.set("searchStr", field.value);
+                popup(400, width, url.href, field.name);
             }
-
-
-            function popICD9List(form, field) {
-
-                var width = 575;
-
-                var height = 400;
-
-                var str = document.forms[form].elements[field].value;
-
-                var url = "support/icd9.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
-
-                var windowName = field;
-
-                popup(height, width, url, windowName);
-
-            }
-
-
-            function popBodyPartList(form, field) {
-
-                var width = 650;
-
-                var height = 400;
-
-                var str = document.forms[form].elements[field].value;
-
-                var url = "support/bodypart.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
-
-                var windowName = field;
-
-                popup(height, width, url, windowName);
-
-            }
-
-
-            function popNOIList(form, field) {
-
-                var width = 800;
-
-                var height = 400;
-
-                var str = document.forms[form].elements[field].value;
-
-                var url = "support/natureinjury.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
-
-                var windowName = field;
-
-                popup(height, width, url, windowName);
-
-            }
-
-
         </script>
     </head>
     <body>
-    <form action="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCB" method="post">
+    <form name="TeleplanCorrectionFormWCB" action="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCB" method="post">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr bgcolor="#000000">
                 <td height="40" width="10%"></td>
@@ -466,13 +406,13 @@
                         <tr>
                             <td class="FormLabel"><label for="w_icd9">ICD 9:</label></td>
                             <td><input type="text" name="w_icd9" id="w_icd9" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
-                                <a onClick="popICD9List('TeleplanCorrectionFormWCB','w_icd9');">Codes</a>
+                                <button type="button" onclick="openCorrectionCodes('Icd9', 'w_icd9', 575)">Codes</button>
                             </td>
                         </tr>
                         <tr>
                             <td class="FormLabel"><label for="w_bp">Body Part:</label></td>
                             <td><input type="text" name="w_bp" id="w_bp" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
-                                <a onClick="popBodyPartList('TeleplanCorrectionFormWCB','w_bp');">Codes</a>
+                                <button type="button" onclick="openCorrectionCodes('BodyPart', 'w_bp', 650)">Codes</button>
                             </td>
                         </tr>
                         <tr>
@@ -487,25 +427,24 @@
                         <tr>
                             <td class="FormLabel"><label for="w_noi">Nature Of Injury:</label></td>
                             <td><input type="text" name="w_noi" id="w_noi" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
-                                <a onClick="popNOIList('TeleplanCorrectionFormWCB','w_noi');">Codes</a>
+                                <button type="button" onclick="openCorrectionCodes('NatureInjury', 'w_noi', 800)">Codes</button>
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Fee Item:</td>
-                            <td><input type="text" name="w_feeitem"
-                                           value="<carlos:encode value='<%= StringUtils.noNull(form.getW_feeitem()) %>' context="htmlAttribute"/>"/> <a
-                                    onClick="popFeeItemList('TeleplanCorrectionFormWCB','w_feeitem');">Codes</a>
+                            <td class="FormLabel"><label for="wcbFeeItem">Fee Item:</label></td>
+                            <td>
+                                <%
+                                    boolean extraFee = org.apache.commons.lang3.StringUtils.isNotBlank(form.getBillingCode())
+                                            && form.getBillingCode().equals(form.getW_extrafeeitem())
+                                            && !form.getBillingCode().equals(form.getW_feeitem());
+                                    String feeCode = extraFee ? form.getW_extrafeeitem() : form.getW_feeitem();
+                                    pageContext.setAttribute("feeField", extraFee ? "w_extrafeeitem" : "w_feeitem");
+                                %>
+                                <input type="text" id="wcbFeeItem" name="${carlos:forHtmlAttribute(feeField)}" maxlength="5"
+                                       value="<carlos:encode value='<%= StringUtils.noNull(feeCode) %>' context="htmlAttribute"/>"/>
+                                <button type="button" onclick="openCorrectionCodes('BillingFeeItem', 'wcbFeeItem', 575)">Codes</button>
                             </td>
                         </tr>
-                        <%--<tr>
-
-					<td class="FormLabel">Fee Item:</td>
-
-					<td><input type="checkbox" name="w_extrafeeitem" value="<%=form.getW_extrafeeitem()%>" />
-
-					<a onClick="popup('400', '600', 'support/billingfeeitem.jsp?info=all&form=TeleplanCorrectionFormWCB&field=w_extrafeeitem', 'eFeeItem');">Codes</a></td>
-
-				</tr>--%>
                         <tr>
                             <td class="FormLabel">Service Location:</td>
                             <td><% request.setAttribute("serviceLocationValue", StringUtils.noNull(form.getServiceLocation())); %>

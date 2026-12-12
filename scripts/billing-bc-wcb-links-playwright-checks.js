@@ -328,6 +328,7 @@ async function runScenario(s) {
     const labels = {
       w_mname: 'Middle Initial', hin: 'HIN (PHN)', w_area: 'Area code', city: 'City', postal: 'Postal',
       w_icd9: 'ICD 9', w_bp: 'Body Part', w_noi: 'Nature Of Injury', w_problem: 'Prior or other problems',
+      w_feeitem: 'Fee Item',
       w_diagnosis: 'Diagnosis', w_clinicinfo: 'Clinical Info', w_capreason: 'Physical or psychological restrictions',
     };
     for (const [name, label] of Object.entries(labels)) {
@@ -340,6 +341,31 @@ async function runScenario(s) {
     const openedForm = sql.value(`SELECT wcb_id FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`);
     h.assert(/^[1-9]\d*$/.test(openedForm) && fields.correctionFormId === openedForm,
       'The correction must identify the report used by preview');
+    for (const [field, route] of [['w_icd9', 'Icd9'], ['w_bp', 'BodyPart'], ['w_noi', 'NatureInjury']]) {
+      const picker = await s.popup(correction, form.locator(`td:has(input[name="${field}"]) > button`), 'wcb-' + field);
+      await picker.waitForLoadState('domcontentloaded');
+      await h.assertNotErrorPage(picker, 'WorkSafeBC ' + route);
+      const url = new URL(picker.url());
+      h.assert(url.pathname.endsWith('/billing/CA/BC/support/' + route)
+        && url.searchParams.get('field') === field && url.searchParams.get('searchStr') === fields[field],
+      'Unexpected WorkSafeBC search for ' + field);
+      await picker.close();
+    }
+    // Same open claim, this time as the extra service on the linked report.
+    sql.execute(`UPDATE wcb SET w_feeitem='19950', w_extrafeeitem=${q(WCB_FEE_ITEM)} WHERE ID=${openedForm}`);
+    await correction.reload({ waitUntil: 'domcontentloaded' });
+    const extra = form.getByLabel('Fee Item:', { exact: true });
+    h.assert(await extra.getAttribute('name') === 'w_extrafeeitem' && await extra.inputValue() === WCB_FEE_ITEM
+      && await form.locator('[name="w_feeitem"]').count() === 0, 'Opening the extra service must show only its fee');
+    const fees = await s.popup(correction, form.locator('td:has(input[name="w_extrafeeitem"]) > button'), 'wcb-fee');
+    await fees.waitForLoadState('domcontentloaded');
+    await h.assertNotErrorPage(fees, 'WorkSafeBC fee selection');
+    await extra.fill('');
+    await fees.getByRole('link', { name: WCB_FEE_ITEM, exact: true }).first().click();
+    await correction.waitForFunction(code => document.querySelector('[name="w_extrafeeitem"]').value === code,
+      WCB_FEE_ITEM, { timeout: TIMEOUT });
+    sql.execute(`UPDATE wcb SET w_feeitem=${q(WCB_FEE_ITEM)}, w_extrafeeitem='19951' WHERE ID=${openedForm}`);
+    await correction.reload({ waitUntil: 'domcontentloaded' });
     // Reassign the synthetic claim after the popup opens. A stale submit must not edit the replacement.
     sql.execute(`UPDATE billingmaster m JOIN wcb w ON w.billing_no=m.billing_no SET m.wcb_id=w.ID
       WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.status='C' AND w.demographic_no=${patient}`);
