@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d2add4bae319e5219b8f79fbcdbdfd6c698ff5ba",
+  "comparisonSha256": "cb773c3c1b9280a1a4403649fe2d233b306859251a7b7b2bb3f414fa65010541",
+  "baselineCommit": "7ce538a6c04b0ecbb0359b959118d467a76697a7",
+  "baselineSourceTree": "d2add4bae319e5219b8f79fbcdbdfd6c698ff5ba",
+  "baselineReportSha256": "715dcbffd7ddf49d410b316862b8a063070080c6970b21c3e12d4839ddfa20b2",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Reviewed changes cover recurring appointment lock order, spring appointment search and delegated consultation writes. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 4492,
+    "skipped": 26,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "992dd0a86e98ea1b0a5c4a9fd220e0c0d2d765a25c359f0f297dab01032116db",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormAttachDocs2ActionIntegrationTest,LabAttachmentSourceDaoIntegrationTest,ScheduleManagerUnitTest,ScheduleServiceAppointmentEndpointsUnitTest,ScheduleServiceEndpointTest,ScheduleServiceProxiedWriteModeEndpointTest,ScheduleServiceReadAccessUnitTest,ScheduleServiceSearchConfigAccessUnitTest,ScheduleServiceUnitTest,ScheduleDateDaoIntegrationTest,ScheduleTemplateDaoIntegrationTest,AppointmentSearchManagerImplUnitTest,AbstractWsPrivilegeUnitTest,BookingWsEndpointTest,EFormApValuesUnitTest,PhoneNumberParserUnitTest,PhoneNumberUnitTest,AppointmentArchiveDateTimeContractUnitTest,EctConsultationFormRequest2ActionUnitTest,EFormData*Test,EctDisplayEForm2Action*Test,*Consultation*Test,EFormServiceUnitTest,OscarAppointmentDao*Test,UnRemEForm2ActionIntegrationTest,FrmCustomedPDFServletUnitTest,FaxImporterPollTest,SRFaxProviderClientEnsureSuccessTest,SRFaxProviderClientHttpTransportUnitTest,SRFaxProviderClientRequestConstructionUnitTest,SRFaxProviderClientSsrfTest,SRFaxProviderClientTest,SRFaxProviderClientValidationTest,EctSetupDisplayHistory2ActionUnitTest,RecurringAppointmentService*Test,OAuthInterceptorAuditLoggingUnitTest,SufficientContiguousTimeFilter*Test",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "beca9c55885eae99784fb40794a7c5a3a9e8e1ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "542ad08fcb3a182f29ebf64ed8e3a6077f38e1da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultResponseDocDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f452ec332d9e0937da167f9ed365a395561c24f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultResponseDocDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a87249e0ef781b65b3d15843d70ce77e60dc3b8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6b8508b17ca6724f6bfd5c1bfbb02005a8c78c9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "988f48e74c034c0b047ef0192222d66cfdc82774"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 98.00362976406534,
+      "instructions": 97.80775716694772,
+      "branches": 89.6103896103896,
+      "sourceBlob": "fb1277c61f64aa75dd970b2e700c6242bd7bd99e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "22e77827efbf9165b2bff1b72f0d8d40f2d35da7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 91.70984455958549,
+      "instructions": 92.47219846022242,
+      "branches": 98.83720930232558,
+      "sourceBlob": "295f3f7385454b2141e4cab877b91d60c98800ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "79a8a4910c3c2ad58fcf6788f51d6a13c5b2fd98"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 80.0,
+      "instructions": 90.3030303030303,
+      "branches": 81.25,
+      "sourceBlob": "bd82a7526ead1357d0361a9e182f7ff4cd83bdfd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 100.0,
+      "instructions": 99.72222222222223,
+      "branches": 97.43589743589743,
+      "sourceBlob": "9fac2a129a0181d9ef5b4344c812db9de2b909cc"
+    }
+  }
+}

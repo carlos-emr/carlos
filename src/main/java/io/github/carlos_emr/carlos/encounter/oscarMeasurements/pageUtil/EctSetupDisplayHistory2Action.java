@@ -98,7 +98,20 @@ public final class EctSetupDisplayHistory2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid measurement type");
                 return NONE;
             }
-            measurementsData = new EctMeasurementsDataBeanHandler(demo, type);
+            String pageParameter = request.getParameter("historyPage");
+            int page;
+            try {
+                page = pageParameter == null ? 0 : Integer.parseInt(pageParameter);
+                if (page < 0 || page >= Integer.MAX_VALUE / EctMeasurementsDataBeanHandler.HISTORY_PAGE_SIZE) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException invalidPage) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid history page");
+                return NONE;
+            }
+            int offset = page * EctMeasurementsDataBeanHandler.HISTORY_PAGE_SIZE;
+            measurementsData = new EctMeasurementsDataBeanHandler(demo, type, offset, false);
+            request.setAttribute("historyPage", page);
             request.setAttribute("type", type);
         }
         return "continue";

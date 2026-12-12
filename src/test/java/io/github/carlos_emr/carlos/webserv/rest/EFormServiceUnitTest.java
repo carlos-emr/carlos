@@ -25,6 +25,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -188,6 +191,44 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         json.put("baseFormName", "renamed elsewhere");
         assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
         verify(mockEFormDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseMissingBodies_beforeStartingAnInstanceSave() {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+
+        assertThat(service.createEFormInstance(null).getError().getMessage()).isEqualTo("fid and demographicNo are required");
+        assertThat(service.reviseEFormInstance(7, null).getError().getMessage()).isEqualTo("Request body is required");
+        org.mockito.Mockito.verifyNoInteractions(instances);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldUseAnEmptyContextAndPreserveOmittedValues_whenNoServletRequestExists(boolean hasMessage) {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+        EFormInstanceTo1 input = new EFormInstanceTo1();
+        input.setFid(7);
+        input.setDemographicNo(123);
+        EFormData saved = new EFormData();
+        saved.setId(81);
+        saved.setFormId(7);
+        saved.setDemographicId(123);
+        saved.setCurrent(true);
+        when(instances.create(loggedInInfo, 7, 123, null, null, "", true)).thenReturn(saved);
+
+        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            if (hasMessage) {
+                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage)
+                        .thenReturn(new org.apache.cxf.message.MessageImpl());
+            }
+            EFormInstanceTo1 result = service.createEFormInstance(input).getBody();
+
+            assertThat(result.getFdid()).isEqualTo(81);
+            assertThat(result.getValues()).isNull();
+            verify(instances).create(loggedInInfo, 7, 123, null, null, "", true);
+        }
     }
 
     @Nested

@@ -105,16 +105,14 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
     private String providerNo;
 
     /**
-     * The ordinary native-entry limit, retained for existing native writers. The packaged install runs MariaDB
-     * with {@code sql_mode=""} and sets {@code jdbcCompliantTruncation=false} in its JDBC URL, so a longer value is cut
-     * to fit without an error; writers that must not file a cut value check this first.
+     * Native entry retains its 255-character limit. The live and archived data fields use
+     * MEDIUMTEXT to accommodate longer reports submitted through the measurement API.
      */
     public static final int DATA_FIELD_MAX_LENGTH = 255;
 
     /**
      * The longest comment {@code measurements.comments} holds, in characters. The packaged database
-     * cuts a longer comment to this length without an error (see {@link #DATA_FIELD_MAX_LENGTH}); a
-     * writer that later compares the stored row with its source must cut the comment itself first.
+     * can truncate a longer comment without an error. Writers must enforce the limit before saving.
      */
     public static final int COMMENTS_MAX_LENGTH = 255;
 
