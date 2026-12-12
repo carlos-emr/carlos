@@ -33,6 +33,9 @@ together.
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
   The check rejects a disabled option, then removes IV from the template and verifies that
   an unchanged PUT returns 409. The original still shows IV in the provider’s browser.
+  The template edit also removes the first selected option (blank) from a multi-select
+  and changes the default. After revision, GET must still report a blank first answer
+  and the browser must show both remaining selections without the new default.
   With an active consultation response linked to the form, a revision with only
   `eform.write` returns HTTP 403 and leaves the form and attachment unchanged.
   With both `eform.write` and `consultation.write`, two concurrent PUTs send the

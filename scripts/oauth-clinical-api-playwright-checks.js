@@ -1849,6 +1849,8 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     + '<label>Plan <textarea name="ais_plan">template plan</textarea></label>'
     + '<label>Kept <input type="text" name="ais_kept" value="template kept"></label>'
     + '<label>Status <select name="ais_status"><option>Normal</option><option value="">Not assessed</option></select></label>'
+    + '<label>Sites <select multiple name="ais_sites"><option value="" selected>Unspecified</option>'
+    + '<option>Other</option><option selected>Left</option><option selected>Right</option></select></label>'
     + '<label>Route <select name="ais_route"><option>PO</option><option>IV</option>'
     + '<optgroup disabled label="Retired"><option>IM</option></optgroup></select></label>'
     + '</form></body></html>';
@@ -1931,6 +1933,12 @@ function createInstanceProbes({ state, sql, config, recorder, sessionContext, re
       for (const [name, expected] of Object.entries(expectedFields)) {
         const field = page.locator(`[name="${name}"]`);
         assert(await field.count() === 1, `${label}: the saved form has no single ${name} field`);
+        if (Array.isArray(expected)) {
+          const selected = await field.evaluate(select => Array.from(select.selectedOptions, option => option.value));
+          assert(JSON.stringify(selected) === JSON.stringify(expected),
+            `${label}: ${name} shows ${JSON.stringify(selected)}, expected ${JSON.stringify(expected)}`);
+          continue;
+        }
         const shown = await field.inputValue();
         assert(shown === expected,
           `${label}: ${name} shows ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
@@ -2003,7 +2011,7 @@ async function checkInstanceCreate(run) {
   const readInstance = await expectSuccessJson(readInstanceResponse, 'OAuth eForm instance read');
   assert(String(readInstance.fdid) === firstFdid && readInstance.current === true
     && readInstance.values?.ais_summary === summary && readInstance.values?.ais_plan === plan
-    && readInstance.values?.ais_status === '' && readInstance.values?.ais_route === 'IV'
+    && readInstance.values?.ais_sites === '' && readInstance.values?.ais_status === '' && readInstance.values?.ais_route === 'IV'
     && !('ais_kept' in (readInstance.values || {})),
   'OAuth eForm instance read did not return the stored values and cleared implicit select default');
   assert(typeof readInstance.formHtml === 'string' && readInstance.formHtml.includes(runMarker)
@@ -2029,7 +2037,8 @@ async function checkInstanceCreate(run) {
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-created', firstFdid,
-    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept', ais_status: '', ais_route: 'IV' },
+    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept', ais_status: '', ais_route: 'IV',
+      ais_sites: ['', 'Left', 'Right'] },
     'saved form opens with API values, cleared implicit select, kept default, and no injected elements');
   return { summary, firstFdid, createdValues, readInstance };
 }
@@ -2039,7 +2048,10 @@ async function checkRemovedRoute(run, { firstFdid, readInstance, createdValues }
   const { signedRequest, fullToken, recordEndpoint, instanceFid, instanceFormName, instanceTemplateHtml } = run;
   const edited = await signedRequest('PUT', `/ws/services/eform/${instanceFid}/json`, fullToken, {
     formName: instanceFormName,
-    formHtml: instanceTemplateHtml.replace('<option>IV</option>', ''),
+    formHtml: instanceTemplateHtml.replace('<option>IV</option>', '')
+      .replace('<option value="" selected>Unspecified</option>', '')
+      .replace('<option>Other</option><option selected>Left</option><option selected>Right</option>',
+        '<option selected>Other</option><option>Left</option><option>Right</option>'),
     formSubject: 'OAuth clinical API updated routes',
   });
   const template = await expectSuccessJson(edited, 'OAuth remove saved route');
@@ -2162,8 +2174,9 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-revised', revisedFdid,
-    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept', ais_status: '', ais_route: 'PO' },
-    'revision opens with new value, cleared textarea and select, and template default for the omitted field');
+    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept', ais_status: '', ais_route: 'PO',
+      ais_sites: ['Left', 'Right'] },
+    'revision keeps both selected sites after removal of the blank first option and a change of defaults');
   return { revisedFdid, revisedSummary };
 }
 
@@ -2182,6 +2195,8 @@ async function checkInstanceRefusals(run, { revisedFdid }) {
   const readOnlyRead = await signedRequest('GET', `/ws/services/eform/instance/${revisedFdid}`, readOnlyToken);
   const readOnlyInstance = await expectSuccessJson(readOnlyRead, 'OAuth instance read with eform.read only');
   assert(String(readOnlyInstance.fdid) === revisedFdid, 'The eform.read token read a different instance');
+  assert(readOnlyInstance.values?.ais_sites === '',
+    'A new default or a surviving site replaced the historical blank answer on GET');
   recordEndpoint('GET', '/ws/services/eform/instance/{fdid}', readOnlyRead, 'eform.read alone can read');
   const readOnlyCreate = await signedRequest('POST', '/ws/services/eform/instance', readOnlyToken, {
     fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_summary: 'read-only create' },
