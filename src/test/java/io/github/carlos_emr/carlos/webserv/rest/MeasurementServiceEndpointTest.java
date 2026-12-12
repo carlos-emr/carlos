@@ -822,7 +822,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"301", "-1"})
+        @ValueSource(strings = {"301", "-1", "300.00000000000001"})
         @DisplayName("should reject a value outside the configured numeric range")
         void shouldReturn400_whenValueIsOutsideConfiguredRange(String value) {
             allowWriteToExistingPatient();
@@ -836,7 +836,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"0", "300", "82.5", "+70", ".5"})
+        @ValueSource(strings = {"0", "300", "300.00000000000000", "299.99999999999999", "82.5", "+70", ".5"})
         @DisplayName("should accept plain decimals within the seeded 0 to 300 rule")
         void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
             allowWriteToExistingPatient();
@@ -1212,6 +1212,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Response belowMin = postNew("{\"type\":\"MINBOUND\",\"dataField\":\"5\"}");
             assertThat(belowMin.getStatus()).isEqualTo(400);
             assertThat(responseJson(belowMin).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"9.9999999999999999\"}").getStatus())
+                .isEqualTo(400);
 
             // 2) minValue = null, maxValue = 50.0: accepts -2, rejects 51.
             configureType("MAXBOUND", "", "42");

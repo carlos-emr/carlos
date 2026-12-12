@@ -364,6 +364,50 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should preserve exact decimal limits and refuse out-of-range readings without storing or auditing them")
+    void shouldRespectDecimalLimits_whenValuesRoundToTheSameDouble() throws Exception {
+        Validations range = new Validations();
+        range.setName("FAKE decimal range");
+        range.setNumeric(true);
+        range.setMinValue(0.1);
+        range.setMaxValue(0.3);
+        validationsDao.persist(range);
+        MeasurementType type = new MeasurementType();
+        type.setType("FAKEDEC");
+        type.setTypeDisplayName("FAKEDEC");
+        type.setTypeDescription("FAKE decimal test");
+        type.setMeasuringInstruction("test");
+        type.setValidation(range.getId().toString());
+        measurementTypeDao.persist(type);
+        entityManager.flush();
+        entityManager.clear();
+
+        for (String value : List.of("0.099999999999999999", "0.300000000000000001")) {
+            ObjectNode body = mapper.createObjectNode().put("type", "FAKEDEC").put("dataField", value);
+            BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
+                    BadRequestException.class);
+            assertThat(refused).isNotNull();
+            assertThat(refused.getResponse().getEntity())
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("code", "VALUE_REJECTED");
+        }
+        entityManager.flush();
+        assertThat(measurementDao.findByType(patient, List.of("FAKEDEC"))).isEmpty();
+        org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patient, "MeasurementManager.addMeasurement")).isZero();
+
+        for (String value : List.of("0.1", "0.300")) {
+            service.addMeasurement(mapper.createObjectNode().put("type", "FAKEDEC").put("dataField", value), patient);
+        }
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(measurementDao.findByType(patient, List.of("FAKEDEC")))
+                .extracting(Measurement::getDataField).containsExactlyInAnyOrder("0.1", "0.300");
+    }
+
+    @Test
     @DisplayName("should refuse a value the seeded blood pressure rule rejects and store nothing")
     void shouldStoreNothing_whenValueViolatesSeededRule() throws Exception {
         var body = mapper.readTree(

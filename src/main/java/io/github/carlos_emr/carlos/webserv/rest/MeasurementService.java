@@ -29,6 +29,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -777,9 +778,10 @@ public class MeasurementService extends AbstractServiceImpl {
         if (!hasBoundedRange) {
             return true;
         }
-        double parsed = Double.parseDouble(value);
-        return (rawMin == null || parsed >= rawMin.doubleValue())
-                && (rawMax == null || parsed <= rawMax.doubleValue());
+        // Compare the decimal we will store. A double can round an out-of-range reading onto a limit.
+        BigDecimal parsed = new BigDecimal(value);
+        return (rawMin == null || parsed.compareTo(BigDecimal.valueOf(rawMin)) >= 0)
+                && (rawMax == null || parsed.compareTo(BigDecimal.valueOf(rawMax)) <= 0);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
