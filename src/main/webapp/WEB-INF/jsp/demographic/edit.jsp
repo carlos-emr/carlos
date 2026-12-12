@@ -572,7 +572,7 @@
 
                                         <tr>
                                             <td>
-                                                <div class="record-actions d-flex flex-wrap align-items-center gap-1">
+                                                <div class="record-actions d-flex flex-wrap align-items-start gap-1">
                                                 <input type="hidden" name="displaymode"
                                                        value="Update Record">
                                                 <input type="hidden" name="dboperation"
@@ -594,31 +594,40 @@
                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                                     <a href="<%=request.getContextPath()%>/report/ViewGenerateLetters?demo=<carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/>" target="_blank" rel="noopener"><fmt:message key="report.GenerateLetters.title"/></a>
                                                 </security:oscarSec>
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printEnvelope%><%=demographic.getDemographicNo()%>">
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLbl%><%=demographic.getDemographicNo()%>">
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printAddressLbl%><%=demographic.getDemographicNo()%>">
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>">
-                                                <%
-                                                    if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
-                                                %>
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>">
-                                                <% } %>
-                                                <input type="button" name="Button" size="110"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
-                                                       data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>">
-                                                <input type="button" size="110" name="Button"
-                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/>"
-                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLabLbl%><%=demographic.getDemographicNo()%>">
+                                                <details class="record-print">
+                                                    <summary>
+                                                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                                                        <fmt:message key="demographic.demographiceditdemographic.pdfAndLabels"/>
+                                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                                    </summary>
+                                                    <div class="d-flex align-items-center flex-wrap gap-1">
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printEnvelope%><%=demographic.getDemographicNo()%>">
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLbl%><%=demographic.getDemographicNo()%>">
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printAddressLbl%><%=demographic.getDemographicNo()%>">
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>">
+                                                        <%
+                                                            if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
+                                                        %>
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>">
+                                                        <% } %>
+                                                        <input type="button" name="Button" size="110"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
+                                                               data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>">
+                                                        <input type="button" size="110" name="Button"
+                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/>"
+                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLabLbl%><%=demographic.getDemographicNo()%>">
+                                                    </div>
+                                                </details>
                                                 </div>
                                             </td>
                                         </tr>

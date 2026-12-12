@@ -507,7 +507,7 @@ div.leftBox { border-color: var(--carlos-border, #ddd); }
 .demo-toolbar { padding: 2px 0; }
 .record-actions { border-top: 1px solid var(--record-rule); padding: 2px 0; }
 body#demographiceditdemographic .demo-toolbar .btn,
-body#demographiceditdemographic .record-actions :is(input[type="button"], a) {
+body#demographiceditdemographic .record-actions :is(input[type="button"], a, summary) {
     display: inline-block;
     background: var(--carlos-primary, #337ab7);
     border: 1px solid var(--carlos-primary, #337ab7);
@@ -522,11 +522,20 @@ body#demographiceditdemographic .record-actions :is(input[type="button"], a) {
     text-decoration: none;
 }
 body#demographiceditdemographic .demo-toolbar .btn:hover,
-body#demographiceditdemographic .record-actions :is(input[type="button"], a):hover {
+body#demographiceditdemographic .record-actions :is(input[type="button"], a, summary):hover {
     background: #285b89;
     border-color: #285b89;
 }
 .record-text { white-space: pre-wrap; padding: 2px 5px; }
+/* Keep the disclosure in the same place while its buttons wrap in normal flow. */
+.record-print { flex: 1 0 8.5rem; }
+.record-print > summary { cursor: pointer; list-style: none; }
+.record-print > summary::-webkit-details-marker { display: none; }
+.record-print > summary i:first-child { margin-right: 3px; }
+.record-print > summary .fa-chevron-down { margin-left: 3px; font-size: 10px; }
+.record-print[open] > summary .fa-chevron-down { transform: rotate(180deg); }
+.record-print > div { padding-top: 4px; }
+
 .demo-toolbar-id { font-size: 15px; overflow-wrap: anywhere; }
 .demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
 .MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
@@ -551,7 +560,7 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
 #editDemographicWrapper [role="button"]:focus-visible { outline: 2px solid var(--record-title); }
 #editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid #003399; outline-offset: -2px; }
 #editDemographicWrapper .btn-primary:focus-visible,
-#editDemographicWrapper .record-actions :is(a, input):focus-visible {
+#editDemographicWrapper .record-actions :is(a, input, summary):focus-visible {
     outline: 2px solid white;
     outline-offset: -3px;
 }
@@ -664,7 +673,7 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
     max-width: 100%;
     min-width: 0;
 }
-body#demographiceditdemographic :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a) {
+body#demographiceditdemographic :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a, summary) {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

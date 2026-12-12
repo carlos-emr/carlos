@@ -174,7 +174,7 @@ async function checkMasterRecordLayout(page, timeout) {
     return matches('.MainTableTopRowLeftColumn', 'rgb(0, 51, 153)')
       && matches('.MainTableLeftColumn .Header td', 'rgb(102, 153, 204)')
       && matches('#viewDemographics2 .demographicSection > h3', 'rgb(204, 204, 255)')
-      && [...document.querySelectorAll('.demo-toolbar button, .record-actions input[type="button"], .record-actions a')]
+      && [...document.querySelectorAll('.demo-toolbar button, .record-print summary, .record-actions input[type="button"], .record-actions a')]
         .every(button => {
           const style = getComputedStyle(button);
           return style.backgroundColor === 'rgb(51, 122, 183)' && style.color === 'rgb(255, 255, 255)';
@@ -182,6 +182,20 @@ async function checkMasterRecordLayout(page, timeout) {
   });
   assert(correctPalette, 'The Master Record banner, sidebar, heading or action button has an unexpected colour');
   await checkDemographicLayout(page, '#updatedelete');
+  const print = page.locator('.record-print');
+  const summary = print.locator('summary');
+  const options = print.locator('input[data-popup-url]');
+  assert(await summary.isVisible() && !await print.evaluate(el => el.open), 'Print options should start collapsed');
+  assert(await summary.evaluate(el => el.textContent.trim().length > 0 && !el.textContent.includes('???')),
+    'The PDF disclosure has no localized label');
+  await summary.press('Enter', { timeout });
+  assert(await options.count() >= 6 && await options.first().isVisible(), 'PDF actions did not expand');
+  await page.keyboard.press('Tab');
+  assert(await options.first().evaluate(el => el === document.activeElement), 'Tab did not reach the first PDF action');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Space');
+  assert(await options.first().isHidden() && await summary.evaluate(el => el === document.activeElement),
+    'Collapsing PDF actions lost keyboard focus');
   const toggle = page.locator('#toggleEmptyFields');
   const readView = page.locator('#viewDemographics2');
   await toggle.press('Enter', { timeout });
@@ -211,6 +225,17 @@ async function checkMasterRecordLayout(page, timeout) {
     });
     assert(fillsPage, 'The printed summary is constrained to the hidden shortcuts column');
     await page.emulateMedia({ media: null });
+    await summary.click({ timeout });
+    for (const width of [1280, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 860 });
+      const fits = await print.evaluate(el => el.open && [...el.querySelectorAll('summary, input')].every(item => {
+        const rect = item.getBoundingClientRect();
+        return rect.width > 0 && rect.left >= -1 && rect.right <= document.documentElement.clientWidth + 1
+          && item.scrollWidth <= item.clientWidth + 1;
+      }));
+      assert(fits, 'An expanded print action is clipped at ' + width + 'px');
+    }
+    await summary.click({ timeout });
     for (const width of [1280, 768, 390]) {
       await page.setViewportSize({ width, height: 860 });
       if (width === 390) {
