@@ -135,7 +135,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> rejectedMutationMethods() {
-        return java.util.stream.Stream.of("CancelFax", "ResendFax", "SetCompleted")
+        return java.util.stream.Stream.of("CancelFax", "ResendFax", "SetCompleted", "VerifyDelivery")
                 .flatMap(mutator -> java.util.stream.Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE",
                         "OPTIONS", "TRACE", "post", "PoSt", "POſT")
                         .map(verb -> org.junit.jupiter.params.provider.Arguments.of(mutator, verb)));
@@ -163,6 +163,35 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
             // The verb gate must fire before any DAO lookup or provider call.
             verifyNoInteractions(faxJobDao, faxConfigDao, faxClientLogDao, faxManager,
                     faxProviderClientFactory, securityInfoManager, documentAttachmentManager);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"delivered", "notDelivered", "unknown"})
+    void shouldRequireExplicitOutcome_whenVerifyingFax(String outcome) throws Exception {
+        setUpCommonMocks();
+        request.setMethod("POST");
+        request.setParameter("method", "VerifyDelivery");
+        request.setParameter("outcome", outcome);
+        request.setParameter("jobId", "5");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            var action = new ManageFaxes2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(faxManager);
+            grantAdminFaxWrite(true);
+            if ("unknown".equals(outcome)) {
+                action.execute();
+                assertThat(response.getStatus()).isEqualTo(400);
+                verifyNoInteractions(faxManager);
+            } else {
+                boolean delivered = "delivered".equals(outcome);
+                when(faxManager.verifyOutboundFax(any(), eq(5), eq(delivered))).thenReturn(true);
+                action.execute();
+                verify(faxManager).verifyOutboundFax(any(), eq(5), eq(delivered));
+                assertThat(response.getContentAsString()).contains("success", "true");
+            }
         }
     }
 

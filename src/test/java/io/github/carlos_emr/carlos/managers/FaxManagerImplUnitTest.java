@@ -270,6 +270,30 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         return source;
     }
 
+    @Test
+    void shouldRejectManualVerification_whenStillDispatchingOrIneligible() {
+        FaxJob source = stubResendSource();
+        source.setStatus(FaxJob.STATUS.UNKNOWN);
+        assertThat(manager.verifyOutboundFax(loggedInInfo, 123, false)).isFalse();
+        source.setJobId(null);
+        source.setDirection(FaxJob.Direction.IN);
+        assertThat(manager.verifyOutboundFax(loggedInInfo, 123, false)).isFalse();
+        source.setDirection(FaxJob.Direction.OUT);
+        try (var sender = Mockito.mockStatic(io.github.carlos_emr.carlos.fax.core.FaxSender.class)) {
+            sender.when(() -> io.github.carlos_emr.carlos.fax.core.FaxSender.isDispatching(123)).thenReturn(true);
+            assertThat(manager.verifyOutboundFax(loggedInInfo, 123, false)).isFalse();
+        }
+        assertThat(source.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+        verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
+    }
+
+    @Test
+    void shouldRequireFaxPrivileges_beforeVerifyingDelivery() {
+        assertThatThrownBy(() -> manager.verifyOutboundFax(loggedInInfo, 123, true))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(faxJobDao);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {"+44 20 7946 0100", "011442079460100"})

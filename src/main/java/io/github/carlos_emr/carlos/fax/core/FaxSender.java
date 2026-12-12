@@ -81,6 +81,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class FaxSender {
 
+    // A claim is committed before contacting the service, so an interrupted handoff
+    // remains visible after restart. Don't accept a manual decision during a live call.
+    private static final java.util.Set<Integer> ACTIVE_SENDS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static boolean isDispatching(int id) {
+        return ACTIVE_SENDS.contains(id);
+    }
+
     private final FaxConfigDao faxConfigDao;
     private final FaxJobDao faxJobDao;
     private final FaxClientLogDao faxClientLogDao;
@@ -167,67 +175,12 @@ public class FaxSender {
                 }
                 FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                 for (FaxJob candidate : faxJobList) {
-                    FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(candidate.getId());
-                    FaxJob faxJob = faxJobDao.claimForSending(candidate.getId(), faxConfig.getFaxNumber());
-                    if (faxJob == null) continue;
-                    STATUS faxStatus = STATUS.ERROR;
-                    faxJob.setSenderEmail(faxConfig.getSenderEmail());
-
+                    Integer id = candidate.getId();
+                    if (!ACTIVE_SENDS.add(id)) continue;
                     try {
-                        Path filePath = resolveFilePath(faxJob.getFile_name(), documentDir);
-                        log.debug("Sending fax id {} via {}", faxJob.getId(), faxConfig.getProviderType());
-
-                        // Once dispatch starts, even an unchecked response parsing failure
-                        // can follow a successful transmission. Keep the claim in that case.
-                        faxStatus = STATUS.UNKNOWN;
-                        try {
-                            FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
-                            if (sentFax == null || sentFax.getStatus() == null) {
-                                throw new IllegalStateException("Missing fax provider outcome");
-                            }
-                            faxJob.setJobId(sentFax.getJobId());
-                            faxJob.setStatusString(sentFax.getStatusString());
-                            faxStatus = sentFax.getStatus();
-                        } catch (RuntimeException e) {
-                            faxJob.setStatusString("Unable to confirm fax delivery - check before resending");
-                            log.error("Unconfirmed provider outcome for fax id {} {}", faxJob.getId(), LogSafe.exceptionTrace(e));
-                        }
-                    } catch (IllegalArgumentException | SecurityException e) {
-                        String statusMessage = "INVALID OR UNSAFE FAX FILE PATH";
-                        faxJob.setStatusString(statusMessage);
-                        log.warn("Skipping fax id {} due to invalid or unsafe file path: {}", faxJob.getId(), LogSafe.exceptionTrace(e));
-                    } catch (FaxProviderException e) {
-                        // Use generic message - full exception details are logged server-side only
-                        String statusMessage = "Problem communicating with fax service";
-                        log.error("Fax send failed for fax id {} using provider {} {}", faxJob.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));
-                        if (e.isOutcomeUnknown()) {
-                            faxStatus = STATUS.UNKNOWN;
-                            statusMessage = "No answer from fax service - check whether it was received before resending";
-                        } else {
-                            faxStatus = isTransientNetworkError(e) ? STATUS.WAITING : STATUS.ERROR;
-                        }
-                        faxJob.setStatusString(statusMessage);
+                        dispatch(id, faxConfig, providerClient, documentDir);
                     } finally {
-                        faxJob.setStatus(faxStatus);
-                        try {
-                            faxJobDao.merge(faxJob);
-                            log.info("Updated Fax with jobid {} and status {}", faxJob.getJobId(), faxJob.getStatus());
-                        } catch (RuntimeException e) {
-                            log.error("CRITICAL: Failed to persist fax status for fax id {} - status {} may be lost {}",
-                                    faxJob.getId(), faxStatus, LogSafe.exceptionTrace(e));
-                        }
-                        if (faxClientLog != null) {
-                            try {
-                                faxClientLog.setResult(faxStatus.name());
-                                faxClientLog.setEndTime(new Date(System.currentTimeMillis()));
-                                faxClientLogDao.merge(faxClientLog);
-                            } catch (RuntimeException e) {
-                                log.error("Failed to update FaxClientLog for fax id {} - audit trail incomplete {}",
-                                        faxJob.getId(), LogSafe.exceptionTrace(e));
-                            }
-                        } else {
-                            log.warn("No FaxClientLog found for fax id {} - audit trail incomplete", faxJob.getId());
-                        }
+                        ACTIVE_SENDS.remove(id);
                     }
                 }
             } catch (FaxProviderException e) {
@@ -239,6 +192,71 @@ public class FaxSender {
             } catch (RuntimeException e) {
                 log.error("Unexpected error sending faxes for account {} ({}) - continuing with next account: {}",
                         faxConfig.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));
+            }
+        }
+    }
+
+    private void dispatch(int id, FaxConfig faxConfig, FaxProviderClient providerClient, String documentDir) {
+        FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(id);
+        FaxJob faxJob = faxJobDao.claimForSending(id, faxConfig.getFaxNumber());
+        if (faxJob == null) return;
+        STATUS faxStatus = STATUS.ERROR;
+        faxJob.setSenderEmail(faxConfig.getSenderEmail());
+
+        try {
+            Path filePath = resolveFilePath(faxJob.getFile_name(), documentDir);
+            log.debug("Sending fax id {} via {}", faxJob.getId(), faxConfig.getProviderType());
+
+            // Once dispatch starts, even an unchecked response parsing failure
+            // can follow a successful transmission. Keep the claim in that case.
+            faxStatus = STATUS.UNKNOWN;
+            try {
+                FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
+                if (sentFax == null || sentFax.getStatus() == null) {
+                    throw new IllegalStateException("Missing fax provider outcome");
+                }
+                faxJob.setJobId(sentFax.getJobId());
+                faxJob.setStatusString(sentFax.getStatusString());
+                faxStatus = sentFax.getStatus();
+            } catch (RuntimeException e) {
+                faxJob.setStatusString("Unable to confirm fax delivery - check before resending");
+                log.error("Unconfirmed provider outcome for fax id {} {}", faxJob.getId(), LogSafe.exceptionTrace(e));
+            }
+        } catch (IllegalArgumentException | SecurityException e) {
+            String statusMessage = "INVALID OR UNSAFE FAX FILE PATH";
+            faxJob.setStatusString(statusMessage);
+            log.warn("Skipping fax id {} due to invalid or unsafe file path: {}", faxJob.getId(), LogSafe.exceptionTrace(e));
+        } catch (FaxProviderException e) {
+            // Use generic message - full exception details are logged server-side only
+            String statusMessage = "Problem communicating with fax service";
+            log.error("Fax send failed for fax id {} using provider {} {}", faxJob.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));
+            if (e.isOutcomeUnknown()) {
+                faxStatus = STATUS.UNKNOWN;
+                statusMessage = "No answer from fax service - check whether it was received before resending";
+            } else {
+                faxStatus = isTransientNetworkError(e) ? STATUS.WAITING : STATUS.ERROR;
+            }
+            faxJob.setStatusString(statusMessage);
+        } finally {
+            faxJob.setStatus(faxStatus);
+            try {
+                faxJobDao.merge(faxJob);
+                log.info("Updated Fax with jobid {} and status {}", faxJob.getJobId(), faxJob.getStatus());
+            } catch (RuntimeException e) {
+                log.error("CRITICAL: Failed to persist fax status for fax id {} - status {} may be lost {}",
+                        faxJob.getId(), faxStatus, LogSafe.exceptionTrace(e));
+            }
+            if (faxClientLog != null) {
+                try {
+                    faxClientLog.setResult(faxStatus.name());
+                    faxClientLog.setEndTime(new Date(System.currentTimeMillis()));
+                    faxClientLogDao.merge(faxClientLog);
+                } catch (RuntimeException e) {
+                    log.error("Failed to update FaxClientLog for fax id {} - audit trail incomplete {}",
+                            faxJob.getId(), LogSafe.exceptionTrace(e));
+                }
+            } else {
+                log.warn("No FaxClientLog found for fax id {} - audit trail incomplete", faxJob.getId());
             }
         }
     }

@@ -240,6 +240,9 @@ public interface FaxManager {
      */
     boolean resendFax(LoggedInInfo loggedInInfo, String jobId, String destination);
 
+    /** Records an independently verified delivery outcome without queuing a resend. */
+    boolean verifyOutboundFax(LoggedInInfo loggedInInfo, int jobId, boolean delivered);
+
     public void restartFaxScheduler(LoggedInInfo loggedInInfo);
 
     void startFaxSchedulerIfNotRunning(LoggedInInfo loggedInInfo);

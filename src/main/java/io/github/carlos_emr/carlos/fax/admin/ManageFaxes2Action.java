@@ -78,11 +78,11 @@ public class ManageFaxes2Action extends Fax2Action {
     @Override
     public String execute() {
         String method = request.getParameter("method");
-        // CancelFax/ResendFax/SetCompleted mutate fax jobs (and CancelFax reaches the provider);
+        // Fax actions mutate jobs (and CancelFax reaches the provider);
         // they require exact POST. This gate has to run HERE because these methods
         // dispatch before the parent's verb gate in super.execute() is ever reached.
-        // manageFaxes.jsp issues all three via POST, so no UI change is required.
-        boolean mutator = "CancelFax".equals(method) || "ResendFax".equals(method) || "SetCompleted".equals(method);
+        boolean mutator = "CancelFax".equals(method) || "ResendFax".equals(method) || "SetCompleted".equals(method)
+                || "VerifyDelivery".equals(method);
         String httpMethod = request.getMethod();
         if (mutator && !"POST".equals(httpMethod)) {
             response.setHeader("Allow", "POST");
@@ -91,6 +91,8 @@ public class ManageFaxes2Action extends Fax2Action {
         }
         if ("CancelFax".equals(method)) {
             return CancelFax();
+        } else if ("VerifyDelivery".equals(method)) {
+            return verifyDelivery();
         } else if ("ResendFax".equals(method)) {
             return ResendFax();
         } else if ("viewFax".equals(method)) {
@@ -212,6 +214,26 @@ public class ManageFaxes2Action extends Fax2Action {
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", rights, null)) {
             throw new SecurityException("missing required sec object (_admin.fax)");
         }
+    }
+
+    private String verifyDelivery() {
+        requireFaxAdminPrivilege("w");
+        String outcome = request.getParameter("outcome");
+        if (!"delivered".equals(outcome) && !"notDelivered".equals(outcome)) {
+            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Choose a verified fax outcome");
+            return NONE;
+        }
+        int jobId;
+        try {
+            jobId = Integer.parseInt(request.getParameter("jobId"));
+        } catch (NumberFormatException _) {
+            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+            return NONE;
+        }
+        boolean recorded = faxManager.verifyOutboundFax(LoggedInInfo.getLoggedInInfoFromSession(request),
+                jobId, "delivered".equals(outcome));
+        JSONUtil.jsonResponse(response, objectMapper.createObjectNode().put("success", recorded));
+        return NONE;
     }
 
     @SuppressWarnings("unused")
@@ -354,6 +376,10 @@ public class ManageFaxes2Action extends Fax2Action {
         }
         if (faxJob == null) {
             sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
+            return;
+        }
+        if (faxJob.getStatus() != FaxJob.STATUS.ERROR) {
+            sendErrorQuietly(HttpServletResponse.SC_CONFLICT, "Only a fax error can be resolved");
             return;
         }
         faxJob.setStatus(FaxJob.STATUS.RESOLVED);

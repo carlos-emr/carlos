@@ -26,8 +26,11 @@
   bundled DTaP-IPV rules use the corrected dose labels and dates. Locally customized
   rules are unchanged.
 - A waiting fax can be claimed by one sender or cancelled before transmission. If
-  dispatch is interrupted and the status stays **UNKNOWN**, check delivery with the
-  fax service before resending.
+  dispatch is interrupted or the service reply is unreadable, the status stays
+  **UNKNOWN**. Confirm that sending has stopped and check with the fax service.
+  In **Manage Faxes**, record **verify delivered** or, only if the fax was neither
+  delivered nor queued, **verify not delivered**. This records the outcome without
+  transmitting anything. Use **resend** separately if another attempt is needed.
 - Ontario batch billing checks that the latest applicable fee is active on the date of
   service. In BC, correcting an invoice-linked WCB report preserves existing codes and
   report details. Reopening a payment confirmation no longer posts the payment again.
@@ -477,8 +480,7 @@ corrected by the upgrade.
   substitute decision maker and emergency contact.
   [#6919](https://github.com/carlos-emr/carlos/issues/6919)
 - A fax the fax service took but did not answer in time is no longer sent again every
-  minute. It is marked as an error asking the user to check whether it arrived before using
-  Resend. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+  minute. It stays **UNKNOWN** until an operator verifies delivery with the service. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
 - The document uploader's Remove button and the BC bill form's search buttons show their
   icons again.
 

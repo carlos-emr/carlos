@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLin
 import io.github.carlos_emr.carlos.fax.core.FaxAccount;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.fax.core.FaxSchedulerJob;
+import io.github.carlos_emr.carlos.fax.core.FaxSender;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
@@ -1188,6 +1189,32 @@ public class FaxManagerImpl implements FaxManager {
         }
 
         return success;
+    }
+
+    /**
+     * Record the operator's check with the service separately from the decision to
+     * resend. The existing locked resend path still owns creation of a single clone.
+     */
+    @Override
+    @Transactional
+    public boolean verifyOutboundFax(LoggedInInfo loggedInInfo, int jobId, boolean delivered) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_fax)");
+        }
+        FaxJob job = faxJobDao.findForUpdate(jobId);
+        if (job == null || job.getStatus() != STATUS.UNKNOWN || job.getJobId() != null
+                || job.getDirection() == FaxJob.Direction.IN || job.getFax_line() == null
+                || FaxSender.isDispatching(jobId)) {
+            return false;
+        }
+        job.setStatus(delivered ? STATUS.COMPLETE : STATUS.ERROR);
+        String outcome = delivered ? "Delivered" : "Not delivered";
+        job.setStatusString(outcome + " - verified by provider " + loggedInInfo.getLoggedInProviderNo());
+        LogAction.addLogStrict(loggedInInfo, "VERIFY", "FaxJob", Integer.toString(jobId),
+                java.util.Objects.toString(job.getDemographicNo(), null), outcome);
+        updateFaxLog(loggedInInfo, job);
+        return true;
     }
 
     public void restartFaxScheduler(LoggedInInfo loggedInInfo) {
