@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Real MariaDB regression tests for collation/index forward migrations.
+"""Real MariaDB regression tests for schema forward migrations.
 
 Uses unique disposable databases only. MYSQL_HOST/USER/PWD select the test
 server. SCHEMA_POLICY_REFERENCE enables full-schema index tests against an
@@ -17,6 +17,7 @@ COLLATION = (ROOT / "database/mysql/migration/common/V1.0.59.6__align_clinical_t
 INDEXES = (ROOT / "database/mysql/migration/common/V1.0.59.7__reconcile_managed_performance_indexes.sql").read_text()
 ROSTER_INDEX = (ROOT / "database/mysql/migration/common/V1.0.59.50.2__ensure_historical_roster_lookup.sql").read_text()
 OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql").read_text()
+FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
@@ -97,6 +98,37 @@ class TestClinicalCollations(DatabaseTest):
                        "FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='demographic' "
                        "AND column_name='first_name'").stdout.strip()
         self.assertEqual(row, "varchar(200)\tYES\t'Unknown'\tclinic width\tutf8mb4_uca1400_ai_ci")
+
+
+class TestLegacyFormPatientDetails(DatabaseTest):
+    forms = ("formAnnual", "formAnnualV2", "formMMSE", "formPeriMenopausal")
+
+    def setUp(self):
+        super().setUp()
+        for table in self.forms:
+            self.sql(f"CREATE TABLE {table}(pName VARCHAR(50), age CHAR(3));"
+                     f"INSERT INTO {table} VALUES ('García, Ana','104'), (NULL, NULL);")
+        self.sql("CREATE TABLE formImmunAllergy(c_surname VARCHAR(125), c_givenName VARCHAR(30));"
+                 "INSERT INTO formImmunAllergy VALUES (REPEAT('X',125), 'José');")
+
+    def test_preserves_old_values_and_full_names_and_age_units_on_replay(self):
+        self.sql(FORM_DETAILS)
+        for table in self.forms:
+            self.sql(f"INSERT INTO {table} VALUES (CONCAT(REPEAT('a',50), ', ', REPEAT('b',50)), '10 semaines')")
+        self.sql("INSERT INTO formImmunAllergy VALUES (REPEAT('a',50), REPEAT('b',50))")
+        self.sql(FORM_DETAILS)
+        for table in self.forms:
+            rows = self.sql(f"SELECT pName,age FROM {table}").stdout.splitlines()
+            self.assertCountEqual(rows, ["García, Ana\t104", "NULL\tNULL", "a" * 50 + ", " + "b" * 50 + "\t10 semaines"])
+        rows = self.sql("SELECT c_surname,c_givenName FROM formImmunAllergy").stdout.splitlines()
+        self.assertCountEqual(rows, ["X" * 125 + "\tJosé", "a" * 50 + "\t" + "b" * 50])
+
+    def test_stops_before_overwriting_a_custom_column_definition(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) COMMENT 'clinic field'")
+        failed = self.sql(FORM_DETAILS, check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("formAnnual.age", failed.stderr)
+        self.assertIn("clinic field", self.sql("SHOW CREATE TABLE formAnnual").stdout)
 
 
 class TestHistoricalRosterIndex(DatabaseTest):

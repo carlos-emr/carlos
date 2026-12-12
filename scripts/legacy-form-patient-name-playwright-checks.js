@@ -35,8 +35,10 @@ async function checkName(page, route, surname, given) {
 
 async function workflow(s) {
   const {sql, patient, provider, marker, config, context} = s;
-  const surname = marker + "'&\"<x>";
-  const given = "R'<pw-name> &\"";
+  // Each chart name can occupy 50 characters. Exercise the full combined
+  // field and put punctuation at the end so truncation cannot pass.
+  const surname = marker.padEnd(44, 'a') + "'&\"<x>";
+  const given = "R'<pw-name> &\"".padEnd(50, 'b');
   const fullName = `${surname}, ${given}`;
   for (const table of new Set(FORMS.map(([, table]) => table))) {
     s.cleanup(() => {
@@ -55,24 +57,29 @@ async function workflow(s) {
         const page = await context.newPage();
         await h.gotoApp(page, config.baseUrl, `/form/${route}?${query}`);
         await checkName(page, route, surname, given);
+        const age = route === 'formimmunallergy' ? null : await page.locator('input[name="age"]').inputValue();
+        if (age !== null) h.assert(age.length > 3, 'Expected the complete age with its unit');
         const before = Number(sql.value(`SELECT COUNT(*) FROM ${table} WHERE demographic_no=?`, [patient]));
         const [saved] = await Promise.all([
           page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname')),
-          page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), {waitUntil:'domcontentloaded'}),
           h.withExpectedDialogs(page, () => page.getByRole('button', {name:'Save', exact:true}).first().click()),
         ]);
         h.assert(saved.status() === 302, `Form save returned ${saved.status()}`);
-        const fields = route === 'formimmunallergy' ? 'c_surname, c_givenName' : 'pName';
+        await page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), {waitUntil:'domcontentloaded'});
+        const fields = route === 'formimmunallergy' ? 'c_surname, c_givenName' : 'pName, age';
         const rows = sql.rows(`SELECT ID, ${fields} FROM ${table} WHERE demographic_no=? ORDER BY ID`, [patient]);
         h.assert(rows.length === before + 1, 'Save must add exactly one form');
         const [id, ...stored] = rows.at(-1);
-        h.assert(JSON.stringify(stored) === JSON.stringify(route === 'formimmunallergy' ? [surname, given] : [fullName]),
-          'Saved patient name differs from the chart');
+        h.assert(JSON.stringify(stored) === JSON.stringify(route === 'formimmunallergy' ? [surname, given] : [fullName, age]),
+          'Saved patient name or age differs from the chart');
         await page.close();
         query.set('formId', id);
         const reopened = await context.newPage();
         await h.gotoApp(reopened, config.baseUrl, `/form/${route}?${query}`);
         await checkName(reopened, route, surname, given);
+        if (age !== null) {
+          h.assert(await reopened.locator('input[name="age"]').inputValue() === age, 'The saved age changed on reopen');
+        }
         await reopened.close();
       });
     }

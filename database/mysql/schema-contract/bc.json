@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "7442a9d6658330dd58192476137a42cb397b67d482fd2a565ace7976bbf904e9",
+ "migration_sha256": "43e89338a49a466afcdd1e14979d5af023cc543a451f940a8e39585b71184d83",
  "province": "bc",
  "schema": {
   "checks": [
@@ -29367,7 +29367,7 @@
    [
     "formAnnual",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -30375,7 +30375,7 @@
    [
     "formAnnual",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -30843,7 +30843,7 @@
    [
     "formAnnualV2",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -32451,7 +32451,7 @@
    [
     "formAnnualV2",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -97875,7 +97875,7 @@
    [
     "formImmunAllergy",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -97887,7 +97887,7 @@
    [
     "formImmunAllergy",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -105543,7 +105543,7 @@
    [
     "formMMSE",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -105807,7 +105807,7 @@
    [
     "formMMSE",
     "pName",
-    "varchar(50)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -109011,7 +109011,7 @@
    [
     "formPeriMenopausal",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -110907,7 +110907,7 @@
    [
     "formPeriMenopausal",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
