@@ -85,6 +85,26 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
         assertThat(fax.getDocument()).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "{", "{}", "{\"Status\":\"unexpected\"}"})
+    void shouldRequireVerification_whenSendReplyIsIncomplete(String reply,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var file = java.nio.file.Files.writeString(directory.resolve("fax.pdf"), "test document");
+        when(config.getFaxNumber()).thenReturn("9055551234");
+        when(config.getSenderEmail()).thenReturn("fax@example.invalid");
+        FaxJob fax = new FaxJob();
+        fax.setFile_name("fax.pdf");
+        fax.setDestination("9055559999");
+        responseBody = reply;
+
+        assertThatThrownBy(() -> client.sendFax(config, fax, file))
+                .isInstanceOfSatisfying(FaxProviderException.class, failure -> {
+                    assertThat(failure.isOutcomeUnknown()).isTrue();
+                    assertThat(failure.isTransient()).isFalse();
+                });
+        assertThat(recordedBody).contains("sFileContent_1=");
+    }
+
     @Test
     void shouldStreamDownload_withResultBeforeStatus() throws Exception {
         responseBody = "{\"Result\":\"SGVsbG8=\",\"Status\":\"Success\"}";

@@ -543,6 +543,24 @@ class FaxSenderTest extends CarlosUnitTestBase {
     class CredentialDecryptionFailureTests {
 
         @Test
+        void shouldLeaveQueued_whenPasswordsOrProviderAreMissing() throws Exception {
+            var noSite = createActiveFaxConfig("5550001111");
+            var noFax = createActiveFaxConfig("5550002222");
+            var unavailable = createActiveFaxConfig("5550003333");
+            doReturn(null).when(noSite).getPasswd();
+            doReturn(" ").when(noFax).getFaxPasswd();
+            when(faxConfigDao.findAll(null, null)).thenReturn(List.of(noSite, noFax, unavailable));
+            FaxJob job = createWaitingFaxJob(30, "unsent.pdf");
+            when(faxJobDao.getReadyToSendFaxes(any())).thenReturn(List.of(job));
+            when(faxProviderClientFactory.getClient(unavailable)).thenThrow(new FaxProviderException("no client"));
+
+            faxSender.send();
+
+            verify(faxJobDao, never()).claimForSending(eq(30), any());
+            assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+        }
+
+        @Test
         @DisplayName("should skip account and continue with next when IllegalStateException occurs")
         void shouldSkipAccountAndContinue_whenIllegalStateExceptionOccurs() throws Exception {
             FaxConfig badConfig = createActiveFaxConfig("5550001111");

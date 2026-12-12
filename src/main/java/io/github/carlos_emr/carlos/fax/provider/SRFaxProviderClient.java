@@ -182,10 +182,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
             params.add(new BasicNameValuePair("sToFaxNumber", toDialableNumber(faxJob.getDestination())));
             params.add(new BasicNameValuePair("sFileName_1", faxJob.getFile_name()));
             JsonNode root = postDocument(getSrfaxApiUrl(), params, filePath, faxJob.getDocument());
-            if (root == null || textAt(root, "Status") == null) {
-                throw FaxProviderException.unconfirmedSend("SRFax queue response missing Status", null);
-            }
-            ensureSuccess(root, "Failed to queue fax with SRFax");
+            ensureSuccess(root, "Failed to queue fax with SRFax", true);
 
             // SRFax returns the FaxDetailsID directly as a flat string in the Result field.
             // Example success response: {"Status":"Success","Result":"12345678"}
@@ -740,13 +737,18 @@ public class SRFaxProviderClient implements FaxProviderClient {
     /**
      * Ensures provider response indicates success.
      */
+    private void ensureSuccess(JsonNode root, String errorMessage) throws FaxProviderException {
+        ensureSuccess(root, errorMessage, false);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void ensureSuccess(JsonNode root, String errorMessage) throws FaxProviderException {
+    private void ensureSuccess(JsonNode root, String errorMessage, boolean sending) throws FaxProviderException {
         // Per SRFax spec, Status is always at the top level of the JSON response.
         String status = textAt(root, "Status");
 
         if (status == null) {
+            if (sending) throw FaxProviderException.unconfirmedSend("SRFax queue response missing Status", null);
             // Check if Result contains data despite missing Status
             JsonNode result = nodeAt(root, "Result");
             if (result == null || result.isMissingNode() || result.isNull()) {
@@ -763,7 +765,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
                     "This may indicate an SRFax API version change.");
         }
 
-        String normalized = status.trim().toLowerCase();
+        String normalized = status.trim().toLowerCase(java.util.Locale.ROOT);
         if (normalized.contains("fail") || normalized.contains("error") || "0".equals(normalized)) {
             // Per SRFax spec, on failure the Result field is a flat string with the error reason.
             String message = textAt(root, "Result");
@@ -774,6 +776,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         // unknown status as success previously let an API shape change silently corrupt the
         // pipeline (e.g. importing garbage or recording a send that never happened).
         if (!"success".equals(normalized) && !"1".equals(normalized)) {
+            if (sending) throw FaxProviderException.unconfirmedSend("Unrecognized SRFax queue status", null);
             throw new FaxProviderException(errorMessage
                     + ": SRFax returned unrecognized status '" + status
                     + "' - refusing to treat as success (possible API change)");
