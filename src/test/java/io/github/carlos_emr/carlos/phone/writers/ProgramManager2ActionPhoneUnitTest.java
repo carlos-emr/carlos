@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.phone.writers;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
@@ -20,6 +21,15 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class ProgramManager2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     private ProgramManager2Action action;
+    private boolean programsEnabled = true;
+
+    @Test
+    void shouldRefuseTheSaveBeforePhoneValidation_whenProgramsAreDisabled() throws Exception {
+        programsEnabled = false;
+        assertThat(post("+16045550101", "invalid")).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(503);
+        verify(bean(ProgramManager.class), never()).saveProgram(any());
+    }
 
     @Test
     void shouldRedisplayTheSubmittedNumbers_whenAnotherBusinessRuleRejectsTheProgram() throws Exception {
@@ -53,7 +63,11 @@ class ProgramManager2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         request.setParameter("program.programStatus", "active"); request.setParameter("old_maxAllowed", "1");
         request.setParameter("old_name", "FAKE previous"); request.setParameter(input(), typed);
         request.getSession().setAttribute("user", "77");
-        try (var audit = mockStatic(LogAction.class); var access = mockStatic(ProgramAccessCache.class)) {
+        try (var audit = mockStatic(LogAction.class); var access = mockStatic(ProgramAccessCache.class);
+                var properties = mockStatic(CarlosProperties.class)) {
+            var settings = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            when(settings.isProgramsEnabled()).thenReturn(programsEnabled);
             return action.execute();
         }
     }

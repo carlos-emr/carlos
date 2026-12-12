@@ -74,7 +74,8 @@ async function workflow(session) {
   // is set-up, not the behaviour under test (diagnosis-flowsheet covers the registry itself).
   sql.execute(`INSERT INTO dxresearch (demographic_no, start_date, update_date, status, dxresearch_code, coding_system, providerNo)
     VALUES (${patient}, CURDATE(), NOW(), 'A', '250', 'icd9', ${h.sqlString(provider)}),
-           (${patient}, CURDATE(), NOW(), 'A', '493', 'icd9', ${h.sqlString(provider)})`);
+           (${patient}, CURDATE(), NOW(), 'A', '493', 'icd9', ${h.sqlString(provider)}),
+           (${patient}, CURDATE(), NOW(), 'A', '401', 'icd9', ${h.sqlString(provider)})`);
   session.cleanup(() => sql.execute(`DELETE FROM dxresearch WHERE demographic_no=${patient};
     DELETE FROM measurements WHERE demographicNo=${patient}`));
 
@@ -117,6 +118,43 @@ async function workflow(session) {
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient} AND type='NRTF'
       AND dataField=${h.sqlString(yes.value)}`, '1', 'the NRTF reading entered from the flowsheet was not saved');
     await flowsheet.close();
+  });
+
+  await session.step('OntarioMD hypertension evaluates the available part of a stored partial reading', async () => {
+    const incomplete = [['170/', true], ['/105', true], ['125/', false], ['/80', false]];
+    for (const [value] of incomplete) {
+      // Historical partial readings already exist even though today's entry form validates both components.
+      sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction,
+        comments, dateObserved, dateEntered) VALUES ('BP', ?, ?, ?, 'sitting position', '',
+        CURDATE() - INTERVAL 1 YEAR, NOW())`, [patient, provider, value]);
+    }
+    const sheet = await openFlowsheet(session, await session.chart(), 'hyptension', 'hypertension-partial-readings');
+    for (const [value, high] of incomplete) {
+      const reading = sheet.locator('.preventionProcedure p').filter({hasText: 'BP: ' + value});
+      await reading.waitFor({state: 'visible'});
+      h.assert(await reading.evaluate(element => element.style.backgroundColor) === (high ? 'orange' : ''),
+        `Unexpected hypertension indication for ${value}`);
+    }
+    await sheet.close();
+  });
+
+  await session.step('OntarioMD hypertension highlights either elevated component after the chart reopens', async () => {
+    for (const [value, high] of [['141/80', true], ['120/91', true], ['141/91', true], ['140/90', false]]) {
+      chart = await session.chart();
+      const sheet = await openFlowsheet(session, chart, 'hyptension', 'hypertension-entry');
+      const entry = await session.popup(sheet, rowAddLink(sheet, 'BP'), 'blood-pressure-entry');
+      await entry.locator('[name="inputValue-0"]').fill(value);
+      await entry.getByRole('button', { name: 'Save', exact: true }).click();
+      await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient} AND type='BP'
+        AND dataField=${h.sqlString(value)}`, '1', 'The BP reading was not saved');
+      await sheet.close();
+      const reopened = await openFlowsheet(session, await session.chart(), 'hyptension', 'hypertension-reopened');
+      const reading = reopened.locator('.preventionProcedure p').filter({hasText: 'BP: ' + value});
+      await reading.waitFor({state: 'visible'});
+      h.assert(await reading.evaluate(element => element.style.backgroundColor) === (high ? 'orange' : ''),
+        `Unexpected hypertension indication for ${value}`);
+      await reopened.close();
+    }
   });
 
   await session.step('asthma Action Plan offers Provided / Revised / Reviewed and saves one', async () => {

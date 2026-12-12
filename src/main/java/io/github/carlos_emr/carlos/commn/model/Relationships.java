@@ -44,6 +44,8 @@ import jakarta.persistence.TemporalType;
 @Entity
 @Table(name = "relationships")
 public class Relationships extends AbstractModel<Integer> {
+    /** Stored marker for a relationship created without a reciprocal row. */
+    public static final String UNPAIRED_TOKEN = "unpaired";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -75,6 +77,18 @@ public class Relationships extends AbstractModel<Integer> {
     private boolean deleted;
 
     private String creator;
+
+    @Column(name = "reciprocal_pair_id", length = 36)
+    private String reciprocalToken;
+
+    /** Returns the pairing token, or null when the writer did not record the relationship's origin. */
+    public String getReciprocalToken() {
+        return reciprocalToken;
+    }
+
+    public void setReciprocalToken(String reciprocalToken) {
+        this.reciprocalToken = reciprocalToken;
+    }
 
     public Integer getId() {
         return id;

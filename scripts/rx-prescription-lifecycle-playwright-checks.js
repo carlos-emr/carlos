@@ -302,4 +302,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('rx-prescription-lifecycle', workflow, { openPatient: true });
-module.exports = { workflow };
+module.exports = { enterInstructions, previewText, workflow };

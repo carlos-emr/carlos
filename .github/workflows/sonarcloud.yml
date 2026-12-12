@@ -88,7 +88,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sonar-test-venv"
           "$RUNNER_TEMP/sonar-test-venv/bin/python" -m pip install \
             --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
-          "$RUNNER_TEMP/sonar-test-venv/bin/python" -m unittest discover -s scripts -p test_sonar_reliability_report.py
+          "$RUNNER_TEMP/sonar-test-venv/bin/python" -m unittest discover -s scripts -p 'test_sonar*.py'
 
       # The Sonar GitHub check can expose only a subset of findings on large PRs. Report security/reliability
       # findings from the latest available analysis before starting the expensive build.
@@ -138,6 +138,7 @@ jobs:
             -Dmaven.test.failure.ignore=true
 
       - name: Analyze compiled project with SonarCloud
+        id: sonar_scan
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -161,12 +162,31 @@ jobs:
           else
             scope=("-Dsonar.branch.name=$SONAR_BRANCH")
           fi
+          # Keep ordinary Actions output. The side reader retains only recognized diagnostic categories.
+          # GNU tee -p continues writing to the log if that optional reader exits early.
+          set +e
           docker exec -e GITHUB_TOKEN -e SONAR_TOKEN -e MAVEN_OPTS=-Xmx2g \
             carlos-tomcat-dev mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.7.0.6970:sonar \
             -Pskip-dependency-lock \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.projectKey=carlos-emr_carlos \
-            "${scope[@]}"
+            "-Dsonar.scanner.metadataFilePath=/tmp/carlos-sonar-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.properties" \
+            "${scope[@]}" 2>&1 | tee -p /dev/stderr | python3 scripts/sonar_scan_failure.py --capture
+          scan_status=${PIPESTATUS[0]}
+          echo "exit_code=$scan_status" >> "$GITHUB_OUTPUT"
+          exit "$scan_status"
+
+      - name: Summarize the failed Sonar scanner and its submitted analysis
+        if: failure() && steps.sonar_scan.outcome == 'failure'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SCANNER_EXIT_CODE: ${{ steps.sonar_scan.outputs.exit_code }}
+        run: |
+          # A fresh container and run-specific path bind the metadata to this scanner invocation.
+          umask 077
+          docker cp "carlos-tomcat-dev:/tmp/carlos-sonar-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.properties" \
+            "$RUNNER_TEMP/sonar-scan-task.properties" 2>/dev/null || true
+          python3 scripts/sonar_scan_failure.py
 
       - name: Report PR quality findings after server processing
         if: always() && github.event_name == 'pull_request'
@@ -188,6 +208,7 @@ jobs:
           path: |
             ${{ runner.temp }}/sonar-quality-latest.json
             ${{ runner.temp }}/sonar-quality-after-analysis.json
+            ${{ runner.temp }}/sonar-scan-failure.json
           if-no-files-found: error
           retention-days: 7
 

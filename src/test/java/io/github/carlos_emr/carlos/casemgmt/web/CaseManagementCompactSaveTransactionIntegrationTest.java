@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -111,6 +112,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private ProgramManager programs;
     private AdmissionManager admissions;
     private MockedStatic<SpringUtils> beans;
+    private MockedStatic<CarlosProperties> configuration;
+    private CarlosProperties properties;
     private MockedStatic<RoleCache> roles;
     private MockedStatic<ProgramAccessCache> access;
     private final Map<String, ProgramAccess> readGrants = new HashMap<>();
@@ -204,6 +207,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
         manager = (CaseManagementManager) proxy.getProxy();
+        properties = spy(CarlosProperties.getInstance());
+        doReturn(true).when(properties).isProgramsEnabled();
+        configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+        configuration.when(CarlosProperties::getInstance).thenReturn(properties);
         beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
         beans.when(() -> SpringUtils.getBean(ProgramManager.class)).thenReturn(programs);
         beans.when(() -> SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
@@ -292,6 +299,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
     @AfterEach
     void removeOnlyOwnedFixtures() {
+        if (configuration != null) configuration.close();
         if (access != null) access.close();
         if (roles != null) roles.close();
         if (beans != null) beans.close();
@@ -452,6 +460,13 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @ParameterizedTest
     @CsvSource({"7,0", "7,01", "7,0.1", "0,0", "0,01", "0,0.1"})
     void shouldSaveANewCompactEditorInItsOriginProgram_forCanonicalClientIds(String origin, String id) throws Exception {
+        if ("0".equals(origin)) {
+            doReturn(false).when(properties).isProgramsEnabled();
+            tx().executeWithoutResult(status -> entityManager.createQuery("""
+                    update CaseManagementTmpSave draft set draft.noteId=0
+                    where draft.id in :draftIds and draft.providerNo='999998' and draft.demographicNo=1 and draft.programId=0
+                    """).setParameter("draftIds", draftIds).executeUpdate());
+        }
         original.setId(null);
         lock.setNoteId(0L);
         request.setParameter("nId", id);
@@ -2044,14 +2059,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             entityManager.flush();
             return stored.getId();
         });
-        io.github.carlos_emr.CarlosProperties properties = spy(io.github.carlos_emr.CarlosProperties.getInstance());
         doReturn(true).when(properties).isCaisiLoaded();
         var securityRoles = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
         when(securityRoles.findAllNames()).thenReturn(List.of("doctor"));
         target.setSecRoleDao(securityRoles);
         target.setProgramAccessDAO(mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class));
-        try (var configuration = mockStatic(io.github.carlos_emr.CarlosProperties.class, CALLS_REAL_METHODS)) {
-            configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+        try {
             if ("stale".equals(scenario)) {
                 tx().executeWithoutResult(status -> {
                     CaseManagementNote concurrent = original.copyForRevision();

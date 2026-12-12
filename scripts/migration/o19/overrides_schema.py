@@ -966,6 +966,9 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
+    # Every imported patient belongs to CARLOS (program index zero).
+    # Historical program references in notes and admissions are separate.
+    "demographic": {"program_id": "0"},
     "billing_on_diskname": {
         "ohipfilename": "(SELECT f.`imported_filename` FROM {archive}.`billing_on_diskname__filenames` f WHERE f.`row_id` = s.`id`)",
     },

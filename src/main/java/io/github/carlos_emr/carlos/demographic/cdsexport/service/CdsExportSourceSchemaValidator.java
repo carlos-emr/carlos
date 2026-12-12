@@ -128,6 +128,9 @@ public final class CdsExportSourceSchemaValidator {
 
     private record Verified(String scope, CdsExportTableSchemaDto actual, Set<String> columns) {}
 
+    private static final CdsExportTableSchemaDto.Column LOCAL_PROGRAM_INDEX =
+            new CdsExportTableSchemaDto.Column("program_id", "int(11)", "NO", null, null, null);
+
     public String verify(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
         if (scope == null || actual == null || columns == null)
@@ -156,6 +159,13 @@ public final class CdsExportSourceSchemaValidator {
             if (bytes.length > 1_048_576) invalid();
         }
         var expected = JSON.readValue(bytes, CdsExportTableSchemaDto.class);
+        if (scope.equals("demographic") && actual.columns().contains(LOCAL_PROGRAM_INDEX)) {
+            // Check the exact installed column and keep the pre-upgrade capture digest valid.
+            var portableColumns = new java.util.ArrayList<>(actual.columns());
+            portableColumns.remove(LOCAL_PROGRAM_INDEX);
+            actual = new CdsExportTableSchemaDto(
+                    actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
+        }
         var allColumns =
                 Set.copyOf(
                         actual.columns().stream()
