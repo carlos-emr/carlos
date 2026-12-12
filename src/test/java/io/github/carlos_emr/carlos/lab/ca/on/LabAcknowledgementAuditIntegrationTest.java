@@ -46,11 +46,11 @@ class LabAcknowledgementAuditIntegrationTest extends CarlosTestBase {
         tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
-            add(OLDER, "REVIEWER", "A");
-            add(OLDER, "REVIEWER", "N"); // Legacy duplicate must still be filed.
-            add(MIDDLE, "REVIEWER", "N");
-            add(REVIEWED, "REVIEWER", "N");
-            add(NEWER, "REVIEWER", "N");
+            add(OLDER, "990001", "A");
+            add(OLDER, "990001", "N"); // Legacy duplicate must still be filed.
+            add(MIDDLE, "990001", "N");
+            add(REVIEWED, "990001", "N");
+            add(NEWER, "990001", "N");
             add(OLDER, "OTHER", "N");
             add(MIDDLE, "OTHER", "A");
         });
@@ -92,24 +92,24 @@ class LabAcknowledgementAuditIntegrationTest extends CarlosTestBase {
                             io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class));
             hl7.when(() -> Hl7textResultsData.getMatchingLabsForReview(String.valueOf(REVIEWED)))
                     .thenReturn(OLDER + "," + MIDDLE + "," + REVIEWED + "," + NEWER);
-            assertThat(CommonLabResultData.acknowledgeReport(REVIEWED, "REVIEWER", "New review", "HL7", false, null))
+            assertThat(CommonLabResultData.acknowledgeReport(REVIEWED, "990001", "New review", "HL7", false, null))
                     .isEqualTo(3);
             // A repeat cannot clear more NEW rows or replace the older acknowledgement.
-            assertThat(CommonLabResultData.acknowledgeReport(REVIEWED, "REVIEWER", "New review", "HL7", false, null))
+            assertThat(CommonLabResultData.acknowledgeReport(REVIEWED, "990001", "New review", "HL7", false, null))
                     .isZero();
         }
         tx.executeWithoutResult(status -> {
-            var older = routes.findByLabNoAndLabTypeAndProviderNo(OLDER, "HL7", "REVIEWER");
+            var older = routes.findByLabNoAndLabTypeAndProviderNo(OLDER, "HL7", "990001");
             assertThat(older).extracting(ProviderLabRoutingModel::getStatus).containsExactlyInAnyOrder("A", "F");
             var acknowledged = older.stream().filter(row -> "A".equals(row.getStatus())).findFirst().orElseThrow();
             assertThat(acknowledged.getTimestamp().getTime()).isEqualTo(ACK_TIME.getTime());
             assertThat(acknowledged.getComment()).isEqualTo("Original review");
-            assertThat(routes.findByLabNoAndLabTypeAndProviderNo(MIDDLE, "HL7", "REVIEWER").getFirst().getStatus()).isEqualTo("F");
-            var reviewed = routes.findByLabNoAndLabTypeAndProviderNo(REVIEWED, "HL7", "REVIEWER").getFirst();
+            assertThat(routes.findByLabNoAndLabTypeAndProviderNo(MIDDLE, "HL7", "990001").getFirst().getStatus()).isEqualTo("F");
+            var reviewed = routes.findByLabNoAndLabTypeAndProviderNo(REVIEWED, "HL7", "990001").getFirst();
             assertThat(reviewed.getStatus()).isEqualTo("A");
             assertThat(reviewed.getComment()).isEqualTo("New review");
             assertThat(reviewed.getTimestamp()).isAfter(ACK_TIME);
-            assertUnchanged(NEWER, "REVIEWER", "N");
+            assertUnchanged(NEWER, "990001", "N");
             assertUnchanged(OLDER, "OTHER", "N");
             assertUnchanged(MIDDLE, "OTHER", "A");
         });

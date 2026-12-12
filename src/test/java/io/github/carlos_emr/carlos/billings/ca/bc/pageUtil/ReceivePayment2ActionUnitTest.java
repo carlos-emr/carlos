@@ -336,6 +336,8 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should save nothing when the billing line does not exist")
     void shouldNotSave_whenLineMissing() throws Exception {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, "55:78"));
         RecordingAction action = postAction("78", "55", "10", "3");
 
         action.execute();
