@@ -692,14 +692,6 @@ async function setUpRun(state) {
     [config.testUser],
   );
   if (!providerNo) throw new SkipCheck(`${config.testUser} has no security row; a real provider login is required`);
-  // IncomingEncounter checks the patient's admission against the signed-in provider's programs.
-  const admissionProgramId = sql.value(
-    'SELECT p.id FROM program p JOIN program_provider pp ON pp.program_id=p.id'
-      + ' WHERE pp.provider_no=? ORDER BY p.id LIMIT 1',
-    [providerNo],
-  );
-  assert(/^[1-9]\d*$/.test(admissionProgramId),
-    'The test provider needs a program assignment for the synthetic patient admission');
 
   state.marker = marker;
   state.formName = formName;
@@ -738,7 +730,7 @@ async function setUpRun(state) {
 
   const ctx = {
     state, sql, config, recorder, endpointResults, recordEndpoint, recordFailure, signedRequest,
-    authorize, sessionContext, fullToken, limitedToken, runMarker, marker, formName, providerNo, admissionProgramId,
+    authorize, sessionContext, fullToken, limitedToken, runMarker, marker, formName, providerNo,
     today, isoDate, nextIsoDate,
   };
   await verifyTokenIdentity(ctx);
@@ -760,7 +752,7 @@ async function verifyTokenIdentity({ signedRequest, fullToken, providerNo, recor
  */
 async function createPatientFixture(ctx) {
   const {
-    state, sql, signedRequest, fullToken, recordEndpoint, runMarker, marker, providerNo, admissionProgramId,
+    state, sql, signedRequest, fullToken, recordEndpoint, runMarker, marker, providerNo,
   } = ctx;
   // The patient's first name as CARLOS currently stores it. The demographics group renames the
   // patient; later fixtures that identify the patient by name (the HL7 PID segment) read this
@@ -776,7 +768,6 @@ async function createPatientFixture(ctx) {
     patientStatus: 'AC',
     rosterStatus: 'NR',
     providerNo,
-    admissionProgramId: Number(admissionProgramId),
     hin: '',
     hcType: 'ON',
     address: { address: '', city: '', province: 'ON', postal: '' },
@@ -788,8 +779,10 @@ async function createPatientFixture(ctx) {
   assert(createdDemographic.firstName === 'FAKE-OAuth' && createdDemographic.lastName === marker,
     'Demographic create did not return the uniquely owned synthetic record');
   state.patientNo = patientNo;
+  assert(sql.value('SELECT COUNT(*) FROM admission WHERE client_id=?', [patientNo]) === '0',
+    'Synthetic demographic creation unexpectedly created a retired CAISI admission');
   recordEndpoint('POST', '/ws/services/demographics/', createDemographicResponse,
-    'temporary patient created as selected-workflow setup');
+    'temporary patient created without a legacy admission');
 
   const measurementComment = `OAuth clinical API measurement ${runMarker}`;
   sql.execute(`INSERT INTO measurements
@@ -1373,7 +1366,7 @@ async function checkLabs(ctx) {
       'OBX|1|ST|7010^SYNTHETIC RESULT|^^CHEMISTRY|NORMAL|||N|||F||765^1007010||70',
     ];
     const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const hl7Xml = `<messages><message>${hl7Segments.map(escapeXml).join('&#13;')}</message></messages>`;
+    const hl7Xml = `<HL7Messages><Message>${hl7Segments.map(escapeXml).join('&#13;')}</Message></HL7Messages>`;
     const labFileName = `oauth-clinical-${runMarker}.xml`;
     const uploadLabResponse = await signedRequest(
       'POST', '/ws/services/labs/hl7LabUpload', fullToken,
@@ -1733,6 +1726,12 @@ async function checkSchedule({
     sql.execute(`INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,name,demographic_no,status)
         VALUES(?,?,'09:15:00','09:44:00',?,?,'t')`, [providerNo, date, marker, patientNo]);
     await verifyAvailability(false, 'booking overlaps the second quarter hour');
+    for (const [status, expected] of [['CS', true], ['CV', true], ['c', false]]) {
+      sql.execute(`UPDATE appointment SET status=?
+          WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+      [status, providerNo, date, marker, patientNo]);
+      await verifyAvailability(expected, `overlapping booking with status ${status}`);
+    }
   } finally {
     sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
       [providerNo, date, marker, patientNo]);
