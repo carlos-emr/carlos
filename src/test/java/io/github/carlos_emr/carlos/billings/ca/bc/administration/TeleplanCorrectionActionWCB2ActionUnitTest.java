@@ -65,6 +65,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -321,8 +322,10 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getPostal()).isEqualTo("V0V0V0");
     }
 
-    @Test
-    void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted() throws Exception {
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted(String diagnosis) throws Exception {
         var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
         form.setServiceDate(java.sql.Date.valueOf("2026-01-03"));
         form.setIcd9("780");
@@ -331,6 +334,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         lockedClaim.setDxCode1("780");
         var action = postedSave("Settle Bill");
         action.setW_servicedate("");
+        action.setW_icd9(diagnosis);
         action.execute();
 
         verify(transactions).commit(transaction);

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
@@ -453,6 +454,27 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectTruncatedOrControlCharacterRecords_beforePublishing() {
+        String truncated = format(claim()).substring(0, 423);
+        assertThatThrownBy(() -> TeleplanClaimFields.wireRecord(truncated, 424))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("length");
+        String embeddedSeparator = truncated + "\r";
+        assertThatThrownBy(() -> TeleplanClaimFields.wireRecord(embeddedSeparator, 424))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("printable ASCII");
+    }
+
+    @Test
+    void shouldKeepTheNoteSlotInPreview_whenNoBillingNoteIsStored() throws Exception {
+        Billingmaster row = claim();
+        row.setCorrespondenceCode("N");
+        createAndRegisterMock(BillingNoteDao.class);
+        var preview = submission(true, row);
+        assertThat(preview.getNumClaims()).isOne();
+        assertThat(preview.getMspFile().lines().toList()).hasSize(3)
+                .last().isEqualTo("N01A123400000018123491234A" + " ".repeat(400));
+    }
+
+    @Test
     void shouldKeepTheLastNoteCharacter_atTheFourHundredCharacterLimit() {
         String body = "A".repeat(399) + "Z";
         String note = MSPBillingNote.getN01("A1234", "44", "81234", "91234", "A", body);
@@ -720,6 +742,34 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThat(batch.getNumClaims()).isZero();
         assertThat(batch.getBigTotal()).isZero();
         assertThat(batch.getMspFile()).doesNotContain("C02", "N01");
+    }
+
+    @Test
+    void shouldSkipAClosedWorkSafeInvoice_whenPreviewFindsNoOpenClaim() throws Exception {
+        var closed = claim();
+        closed.setBillingstatus("S");
+        var preview = submissionFor("WCB", null, true, closed);
+        assertThat(preview.getNumClaims()).isZero();
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getHtmlFile()).doesNotContain("billingTeleplanCorrectionWCB");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = 0)
+    void shouldPreviewASingleLegacyWorkSafeForm_whenTheClaimHasNoFormId(Integer id) throws Exception {
+        var fixture = workSafeClaim("19950", "1", 123, "12.34");
+        fixture.row().setWcbId(id);
+        fixture.row().setBillingstatus("W");
+        fixture.form().setBilling_no(41);
+        fixture.form().setStatus("W");
+        when(masters.findSingleOpenWcbForm(41)).thenReturn(fixture.form());
+
+        var preview = compensation(fixture, true);
+
+        assertThat(preview.getNumClaims()).isOne();
+        assertThat(preview.getMspFile()).containsOnlyOnce("C02").doesNotContain("N01");
+        assertThat(preview.getBigTotal()).isEqualByComparingTo("12.34");
     }
 
     @Test
