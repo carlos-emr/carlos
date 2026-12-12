@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import java.io.IOException;
@@ -26,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -52,6 +54,36 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         setUpActionContext();
         action = new RxSearchDrug2Action();
         ReflectionTestUtils.setField(action, "drugref", catalogue);
+    }
+
+    @Test
+    void shouldOpenSearchWithoutLoadingTheCatalogue_whenOnlyThePatientIsSpecified() throws Exception {
+        mockRequest.removeParameter("method");
+        mockRequest.removeParameter("query");
+        mockRequest.setParameter("demographicNo", "1001");
+        try (var data = mockConstruction(RxDrugData.class)) {
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(mockRequest.getAttribute("demoNo")).isEqualTo("1001");
+            data.constructed().forEach(drugData -> verifyNoInteractions(drugData));
+            assertThat(mockRequest.getAttribute("rxSearchNotSubmitted")).isEqualTo(Boolean.TRUE);
+            verifyNoInteractions(catalogue);
+        }
+    }
+
+    @Test
+    void shouldKeepRouteAndGenericLookups_whenTheLegacyChooserReceivesCriteria() throws Exception {
+        mockRequest.removeParameter("method");
+        mockRequest.removeParameter("query");
+        try (var data = mockConstruction(RxDrugData.class)) {
+            action.setSearchRoute("Oral");
+            assertThat(action.execute()).isEqualTo("success");
+            verify(data.constructed().getFirst()).listDrugByRoute(null, "Oral");
+            startRequest();
+            action.setGenericSearch("1234");
+            assertThat(action.execute()).isEqualTo("success");
+            verify(data.constructed().getLast()).listDrugFromElement("1234");
+            assertThat(mockRequest.getAttribute("rxSearchNotSubmitted")).isNull();
+        }
     }
 
     @ParameterizedTest
