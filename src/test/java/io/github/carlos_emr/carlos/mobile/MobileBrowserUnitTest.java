@@ -35,6 +35,24 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class MobileBrowserUnitTest {
     @Test
+    void shouldRejectStaffPages_whenDisabledOrMissingASession() throws Exception {
+        var properties = new Properties();
+        var filter = new MobileStaff(new MobileSettings(properties), null, null);
+        var request = new MockHttpServletRequest("GET", MobileBrowser.CONSENT);
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        properties.setProperty("mobile.enabled", "true");
+        response.reset();
+        filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     void shouldKeepConcurrentReferencesDistinct_whenTheWebsiteRotatesSessions() {
         var request = new MockHttpServletRequest();
         assertThat(MobileBrowser.stage(request, "first")).isEqualTo("/");

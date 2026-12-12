@@ -83,6 +83,18 @@ class ResponseDefaultsFilterUnitTest {
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/", "/login.jsp", "/login.jsp/", "/oauth2/consent//"})
+    @DisplayName("should keep dynamic entries and staff forms out of caches at both context roots")
+    void shouldPreventCaching_whenStaffPathHasAnOptionalTrailingSlash(String path) throws Exception {
+        var filter = new ResponseDefaultsFilter();
+        var request = new MockHttpServletRequest("GET", "/carlos" + path);
+        request.setContextPath("/carlos");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> { });
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
     @Test
     @DisplayName("should leave caching alone for a real static file")
     void shouldLeaveCachingUnset_forStaticImage() throws Exception {
