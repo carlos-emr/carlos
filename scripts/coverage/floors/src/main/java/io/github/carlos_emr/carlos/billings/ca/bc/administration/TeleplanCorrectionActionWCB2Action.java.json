@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.11320754716981,
+    "branches": 83.33333333333333,
+    "sourceBlob": "2e2d54c33ad3a0a603546822626104542b7c01b1"
+  },
+  "evidenceSha256": "80c83814fce3b233081c94a8a4fed1f1e0fd6d030a3592b1be21678cdf5b4599"
+}

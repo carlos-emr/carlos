@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/LabFilingService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 71.42857142857143,
+    "branches": 100.0,
+    "sourceBlob": "b91e2f82c8c14dbbac7e9d504d4cfcfc93fec3e3"
+  },
+  "evidenceSha256": "80c83814fce3b233081c94a8a4fed1f1e0fd6d030a3592b1be21678cdf5b4599"
+}
