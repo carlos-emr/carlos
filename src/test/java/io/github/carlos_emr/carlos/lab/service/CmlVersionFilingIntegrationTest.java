@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,8 +49,14 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /**
@@ -77,6 +86,8 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
     private final List<Integer> reports = new ArrayList<>();
     private TransactionTemplate tx;
     private int patient;
+    /** A second patient, created by the cases whose accession number another patient's report shares. */
+    private Integer otherPatient;
     private String accession;
     private String oldFilter;
 
@@ -95,9 +106,14 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         accession = "CML-FILING-" + UUID.randomUUID();
-        tx.executeWithoutResult(status -> {
-            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
-                    .executeUpdate();
+        tx.executeWithoutResult(status ->
+                em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                        .executeUpdate());
+        patient = syntheticPatient();
+    }
+
+    private int syntheticPatient() {
+        return tx.execute(status -> {
             var demo = new Demographic();
             demo.setFirstName("Synthetic");
             demo.setLastName(accession);
@@ -108,8 +124,13 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
             demo.setPatientStatus("AC");
             demo.setProviderNo("999998");
             demographics.save(demo);
-            patient = demo.getDemographicNo();
+            return demo.getDemographicNo();
         });
+    }
+
+    private int anotherPatient() {
+        otherPatient = syntheticPatient();
+        return otherPatient;
     }
 
     @AfterEach
@@ -131,6 +152,9 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
                 em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                if (otherPatient != null) {
+                    em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, otherPatient).executeUpdate();
+                }
             });
         } finally {
             if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
@@ -166,10 +190,16 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
 
     /** Stores, routes and schedules the filing in the order {@code MessageUploader} does. */
     private int ingestBody(String body, String status, int finalResults) {
+        return ingestBody(body, status, finalResults, patient);
+    }
+
+    /** As above, for the given patient. */
+    private int ingestBody(String body, String status, int finalResults, int owner) {
         return tx.execute(transaction -> {
             int report = store(body, status, finalResults);
-            patients.persist(new PatientLabRouting(report, "HL7", patient));
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
+            // Routed first: the filing checks the report's patient match before it files.
+            patients.persist(new PatientLabRouting(report, "HL7", owner));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(owner));
             return report;
         });
     }
@@ -178,13 +208,130 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
         return ingestBody(CmlVersionPolicyUnitTest.body(accession, time, status, rows), status, rows.length);
     }
 
+    /** The report with its revision time (OBR-22) left empty, as a lab that sends none delivers it. */
+    private static String withoutRevisionTime(String body) {
+        String[] segments = body.split("\\r");
+        for (int i = 0; i < segments.length; i++) {
+            if (segments[i].startsWith("OBR|")) {
+                String[] fields = segments[i].split("\\|", -1);
+                fields[22] = "";
+                segments[i] = String.join("|", fields);
+            }
+        }
+        return String.join("\r", segments) + "\r";
+    }
+
     private List<String> filed() {
-        return tx.execute(status -> measurements.findByDemographicNo(patient).stream().map(Measurement::getDataField).sorted().toList());
+        return filed(patient);
+    }
+
+    private List<String> filed(int owner) {
+        return tx.execute(status -> measurements.findByDemographicNo(owner).stream().map(Measurement::getDataField).sorted().toList());
     }
 
     private long archived() {
         return tx.execute(status -> em.createQuery("select count(d) from MeasurementsDeleted d where d.demographicNo=?1", Long.class)
                 .setParameter(1, patient).getSingleResult());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"F", "C"})
+    void shouldKeepPendingInItsSourceAndNoticeButNotHistory_whenTheSameCodeAlsoFilesText(String status) {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+$");
+        int report = ingest("20260310080000", status, "7010=Pending", "7010=Not detected", "7010=5.7");
+        assertThat(filed()).containsExactly("5.7", "Not detected");
+        int other = anotherPatient();
+        tx.executeWithoutResult(transaction -> {
+            var handler = Factory.getHandler(Integer.toString(report));
+            assertThat(handler.getOBXResult(0, 0)).isEqualTo("Pending");
+            String code = handler.getOBXIdentifier(0, 0);
+            String name = handler.getOBXName(0, 0);
+            var key = new CommonLabTestValues.LabTestKey(name, code);
+            var notes = new LinkedHashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(patient), notes, ignored -> true);
+            assertThat(CommonLabTestValues.findUniqueLabsForPatient(Integer.toString(patient))).hasSize(1);
+            assertThat(notes).containsOnlyKeys(key);
+            assertThat(notes.get(key)).singleElement().satisfies(note -> {
+                assertThat(note.report()).isEqualTo(Integer.toString(report));
+                assertThat(note.position()).isEqualTo("0-0");
+                assertThat(note.observed()).isNotBlank();
+            });
+            var history = CommonLabTestValues.findValuesForTest("HL7", patient, name, code);
+            assertThat(history).extracting(row -> row.get("result")).containsExactlyInAnyOrder("5.7", "Not detected");
+            assertThat(history).filteredOn(CommonLabTestValues::isTextResult)
+                    .extracting(row -> row.get("result")).containsExactly("Not detected");
+            assertThat(measurements.findFiledLabPositions(patient, Integer.toString(report))).extracting(row -> row[0])
+                    .containsExactlyInAnyOrder("0-1", "0-2");
+            notes.clear();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(other), notes, ignored -> true);
+            assertThat(notes).isEmpty();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void shouldPreserveTheRawReportAndFileNothingForAnInvalidPatient(int owner) {
+        String body = CmlVersionPolicyUnitTest.body(accession, "20260310080000", "F",
+                "7010=Pending", "7010=Not detected", "7010=5.7");
+        int report = ingestBody(body, "F", 3, owner);
+        tx.executeWithoutResult(transaction -> {
+            assertThat(Factory.getHandler(Integer.toString(report)).getOBXResult(0, 0)).isEqualTo("Pending");
+            assertThat(measurements.findFiledLabPositions(owner, Integer.toString(report))).isEmpty();
+        });
+    }
+
+    @Test
+    void shouldFilePreliminaryPendingWhenTheExistingCustomFilterMatches() {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "(?i)pending");
+        ingest("20260310080000", "P", "7010=Pending");
+        assertThat(filed()).containsExactly("Pending");
+        var notes = new LinkedHashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+        CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(patient), notes, ignored -> true);
+        assertThat(notes).isEmpty();
+    }
+
+    @Test
+    void shouldRenderPendingBesideItsOwnTestAndRespectAllReportOwners(@TempDir Path directory) throws Exception {
+        int report = ingest("20260310080000", "F", "7010=Pending", "7010=5.7");
+        var handler = Factory.getHandler(Integer.toString(report));
+        String name = handler.getOBXName(0, 0);
+        String code = handler.getOBXIdentifier(0, 0);
+        int locked = anotherPatient();
+        var security = mock(SecurityInfoManager.class);
+        var login = new LoggedInInfo();
+        when(security.isAllowedAccessToPatientRecord(login, patient)).thenReturn(true);
+        JspRenderServer.RequestSetup session = request -> {
+            request.getSession().setAttribute("user", "999998");
+            request.getSession().setAttribute("userrole", "doctor");
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        };
+        String menu = "/WEB-INF/jsp/lab/CumulativeLabValues.jsp";
+        String detail = "/WEB-INF/jsp/lab/DisplayLabValue.jsp";
+        try (var server = JspRenderServer.builder(directory).jsp(menu, detail)
+                .grantRole("doctor", "r", security)
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(Hl7TextMessageDao.class, messages).bean(MeasurementDao.class, measurements)
+                .bean(PatientLabRoutingDao.class, patients).start()) {
+            var page = server.request(menu).parameter("demographic_no", Integer.toString(patient)).render(session).assertOk();
+            var notes = page.document().select("[data-carlos-pending-report]");
+            assertThat(notes).hasSize(1);
+            var note = notes.first();
+            assertThat(note.attr("data-carlos-pending-report")).isEqualTo(Integer.toString(report));
+            assertThat(note.attr("data-carlos-observation")).isEqualTo("0-0");
+            assertThat(note.text()).contains("The lab reported Pending. No measurement was filed.");
+            assertThat(note.parent().selectFirst("button").attr("aria-label")).isEqualTo(name);
+            var history = server.request(detail).parameter("demographicNo", Integer.toString(patient))
+                    .parameter("labType", "HL7").parameter("testName", name).parameter("identCode", code);
+            var filedRows = history.render(session).assertOk().document().select(".preventionProcedure");
+            assertThat(filedRows).hasSize(1);
+            assertThat(filedRows.first().text()).contains("5.7").doesNotContain("Pending");
+
+            tx.executeWithoutResult(transaction -> patients.persist(new PatientLabRouting(report, "HL7", locked)));
+            assertThat(server.request(menu).parameter("demographic_no", Integer.toString(patient)).render(session)
+                    .assertOk().document().select("[data-carlos-pending-report]")).isEmpty();
+            assertThat(history.render(session).assertOk().document().select(".preventionProcedure")).isEmpty();
+        }
     }
 
     @Test
@@ -243,18 +390,43 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
     @Test
     void shouldFileACorrection_whenOnlyItsCollectionDateIsEarlier() {
         ingest("20260311120000", "F", "7010=5.1");
-        String correction = CmlVersionPolicyUnitTest.body(accession, "20260310", "C", "7010=12.7");
-        String[] segments = correction.split("\\r");
-        for (int i = 0; i < segments.length; i++) {
-            if (segments[i].startsWith("OBR|")) {
-                String[] fields = segments[i].split("\\|", -1);
-                fields[22] = "";
-                segments[i] = String.join("|", fields);
-            }
-        }
-        ingestBody(String.join("\r", segments) + "\r", "C", 1);
+        ingestBody(withoutRevisionTime(CmlVersionPolicyUnitTest.body(accession, "20260310", "C", "7010=12.7")), "C", 1);
         assertThat(filed()).containsExactly("12.7");
         assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheNewerRevision_whenAnotherPatientsUndatedFinalSharesTheAccession() {
+        // #6142 review: this patient's newer revision arrives first and its older one last. Another patient's
+        // final on the same accession carries no revision time; ranked with this patient's versions it sent the
+        // whole chain back to arrival order, and the late older revision replaced 12.7 with 5.1.
+        int other = anotherPatient();
+        ingest("20260310120000", "F", "7010=12.7");
+        ingestBody(withoutRevisionTime(CmlVersionPolicyUnitTest.body(accession, "20260310100000", "F", "7010=8.8")), "F", 1, other);
+        ingest("20260310080000", "F", "7010=5.1");
+
+        assertThat(filed()).containsExactly("12.7");
+        assertThat(archived()).isZero();
+        assertThat(filed(other)).containsExactly("8.8");
+    }
+
+    @Test
+    void shouldFileTheNewerRevision_whenAPatientMatchNamesTheOlderBesideAnotherPatientsUndatedFinal() {
+        // The same accession matched after upload: neither of this patient's versions had a patient when it arrived.
+        // The match names the late older revision; the newer one is still the version filed.
+        int other = anotherPatient();
+        int newer = tx.execute(status -> store(CmlVersionPolicyUnitTest.body(accession, "20260310120000", "F", "7010=12.7"), "F", 1));
+        ingestBody(withoutRevisionTime(CmlVersionPolicyUnitTest.body(accession, "20260310100000", "F", "7010=8.8")), "F", 1, other);
+        int older = tx.execute(status -> store(CmlVersionPolicyUnitTest.body(accession, "20260310080000", "F", "7010=5.1"), "F", 1));
+
+        tx.executeWithoutResult(status -> {
+            patients.persist(new PatientLabRouting(newer, "HL7", patient));
+            patients.persist(new PatientLabRouting(older, "HL7", patient));
+            Hl7textResultsData.populateCurrentVersionMeasurements(Integer.toString(older), Integer.toString(patient));
+        });
+
+        assertThat(filed()).containsExactly("12.7");
+        assertThat(filed(other)).containsExactly("8.8");
     }
 
     @ParameterizedTest

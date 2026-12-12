@@ -24,8 +24,10 @@ import java.io.Reader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -48,21 +51,29 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -472,21 +483,36 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.NullSource
-    @ValueSource(strings = {"abc", "0", "-3", " "})
-    @DisplayName("should replace only the report's own values, when the patient number is not usable")
-    void shouldReplaceOnlyTheReportsOwnValues_whenThePatientNumberIsNotUsable(String patient) {
-        MessageHandler handler = mock(MessageHandler.class);
-        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
-        when(patientRoutings.findByLabNoAndLabTypeForUpdate(4616, "HL7")).thenReturn(List.of());
-        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
-             var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
+    @NullAndEmptySource
+    @ValueSource(strings = {"abc", "0", "-3", " ", "2147483648"})
+    @DisplayName("should file nothing, when the patient matched later is not a usable number")
+    void shouldFileNothing_whenThePatientMatchedLaterIsNotUsable(String patient) {
+        // A report with a result, so that an attempt to file it would reach the measurement's patient.
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient));
 
-            Hl7textResultsData.populateMeasurementsTable("4616", patient);
+        assertThat(filed).isNull();
+        verify(measurementDao, never()).persist(any(Measurement.class));
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
+    }
+
+    @Test
+    @DisplayName("should file for the trimmed patient number, when the patient matched later has spaces around it")
+    void shouldFileForTheTrimmedPatient_whenThePatientMatchedLaterHasSurroundingSpaces() {
+        Measurement filed;
+        try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            // The re-match chooses among this patient's versions; the filing then resolves the chain again.
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq("4616"), any(IntPredicate.class))).thenReturn("4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
+            filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                    LocalDateTime.parse("2026-03-10T14:00:00"),
+                    () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", " 42 "));
         }
-        verify(measurementDao).findByValue("lab_no", "4616");
+
+        assertThat(filed).isNotNull();
+        assertThat(filed.getDemographicId()).isEqualTo(42);
     }
 
     @Test
@@ -517,7 +543,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @NullAndEmptySource
     @ValueSource(strings = {"DNR"})
     void shouldLeaveMeasurementsAbsent_whenTheSourceHasNoReportableValue(String result) {
         assertThat(fileResult(result, ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"))).isNull();
@@ -548,16 +574,177 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         Measurement samePatients = new Measurement();
         samePatients.setDataField("5.1");
         samePatients.setDemographicId(42);
-        when(measurementDao.findByValue("lab_no", "1111")).thenReturn(java.util.List.of(otherPatients));
+        Measurement unknownPatient = new Measurement();
+        unknownPatient.setDataField("8.9");
+        when(measurementDao.findByValue("lab_no", "1111")).thenReturn(List.of(otherPatients, unknownPatient));
         when(measurementDao.findByValue("lab_no", "2222")).thenReturn(java.util.List.of(samePatients));
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
             versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,2222,4616");
-            assertThat(fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00")))
-                    .isNotNull();
+            Measurement filed = fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
+            assertThat(filed).isNotNull();
+            assertThat(filed.getDemographicId()).isEqualTo(42);
         }
 
         verify(measurementDao).batchRemoveAtomically(
                 org.mockito.ArgumentMatchers.argThat(removed -> removed.size() == 1 && removed.get(0) == samePatients));
+    }
+
+    @Test
+    @DisplayName("should file this patient's final result when another patient's later report shares the accession")
+    void shouldFileThisPatientsResult_whenAnotherPatientsLaterReportSharesTheAccession() {
+        // #6142 review: the chain is resolved by accession alone. Another patient's report (5000, routed to
+        // patient 4711) arrived later, so it would be chosen as the current version and this patient's
+        // incoming report (4616, patient 42) would be skipped before anything was filed.
+        accessionShared(5000);
+        routedTo(5000, 4711);
+
+        Measurement filed = fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
+
+        assertThat(filed).isNotNull();
+        assertThat(filed.getDemographicId()).isEqualTo(42);
+        // The other patient's report is neither archived nor looked at.
+        verify(measurementDao, org.mockito.Mockito.never()).findByValue("lab_no", "5000");
+        // Only the chain a report is filed by leaves it out; the display chain still shows every version.
+        assertThat(Hl7textResultsData.getMatchingLabs("4616")).isEqualTo("4616,5000");
+    }
+
+    @Test
+    @DisplayName("should leave another patient's version out of the CLS chain a report is filed by, but not out of the display chain")
+    void shouldLeaveAnotherPatientsVersionOut_whenResolvingAClsChainForFiling() {
+        Hl7TextMessage cls = new Hl7TextMessage();
+        cls.setType("CLS");
+        when(((Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class)).find(4616)).thenReturn(cls);
+        accessionShared(5000, 1111);
+
+        // The filing service's filter keeps this patient's reports (LabMeasurementFilingService.belongsToPatientChart);
+        // here one that refuses 5000, another patient's report.
+        assertThat(Hl7textResultsData.getMatchingLabs("4616", version -> version != 5000)).isEqualTo("1111,4616");
+        assertThat(Hl7textResultsData.getMatchingLabs("4616")).isEqualTo("1111,4616,5000");
+    }
+
+    @Test
+    @DisplayName("should keep a later version with no patient routing yet in the chain a patient match chooses from")
+    void shouldKeepAnUnroutedLaterVersionInTheChain_whenChoosingTheCurrentVersion() {
+        // Deliberate (#6142 review): only a version routed to a DIFFERENT patient is left out. A later version with
+        // no routing yet stays, because it may be this patient's own newer delivery waiting for its match; filing
+        // the older one now would put superseded values on the chart.
+        routedTo(5001, 4711);
+
+        IntPredicate chain = patientMatchChainFilter("4616", "42");
+
+        assertThat(chain.test(4616)).as("the named report").isTrue();
+        assertThat(chain.test(5000)).as("a version not matched to anyone yet").isTrue();
+        assertThat(chain.test(5001)).as("another patient's version").isFalse();
+    }
+
+    @Test
+    @DisplayName("should keep a version whose routing names no patient yet in the chain a patient match chooses from")
+    void shouldKeepVersionsWithNoUsableOwner_inTheChain() {
+        PatientLabRouting unassigned = new PatientLabRouting();
+        unassigned.setDemographicNo(0);
+        PatientLabRouting noPatient = new PatientLabRouting();
+        noPatient.setDemographicNo(null);
+        var routing = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routing.findByLabNoAndLabType(5001, "HL7")).thenReturn(List.of(unassigned));
+        when(routing.findByLabNoAndLabType(5002, "HL7")).thenReturn(List.of(noPatient));
+        routedTo(5003, 42);
+
+        IntPredicate chain = patientMatchChainFilter("4616", "42");
+
+        assertThat(chain.test(5001)).as("routed to patient 0").isTrue();
+        assertThat(chain.test(5002)).as("routed to no patient").isTrue();
+        assertThat(chain.test(5003)).as("this patient's own version").isTrue();
+    }
+
+    /**
+     * The filter a patient match ({@link Hl7textResultsData#populateCurrentVersionMeasurements}) resolves the chain with,
+     * captured as it is passed; nothing is filed.
+     */
+    private static IntPredicate patientMatchChainFilter(String labNo, String patient) {
+        var filter = new java.util.concurrent.atomic.AtomicReference<IntPredicate>();
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
+                var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            factory.when(() -> Factory.getHandler(labNo)).thenReturn(mock(MessageHandler.class));
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq(labNo), any(IntPredicate.class))).thenAnswer(call -> {
+                filter.set(call.getArgument(1));
+                return labNo;
+            });
+            versions.when(() -> Hl7textResultsData.populateMeasurementsTable(
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> null);
+
+            Hl7textResultsData.populateCurrentVersionMeasurements(labNo, patient);
+
+            versions.verify(() -> Hl7textResultsData.populateMeasurementsTable(labNo, patient));
+        }
+        assertThat(filter.get()).as("the chain filter a patient match uses").isNotNull();
+        return filter.get();
+    }
+
+    /** Report 4616 and these other reports share one accession, dated within the window that joins versions. */
+    private void accessionShared(int... others) {
+        Hl7TextInfo incoming = reportInfo(4616);
+        List<Object[]> pairs = new ArrayList<>();
+        pairs.add(new Object[] {incoming, incoming});
+        for (int other : others) {
+            pairs.add(new Object[] {reportInfo(other), incoming});
+        }
+        when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findByLabIdViaMagic(4616)).thenReturn(pairs);
+        // Reports that share the accession are locked with it, as the real chain lock does; the filing refuses a
+        // resolved chain that reaches past the locked reports.
+        var lockedIds = java.util.stream.IntStream.concat(java.util.stream.IntStream.of(1111, 2222, 4616, 9999),
+                java.util.Arrays.stream(others)).toArray();
+        when(((io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class)).lockByAccession("SYNTHETIC-CHAIN"))
+                .thenReturn(java.util.Arrays.stream(lockedIds).mapToObj(Hl7textResultsDataUnitTest::reportInfo).toList());
+    }
+
+    private static Hl7TextInfo reportInfo(int labNo) {
+        Hl7TextInfo info = new Hl7TextInfo();
+        info.setLabNumber(labNo);
+        info.setObrDate("2026-03-10 12:00:00");
+        return info;
+    }
+
+    /**
+     * Routes a report to a patient, as a match does: for the re-match's choice of version (the plain read) and
+     * for the filing's own check under its locks (the locking read).
+     */
+    private void routedTo(int labNo, int patient) {
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routings.findByLabNoAndLabType(labNo, "HL7")).thenReturn(List.of(new PatientLabRouting(labNo, "HL7", patient)));
+        when(routings.findByLabNoAndLabTypeForUpdate(labNo, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(labNo, "HL7", patient)));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", "-42", "invalid", "abc", " ", "2147483648"})
+    @DisplayName("should file nothing and archive nothing, when the patient number is not usable")
+    void shouldFileNothing_whenThePatientNumberIsNotUsable(String demographicNo) {
+        // The report has a result and another version is on file, so filing that went on would reach the
+        // measurement's patient and archive values. A measurement needs a real patient: never 0, never a guess.
+        accessionShared(2222);
+        Measurement own = new Measurement();
+        when(measurementDao.findByValue("lab_no", "4616")).thenReturn(List.of(own));
+
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateMeasurementsTable("4616", demographicNo));
+
+        assertThat(filed).isNull();
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
+    }
+
+    @Test
+    @DisplayName("should file for the trimmed patient number, when it has spaces around it")
+    void shouldFileForTheTrimmedPatient_whenTheNumberHasSurroundingSpaces() {
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateMeasurementsTable("4616", " 42 "));
+
+        assertThat(filed).isNotNull();
+        assertThat(filed.getDemographicId()).isEqualTo(42);
     }
 
     @ParameterizedTest
@@ -735,7 +922,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // The display order ends with the original (2222: five final results); the correction (4616) is current.
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("2222")).thenReturn("4616,2222");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq("2222"), any(IntPredicate.class))).thenReturn("4616,2222");
             versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616,2222");
             filed = fileResult(MessageHandler.class, "12.7", ".*", "2026-03-10 12:00:00",
                     LocalDateTime.parse("2026-03-10T14:00:00"),
@@ -748,6 +935,23 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         verify(measurementDao).findByValue("lab_no", "2222");
         // The report's own values are looked up too, so that a repeat does not double them (#6391).
         verify(measurementDao).findByValue("lab_no", "4616");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-7", "invalid"})
+    void shouldKeepAnotherPatientsLaterLabUntouched_whenTheLateMatchHasNoUsablePatient(String patient) {
+        accessionShared(5000);
+        routedTo(5000, 4711);
+
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient));
+
+        // With a result to file, an unusable patient still changes nothing: neither lab's measurements are
+        // archived or replaced, and nothing is filed under patient 0.
+        assertThat(filed).isNull();
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
     }
 
     @Test
@@ -865,6 +1069,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class));
     }
 
+    /** The HL7_LAB_FILE_TEXT_RESULTS value a test sets before filing; {@code null} leaves the property unset. */
+    private String textResultsSwitch;
+
     /**
      * Files one A1C result through {@link Hl7textResultsData#populateMeasurementsTable} with the given
      * {@code HL7_LAB_MEASUREMENT_FILTER}, and returns the measurement it persisted, or {@code null} when it
@@ -873,6 +1080,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private Measurement fileResult(String result, String filter, String observationTimestamp,
             LocalDateTime entryTimestamp) {
         return fileResult(MessageHandler.class, result, filter, observationTimestamp, entryTimestamp);
+    }
+
+    private Measurement fileResult(String result, String filter, String observationTimestamp,
+            LocalDateTime entryTimestamp, String status) {
+        return fileResult(MessageHandler.class, result, filter, observationTimestamp, entryTimestamp, status,
+                () -> Hl7textResultsData.populateMeasurementsTable("4616", "42"));
     }
 
     /** As above, for a report read by the given handler type, which decides how its version chain is judged. */
@@ -888,7 +1101,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
      */
     private Measurement fileResult(Class<? extends MessageHandler> source, String result, String filter,
             String observationTimestamp, LocalDateTime entryTimestamp, Runnable filing) {
+        return fileResult(source, result, filter, observationTimestamp, entryTimestamp, null, filing);
+    }
+
+    private Measurement fileResult(Class<? extends MessageHandler> source, String result, String filter,
+            String observationTimestamp, LocalDateTime entryTimestamp, String status, Runnable filing) {
         MessageHandler handler = mock(source);
+        when(handler.getOBXResultStatus(0, 0)).thenReturn(status);
         when(handler.getOBRCount()).thenReturn(1);
         when(handler.getOBXCount(0)).thenReturn(1);
         when(handler.getOBXResult(0, 0)).thenReturn(result);
@@ -901,6 +1120,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(filter);
         when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
+        if (textResultsSwitch != null) {
+            when(properties.getProperty("HL7_LAB_FILE_TEXT_RESULTS", "true")).thenReturn(textResultsSwitch);
+        }
         Calendar entryCalendar = GregorianCalendar.from(entryTimestamp.atZone(ZoneId.systemDefault()));
 
         try (MockedStatic<Factory> factory = mockStatic(Factory.class);
@@ -1009,6 +1231,503 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
+    }
+
+    /** The extension rows the last filing wrote. */
+    @SuppressWarnings("unchecked")
+    private List<MeasurementsExt> filedExtensions() {
+        ArgumentCaptor<List<MeasurementsExt>> rows = ArgumentCaptor.forClass(List.class);
+        verify((MeasurementsExtDao) mockedBeans.get(MeasurementsExtDao.class)).batchPersistAtomically(rows.capture(), anyInt());
+        return rows.getValue();
+    }
+
+    private static boolean isTextMarker(MeasurementsExt row) {
+        return MeasurementsExt.VALUE_TYPE_KEY.equals(row.getKeyVal()) && MeasurementsExt.TEXT_VALUE_TYPE.equals(row.getVal());
+    }
+
+    /**
+     * #6122: a final or corrected result the filter does not match ({@code Not detected}, {@code Resistant}) was not
+     * filed, so the cumulative grid and the value history showed nothing for it. It is now filed whole, marked as text.
+     */
+    @Nested
+    @DisplayName("a final result the shipped filter does not match")
+    class FinalTextResults {
+
+        private static final LocalDateTime ENTERED = LocalDateTime.parse("2026-10-13T10:05:19");
+        private static final String OBSERVED = "2026-10-09 11:20:29";
+
+        @ParameterizedTest(name = "[{0}] with status {1} is filed as text [{2}]")
+        @CsvSource(delimiter = '|', value = {
+                "Culture pending           | F | Culture pending",
+                "Not detected              | C | Not detected",
+                "Resistant                 | F | Resistant",
+                // Labs send the code in lower case, and many handlers report a word (#6122 review).
+                "Culture pending           | f | Culture pending",
+                "Not detected              | c | Not detected",
+                "Culture pending           | Final | Culture pending",
+                "Not detected              | Corrected | Not detected",
+                "Not detected              | Edited | Not detected",
+                "' Detected '              | F | Detected",
+                "Detected<br />see comment | F | Detected see comment",
+                "Detected <BR> see comment | F | Detected see comment"})
+        void shouldFileWholeTextAndMarkIt_whenAFinalResultIsNotMatched(String result, String status, String expected)
+                throws IOException {
+            Measurement measurement = fileResult(result, shippedFilter(), OBSERVED, ENTERED, status);
+
+            assertThat(measurement).isNotNull();
+            assertThat(measurement.getDataField()).isEqualTo(expected);
+            assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"Pending | F", "PENDING | C", "' Pending ' | Final", "Pending<br /> | Corrected"})
+        void shouldKeepFinalPendingOnlyInTheReport_evenWithACustomMatchingFilter(String value, String status) {
+            assertThat(fileResult(value, ".*", OBSERVED, ENTERED, status)).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldKeepTheExistingMatchedPreliminaryFilingRule() {
+            assertThat(fileResult("Pending", "pending", OBSERVED, ENTERED, "P").getDataField()).isEqualTo("Pending");
+        }
+
+        // A status padded with spaces is not final: only the exact token counts, as in CML's handler
+        // and the CDS import (ObxResultStatusUnitTest), so its result stays unfiled as before #6122.
+        @ParameterizedTest(name = "status [{0}] leaves the unmatched word unfiled")
+        @ValueSource(strings = {"P", "I", "X", "D", "U", "Preliminary", "Pending", "Partial", "Changed to Final", "",
+                " F ", "F ", " c", "Final "})
+        void shouldLeaveTheResultUnfiled_whenItIsNotFinal(String status) throws IOException {
+            assertThat(fileResult("Culture pending", shippedFilter(), OBSERVED, ENTERED, status)).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        // HL7_LAB_FILE_TEXT_RESULTS (the operator's switch, #6122): absent or anything but false/no/off files
+        // the word as the PR does; off is exactly the filing from before #6122.
+        @ParameterizedTest(name = "switch [{0}] still files a final word the filter does not match")
+        @ValueSource(strings = {"true", "TRUE", "yes", "on", "", "  ", "banana"})
+        void shouldFileTheWordAsText_whenTheSwitchIsOnOrNotUnderstood(String value) throws IOException {
+            textResultsSwitch = value;
+
+            Measurement measurement = fileResult("Culture pending", shippedFilter(), OBSERVED, ENTERED, "F");
+
+            assertThat(measurement).isNotNull();
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
+            assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "switch [{0}] files no word result")
+        @ValueSource(strings = {"false", "FALSE", "no", "off", " false "})
+        void shouldFileNoWordResult_whenTheSwitchIsOff(String value) throws IOException {
+            textResultsSwitch = value;
+
+            try (LogCapture log = LogCapture.forLogger(Hl7textResultsData.class)) {
+                assertThat(fileResult("FAKE-WORD-RESULT", shippedFilter(), OBSERVED, ENTERED, "F")).isNull();
+                // Nothing is logged about a result at all, let alone its text.
+                assertThat(log.messages()).noneSatisfy(message -> assertThat(message).contains("FAKE-WORD-RESULT"));
+            }
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldFileTheMatchedValue_whenTheFilterMatchesAndTheSwitchIsOff() throws IOException {
+            textResultsSwitch = "false";
+
+            Measurement measurement = fileResult("Negative", ".*", OBSERVED, ENTERED, "F");
+
+            assertThat(measurement.getDataField()).isEqualTo("Negative");
+            assertThat(filedExtensions()).noneMatch(Hl7textResultsDataUnitTest::isTextMarker);
+        }
+
+        @ParameterizedTest(name = "switch [{0}] still files a word the filter matches")
+        @ValueSource(strings = {"true", "false"})
+        void shouldFileAWordTheFilterMatches_whateverTheSwitchSays(String value) throws IOException {
+            textResultsSwitch = value;
+
+            Measurement measurement = fileResult("Culture pending", "culture pending", OBSERVED, ENTERED, "F");
+
+            assertThat(measurement).isNotNull();
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
+            assertThat(filedExtensions()).noneMatch(Hl7textResultsDataUnitTest::isTextMarker);
+        }
+
+        @Test
+        void shouldFileTheMatchedValueWithoutTheMarker_whenTheFilterMatches() throws IOException {
+            Measurement measurement = fileResult("Negative", shippedFilter(), OBSERVED, ENTERED, "F");
+
+            assertThat(measurement.getDataField()).isEqualTo("Negative");
+            assertThat(filedExtensions()).noneMatch(Hl7textResultsDataUnitTest::isTextMarker)
+                    .anyMatch(row -> "olis_status".equals(row.getKeyVal()) && "F".equals(row.getVal()));
+        }
+
+        @Test
+        void shouldFileWholeText_whenItFillsTheDataField() throws IOException {
+            // 255 characters, 247 of them outside the Basic Multilingual Plane: the column counts characters.
+            String longest = "Pending " + "\uD835\uDC00".repeat(Measurement.DATA_FIELD_MAX_LENGTH - 8);
+
+            Measurement measurement = fileResult(longest, shippedFilter(), OBSERVED, ENTERED, "F");
+
+            assertThat(measurement.getDataField()).isEqualTo(longest);
+        }
+
+        @Test
+        void shouldLeaveTextUnfiled_whenOneCharacterLongerThanTheDataField() throws IOException {
+            // 256 characters, 248 of them outside the Basic Multilingual Plane: one more than the column holds.
+            String tooLong = "Pending " + "\uD835\uDC00".repeat(Measurement.DATA_FIELD_MAX_LENGTH - 7);
+
+            assertThat(tooLong.codePointCount(0, tooLong.length())).isEqualTo(Measurement.DATA_FIELD_MAX_LENGTH + 1);
+            assertThat(fileResult(tooLong, shippedFilter(), OBSERVED, ENTERED, "F")).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldLeaveAFilterMatchUnfiled_whenItIsTooLongEvenThoughItsTextWouldFit() {
+            // #6142 review: the filter matches the whole 317-character result, too long for a measurement. The text
+            // form ("Pending see report") would fit, but only a result the filter does not match is filed as text.
+            String padded = "Pending" + " ".repeat(300) + "<br />see report";
+
+            assertThat(fileResult(padded, ".*", OBSERVED, ENTERED, "F")).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldLeaveAFilterMatchUnfiled_whenItWouldSplitAUnicodeCaseMapping() {
+            // The filter "i" matches half of the lowercase form of U+0130; the match is refused, and the result is
+            // not filed as text instead.
+            assertThat(fileResult("İ", "i", OBSERVED, ENTERED, "F")).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldLeaveTextUnfiledWithoutLoggingIt_whenLongerThanTheDataField() throws IOException {
+            String tooLong = "FAKE-TEXT-" + "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH);
+
+            try (LogCapture log = LogCapture.forLogger(Hl7textResultsData.class)) {
+                assertThat(fileResult(tooLong, shippedFilter(), OBSERVED, ENTERED, "F")).isNull();
+                // The warning says why and where, and never carries the result itself.
+                assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                        .contains("longer than a measurement holds", "lab 4616", "OBX 0-0")
+                        .doesNotContain("FAKE-TEXT"));
+            }
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldLeaveTooLongTextUnfiledWithoutLogging_whenNoPlaceIsGiven() {
+            String tooLong = "FAKE-TEXT-" + "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH);
+
+            try (LogCapture log = LogCapture.forLogger(Hl7textResultsData.class)) {
+                assertThat(Hl7textResultsData.textResultValue(tooLong, "F", null)).isNull();
+                assertThat(log.messages()).isEmpty();
+            }
+        }
+
+        @Test
+        void shouldNormalizeOnlyBreakMarkers_withTheirSurroundingWhitespace() {
+            for (var example : Map.of(
+                    "  Pending \t<br /> \n see report  ", "Pending see report",
+                    "Pending<br><BR/>see report", "Pending  see report",
+                    "Pending\u00a0<br>\u00a0see report", "Pending\u00a0 \u00a0see report",
+                    "Pending<br  />see report", "Pending<br  />see report",
+                    "Pending\u0007<br>see report", "Pending\u0007 see report",
+                    "Pending \t see report", "Pending \t see report").entrySet()) {
+                assertThat(Hl7textResultsData.textResultValue(example.getKey(), "F", null))
+                        .isEqualTo(example.getValue());
+            }
+        }
+
+        @Test
+        void shouldBoundNormalizationTime_whenAnOversizedResultHasLongWhitespaceRuns() {
+            String whitespace = " ".repeat(100_000);
+            org.junit.jupiter.api.Assertions.assertTimeout(Duration.ofSeconds(5), () -> {
+                assertThat(Hl7textResultsData.textResultValue("Pending" + whitespace + "see report", "F", null))
+                        .isNull();
+                assertThat(Hl7textResultsData.textResultValue("Pending" + whitespace + "<br not-a-tag>", "F", null))
+                        .isNull();
+                assertThat(Hl7textResultsData.textResultValue("Pending" + whitespace + "<BR/>" + whitespace + "see report", "F", null))
+                        .isEqualTo("Pending see report");
+            });
+        }
+
+        @Test
+        void shouldReadTheStatusAndText_whenCalledDirectly() {
+            assertThat(Hl7textResultsData.textResultValue("Pending", "F", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", "C", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", "Final", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", "P", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", null, null)).isNull();
+            for (String empty : new String[]{null, "", "   ", "<br />", "DNR"}) {
+                assertThat(Hl7textResultsData.textResultValue(empty, "F", null)).isNull();
+            }
+        }
+    }
+
+    /**
+     * #6122 review: the unit tests above give the filing the status a mock returns. These run real messages
+     * through the real handlers, which report the status in their own words: CML and CLS say {@code Final},
+     * CLS says {@code Corrected} and MDS says {@code Edited} for a correction. The CML message comes from the
+     * Create Lab form's generator, the issue's own repro.
+     */
+    @Nested
+    @DisplayName("a final word result, through the real lab handlers")
+    class ThroughTheLabHandlers {
+
+        private static final String TIME = "20261009112029";
+
+        @ParameterizedTest(name = "Create Lab (CML) status [{0}] is reported as [{1}]; word filed: {2}")
+        @CsvSource({"F,Final,true", "f,Final,true", "C,C,true", "c,c,true", "'',Final,true",
+                "I,Pending,false", "P,P,false", "X,X,false"})
+        void shouldFileTheWordResult_whenTheCreateLabReportIsFinal(String stat, String reported, boolean filed)
+                throws Exception {
+            io.github.carlos_emr.carlos.commn.model.LabTest test = new io.github.carlos_emr.carlos.commn.model.LabTest();
+            test.setDate(inDefaultTimeZone(LocalDateTime.parse("2026-10-09T11:20:29")));
+            test.setCodeType("ST");
+            test.setCode("3767");
+            test.setName("Hemoglobin A1C");
+            test.setDescription("FAKE A1C");
+            test.setCodeValue("Culture pending");
+            test.setStat(stat);
+            io.github.carlos_emr.carlos.commn.model.Lab lab = new io.github.carlos_emr.carlos.commn.model.Lab();
+            lab.setLastName("FAKE-Workflow");
+            lab.setFirstName("Synthetic");
+            lab.setAccession("FAKE-CML-1");
+            lab.setLabReqDate(test.getDate());
+            lab.setTests(List.of(test));
+            io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler handler =
+                    new io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler();
+            handler.init(io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator.generate(lab));
+
+            assertThat(handler.getOBXResultStatus(0, 0)).isEqualTo(reported);
+            // The report's own final count and the filing use one rule.
+            assertThat(handler.getOBXFinalResultCount()).isEqualTo(filed ? 1 : 0);
+            expectFiled(fileThrough(handler), filed);
+        }
+
+        @ParameterizedTest(name = "CLS status [{0}] is reported as [{1}]; word filed: {2}")
+        @CsvSource({"F,Final,true", "C,Corrected,true", "c,Corrected,true", "P,Preliminary,false", "I,I,false"})
+        void shouldFileTheWordResult_whenTheClsHandlerSaysFinalOrCorrected(String status, String reported,
+                boolean filed) throws Exception {
+            io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler handler =
+                    new io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler();
+            handler.init(message("CLS", status));
+
+            assertThat(handler.getOBXResultStatus(0, 0)).isEqualTo(reported);
+            expectFiled(fileThrough(handler), filed);
+        }
+
+        @ParameterizedTest(name = "MDS status [{0}] is reported as [{1}]; word filed: {2}")
+        @CsvSource({"F,Final,true", "f,Final,true", "C,Edited,true", "U,Changed to Final,false",
+                "P,Preliminary,false", "I,Pending,false"})
+        void shouldFileTheWordResult_whenTheMdsHandlerSaysFinalOrEdited(String status, String reported,
+                boolean filed) throws Exception {
+            io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandler handler =
+                    new io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandler();
+            handler.init(message("MDS", status));
+
+            assertThat(handler.getOBXResultStatus(0, 0)).isEqualTo(reported);
+            expectFiled(fileThrough(handler), filed);
+        }
+
+        /** A one-result FAKE report: A1C code 3767, result {@code Culture pending}, the given OBX-11 status. */
+        private String message(String sender, String status) {
+            String[] obr = new String[26], obx = new String[15];
+            java.util.Arrays.fill(obr, "");
+            java.util.Arrays.fill(obx, "");
+            obr[0] = "OBR"; obr[1] = "1"; obr[2] = "FAKE-" + sender; obr[4] = "A1C^FAKE PANEL";
+            obr[7] = TIME; obr[14] = TIME; obr[20] = "FAKE-ACC"; obr[25] = "F";
+            obx[0] = "OBX"; obx[1] = "1"; obx[2] = "ST"; obx[3] = "3767^Hemoglobin A1C^FAKE A1C";
+            obx[5] = "Culture pending"; obx[11] = status; obx[14] = TIME;
+            String end = "\r";
+            return "MSH|^~\\&|" + sender + "|FAKE-LAB|CARLOS|CLINIC|" + TIME + "||ORU^R01|FAKE-1-2-3|P|2.3" + end
+                    + "PID|1||FAKE-HIN||FAKE-Workflow^Synthetic||19800102|F" + end
+                    + "ORC|RE|FAKE-" + sender + end
+                    + String.join("|", obr) + end + String.join("|", obx) + end;
+        }
+
+        private void expectFiled(Measurement measurement, boolean filed) {
+            if (!filed) {
+                assertThat(measurement).isNull();
+                verify(measurementDao, never()).persist(any(Measurement.class));
+                return;
+            }
+            assertThat(measurement).isNotNull();
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
+            assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
+        }
+
+        private Measurement fileThrough(MessageHandler handler) throws IOException {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(shippedFilter());
+            when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
+            try (MockedStatic<Factory> factory = mockStatic(Factory.class);
+                 MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+                factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
+                configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+                Hl7textResultsData.populateMeasurementsTable("4616", "42");
+            }
+            ArgumentCaptor<Measurement> measurement = ArgumentCaptor.forClass(Measurement.class);
+            verify(measurementDao, atMost(1)).persist(measurement.capture());
+            return measurement.getAllValues().isEmpty() ? null : measurement.getValue();
+        }
+    }
+
+    private List<FiledMeasurementDto> filedWithMappingByName(String type, String identifier, String name) {
+        return filedWithMappingByName(mock(MessageHandler.class), type, identifier, name);
+    }
+
+    private List<FiledMeasurementDto> filedWithMappingByName(MessageHandler report, String type,
+            String identifier, String name) {
+        when(report.getMsgType()).thenReturn(type);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(1);
+        when(report.getOBXResult(0, 0)).thenReturn("4.3");
+        when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+        when(report.getOBXName(0, 0)).thenReturn(name);
+        when(report.getOBXResultStatus(0, 0)).thenReturn("F");
+        when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+        var properties = mock(CarlosProperties.class);
+        // On this branch filing also reads the measurement filter: answer with its default, file everything.
+        when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+        when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("true");
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", 42);
+        }
+    }
+
+    @Test
+    void shouldLookUpTheOntarioFlowsheetByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("ExcellerisON", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findOntarioFlowsheet("GLU", "Glucose", false);
+        verify(mappings, never()).findMeasurements(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFileTheOntarioFlowsheetMapping_usingTheReportsSharedLoincPermission(boolean allowShared) {
+        var report = mock(ExcellerisOntarioHandler.class);
+        when(report.permitsSharedLoinc(0, 0)).thenReturn(allowShared);
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+        String type = allowShared ? "QSH" : "QON";
+        String instruction = allowShared ? "FAKE shared instruction" : "FAKE Ontario instruction";
+        when(mappings.findOntarioFlowsheet("2345-7", "Glucose", allowShared))
+                .thenReturn(Collections.singletonList(new Object[]{type, instruction}));
+
+        assertThat(filedWithMappingByName(report, "ExcellerisON", "2345-7", "Glucose"))
+                .singleElement().satisfies(filed -> {
+                    assertThat(filed.measurement().getType()).isEqualTo(type);
+                    assertThat(filed.measurement().getMeasuringInstruction()).isEqualTo(instruction);
+                    assertThat(filed.measurement().getDataField()).isEqualTo("4.3");
+                });
+        verify(mappings).findOntarioFlowsheet("2345-7", "Glucose", allowShared);
+        verify(mappings, never()).findMeasurements(any(), any(), any());
+    }
+
+    @Test
+    void shouldLookUpTheFlowsheetMappingByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("CML", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findMeasurements("FLOWSHEET", "GLU", "Glucose");
+        verify(mappings, never()).findOntarioFlowsheet(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ExcellerisON", "CML"})
+    void shouldFileANamedResultWithoutAMappingLookup_whenItHasNoCode(String type) {
+        // A result with a name but no observation code has nothing to map by: it is filed untyped, unlooked-up.
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName(type, "  ", "Glucose")).hasSize(1);
+        verifyNoInteractions(mappings);
+    }
+
+    @Test
+    @DisplayName("should not look up filler order siblings when the one CLS match is not the selected report's own row")
+    void shouldSkipTheFillerLookup_whenTheOneClsMatchIsAnotherReport() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        // singletonList: List.of(oneArray) would spread the array into the list's elements.
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(
+                new Object[]{infoOf(30, "GTT-1"), infoOf(20, "GTT-1")}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("30");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextInfo ontarioReport(int labNumber, String facility,
+            String healthNumber, String obrDate) {
+        var info = infoOf(labNumber, null);
+        info.setSendingFacility(facility);
+        info.setHealthNumber(healthNumber);
+        info.setObrDate(obrDate);
+        return info;
+    }
+
+    private void routeOntarioReport(int labNumber, Integer... patients) {
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routings.findByLabNoAndLabType(labNumber, PatientLabRoutingDao.HL7)).thenReturn(
+                java.util.Arrays.stream(patients).map(patient -> new PatientLabRouting(labNumber, "HL7", patient)).toList());
+    }
+
+    private String ontarioChainOf(int selectedLab, java.util.function.IntPredicate includeReport,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo selected,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo... candidates) {
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("ExcellerisON");
+        when(messages.find(selectedLab)).thenReturn(message);
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(selectedLab)).thenReturn(java.util.Arrays.stream(candidates)
+                .map(candidate -> new Object[]{candidate, selected}).toList());
+        return Hl7textResultsData.getMatchingLabs(String.valueOf(selectedLab), includeReport);
+    }
+
+    @Test
+    @DisplayName("should chain an Ontario report only with the same lab's reports for the same patient")
+    void shouldChainOnlyTheSameLabsReportsForThePatient_whenTheSelectedReportHasAHealthNumber() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(20, "LAB-A", "9123456781", date);
+        routeOntarioReport(20, 42);
+        // 24 and 25 reach the chart by routing only; 26 has no route, 27 a route without a patient, 28 patient 0,
+        // 29 two patients: none of those four is "the same chart".
+        routeOntarioReport(24, 42);
+        routeOntarioReport(25, 43);
+        routeOntarioReport(27, (Integer) null);
+        routeOntarioReport(28, 0);
+        routeOntarioReport(29, 42, 43);
+
+        String chain = ontarioChainOf(20, version -> version != 30, selected,
+                selected,
+                ontarioReport(21, "LAB-B", "9123456781", date),   // another lab
+                ontarioReport(22, "LAB-A", "9123456781AB", date), // the same health number, with a version code
+                ontarioReport(23, "LAB-A", "9123456782", date),   // another patient's health number
+                ontarioReport(24, "LAB-A", null, date),
+                ontarioReport(25, "LAB-A", "UNKNOWN", date),
+                ontarioReport(26, "LAB-A", "", date),
+                ontarioReport(27, "LAB-A", "", date),
+                ontarioReport(28, "LAB-A", "", date),
+                ontarioReport(29, "LAB-A", "", date),
+                ontarioReport(30, "LAB-A", "9123456781", date),   // excluded by the caller
+                ontarioReport(31, "LAB-A", "9123456781", "2025-09-01 07:00:00")); // a recycled accession, months older
+
+        assertThat(chain).isEqualTo("20,22,24");
+    }
+
+    @Test
+    @DisplayName("should keep an Ontario report without a health number or chart out of every other chain")
+    void shouldChainNoOtherReport_whenTheSelectedReportHasNeitherHealthNumberNorChart() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(40, "LAB-A", " ", date);
+        routeOntarioReport(41, 42);
+
+        assertThat(ontarioChainOf(40, version -> true, selected,
+                selected, ontarioReport(41, "LAB-A", "9123456781", date), ontarioReport(42, "LAB-A", null, date)))
+                .isEqualTo("40");
     }
 
     private static String shippedFilter() throws IOException {

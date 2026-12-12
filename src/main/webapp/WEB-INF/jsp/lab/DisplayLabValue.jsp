@@ -52,6 +52,8 @@
 <%@page import="java.util.*,io.github.carlos_emr.carlos.lab.ca.on.*,io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
+<%@ page import="io.github.carlos_emr.carlos.lab.service.LabPatientAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
@@ -64,7 +66,8 @@
     String testName = request.getParameter("testName");
     String identCode = request.getParameter("identCode");
 
-    ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(labType, Integer.valueOf(demoNo), testName, identCode);
+    ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(labType, Integer.valueOf(demoNo), testName, identCode,
+            LabPatientAccess.readableHl7Reports(LoggedInInfo.getLoggedInInfoFromSession(request)));
 
 %>
 <div class="preventionSection" id="preventionSection<%=ran%>">
@@ -104,7 +107,8 @@
          title="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("result"))) %>] body=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("units"))) %> <%= SafeEncode.forTooltipText(String.valueOf(hMap.get("range"))) %>]"
          class="preventionProcedure" id="preventionProcedure<%=""+k+""+ran%>"
          onclick="javascript:popup(660,960,'<carlos:encode value='<%= labDisplayLink %>' context="javaScriptAttribute"/>','labReport')">
-        <p <%=r(hMap.get("abn"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="html"/>
+        <p <%=r(hMap.get("abn"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="htmlWithBreakMarkers"/>
+            <% if (CommonLabTestValues.isTextResult(hMap)) { %><span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span><% } %>
             &nbsp;&nbsp;&nbsp; <carlos:encode value='<%= java.util.Objects.toString(hMap.get("collDate"), "") %>' context="html"/>
         </p>
     </div>

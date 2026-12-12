@@ -419,6 +419,13 @@ public class LabMeasurementFilingService {
         if (pending && !filingQueue.complete(report, dto.patient())) {
             return Result.NO_PENDING_FILING;
         }
+        // No usable patient number: there is no chart to file under, and a stand-in such as 0 would put
+        // the results on no patient's chart (#6142). Uploads never queue such a filing
+        // (Hl7textResultsData.populateMeasurementsTable); a pending one recovered without a patient is
+        // retired above and files nothing.
+        if (dto.patient() == null) {
+            return Result.PATIENT_CHANGED;
+        }
         var reportRoutings = patientRoutings.findByLabNoAndLabTypeForUpdate(report, PatientLabRoutingDao.HL7);
         if (!matchesPatient(reportRoutings, dto.patient())) {
             return Result.PATIENT_CHANGED;

@@ -259,6 +259,24 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         assertThat(jsp).contains("String demographicNo = request.getParameter(\"" + gate.patientParameter + "\");");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCheckTheSelectedChartBeforeForwardingThePageOrRow(boolean page) throws Exception {
+        var action = page ? new ViewCumulativeLabValues2Action() : new ViewDisplayLabValue2Action();
+        String selected = page ? "demographic_no" : "demographicNo";
+        request.setParameter(page ? "demographicNo" : "demographic_no", "99");
+        request.setParameter(selected, "0");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        request.setParameter(selected, "123");
+        when(security.hasPrivilege(login, "_lab", "r", "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(labValues, demographics);
+        when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
     private static Stream<Arguments> cases(String[] values) {
         List<Arguments> cases = new ArrayList<>();
         for (Gate gate : Gate.values()) {
