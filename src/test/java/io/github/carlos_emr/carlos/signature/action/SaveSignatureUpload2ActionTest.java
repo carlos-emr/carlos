@@ -35,15 +35,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.UUID;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.owasp.encoder.Encode;
@@ -66,8 +68,6 @@ import static org.mockito.Mockito.*;
 @Tag("signature")
 class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
 
-    private static final String VALID_KEY_PREFIX = "testkey";
-
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
@@ -86,12 +86,13 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
 
-        // Fresh alphanumeric key per test so parallel runs don't collide on /tmp.
-        signatureKey = VALID_KEY_PREFIX + UUID.randomUUID().toString().replace("-", "");
-
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
+
+        // A fresh key issued to this request's session, as the page that opens the pad does, so
+        // parallel runs don't collide on /tmp.
+        signatureKey = DigitalSignatureUtils.generateSignatureRequestId(mockRequest.getSession());
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
@@ -238,6 +239,9 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
+        // The issued-key refusals (403) are in SaveSignatureUpload2ActionIssuedKeyUnitTest: CI
+        // never runs this class on this release line (Surefire unmatched baseline).
+
         @Test
         @DisplayName("should return 400 when path validation throws")
         void shouldReturn400_whenPathValidationThrows() throws Exception {
@@ -382,6 +386,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
                 }
             };
             failingRequest.setMethod("POST");
+            failingRequest.setSession(mockRequest.getSession()); // the session the key was issued to
             failingRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
             servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(failingRequest);
 
@@ -417,6 +422,33 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             mockRequest.setParameter("source", "IPAD");
             mockRequest.setParameter("signatureImage", dataUri);
             mockRequest.setParameter("saveToDB", "true");
+            mockRequest.setParameter(ModuleType.class.getSimpleName(), ModuleType.E_FORM.name());
+        }
+
+        @ParameterizedTest(name = "module \"{0}\"")
+        @NullSource
+        @ValueSource(strings = {"", " ", "e_form", "LETTER"})
+        @DisplayName("should refuse a persistent upload, save nothing and drop the capture when its module is missing or unknown")
+        void shouldRefuseAndSaveNothing_whenModuleIsMissingOrUnknown(String module) throws Exception {
+            primeIpadUpload();
+            mockRequest.setParameter("demographicNo", "42");
+            mockRequest.removeParameter(ModuleType.class.getSimpleName());
+            if (module != null) {
+                mockRequest.setParameter(ModuleType.class.getSimpleName(), module);
+            }
+
+            // The capture's digest is taken just before its receipt is looked up: none taken means the
+            // upload was refused before any receipt was read or recorded.
+            try (MockedStatic<DigestUtils> digests = mockStatic(DigestUtils.class, CALLS_REAL_METHODS)) {
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                digests.verify(() -> DigestUtils.sha256Hex(any(InputStream.class)), never());
+            }
+
+            // A row with no module is one the stored-image servlet refuses (403): never report it as saved.
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(mockResponse.getContentAsString()).doesNotContain("signatureId");
+            assertThat(new File(DigitalSignatureUtils.getTempFilePath(signatureKey))).doesNotExist();
+            verifyNoInteractions(mockDigitalSignatureManager);
         }
 
         @Test

@@ -24,6 +24,31 @@ var bCY = 0;
 var bX = 0;
 var bY = 0;
 
+// A save waiting for its reply (#5141 review): while it runs, the drawing is locked and Save and
+// Clear do nothing. So the reply always describes the drawing that was sent: a stroke added while
+// it was pending can no longer be marked saved without being in the uploaded image. And a second
+// click cannot send the same capture again (a parent such as the Rich Text Letter inserts an image
+// for each success). A failed reply unlocks the pad, so the capture can be retried.
+var saveInFlight = false;
+
+function setSaveInFlight(inFlight) {
+    saveInFlight = inFlight;
+    if (inFlight && canvas) {
+        // End any stroke still open: one released outside the canvas never fired its mouseup, so its
+        // move listener would keep drawing over the canvas while the save is pending (#5141 review).
+        canvas.removeEventListener('mousemove', onMouseMove, false);
+        canvas.removeEventListener('mouseup', onMouseUp, false);
+        canvas.removeEventListener('touchmove', onTouchMove, false);
+        canvas.removeEventListener('touchend', onTouchEnd, false);
+        canvas.removeEventListener('touchcancel', onTouchCancel, false);
+        stage = 1;
+    }
+    var save = document.getElementById("save");
+    var clear = document.getElementById("clear");
+    if (save) save.disabled = inFlight;
+    if (clear) clear.disabled = inFlight;
+}
+
 
 function init() {
 
@@ -50,6 +75,8 @@ function init() {
 function onTouchStart(e) {
 
     e.preventDefault();
+    // No new strokes while a save is waiting for its reply.
+    if (saveInFlight) return;
 
     //we are dealing with a single touch event
     if (e.touches.length == 1) {
@@ -166,6 +193,8 @@ function onTouchCancel(e) {
 function onMouseDown(e) {
 
     e.preventDefault();
+    // No new strokes while a save is waiting for its reply.
+    if (saveInFlight) return;
 
     started = false;
     moved = false;
@@ -256,6 +285,7 @@ function onMouseCancel(e) {
 }
 
 function clearCanvas() {
+    if (saveInFlight) return;
 
     ctx.fillStyle = 'rgb(255,255,255)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -265,28 +295,41 @@ function clearCanvas() {
 }
 
 function saveCanvas() {
+    // One save at a time: a second click while one is pending sends nothing.
+    if (saveInFlight) return false;
     var strDataURI = canvas.toDataURL("image/png");
 
     document.getElementById("signatureImage").value = strDataURI;
     // Used to submit the form using Ajax.
     if (_in_window) {
+        setSaveInFlight(true);
         jQuery.ajax({
             type: "POST",
             url: contextPath + "/signature_pad/SaveSignatureUpload",
             data: jQuery("#signatureForm").serialize(),
+            // A reply that never comes must not lock the pad for good: give up, unlock it, and let
+            // the clinician retry (a retry of the same capture returns its original id).
+            timeout: 120000,
             success: function (data) {
-                var savedId = jQuery(jQuery(data.trim())[0]).val();
+                setSaveInFlight(false);
+                // A timed-out login can redirect the upload to a 200 HTML login page. Only
+                // the upload action's explicit result is a successful capture.
+                var result = jQuery.parseHTML(data, document, false);
+                var savedField = jQuery(result).filter('input[name="signatureId"]');
+                var savedId = savedField.val();
+                var persists = jQuery('#signatureForm input[name="saveToDB"]').val() === 'true';
+                if (savedField.length !== 1 || (persists && !/^[1-9][0-9]*$/.test(savedId))) {
+                    signatureSaveFailed();
+                    return;
+                }
                 OnSignEvent(true, false, savedId);
             },
             // Without an error handler, any non-2xx (a WAF 403 on the base64 image,
             // a CSRF rejection, a 400/500) was swallowed and the pad simply did
-            // nothing — the "signature not saved, no message" symptom. Surface it so
-            // the clinician knows the signature was not captured and can retry.
+            // nothing. A failed reply can also follow a successful save.
             error: function (xhr) {
-                var status = xhr && xhr.status ? xhr.status : "unknown";
-                alert("The signature could not be saved (server responded " + status
-                    + "). Please try again; if it keeps failing, contact your administrator.");
-                OnSignEvent(false, false);
+                setSaveInFlight(false);
+                signatureSaveFailed(xhr && xhr.status);
             }
         });
         return false;
@@ -294,6 +337,15 @@ function saveCanvas() {
         document.getElementById("signatureForm").submit();
     }
 
+}
+
+function signatureSaveFailed(status) {
+    var recovery = status === 403
+        ? " Please reopen the signing page and sign again; this signing request may have expired."
+        : " You can retry this capture. If it keeps failing, contact your administrator.";
+    alert("The signature save could not be confirmed" + (status ? " (server responded " + status + ")" : "") + "." + recovery);
+    // Keep the drawing and retry controls; never tell the parent that this capture was saved.
+    OnSignEvent(false, true);
 }
 
 

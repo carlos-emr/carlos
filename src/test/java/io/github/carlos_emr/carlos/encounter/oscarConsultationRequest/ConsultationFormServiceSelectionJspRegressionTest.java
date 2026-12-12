@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest;
 
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -150,6 +151,33 @@ class ConsultationFormServiceSelectionJspRegressionTest {
         assertThat(jsp)
                 .contains("function onServiceSelected(serviceId) {")
                 .contains("lastResolvedServiceId = String(serviceId || '');");
+    }
+
+    @Test
+    @DisplayName("should take a rejected form's lost-capture decision from the service and alert on it")
+    void shouldAlertOnALostCapture_whenTheServiceReportsIt() throws Exception {
+        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        int decision = jsp.indexOf("consultationSignatureService.retryManualSignature(session, signatureRequestId, signatureImgValue)");
+        int lost = jsp.indexOf("signatureCaptureLost = signatureRetryState.captureLost();");
+        int field = jsp.indexOf("signatureImgValue = signatureRetryState.signatureImg();");
+        // The flag reaches the script through the JavaScript encoder, like every other server value on the page.
+        String condition = "if (<%= SafeEncode.forJavaScript(String.valueOf(signatureCaptureLost)) %>) {";
+        int alert = jsp.indexOf(condition);
+
+        // The scriptlet holds no decision of its own; ConsultationSignatureServiceUnitTest covers it.
+        assertThat(decision).isGreaterThanOrEqualTo(0);
+        assertThat(lost).isGreaterThan(decision);
+        assertThat(field).isGreaterThan(decision);
+        assertThat(alert).isGreaterThan(field);
+        // The alert is the statement right inside that if (the message's ${...} has a brace of its own).
+        String body = jsp.substring(alert + condition.length()).stripLeading();
+        assertThat(body).startsWith(
+                "alert('<carlos:encode value=\"${signatureCaptureLostMessage}\" context=\"javaScriptBlock\"/>');");
+        assertThat(jsp).contains("<fmt:message key=\"tabletSignature.msgCaptureLost\" var=\"signatureCaptureLostMessage\"/>");
+        // The encoder must leave the flag a bare JavaScript boolean. A quoted "false" would be a non-empty string, which a
+        // script treats as true, and the alert would show on every rejected form.
+        assertThat(SafeEncode.forJavaScript(String.valueOf(true))).isEqualTo("true");
+        assertThat(SafeEncode.forJavaScript(String.valueOf(false))).isEqualTo("false");
     }
 
     /**
