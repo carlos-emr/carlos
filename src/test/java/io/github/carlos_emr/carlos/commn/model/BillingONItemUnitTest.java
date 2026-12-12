@@ -42,6 +42,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("billing")
 class BillingONItemUnitTest {
 
+    @Test
+    void shouldIdentifyADetachedItem_whenNoClaimFieldsArePopulated() {
+        BillingONItem reference = new BillingONItem(42);
+
+        assertThat(reference.getId()).isEqualTo(42);
+        assertThat(reference.getCh1Id()).isNull();
+        assertThat(reference.getServiceCode()).isNull();
+        assertThat(reference).isEqualTo(new BillingONItem(42)).isNotEqualTo(new BillingONItem(43));
+    }
+
     @Nested
     @DisplayName("setStatus whitelist")
     class SetStatusWhitelist {
@@ -57,7 +67,7 @@ class BillingONItemUnitTest {
         void shouldAcceptUnknownValueAndLogWarning_whenSetStatusUnknown() {
             BillingONItem item = new BillingONItem();
             long before = BillingStatus.unknownStatusWarningCount();
-            // "Z" is not in KNOWN_STATUSES = {O,S,D,B,P,N,I,W,A}. During the
+            // "Z" is not in KNOWN_STATUSES = {O,S,D,B,P,N,I,W,A,H,X}. During the
             // post-refactor deprecation window the lenient setter accepts the
             // value (matching BillingONCHeader1.setStatus) so operator-driven
             // correction cascades do not crash on legacy/unrecognised codes.

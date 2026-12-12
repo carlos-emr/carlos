@@ -95,6 +95,27 @@ public final class FormSubmissionGuard {
         APPOINTMENT_GROUP,
         /** {@code billing/CA/ON/BillingONSave} from the Ontario bill review page. */
         BILLING_ON_SAVE,
+        /**
+         * {@code billing/CA/ON/billingON3rdPayments?method=savePayment} from the Ontario invoice's
+         * payments window (Save, and Save &amp; settle), bound to the invoice number.
+         */
+        BILLING_ON_PAYMENT,
+        /**
+         * {@code billing/CA/ON/Add3rdPartyPayment}, bound to the invoice number. No page posts
+         * there yet; one that does must issue this token, because the endpoint refuses a post
+         * without one.
+         */
+        BILLING_ON_THIRD_PARTY_PAYMENT,
+        /**
+         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
+         * to the staged correction's key.
+         */
+        BILLING_BC_CORRECTION,
+        /**
+         * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
+         * bound to the bill's {@code BcBillStaging} key.
+         */
+        BILLING_BC_SAVE,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
@@ -109,7 +130,12 @@ public final class FormSubmissionGuard {
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
-        FLOWSHEET_CREATE
+        FLOWSHEET_CREATE,
+        /**
+         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         */
+        INR_BATCH
     }
 
     private enum State { ISSUED, SAVING, SAVED }
@@ -241,7 +267,14 @@ public final class FormSubmissionGuard {
         return REFUSED_RESULT;
     }
 
-    static String messageKey(Verdict verdict) {
+    /**
+     * The {@code global.formSubmission.*} bundle key that explains a refused verdict, for
+     * endpoints that answer in JSON rather than with {@code formSubmissionRefused.jsp}.
+     *
+     * @param verdict {@link Verdict#IN_PROGRESS}, {@link Verdict#UNCONFIRMED} or {@link Verdict#STALE}
+     * @return the bundle key
+     */
+    public static String messageKey(Verdict verdict) {
         return switch (verdict) {
             case IN_PROGRESS -> "global.formSubmission.inProgress";
             case UNCONFIRMED -> "global.formSubmission.unconfirmed";

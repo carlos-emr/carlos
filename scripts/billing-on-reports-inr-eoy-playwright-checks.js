@@ -27,6 +27,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
+const { trackInrBillingReceipts, registerInrCleanup, INR_SOURCE_WITHOUT_RECEIPTS } = require('./lib/inr-billing-receipts');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { statementInvoiceRows } = require('./lib/end-year-statement-pdf');
@@ -108,7 +109,7 @@ async function workflow(s) {
     return undefined;
   }
 
-  s.cleanup(() => {
+  registerInrCleanup(s, () => {
     // The upload stores the report in DOCUMENT_DIR and copies it into the MOH inbox.
     const copies = [inbox, documentDir].filter(Boolean).flatMap(dir => mohNames.map(name => path.join(dir, name)));
     for (const copy of copies) fs.rmSync(copy, { force: true });
@@ -118,7 +119,8 @@ async function workflow(s) {
     sql.execute(`DELETE FROM billing_on_ext WHERE billing_no IN (${hIds});
       DELETE FROM billing_on_item WHERE ch1_id IN (${hIds});
       DELETE FROM billing_on_cheader1 WHERE id IN (${hIds}) AND demographic_no=${patient};
-      DELETE FROM billinginr WHERE demographic_no=${patient}`);
+      DELETE FROM billinginr WHERE demographic_no=${patient} AND BINARY demographic_name=BINARY ${q(marker + ',Workflow')}
+        AND provider_no=${q(ids.providerNo)} AND ${INR_SOURCE_WITHOUT_RECEIPTS}`);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM billing_on_item WHERE ch1_id IN (${hIds}))
       + (SELECT COUNT(*) FROM billinginr WHERE demographic_no=${patient})`) === '0',
@@ -196,6 +198,7 @@ async function workflow(s) {
     VALUES (${patient},${q(demoName)},'','19800102',${p},${q(ids.ohip)},'',${q(provider)},${q(INR_DX)},${q(INR_CODE)},
       'INR management',${q(inrFee)},'1',NOW(),'N'); SELECT LAST_INSERT_ID()`);
   h.assert(owned(ids.inr), 'The INR billing fixture was not created');
+  trackInrBillingReceipts(s, ids.inr, demoName, ids.providerNo, today);
   const statement = ids.bills.filter(b => b.program === 'PAT' && b.date >= WINDOW.from && b.date <= WINDOW.to);
 
   let report;

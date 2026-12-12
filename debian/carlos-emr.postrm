@@ -52,6 +52,8 @@ case "$1" in
         fi
 
         rm -f /etc/nginx/sites-enabled/carlos-emr
+        # Written by postinst, not a conffile, so dpkg does not purge it.
+        rm -f /etc/nginx/conf.d/carlos-emr-limits-missing.conf
 
         # Generated, regenerable configuration. carlos-ctl init-config rebuilds
         # every one of these from carlos-emr.env in under a second.
@@ -71,6 +73,7 @@ case "$1" in
               "${STATE}/.health-tracker-default-migrated" \
               "${STATE}/.oscar-feature-defaults-migrated" \
               "${STATE}/.lab-measurement-filter-migrated" \
+              "${STATE}/.lab-measurement-filter-words-migrated" \
               "${STATE}/.help-url-default-migrated" \
               "${STATE}/.db-name-default-migrated" \
               "${STATE}/.install-incomplete"

@@ -68,6 +68,12 @@ public interface MeasurementMapDao extends AbstractDao<MeasurementMap> {
      * be used, and only for a canonical self-mapped code ({@code loinc_code = ident_code}) whose
      * identifier is a LOINC code with a valid check digit.</p>
      *
+     * <p>Failing both, a local code (an identifier that is not a LOINC code) may be resolved by
+     * the clinic's own PATHL7 mapping of it ({@code loinc_code <> ident_code}). Until
+     * ExcellerisON had its own type the mapping page saved every lab's codes as PATHL7, so that
+     * row is how a clinic that mapped its Ontario codes before upgrading still has them filed.
+     * The same single-destination rule applies.</p>
+     *
      * @param identifier the observation identifier (OBX-3.1), trimmed, never null
      * @param observationName the observation name (OBX-3.2) to match the mapping name against, or
      *                        {@code null} to match on the identifier alone

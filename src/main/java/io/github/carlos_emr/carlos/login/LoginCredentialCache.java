@@ -202,7 +202,7 @@ public final class LoginCredentialCache {
         /**
          * @param userName         validated alphanumeric username
          * @param encodedPassword  password hash (never plaintext)
-         * @param pin              validated 4-digit PIN (may be empty but not null)
+         * @param pin              validated PIN, four to six digits (may be empty but not null)
          * @param nextPage         post-auth redirect target, validated by caller (may be null)
          */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage) {

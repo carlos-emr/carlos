@@ -241,8 +241,9 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(region.attr("aria-labelledby")).isEqualTo(heading.id());
         assertThat(region.attr("tabindex")).isEqualTo("0");
         assertThat(region.select("table.reportTable td").text()).isEqualTo("FAKE value");
-        // The class was added beside the unload beacon that discards the result kept for export.
-        assertThat(html.body().attr("onunload")).isEqualTo("clearSession();");
+        // Keep the export result while the page is cached for back/forward navigation.
+        assertThat(html.body().attr("onpagehide")).isEqualTo("if (!event.persisted) clearSession()");
+        assertThat(html.body().hasAttr("onunload")).isFalse();
     }
 
     @Test

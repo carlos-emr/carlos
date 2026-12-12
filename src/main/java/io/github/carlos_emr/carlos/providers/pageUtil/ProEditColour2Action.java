@@ -43,6 +43,9 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import java.util.regex.Pattern;
 
 /**
  * Struts 2 action for updating a healthcare provider's display colour preference.
@@ -54,10 +57,17 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * <p>
  * The colour property is automatically populated by Struts 2 property injection
  * from the form submission.
+ * <p>
+ * A GET or HEAD without a {@code colour} renders the picker; only a POST saves. CSRFGuard does not
+ * check GET, so a GET or HEAD that carries {@code colour} is refused with 405 before anything is
+ * written, and a bare GET no longer clears the stored colour (#7110). The colour is checked on the
+ * server, because the stored value is printed back into the picker.
  *
  * @since 2001-11-01
  */
 public class ProEditColour2Action extends ActionSupport {
+    /** A CSS hex colour as the picker writes it ({@code #RRGGBB}), its short form, or empty to clear. */
+    static final Pattern COLOUR = Pattern.compile("(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?");
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -88,20 +98,41 @@ public class ProEditColour2Action extends ActionSupport {
      *         or "eject" if no provider is logged in
      * @throws Exception if colour update encounters an error
      */
+    // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute()
             throws Exception {
+        // Refuse a save sent by GET or HEAD before any lookup or write; a bare GET or HEAD is the picker view.
+        String method = request.getMethod();
+        boolean isPost = "POST".equalsIgnoreCase(method);
+        if (!isPost) {
+            boolean readView = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+            if (!readView || request.getParameter("colour") != null) {
+                response.setHeader("Allow", readView ? "POST" : "GET, HEAD, POST");
+                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return NONE;
+            }
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            return "eject";
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
         String forward;
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
+        if (!isPost) {
+            return SUCCESS;
+        }
 
         ProviderColourUpdater colourUpdater = new ProviderColourUpdater(providerNo);
-        if (colourUpdater.setColour(colour)) {
+        if (colour != null && COLOUR.matcher(colour).matches() && colourUpdater.setColour(colour)) {
             request.setAttribute("status", new String("complete"));
             forward = SUCCESS;
         } else {

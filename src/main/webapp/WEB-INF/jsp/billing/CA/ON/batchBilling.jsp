@@ -22,7 +22,9 @@
 --%>
 <%--
   Purpose: Supports batchBilling in the Ontario billing workflow.
-  Expected request model data includes: batchModel.
+  Expected request model data includes: batchModel. After a refused submit the
+  action shows this form again with batchModel.refusalMessage, the ticked rows
+  (row.checked) and the rows refused (row.refused); nothing was billed.
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
@@ -63,13 +65,16 @@
 
         var selected = false;
 
+        // Ticks every row, or unticks every row. A row the last Generate refused (marked data-refused) is not ticked
+        // by it: ticked again, it would make the next Generate refuse the whole batch once more and bill nothing.
+        // It can still be ticked by hand.
         function selectAll() {
             var checkboxes = document.getElementsByName("bill");
 
             for (var idx = 0; idx < checkboxes.length; ++idx) {
                 if (selected) {
                     checkboxes[idx].checked = false;
-                } else {
+                } else if (!checkboxes[idx].hasAttribute("data-refused")) {
                     checkboxes[idx].checked = true;
                 }
             }
@@ -102,7 +107,7 @@
         }
 
         function init() {
-            <c:if test="${batchModel.rowsAvailable}">
+            <c:if test="${batchModel.selectableRowsAvailable}">
             Calendar.setup({
                 inputField: "BillDate",
                 ifFormat: "%Y-%m-%d",
@@ -121,6 +126,14 @@
 
 <body>
 <h3><fmt:message key="admin.admin.btnBatchBilling"/></h3>
+<%-- A refused submit (rows already billed on the service date, a patient record not found, a failed save) comes
+     back to this form with nothing billed: the reason here, the rows ticked again and the refused rows marked and
+     unticked below, so a second submit bills the rest. --%>
+<c:if test="${not empty batchModel.refusalMessage}">
+<div class="alert alert-warning" role="alert" id="batchBillingRefusal">
+    <carlos:encode value="${batchModel.refusalMessage}" context="html"/>
+</div>
+</c:if>
 
 <div class="container-fluid">
 
@@ -181,7 +194,9 @@
         <button class="btn float-end" type='button' name='print' value='Print' onClick='window.print()'><i
                 class="fa-solid fa-print"></i> Print
         </button>
+        <c:if test="${batchModel.selectableRowsAvailable}">
         <br/><input type="checkbox" onclick="selectAll();"><br/><br/>
+        </c:if>
 
         <table class="table table-striped table-hover table-sm">
             <thead>
@@ -199,10 +214,16 @@
             <tbody>
 
             <c:forEach var="__row" items="${batchModel.rows}">
-            <tr>
+            <tr class="${__row.refused ? 'table-warning' : ''}">
                 <td><input type="checkbox"
                            name="bill"
-                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}">
+                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}${__row.removedSelectionNumber gt 0 ? ' disabled' : ''}>
+                    <c:if test="${__row.removedSelectionNumber gt 0}">
+                    <fmt:message key="billing.batchbilling.submittedRow"><fmt:param value="${__row.removedSelectionNumber}"/></fmt:message>
+                    </c:if>
+                    <c:if test="${__row.refused and not empty batchModel.refusedRowLabelKey}">
+                    <span class="badge text-bg-warning batch-billing-refused"><fmt:message key="${batchModel.refusedRowLabelKey}"/></span>
+                    </c:if>
                 </td>
                 <td><carlos:encode value="${__row.demoName}" context="html"/></td>
                 <td><carlos:encode value="${__row.providerName}" context="html"/>
@@ -218,6 +239,7 @@
             </tr>
             </c:forEach>
 
+            <c:if test="${batchModel.selectableRowsAvailable}">
             <tr>
                 <td colspan="7">
                     <div class="col-md-3">
@@ -238,6 +260,7 @@
                     </div>
                 </td>
             </tr>
+            </c:if>
 
             </tbody>
         </table>
@@ -269,7 +292,9 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        <c:if test="${batchModel.selectableRowsAvailable}">
         flatpickr('#BillDate', {dateFormat: "Y-m-d", allowInput: true});
+        </c:if>
         // Guard for standalone loads where the EMR-chrome resizeIframe
         // wrapper isn't on parent.parent — see billingONCorrection.jsp
         // for the same pattern.

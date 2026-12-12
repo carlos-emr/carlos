@@ -206,7 +206,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
             when(report.getOBXReferenceRange(0, 0)).thenReturn("");
             when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
             CarlosProperties properties = mock(CarlosProperties.class);
-            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", Hl7textResultsData.NO_FILTER)).thenReturn(".*");
             when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
             try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
                 configuration.when(CarlosProperties::getInstance).thenReturn(properties);

@@ -28,9 +28,12 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -212,16 +215,28 @@ public class BatchBill2Action extends ActionSupport {
                 BatchBillingSubmissionService.SubmitResult result =
                         batchBillingSubmissionService.submitAll(rows, clinic_view, billingDate, curUser);
                 if (!result.failures().isEmpty()) {
-                    MiscUtils.getLogger().warn("BatchBill doBatchBill: {} selected rows failed validation",
+                    // A ticked row's patient record could not be found, or the row left the batch (merged,
+                    // removed or deleted since the page was shown): nothing was billed.
+                    MiscUtils.getLogger().warn("BatchBill doBatchBill: {} selected rows refused before billing",
                             result.failures().size());
-                    request.setAttribute("error", oscarResource.getString("billing.batchbilling.badRow"));
-                    request.setAttribute("batchBillingFailures", result.failures());
-                    return "error";
+                    return showRowFailures(oscarResource, billingInfo, result.failures());
                 }
+            } catch (BatchBillingSubmissionService.AlreadyBilledException repeat) {
+                // A double click, a reload, or an earlier date's submit sent again from history: nothing was billed.
+                MiscUtils.getLogger().warn("BatchBill doBatchBill: batch refused, {}", repeat.getMessage());
+                return showRefusedBatch(alreadyBilledMessage(oscarResource, repeat), billingInfo,
+                        rowsAt(billingInfo, repeat.rowNumbers()), "billing.batchbilling.rowAlreadyBilled");
+            } catch (BatchBillingSubmissionService.RowNotBilledException failed) {
+                // Billing one row threw: the batch rolled back, so nothing was billed. The row is named by place.
+                MiscUtils.getLogger().warn("BatchBill doBatchBill: batch rolled back at row {} of {}: {}",
+                        failed.failure().rowIndex() + 1, failed.rowCount(), LogSafe.exceptionTrace(failed));
+                return showRowFailures(oscarResource, billingInfo, List.of(failed.failure()));
             } catch (RuntimeException e) {
-                MiscUtils.getLogger().error("BatchBill doBatchBill: batch creation rolled back", e);
-                request.setAttribute("error", oscarResource.getString("billing.batchbilling.badRow"));
-                return "error";
+                // Usually rolled back, but a commit whose answer was lost may have billed the batch. The message says
+                // only that billing was not confirmed: a retry is safe, since a row billed on this date is refused.
+                MiscUtils.getLogger().error("BatchBill doBatchBill: batch billing not confirmed", e);
+                return showRefusedBatch(oscarResource.getString("billing.batchbilling.notBilled"), billingInfo,
+                        Set.of(), null);
             }
 
         }
@@ -238,6 +253,40 @@ public class BatchBill2Action extends ActionSupport {
             throw new RuntimeException("BatchBill redirect failed after batch billing submit", e);
         }
         return null;
+    }
+
+    /**
+     * Shows the batch again with the refused rows marked and unticked. The first failure's kind picks the
+     * wording; the message and labels name rows by place only, never by patient or fee code.
+     */
+    private String showRowFailures(ResourceBundle oscarResource, String[] billingInfo,
+                                   List<BatchBillingSubmissionService.RowFailure> failures) {
+        Set<String> refused = new LinkedHashSet<>();
+        for (BatchBillingSubmissionService.RowFailure failure : failures) {
+            refused.add(billingInfo[failure.rowIndex()]);
+        }
+        String messageKey;
+        String labelKey;
+        String first;
+        switch (failures.get(0).kind()) {
+            case REMOVED:
+                messageKey = "billing.batchbilling.rowsRemoved";
+                labelKey = BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY;
+                first = String.valueOf(failures.size());
+                break;
+            case NOT_BILLED:
+                messageKey = "billing.batchbilling.notBilledRow";
+                labelKey = "billing.batchbilling.rowNotBilled";
+                first = String.valueOf(failures.get(0).rowIndex() + 1);
+                break;
+            default:
+                messageKey = "billing.batchbilling.rowsNotFound";
+                labelKey = "billing.batchbilling.rowNotFound";
+                first = String.valueOf(failures.size());
+                break;
+        }
+        return showRefusedBatch(java.text.MessageFormat.format(oscarResource.getString(messageKey),
+                first, String.valueOf(billingInfo.length)), billingInfo, refused, labelKey);
     }
 
     //Remove demographics from batch billing table
@@ -268,22 +317,13 @@ public class BatchBill2Action extends ActionSupport {
             }
             try {
                 batchBillingRemovalService.removeAll(rows);
-            } catch (BatchBillingRemovalService.RemovalRowMissingException missing) {
-                // The typed exception's whole point is its .row() field —
-                // without surfacing it the operator gets only an opaque
-                // 500 with no row identifier. Render the row id on the
-                // action result so the JSP can banner "Row not found:
-                // demographicNo=N serviceCode=C".
-                MiscUtils.getLogger().error(
-                        "BatchBilling remove rolled back; row not found: demographicNo={} serviceCode={}",
-                        LogSafe.sanitize(String.valueOf(missing.row().demographicNo())),
-                        LogSafe.sanitize(missing.row().serviceCode()),
-                        missing);
-                addActionError(getText("batchbill.removeRowMissing",
-                        new String[] {String.valueOf(missing.row().demographicNo()),
-                                missing.row().serviceCode()}));
-                request.setAttribute("removeRowMissing", missing.row());
-                return ERROR;
+            } catch (BatchBillingRemovalService.RemovalRowMissingException _) {
+                // A row ticked on a stale page: nothing was removed (the removal is atomic). Show the batch
+                // again with the explanation and the other ticks kept, not a blank error page.
+                MiscUtils.getLogger().info("BatchBilling remove refused because a selected row is no longer in the batch");
+                ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources", request.getLocale());
+                return showRefusedBatch(oscarResource.getString("billing.batchbilling.rowNotInBatch"),
+                        billingInfo, Set.of(), null);
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("BatchBilling remove rolled back; queue unchanged", e);
                 throw e;
@@ -329,8 +369,7 @@ public class BatchBill2Action extends ActionSupport {
         }
         String providersParam = request.getParameter("providers");
         String billingProviderNo = providersParam != null ? providersParam.trim() : "";
-        String creatorParam = request.getParameter("creator");
-        String creatorProviderNo = creatorParam != null ? creatorParam.trim() : "";
+        String creatorProviderNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         // service_code may be absent for bulk batch billing entries; passed through as-is, no downstream validation
         String serviceCodeParam = request.getParameter("xml_other1");
         String service_code = serviceCodeParam != null ? serviceCodeParam.trim() : null;
@@ -413,4 +452,54 @@ public class BatchBill2Action extends ActionSupport {
     }
 
     private record BatchBillRow(String serviceCode, String dxCode, Integer demographicNo, String providerNo) { }
+
+    /**
+     * Shows the batch billing form again after a submit was refused and nothing in it billed, so the user can bill
+     * the rest without choosing every row again (OSCAR 19 had no refusal to show): the refusal's message above the
+     * rows, the ticked rows ticked again, and the rows it was refused for marked and left unticked. The message stays
+     * in the {@code error} attribute for the plain error page, which is shown instead when the form itself cannot be
+     * built (the database unavailable, say).
+     */
+    private String showRefusedBatch(String message, String[] billingInfo, Set<String> refused,
+                                    String refusedRowLabelKey) {
+        request.setAttribute("error", message);
+        try {
+            BatchBillingViewModel batchModel = batchBillingAssembler.assembleAfterRefusal(request,
+                    new BatchBillingViewModelAssembler.Refusal(message,
+                            Arrays.asList(billingInfo), refused, refusedRowLabelKey));
+            request.setAttribute("batchModel", batchModel);
+            return SUCCESS;
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().warn("BatchBill: could not show the batch again: {}",
+                    LogSafe.exceptionTrace(e));
+            return "error";
+        }
+    }
+
+    /** The submitted rows at the given places, counted from 1; places outside the submission are skipped. */
+    static Set<String> rowsAt(String[] billingInfo, List<Integer> rowNumbers) {
+        Set<String> rows = new LinkedHashSet<>();
+        for (Integer rowNumber : rowNumbers) {
+            if (rowNumber != null && rowNumber >= 1 && rowNumber <= billingInfo.length) {
+                rows.add(billingInfo[rowNumber - 1]);
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * The page's refusal of a batch with rows already billed: the reason and, when the refusal says which rows, how
+     * many of the rows ticked; the form marks those rows and leaves them unticked. The refusal never names a patient
+     * or fee code (see {@link BatchBillingSubmissionService.AlreadyBilledException}).
+     */
+    static String alreadyBilledMessage(ResourceBundle oscarResource,
+                                       BatchBillingSubmissionService.AlreadyBilledException repeat) {
+        String message = oscarResource.getString("billing.batchbilling.alreadyBilled");
+        if (repeat.rowNumbers().isEmpty()) {
+            return message;
+        }
+        return message + " " + java.text.MessageFormat.format(
+                oscarResource.getString("billing.batchbilling.alreadyBilledRows"),
+                String.valueOf(repeat.rowNumbers().size()), String.valueOf(repeat.rowCount()));
+    }
 }

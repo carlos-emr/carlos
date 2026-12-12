@@ -178,8 +178,10 @@
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
 
         if (!"-".equals(roleNew)) {
-            // One transaction under the role-administration lock: the role row, its recycle-bin copy
-            // and the program membership are written together or not at all.
+            // One transaction under the role-administration lock: the role row, its recycle-bin copy,
+            // the program membership and the audit row are written together or not at all. The audits
+            // in these callbacks use addLogStrict, which joins this transaction, so no audit survives
+            // a rolled-back change and no committed change goes unaudited.
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
                     return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
@@ -192,7 +194,7 @@
                 recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>" + "<role_id>" + roleId + "</role_id>");
                 recycleBinDao.persist(recycleBin);
 
-                LogAction.addLog(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip);
+                LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip, null, null);
 
                 if (syncProgram) {
                     ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
@@ -216,7 +218,7 @@
         if (!"-".equals(roleNew)) {
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 roleUpdates.add(loggedInInfo, number, roleNew);
-                LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip);
+                LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip, null, null);
                 if (syncProgram) {
                     ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
                     if (programProvider == null) {
@@ -250,7 +252,7 @@
             recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>");
             recycleBinDao.persist(recycleBin);
 
-            LogAction.addLog(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip);
+            LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip, null, null);
 
             // A super-administrator may remove a legacy role that is no longer configured; such a
             // role cannot be the membership's role, and an unconfigured remaining role is skipped.

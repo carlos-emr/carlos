@@ -72,13 +72,25 @@ it appears in the asset names, with every '-' written as '.' (2026.08.0.alpha14)
        $R/carlos-emr-drugref_<version>_all.deb $R/carlos-emr-drugref_<version>_all.deb.sha256 \
        $R/carlos-ctl_<ctl-version>_all.deb $R/carlos-ctl_<ctl-version>_all.deb.sha256
 
-Verify, then install:
+When the release carries the ModSecurity backport, also download the
+libmodsecurity3t64 and libmodsecurity-dev .debs and their checksums into the
+same empty directory. They upgrade Ubuntu 26.04's 3.0.14 engine to 3.0.17,
+which fixes CVE-2026-52747 and CVE-2026-104269. If a newer fixed Ubuntu
+pair is already installed, move both backport .debs and their checksums
+out of the directory before running the command.
 
-  sha256sum -c carlos-emr_<version>_amd64.deb.sha256
-  sha256sum -c carlos-emr-drugref_<version>_all.deb.sha256
-  sha256sum -c carlos-ctl_<ctl-version>_all.deb.sha256
-  sudo apt install --no-remove ./carlos-emr_<version>_amd64.deb \
-      ./carlos-emr-drugref_<version>_all.deb ./carlos-ctl_<ctl-version>_all.deb
+Verify and install the release's packages in one transaction.
+
+  (
+    for deb in ./*.deb; do
+      read -r digest _ < "$deb.sha256" || exit 1
+      printf '%s  %s\n' "$digest" "$deb" | sha256sum --check --strict || exit 1
+    done
+  ) && sudo apt install --no-remove ./*.deb
+
+If nginx is still running with a stale library, Debian reports an unfinished
+package configuration. Fix any nginx configuration or service-policy error,
+then run 'sudo dpkg --configure -a' to retry activation and verify the library.
 
 Releases up to and including 2026.08.0-alpha13 publish carlos-emr as _all.deb
 and the renderer as a real carlos-emr-eform-renderer_<version>_amd64.deb; adjust
@@ -88,15 +100,8 @@ later releases do not build it.
 
 On releases up to and including 2026.08.0-alpha12 the .sha256 files name the
 package with the build-time '~' spelling (carlos-emr_2026.08.0~alpha12_all.deb)
-while GitHub stores the asset with a '.', so `sha256sum -c` reports "No such
-file or directory" on an intact download. For those older releases,
-translate the filename in each downloaded checksum before checking it (the
-digest is unchanged), for example:
-
-  sed 's/~/./g' carlos-emr_2026.08.0.alpha12_all.deb.sha256 | sha256sum -c -
-
-Repeat for drugref and the renderer and require an OK result for every package
-before installing. Later releases record the published name directly.
+while GitHub stores the asset with a '.'. The loop verifies each downloaded
+package by its local filename and uses the digest from its matching sidecar.
 
 carlos-emr is built for amd64 only: it carries the pinned Chromium that renders
 saved eForms to PDF (eForm print, fax and archive have no other path), run as
@@ -150,6 +155,8 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /etc/carlos-emr/modsecurity/           WAF policy and exclusions (conffiles)
   /etc/carlos-emr/tls/                   the served certificate and key
   /etc/nginx/sites-available/carlos-emr  the front door (conffile)
+  /etc/nginx/conf.d/carlos-emr-*.conf    its rate limits and the declarations
+                                         the site needs (conffiles)
   /etc/mysql/mariadb.conf.d/60-carlos-emr.cnf   MariaDB settings (conffile)
 
   /var/lib/carlos-emr/CarlosDocument/     PATIENT DOCUMENTS
@@ -1018,6 +1025,28 @@ See docs/cds-import-operator-guide.md for recovering such an import afterwards.
 Your conffiles are offered as three-way merges. Your credential files are left
 alone. Read /usr/share/carlos-emr/skel/ afterwards to see whether new settings
 are available that your files predate.
+
+Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe. What the
+front door needs beyond 2026.08.0-beta10's limits file arrives in a new file,
+/etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key, the
+Content-Security-Policy map and the OAuth connection zones). A copy kept from
+an earlier release lacks zones the site uses: from 2026.08.0-beta9 or earlier,
+carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+older alphas lack more. Configure declares each such zone with this release's
+default in /etc/nginx/conf.d/carlos-emr-limits-missing.conf and names it.
+Zones you declare yourself are left out of that file: those in nginx.conf,
+conf.d and the enabled sites are read directly, and one declared anywhere else
+is dropped as soon as "nginx -t" reports it declared twice. The package
+rewrites that file at every configure. To tune one of its zones, copy its line
+into your limits file, delete carlos-emr-limits-missing.conf (nginx refuses a
+zone declared twice), then run "sudo nginx -t" and
+"sudo systemctl reload nginx". The packaged defaults are in
+/usr/share/carlos-emr/skel/carlos-emr-limits.conf. Your limits keep counting
+by the bare client address until you merge the new key into your copy;
+"sudo nginx -t" checks the result. A deleted limits file is not replaced, as it
+also declares the upstream the site proxies to; configure says so, and
+"sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
+restores it.
 
 Earlier packages copied a 15-second db_remove_abandoned_timeout into
 /etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting

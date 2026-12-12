@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.72727272727273,
+    "instructions": 99.5575221238938,
+    "branches": 90.0,
+    "sourceBlob": "04ef9011e97bbbb668db45c1a28bb64f672c99fc"
+  },
+  "evidenceSha256": "7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7"
+}

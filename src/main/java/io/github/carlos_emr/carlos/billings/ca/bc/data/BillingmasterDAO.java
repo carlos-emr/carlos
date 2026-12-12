@@ -221,6 +221,15 @@ public class BillingmasterDAO {
         return null;
     }
 
+    /**
+     * Stores a new claim line within the caller's transaction (issue #7115). The BC Save Bill writes
+     * a bill's headers, claim lines, archive rows and notes as one unit; an independent commit here
+     * would leave the earlier lines stored when a later one fails, and the retry would bill them again.
+     *
+     * @param bm the new claim line
+     * @throws org.springframework.transaction.IllegalTransactionStateException if called through Spring without an active transaction
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(Billingmaster bm) {
         entityManager.persist(bm);
     }
@@ -232,6 +241,14 @@ public class BillingmasterDAO {
         entityManager.persist(wcb);
     }
 
+    /**
+     * Stores a new invoice header within the caller's transaction, for the reason given on
+     * {@link #save(Billingmaster)}.
+     *
+     * @param billing the new invoice header
+     * @throws org.springframework.transaction.IllegalTransactionStateException if called through Spring without an active transaction
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void save(Billing billing) {
         entityManager.persist(billing);
     }

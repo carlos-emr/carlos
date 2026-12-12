@@ -395,17 +395,33 @@
     <script type="text/javascript">
         var contextpath = "<%=request.getContextPath()%>";
 
+        /**
+         * The patient this report is linked to now.
+         *
+         * A report can be unlinked and linked to another patient without the page reloading:
+         * hrmActions.js keeps the hidden demofind field current. The number the buttons were
+         * rendered with is then the previous patient, so the field is read first and the rendered
+         * number only stands in where a page has no such field (#7000).
+         */
+        function hrmLinkedDemographic(docId, renderedDemographicNo) {
+            var field = document.getElementById('demofind' + docId + 'hrm');
+            return field ? field.value : renderedDemographicNo;
+        }
+
         function popupPatient(height, width, url, windowName, docId, d) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                // Not linked to a patient: there is no chart, message or tickler to open.
+                return false;
             }
             urlNew = url + encodeURIComponent(d);
             return popup2(height, width, 0, 0, urlNew, windowName);
         }
 
         function popupPatientTickler(height, width, url, windowName, docId, d, n) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                return false;
             }
             urlNew = url + "method=edit&tickler.demographic_webName=" + encodeURIComponent(n) + "&tickler.demographicNo=" + encodeURIComponent(d) + "&docType=HRM&docId=" + encodeURIComponent(docId);
             return popup2(height, width, 0, 0, urlNew, windowName);
@@ -499,7 +515,7 @@
             List<Integer> seenBefore = new LinkedList<Integer>();
             for (HRMDocument relationshipDocument : allDocumentsWithRelationship) {
                 if (!seenBefore.contains(relationshipDocument.getId().intValue())) { %>
-			<span class="documentLink_status<%=relationshipDocument.getReportStatus() %>"
+			<span class="documentLink_status<%= SafeEncode.forHtmlAttribute(relationshipDocument.getReportStatus()) %>"
                   title="<%=relationshipDocument.getReportDate().toString() %>">
 			<% if (relationshipDocument.getId().intValue() != hrmReportId.intValue()) { %><a
                     href="<%=request.getContextPath() %>/hospitalReportManager/Display?id=<%=relationshipDocument.getId() %>&amp;segmentId=<%=relationshipDocument.getId() %><%=hrmInInboxWindow ? "&amp;inWindow=true" : "" %>"><% } %>[<%=relationshipDocument.getId() %>]<% if (relationshipDocument.getId().intValue() != hrmReportId.intValue()) { %></a><% } %>
@@ -584,7 +600,7 @@
 
                 <tr>
                     <th>Report Class:</th>
-                    <td><%=hrmReport.getFirstReportClass() %>
+                    <td><%= SafeEncode.forHtmlContent(hrmReport.getFirstReportClass()) %>
                     </td>
                 </tr>
                 <% if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) { %>
@@ -599,8 +615,8 @@
                         %>
                         <i>From the Report</i><br/>
                         <% for (List<Object> subClass : subClassListFromReport) { %>
-                        <abbr title="Type: <%=(String) subClass.get(0) %>; Date of Observation: <%=((Date) subClass.get(3)).toString() %>">(<%=(String) subClass.get(1) %>
-                            ) <%=(String) subClass.get(2) %>
+                        <abbr title="Type: <%= SafeEncode.forHtmlAttribute((String) subClass.get(0)) %>; Date of Observation: <%=((Date) subClass.get(3)).toString() %>">(<%= SafeEncode.forHtmlContent((String) subClass.get(1)) %>
+                            ) <%= SafeEncode.forHtmlContent((String) subClass.get(2)) %>
                         </abbr><br/>
                         <% }
                         } %><br/>
@@ -609,8 +625,8 @@
                         <i>Stored in Database</i><br/>
                         <div id="subclassstatus<%=hrmReportId %>"></div>
                         <% for (HRMDocumentSubClass subClass : subClassListFromDb) { %>
-                        <abbr title="Type: <%=subClass.getSubClass() %>; Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%=subClass.getSubClassMnemonic() %>
-                            ) <%=subClass.getSubClassDescription() %>
+                        <abbr title="Type: <%= SafeEncode.forHtmlAttribute(subClass.getSubClass()) %>; Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%= SafeEncode.forHtmlContent(subClass.getSubClassMnemonic()) %>
+                            ) <%= SafeEncode.forHtmlContent(subClass.getSubClassDescription()) %>
                         </abbr>
                         <% if (!subClass.isActive()) { %> (<a href="#"
                                                               onclick="makeActiveSubClass('<%=hrmReportId %>', '<%=subClass.getId() %>')">make
@@ -627,10 +643,10 @@
                             String[] subClassFromReport = hrmReport.getFirstReportSubClass().split("\\^");
                             if (subClassFromReport.length == 2) {
                         %>
-                        <abbr title="<%=subClassFromReport[0] %>"><%=subClassFromReport[1] %>
+                        <abbr title="<%= SafeEncode.forHtmlAttribute(subClassFromReport[0]) %>"><%= SafeEncode.forHtmlContent(subClassFromReport[1]) %>
                         </abbr>
                         <% } else {%>
-                        <abbr><%=subClassFromReport[0] %>
+                        <abbr><%= SafeEncode.forHtmlContent(subClassFromReport[0]) %>
                         </abbr>
                         <% } %>
                     </td>
@@ -643,7 +659,7 @@
                     <%
                         for (String author : hrmReport.getFirstReportAuthorPhysician()) {
                     %>
-                    <%=author %>&nbsp;
+                    <%= SafeEncode.forHtmlContent(author) %>&nbsp;
                     <%} %>
 
                 </td>
@@ -718,7 +734,7 @@
                 </tr>
                 <tr>
                     <th>Report Class:</th>
-                    <td><%=hrmReport.getFirstReportClass() %>
+                    <td><%= SafeEncode.forHtmlContent(hrmReport.getFirstReportClass()) %>
                     </td>
                 </tr>
                 <% if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) { %>
@@ -733,8 +749,8 @@
                         %>
                         <i>From the Report</i><br/>
                         <% for (List<Object> subClass : subClassListFromReport) { %>
-                        <abbr title="Date of Observation: <%=((String)subClass.get(4)) %>">(<%=(String) subClass.get(0) %>
-                            : <%=(String) subClass.get(1) %>) <%=(String) subClass.get(2) %>
+                        <abbr title="Date of Observation: <%= SafeEncode.forHtmlAttribute((String) subClass.get(4)) %>">(<%= SafeEncode.forHtmlContent((String) subClass.get(0)) %>
+                            : <%= SafeEncode.forHtmlContent((String) subClass.get(1)) %>) <%= SafeEncode.forHtmlContent((String) subClass.get(2)) %>
                         </abbr><br/>
                         <% }
                         } %><br/>
@@ -743,8 +759,8 @@
                         <i>Stored in Database</i><br/>
                         <div id="subclassstatus<%=hrmReportId %>"></div>
                         <% for (HRMDocumentSubClass subClass : subClassListFromDb) { %>
-                        <abbr title="Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%=subClass.getSubClass() %>
-                            : <%=subClass.getSubClassMnemonic() %>) <%=subClass.getSubClassDescription() %>
+                        <abbr title="Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%= SafeEncode.forHtmlContent(subClass.getSubClass()) %>
+                            : <%= SafeEncode.forHtmlContent(subClass.getSubClassMnemonic()) %>) <%= SafeEncode.forHtmlContent(subClass.getSubClassDescription()) %>
                         </abbr>
                         <% if (!subClass.isActive()) { %> (<a href="#"
                                                               onclick="makeActiveSubClass('<%=hrmReportId %>', '<%=subClass.getId() %>')">make
@@ -761,7 +777,7 @@
                             String[] subClassFromReport = hrmReport.getFirstReportSubClass().split("\\^");
                             if (subClassFromReport.length == 2) {
                         %>
-                        <abbr title="Subclass: <%=subClassFromReport[0] %>"><%=subClassFromReport[1] %>
+                        <abbr title="Subclass: <%= SafeEncode.forHtmlAttribute(subClassFromReport[0]) %>"><%= SafeEncode.forHtmlContent(subClassFromReport[1]) %>
                         </abbr>
                         <% } %>
                     </td>
@@ -774,7 +790,7 @@
                       style="display:none">
 					<select id="selectedCategory_<%=hrmReportId%>">
 						<% for (HRMCategory hrmCategory : hrmCategories) { %>
-						<option value="<%=hrmCategory.getId()%>" <%=(category != null && category.getId().equals(hrmCategory.getId())) ? "selected" : ""%>><%=hrmCategory.getCategoryName()%></option>
+						<option value="<%=hrmCategory.getId()%>" <%=(category != null && category.getId().equals(hrmCategory.getId())) ? "selected" : ""%>><%= SafeEncode.forHtmlContent(hrmCategory.getCategoryName()) %></option>
 						<%}%>
 					</select>
 				</span>
@@ -920,34 +936,34 @@
             <tr>
 
                 <th>Media</th>
-                <td><%=hrmReport.getMediaType()%>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getMediaType()) %>
                 </td>
             </tr>
             <tr>
                 <th>Message Unique ID</th>
-                <td><%=hrmReport.getMessageUniqueId() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getMessageUniqueId()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Author</th>
-                <td><%=hrmReport.getSendingAuthor()%>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingAuthor()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Facility ID</th>
 
-                <td><%=hrmReport.getSendingFacilityId() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingFacilityId()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Facility Report No.</th>
-                <td><%=hrmReport.getSendingFacilityReportNo() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingFacilityReportNo()) %>
                 </td>
             </tr>
             <tr>
 
                 <th>Date and Time of Report</th>
-                <td><%=HRMReportParser.getAppropriateDateStringFromReport(hrmReport) %>
+                <td><%= SafeEncode.forHtmlContent(HRMReportParser.getAppropriateDateStringFromReport(hrmReport)) %>
                 </td>
 
             </tr>
@@ -991,6 +1007,8 @@
     %><div role="alert"><fmt:message key="hrm.version.unavailable"/></div><%
         }
         if (!versionHistory.versions().isEmpty()) {
+            // The patient this page shows, for the version links below; empty when the report is unlinked.
+            pageContext.setAttribute("hrmHistoryDemographicNo", demographicNo);
     %><div id="duplicatesMessage"><table><thead><tr><th>ID</th><th><fmt:message key="hrm.version.history"/></th></tr></thead><tbody><%
             for (io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.Version version : versionHistory.versions()) {
     %><c:url value="/hospitalReportManager/Display" var="historyUrl">
@@ -1000,6 +1018,8 @@
         <c:param name="searchProviderNo" value="${param.searchProviderNo}"/>
         <c:param name="status" value="${param.status}"/>
         <c:param name="demoName" value="${param.demoName}"/>
+        <%-- The patient this page shows: a version linked to more than one patient opens for the same one. --%>
+        <c:if test="${not empty hrmHistoryDemographicNo}"><c:param name="demographicNo" value="${hrmHistoryDemographicNo}"/></c:if>
     </c:url><%-- Keep the existing report-window opener used by HRM refresh paths. --%>
     <tr><td><a href="<carlos:encode value='${historyUrl}' context='htmlAttribute'/>" onclick="window.open(this.href, null); return false;"><%=version.id()%></a></td>
     <td><carlos:encode value='<%=version.label()%>' context="html"/></td></tr><%

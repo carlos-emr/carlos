@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.billings.dto.BillingONCListItemDTO;
@@ -139,6 +140,20 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
         query.setParameter(1, id);
         List<BillingONCHeader1> rows = query.getResultList();
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    @Override
+    public List<BillingONCHeader1> findForUpdateByAppointmentNo(Integer appointmentNo) {
+        if (appointmentNo == null) {
+            return java.util.Collections.emptyList();
+        }
+        // Ascending id order, so two transactions locking the same appointment's claims queue
+        // behind each other instead of deadlocking.
+        Query query = entityManager.createNativeQuery(
+                "SELECT * FROM billing_on_cheader1 WHERE appointment_no = ?1 ORDER BY id FOR UPDATE",
+                BillingONCHeader1.class);
+        query.setParameter(1, appointmentNo);
+        return query.getResultList();
     }
 
     @Override
@@ -283,6 +298,25 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
         q.setParameter(1, ids);
 
         return q.getResultList();
+    }
+
+    @Override
+    public List<ClaimDiskLink> findClaimLinksOutsideDisk(List<Integer> originalClaimIds, int originalDiskId) {
+        if (originalClaimIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select claim.id as claimId, case when destination.id is null then false else true end as destinationExists
+                from BillingONCHeader1 claim
+                join BillingONHeader batch on batch.id = claim.headerId
+                left join BillingONDiskName destination on destination.id = batch.diskId
+                where claim.id in :originalClaimIds and claim.headerId <> 0
+                  and batch.diskId > 0 and batch.diskId <> :originalDiskId
+                order by claim.id
+                """, Tuple.class)
+                .setParameter("originalClaimIds", originalClaimIds)
+                .setParameter("originalDiskId", originalDiskId)
+                .getResultList().stream()
+                .map(row -> new ClaimDiskLink(row.get("claimId", Integer.class), row.get("destinationExists", Boolean.class)))
+                .toList();
     }
 
     @Override
@@ -435,7 +469,7 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     public List<Long> count_larrykain_other(String facilityNum1, String facilityNum2, String facilityNum3,
                                             String facilityNum4, String facilityNum5, Date startDate, Date endDate) {
         Query q = entityManager.createQuery(
-                "select count(b) from BillingONCHeader1 b where b.visitType<>'00' and status<>'D' and  (b.faciltyNum<>?1 and b.faciltyNum<>?2 and b.faciltyNum<>?3 and b.faciltyNum<>?4 and b.faciltyNum<>?5) and b.billingDate >=?6 and b.billingDate<=?7");
+                "select count(b) from BillingONCHeader1 b where b.visitType<>'00' and status<>'D' and (b.faciltyNum is null or (b.faciltyNum<>?1 and b.faciltyNum<>?2 and b.faciltyNum<>?3 and b.faciltyNum<>?4 and b.faciltyNum<>?5)) and b.billingDate >=?6 and b.billingDate<=?7");
 
         q.setParameter(1, facilityNum1);
         q.setParameter(2, facilityNum2);
@@ -526,33 +560,23 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     public List<BillingONCHeader1> findByMagic(List<String> payPrograms, String statusType, String providerNo,
                                                Date startDate, Date endDate, Integer demoNo, String visitLocation, Date paymentStartDate,
                                                Date paymentEndDate) {
-        ParamAppender app = new ParamAppender("SELECT h FROM BillingONCHeader1 h, BillingONPayment bp ");
-        app.and("h.id = bp.billingNo");
+        ParamAppender app = new ParamAppender("SELECT h FROM BillingONCHeader1 h ");
+        // The method lists paid bills: the EXISTS is always present, and it keeps a bill
+        // listed once however many payments fall in the range.
+        addPaymentExists(app, "h", paymentStartDate, paymentEndDate);
         app.and("h.payProgram in (:payPrograms)", "payPrograms", payPrograms);
         app.and("h.status = :status", "status", statusType);
         app.and("h.providerNo = :providerNo", "providerNo", providerNo);
         app.and("h.billingDate >= :startDate", "startDate", (new SimpleDateFormat("yyyy-MM-dd")).format(startDate));
         app.and("h.billingDate <= :endDate", "endDate", (new SimpleDateFormat("yyyy-MM-dd")).format(endDate));
         if (visitLocation != null) {
-            app.and("h.facilityNum = :facilityNum", "facilityNum", visitLocation);
+            app.and("h.faciltyNum = :facilityNum", "facilityNum", visitLocation);
         }
         if (demoNo != null) {
             app.and("h.demographicNo = :demographicNo", "demographicNo", demoNo);
         }
-        if (paymentStartDate != null) {
-            app.and("bp.paymentdate >= :paymentStartDate", "paymentStartDate", paymentStartDate);
-        }
-        if (paymentEndDate != null) {
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(paymentEndDate);
-            cal.add(Calendar.DAY_OF_MONTH, 1);
-            cal.set(Calendar.HOUR_OF_DAY, 0);
-            cal.set(Calendar.MINUTE, 0);
-            cal.set(Calendar.SECOND, 0);
-            app.and("bp.paymentdate < :paymentEndDate", "paymentEndDate", cal.getTime());
-        }
 
-        app.addOrder("h.billingDate, h.billingTime");
+        app.addOrder("h.billingDate, h.billingTime, h.id");
 
         Query query = entityManager.createQuery(app.toString());
         app.setParams(query);
@@ -584,26 +608,21 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     public List<Object[]> findByMagic2(List<String> payPrograms, String statusType, String providerNo, Date startDate,
                                        Date endDate, Integer demoNo, List<String> serviceCodes, String dx, String visitType, String visitLocation,
                                        Date paymentStartDate, Date paymentEndDate, String claimNo) {
-        String base = "SELECT ch1, bi FROM BillingONCHeader1 ch1, BillingONItem bi";
-        if (paymentStartDate != null || paymentEndDate != null) {
-            base += ", BillingONPayment bp ";
-        }
-        if (claimNo != null) {
-            base += ", RaDetail rd ";
-        }
-        ParamAppender app = new ParamAppender(base);
+        ParamAppender app = new ParamAppender("SELECT ch1, bi FROM BillingONCHeader1 ch1, BillingONItem bi");
         app.and("ch1.id = bi.ch1Id");
+        // Payments and RA rows only qualify an item. A join would repeat the item once
+        // per matching payment and RA row, multiplying every total built from the list.
         if (paymentStartDate != null || paymentEndDate != null) {
-            app.and("ch1.id = bp.billingNo");
+            addPaymentExists(app, "ch1", paymentStartDate, paymentEndDate);
         }
         if (claimNo != null) {
-            app.and("ch1.id = rd.billingNo");
-            app.and("bi.serviceCode = rd.serviceCode");
+            String raClause = "EXISTS (SELECT rd.id FROM RaDetail rd WHERE rd.billingNo = ch1.id"
+                    + " AND rd.serviceCode = bi.serviceCode";
             if ("%".equals(claimNo)) {
-                // in this scenario, there is no need to filter on claimNo because % means match
-                // all claim numbers
+                // % means any claim number: no claimNo filter
+                app.and(raClause + ")");
             } else {
-                app.and("rd.claimNo = :claimNo", "claimNo", claimNo);
+                app.and(raClause + " AND rd.claimNo = :claimNo)", "claimNo", claimNo);
             }
         }
 
@@ -620,19 +639,6 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
             app.and("ch1.billingDate <= :endDate", "endDate", (new SimpleDateFormat("yyyy-MM-dd")).format(endDate));
         }
 
-        if (paymentStartDate != null) {
-            app.and("bp.paymentdate >= :paymentStartDate", "paymentStartDate", paymentStartDate);
-        }
-        if (paymentEndDate != null) {
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(paymentEndDate);
-            cal.add(Calendar.DAY_OF_MONTH, 1);
-            cal.set(Calendar.HOUR_OF_DAY, 0);
-            cal.set(Calendar.MINUTE, 0);
-            cal.set(Calendar.SECOND, 0);
-            app.and("bp.paymentdate < :paymentEndDate", "paymentEndDate", cal.getTime());
-        }
-
         if (visitLocation != null && !BillingStatusLoader.ANY_VISIT_LOCATION.equals(visitLocation)) {
             app.and("ch1.faciltyNum = :facilityNum", "facilityNum", visitLocation);
         }
@@ -647,11 +653,41 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
             app.and("bi.serviceCode in (:serviceCodes)", "serviceCodes", serviceCodes);
         }
 
-        app.addOrder("ch1.billingDate, ch1.billingTime");
+        app.addOrder("ch1.billingDate, ch1.billingTime, ch1.id, bi.id");
 
         Query query = entityManager.createQuery(app.toString());
         query = app.setParams(query);
         return query.getResultList();
+    }
+
+    /**
+     * Adds one {@code EXISTS} over the bill's payments, bounded by the payment dates that are set.
+     * A subquery, not a join, so a bill with several payments is still one row.
+     */
+    private static void addPaymentExists(ParamAppender app, String headerAlias, Date paymentStartDate,
+                                         Date paymentEndDate) {
+        StringBuilder clause = new StringBuilder("EXISTS (SELECT bp.id FROM BillingONPayment bp WHERE bp.billingNo = ")
+                .append(headerAlias).append(".id");
+        if (paymentStartDate != null) {
+            clause.append(" AND bp.paymentdate >= :paymentStartDate");
+            app.addParam("paymentStartDate", paymentStartDate);
+        }
+        if (paymentEndDate != null) {
+            clause.append(" AND bp.paymentdate < :paymentEndDate");
+            app.addParam("paymentEndDate", startOfNextDay(paymentEndDate));
+        }
+        app.and(clause.append(")").toString());
+    }
+
+    /** The first instant after the given day, so a payment made any time that day is inside an inclusive end date. */
+    private static Date startOfNextDay(Date day) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(day);
+        cal.add(Calendar.DAY_OF_MONTH, 1);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        return cal.getTime();
     }
 
     @Override

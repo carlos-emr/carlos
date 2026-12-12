@@ -87,7 +87,8 @@
     <% } %>
     <%
         for (int k = 0; k < list.size(); k++) {
-            HashMap hMap = (HashMap) list.get(k);
+            // A Map, not a HashMap: BCP results come back as Hashtables, and the cast to HashMap failed the page.
+            Map<String, Serializable> hMap = list.get(k);
             String labNo = String.valueOf(hMap.get("lab_no"));
             String providerNo = String.valueOf(session.getAttribute("user"));
             String labDisplayLink = "";

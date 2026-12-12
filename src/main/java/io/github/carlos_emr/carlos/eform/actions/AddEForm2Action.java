@@ -169,7 +169,10 @@ public class AddEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
+        // Read the signed-in user once: the privilege check and every save step below act for
+        // the same user, and a request without one is refused here rather than failing midway.
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
@@ -182,7 +185,7 @@ public class AddEForm2Action extends ActionSupport {
         }
         try (claim) {
             try {
-                return executeSubmission(claim);
+                return executeSubmission(claim, loggedInInfo);
             } catch (RuntimeException e) {
                 if (claim.canRetry()) throw e;
                 // A commit acknowledgement or later clinical side effect failed. The token stays
@@ -245,11 +248,10 @@ public class AddEForm2Action extends ActionSupport {
     // This method contains the existing save workflow with its clinical side effects.
     // Refactoring that workflow belongs in a separate change.
     @SuppressWarnings("java:S3776")
-    private String executeSubmission(EFormSubmissionGuard.Claim claim) {
+    private String executeSubmission(EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo) {
         logger.debug("==================SAVING ==============");
         HttpSession se = request.getSession();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         boolean fax = "true".equals(request.getParameter("faxEForm"));
@@ -315,8 +317,11 @@ public class AddEForm2Action extends ActionSupport {
         String curField = "";
         while (paramNamesE.hasMoreElements()) {
             curField = paramNamesE.nextElement();
+            // CSRFGuard adds its session token to the posted form. It is not a field of the eForm,
+            // and every save stored it as a value row in the patient's record (#6909).
             if (curField.equalsIgnoreCase(PARENT_AJAX_ID)
-                    || curField.equals(EFormSubmissionGuard.PARAMETER)) {
+                    || curField.equals(EFormSubmissionGuard.PARAMETER)
+                    || curField.equals("CSRF-TOKEN")) {
                 continue;
             }
 
@@ -365,6 +370,12 @@ public class AddEForm2Action extends ActionSupport {
         try {
             validatedTemplateFileName = validateTemplateFileName(curForm.getFormFileName());
         } catch (FileValidationException e) {
+            // Refused before anything is stored, so the status must say so, not only the page. A
+            // scripted save (the OSCAR 19 Rourke 2014 Sign & Save) posts in the background and takes
+            // any 2xx answer as a completed save, then moves on to the next form; if that form is
+            // not installed, its notice tells the clinician the save is safe. The stored template's
+            // file name is the server's problem, not the request's, hence 500 rather than 400.
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             request.setAttribute(ERROR_ATTRIBUTE, "true");
             request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, getInvalidFilenameMessage());
             logger.warn("Rejected invalid eForm template filename");
@@ -500,7 +511,7 @@ public class AddEForm2Action extends ActionSupport {
             path = path.substring(0, path.indexOf(uri));
             path += request.getContextPath();
 
-            EFormUtil.writeEformTemplate(LoggedInInfo.getLoggedInInfoFromSession(request), paramNames, paramValues, curForm, fdid, program_no, path);
+            EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
             followOnStep = FollowOnStep.FOLLOW_ON;
         }
 

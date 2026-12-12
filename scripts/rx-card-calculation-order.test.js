@@ -660,3 +660,14 @@ test('custom drug names validate locally as they are typed and can be cleared on
   f.context.saveCustomName(element);
   assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('customName'), '');
 });
+
+test('the calculation status line reserves its height so a blur does not move the card under the pointer', () => {
+  // Filling an empty status line on quantity blur moved the LU code links 18px down between
+  // mousedown and click, so the first LU code click was lost (rx-limited-use-code-persistence).
+  const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+  const status = prescribe.indexOf('id="rxCalculationStatus_');
+  assert.ok(status > 0, 'prescribe.jsp renders the calculation status');
+  const container = prescribe.lastIndexOf('<div', status);
+  const openTag = prescribe.slice(container, prescribe.indexOf('>', container) + 1);
+  assert.match(openTag, /min-height:\s*1lh/, 'the status container must reserve one line');
+});

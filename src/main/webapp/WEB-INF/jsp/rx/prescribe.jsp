@@ -290,7 +290,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
     </div>
 
-    <div>
+    <%-- The status line always reserves one line: it fills ("calculating...") when the quantity or
+         instructions field loses focus, and an empty div growing by a line moved every control below
+         it (LU code links, Save buttons) between mousedown and click, so the first click was lost. --%>
+    <div class="rx-calculation-line" style="min-height:1lh">
         <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
         <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
               data-pending="${carlos:forHtmlAttribute(calculationPending)}"
@@ -734,7 +737,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
        				    type: 'POST',
        				    data: 'method=search' + ( jQuery( '#codingSystem' + idindex ).find(":selected").val() ).toUpperCase()
        				    				+ '&keyword=' 
-       				    				+ jQuery( "#jsonDxSearch" + idindex ).val(),
+       				    				+ encodeURIComponent( jQuery( "#jsonDxSearch" + idindex ).val() ),
        				  	dataType: "json",
        				    success: function(data) {
        						response(jQuery.map( data, function(item) { 

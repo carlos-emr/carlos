@@ -133,6 +133,7 @@ class PackageLifecycleTest(unittest.TestCase):
                 patch.object(host, 'require_checkout_playwright'), \
                 patch.object(host, 'required_baselines', return_value=baselines), \
                 patch.object(host, 'candidate_cli', return_value=target['ctl']), \
+                patch.object(host, 'modsecurity_versions', return_value={}), \
                 patch.object(host, 'docker', side_effect=docker), \
                 patch.object(subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
                 patch.object(host, 'stop_failed_cell', return_value=True), patch.object(host, 'validate_inventory'):
@@ -648,6 +649,17 @@ class PackageLifecycleTest(unittest.TestCase):
             broken = copy.deepcopy(config); broken['packages']['2026.08.0-beta5'].pop(name)
             with self.assertRaises(EvidenceError): validate_config(broken)
 
+        backports = ('libmodsecurity3t64', 'libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(config, target_backports=backports)
+        candidate = copy.deepcopy(config)
+        candidate['packages']['target'] = {**packages, **{
+            name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'b' * 64} for name in backports}}
+        validate_config(candidate, target_backports=backports)
+        candidate['packages']['target'].pop('libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(candidate, target_backports=backports)
+
     def test_host_collection_and_final_verification_require_lifecycle_byte_binding(self):
         from test_verify_release_evidence import ReleaseEvidenceTest
         helper = ReleaseEvidenceTest('test_clean_source_bound_control_is_ready')
@@ -688,12 +700,17 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
             'resultContract': {'file': 'lifecycle-result.json', 'assertions': ['complete-lifecycle-core']}}
         helper.plan['checks'].append(check)
         helper.plan['workstreams'][0]['requiredChecks'].append(check['id'])
+        (helper.root / 'debian').mkdir()
+        (helper.root / 'debian/modsecurity.pin').write_text('deb_version=3.0.17-1~carlos26.04.1\n')
         helper.save_plan(); helper.commit(); helper.seed()
         packages = {name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'd' * 64}
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
                 ('target', *BASELINE_TAGS.values())}}
+        config['packages']['target'] = {**packages, **{
+            name: {'path': f'/FAKE/{name}.deb', 'sha256': 'b' * 64}
+            for name in ('libmodsecurity3t64', 'libmodsecurity-dev')}}
         config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):
@@ -715,3 +732,9 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
         refused = collect()
         self.assertEqual(refused['outcome'], 'FAIL')
         self.assertIn('target package', refused['reason'])
+
+        config['packages']['target'].pop('libmodsecurity-dev')
+        config_path.write_text(json.dumps(config))
+        refused = collect()
+        self.assertEqual(refused['outcome'], 'FAIL')
+        self.assertIn('package set is incomplete', refused['reason'])

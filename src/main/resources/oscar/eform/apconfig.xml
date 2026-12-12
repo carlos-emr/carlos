@@ -2871,17 +2871,28 @@
 		</ap-sql>
 		<ap-output>${fees}</ap-output>
 	</databaseap>
+	<!-- Invoice account values (payment, refund, discount, credit). An invoice's value is its newest
+	     invoice-level row (payment_id null or 0), which CARLOS keeps as a running total. Invoice
+	     creation links its rows to the creation payment, and the first later write adds an
+	     invoice-level row beside them, so summing every row would count the creation value twice.
+	     Without an invoice-level row the rows are summed, as OSCAR 19 invoices were read before. -->
 	<databaseap>
 		<ap-name>payment_total</ap-name>
-		<ap-sql>select ifnull((select format(sum(value),2) from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='payment'),'0.00') as payment
+		<ap-sql>select format(coalesce(
+			(select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo} and status='1'
+				and key_val='payment' and (payment_id is null or payment_id = 0) order by id desc limit 1),
+			(select sum(value) from billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='payment'),
+			0), 2) as payment
 		</ap-sql>
 		<ap-output>${payment}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>refund_total</ap-name>
-		<ap-sql>select ifnull((select format(sum(value),2) from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='refund'),'0.00') as refund
+		<ap-sql>select format(coalesce(
+			(select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo} and status='1'
+				and key_val='refund' and (payment_id is null or payment_id = 0) order by id desc limit 1),
+			(select sum(value) from billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='refund'),
+			0), 2) as refund
 		</ap-sql>
 		<ap-output>${refund}</ap-output>
 	</databaseap>
@@ -2889,10 +2900,21 @@
 		<ap-name>balance_owing</ap-name>
 		<ap-sql>select format(
             coalesce((select sum(fee) from billing_on_item where ch1_id=${invoiceNo} and status != 'D'), 0)
-            - coalesce((select sum(case when key_val = 'credit' then -cast(value as decimal(19,2))
-                                       else cast(value as decimal(19,2)) end)
-                        from billing_on_ext where billing_no=${invoiceNo} and status='1'
-                          and key_val in ('payment','discount','credit')), 0), 2) as balance_owing
+            - coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='payment' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='payment'), 0)
+            - coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='discount' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='discount'), 0)
+            + coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='credit' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='credit'), 0), 2) as balance_owing
         </ap-sql>
 		<ap-output>${balance_owing}</ap-output>
 	</databaseap>

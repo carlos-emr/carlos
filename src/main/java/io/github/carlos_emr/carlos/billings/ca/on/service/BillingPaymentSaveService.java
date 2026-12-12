@@ -106,15 +106,23 @@ public class BillingPaymentSaveService {
             throw new BillingValidationException(
                     "Bill " + cmd.billNo + " no longer exists; payment not saved");
         }
+        requireThirdPartyBill(cheader1, "payment not saved");
 
         boolean toUpdateChl = false;
         if (cmd.newStatus != null && !cmd.newStatus.equals(cheader1.getStatus())) {
+            requireSettlement(cheader1, cmd.newStatus, "payment not saved");
             cheader1.setStatusStrict(cmd.newStatus);
             toUpdateChl = true;
         }
 
         String demographicNo = cheader1.getDemographicNo().toString();
         Map<Integer, BillingONItem> billItemsById = requireExistingActionableItems(cmd);
+
+        // Read the refunds to date before the header's paid moves: on an imported OSCAR 19
+        // invoice they may come from the payment ledger, which checks against that header.
+        BigDecimal refundsBefore = cmd.sumRefund.compareTo(BigDecimal.ZERO) > 0
+                ? BillingOnRefundTotalResolver.resolve(cmd.billNo, cheader1, bExtDao, bPaymentDao)
+                : null;
 
         // 1. billing_on_ext: net payment key (also bumps header.paid).
         // Refunds reduce the invoice's paid aggregate; the positive refund
@@ -139,10 +147,9 @@ public class BillingPaymentSaveService {
                     cmd.sumDiscount.add(extDiscount).toString());
         }
         // 3. billing_on_ext: refund
-        if (cmd.sumRefund.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal extRefund = bExtDao.getAccountVal(cmd.billNo, BillingONExtDao.KEY_REFUND);
+        if (refundsBefore != null) {
             upsertExtKey(cmd.billNo, demographicNo, BillingONExtDao.KEY_REFUND,
-                    cmd.sumRefund.add(extRefund).toString());
+                    cmd.sumRefund.add(refundsBefore).toString());
         }
         // 4. billing_on_ext: credit
         if (cmd.sumCredit.compareTo(BigDecimal.ZERO) > 0) {
@@ -230,11 +237,38 @@ public class BillingPaymentSaveService {
             throw new BillingValidationException(
                     "Bill " + billNo + " no longer exists; status not updated");
         }
+        requireThirdPartyBill(cheader1, "status not updated");
         if (newStatus == null || newStatus.equals(cheader1.getStatus())) {
             return;
         }
+        requireSettlement(cheader1, newStatus, "status not updated");
         cheader1.setStatusStrict(newStatus);
         bCh1Dao.merge(cheader1);
+    }
+
+    /** Payments belong to third-party bills; a Ministry (HCP, RMB, WCB) or deleted bill takes none (#7154 F2). */
+    private static void requireThirdPartyBill(BillingONCHeader1 header, String outcome) {
+        if (!header.acceptsThirdPartyPayments()) {
+            throw new BillingValidationException(
+                    "Payments can only be recorded on a third-party bill that is not deleted; " + outcome + ".");
+        }
+    }
+
+    /**
+     * The payments window only settles, and only an open or patient-billed bill (or one with no
+     * status): a billed (B) or bad-debt (X) bill is not settled from here (#7154 F1).
+     */
+    private static void requireSettlement(BillingONCHeader1 header, String newStatus, String outcome) {
+        if (!BillingONCHeader1.SETTLED.equals(newStatus)) {
+            throw new BillingValidationException(
+                    "Only Settle can be set from the payments window; " + outcome + ".");
+        }
+        String current = header.getStatus();
+        if (current != null && !current.isBlank()
+                && !BillingONCHeader1.OPEN.equals(current) && !"P".equals(current)) {
+            throw new BillingValidationException(
+                    "This bill cannot be settled from its current status; " + outcome + ".");
+        }
     }
 
     private Map<Integer, BillingONItem> requireExistingActionableItems(Command cmd) {

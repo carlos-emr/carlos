@@ -40,11 +40,49 @@ public class BillingValidationException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Refusals whose reason the user must be able to read on the validation-error page. Each carries a
+     * fixed public sentence that names no code, patient or value, so it can be shown as-is
+     * ({@code PublicExceptionDetails}); every exception without a reason shows the generic text.
+     */
+    public enum PublicReason {
+        /** The diagnostic code chosen for the disease registry is not offered by the clinic or is not ICD-9. */
+        REGISTRY_CODE_NOT_OFFERED("The diagnostic code you chose to add to the patient's disease registry is not"
+                + " one the clinic offers, or is not an ICD-9 code. Nothing was saved. Choose Cancel at the"
+                + " registry prompt, or ask an administrator to check the code lists.");
+
+        private final String publicMessage;
+
+        PublicReason(String publicMessage) {
+            this.publicMessage = publicMessage;
+        }
+
+        /** @return the fixed sentence shown to the user for this refusal */
+        public String publicMessage() {
+            return publicMessage;
+        }
+    }
+
+    private final PublicReason publicReason;
+
+    /** Creates a refusal whose fixed public sentence is shown to the user. */
+    public BillingValidationException(PublicReason reason) {
+        super(reason.publicMessage());
+        this.publicReason = reason;
+    }
+
+    /** @return the user-visible reason, or {@code null} for the generic validation failure */
+    public PublicReason publicReason() {
+        return publicReason;
+    }
+
     public BillingValidationException(String message) {
         super(message);
+        this.publicReason = null;
     }
 
     public BillingValidationException(String message, Throwable cause) {
         super(message, cause);
+        this.publicReason = null;
     }
 }

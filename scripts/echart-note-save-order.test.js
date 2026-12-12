@@ -24,6 +24,10 @@ function harness() {
     $: id => fields[id], alert: message => alerts.push(message),
   };
   vm.createContext(context); vm.runInContext(chartHelper + source.slice(start, end), context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   context.updateIssueError = 'issue refresh failed';
   context.issueSidebarRefreshError = 'sidebar refresh failed; saving remains available';
   return { context, updates, panels, alerts, fields };
@@ -39,6 +43,7 @@ test('reading a stored note accepts only the latest response for this patient, n
     CarlosAjax: {request(_url, options) { reads.push(options); }},
   };
   vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
   vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
     source.indexOf('    function toggleFullViewForAll(')), context);
   const read = id => context.fetchNote(id, target, text => opened.push(text));
@@ -68,6 +73,42 @@ test('reading a stored note accepts only the latest response for this patient, n
   assert.deepEqual(opened, [text]);
   assert.deepEqual(errors, ['could not load', 'could not load', 'could not load']);
   assert.equal(editor.value, 'unsaved note for the current visit');
+});
+
+test('a note read that opens nothing ends its request; a newer request keeps its target', () => {
+  const reads = [], opened = [], errors = [];
+  const editor = {value: 'unsaved note for the current visit'};
+  const target = {isConnected: true};
+  const context = {
+    noteEditRequest: 0, noteEditTarget: null, demographicNo: '123', caseNote: 'editor', noteLoadError: 'could not load',
+    $: () => editor, chartActionUrl: path => path, alert: message => errors.push(message),
+    CarlosAjax: {request(_url, options) { reads.push(options); }},
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
+  vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
+    source.indexOf('    function toggleFullViewForAll(')), context);
+  const read = id => context.fetchNote(id, target, text => opened.push(text));
+
+  read('11');
+  assert.equal(context.noteEditTarget, '11');
+  reads[0].onFailure({status: 503});
+  assert.equal(context.noteEditTarget, null, 'a failed read is no longer a request for note 11');
+
+  read('11');
+  context.demographicNo = '456';
+  reads[1].onSuccess({responseText: JSON.stringify({noteId: '11', patient: '123', text: 'old chart'})});
+  context.demographicNo = '123';
+  assert.equal(context.noteEditTarget, null, 'a read answered for another chart ends its request');
+
+  read('11');
+  read('12');
+  reads[2].onFailure({status: 503});
+  assert.equal(context.noteEditTarget, '12', 'a stale read does not end the newer request');
+  reads[3].onSuccess({responseText: JSON.stringify({noteId: '12', patient: '123', text: 'note 12'})});
+
+  assert.deepEqual(opened, ['note 12']);
+  assert.deepEqual(errors, ['could not load']);
 });
 
 test('save waits for both issue fragments and repeated clicks submit once', () => {
@@ -160,6 +201,8 @@ for (const [name, argument, boundary] of [
       const from = source.indexOf(`    function ${name}(`);
       const to = source.indexOf(boundary, from);
       assert.ok(from > 0 && to > from);
+      // The edit request helpers that newNote and editNote start their request with.
+      vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), h.context);
       vm.runInContext(`${source.slice(from, to)} teardown(); }`, h.context);
       h.context.ajaxUpdateIssues('edit', 'sig1');
       assert.equal(h.context[name](argument), false);

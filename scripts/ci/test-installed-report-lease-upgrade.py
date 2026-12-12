@@ -353,6 +353,9 @@ class TestReportLeaseUpgrade(unittest.TestCase):
     def test_diverted_o19_guard_preserves_the_lease_and_allows_retry(self):
         self.check_diverted_launcher("carlos-emr-o19-guard")
 
+    def test_diverted_config_recovery_guard_preserves_the_lease_and_allows_retry(self):
+        self.check_diverted_launcher("carlos-emr-config-recovery-guard")
+
     def check_diverted_launcher(self, name):
         launcher = Path("/usr/lib/carlos-emr") / name
         legacy = b"db_remove_abandoned_timeout=15\n"
@@ -494,6 +497,7 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                 unit.write("[Service]\nUser=carlos\nGroup=carlos\n"
                            "EnvironmentFile=-/etc/carlos-emr/carlos-emr.env\n"
                            "ExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard\n"
+                           "ExecCondition=+/usr/lib/carlos-emr/carlos-emr-config-recovery-guard\n"
                            "ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile\n"
                            "ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run\n")
                 unit.flush()
@@ -508,6 +512,8 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                     for setting in ('Environment="JAVA_TOOL_OPTIONS=-Duser.home=/private-marker"',
                                     "SupplementaryGroups=adm", "ExtensionDirectories=/opt/site-overlay",
                                     "ExecCondition=/bin/true",
+                                    # Dropping the recovery guard is also an unpackaged condition list.
+                                    "ExecCondition=\nExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard",
                                     "ExecStartPre=+/usr/local/bin/stage-settings",
                                     "ExecStartPre=\nExecStartPre=/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile"):
                         with self.subTest(setting=setting):

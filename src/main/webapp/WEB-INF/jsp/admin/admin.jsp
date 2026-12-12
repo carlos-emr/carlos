@@ -393,7 +393,8 @@
                 </security:oscarSec>
 
                 <% if (oscarVariables.getProperty("billregion", "").equals("ON")) { %>
-                <li><a href="#" onclick="popupPage(800,1000,'/billing/CA/ON/BillingONPayment');return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
+                <li><a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONPayment"
+                       onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
                 <% } %>
             </ul>
         </div>
@@ -632,25 +633,35 @@
                                        rights="r" reverse="<%=true%>">
                         <%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
                         <% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
-                            <li><a href="#"
-                                   onclick="popupPage(500,600,'${pageContext.request.contextPath}/appointment/apptStatusSetting');return false;"
+                            <li><a href="${pageContext.request.contextPath}/appointment/apptStatusSetting"
+                                   onclick="popupPage(500, 600, this.href); return false;"
                                    title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
                         <% } %>
 
+                        <%-- AppointmentType2Action needs _admin.schedule or _admin write: offer the link to no one it refuses.
+                             The role name is roleName$, written in EL so the page gains no raw expression. --%>
+                        <% boolean canEditAppointmentTypes = false; %>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.schedule" rights="w"><% canEditAppointmentTypes = true; %></security:oscarSec>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><% canEditAppointmentTypes = true; %></security:oscarSec>
+                        <% if (canEditAppointmentTypes) { %>
                         <li><a href="#"
                                onclick="popupPage(500,screen.width,'${pageContext.request.contextPath}/appointment/appointmentTypeAction'); return false;"><fmt:message key="admin.admin.appointmentTypeList"/></a></li>
+                        <% } %>
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate"
                                            rights="w" reverse="<%=false%>">
-                            <li><a href="#"
-                                   onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/AdminNewGroup");return false;'><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
+                            <li><a href="${pageContext.request.contextPath}/admin/AdminNewGroup"
+                                   onclick="popupPage(360, 600, this.href); return false;"><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
                         </security:oscarSec>
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/ViewAdminDisplayMyGroup");return false;'><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></a></li>
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/GroupNoAcl")'><fmt:message key="admin.admin.btnGroupNoAcl"/></a></li>
+                        <%-- GroupPreference2Action needs _admin write. --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w">
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/GroupPreference")'><fmt:message key="admin.admin.btnGroupPreference"/></a></li>
+                        </security:oscarSec>
                         <li><a href="#" onclick='popupPage(800, 700, "${pageContext.request.contextPath}/prevention/ViewPreventionManager");return false;'
                                title="Customize prevention notifications."><fmt:message key="admin.admin.preventionNotification.title"/></a></li>
                     </security:oscarSec>
@@ -694,8 +705,8 @@
 
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
-                        <li><a href="#"
-                               onclick='popupPage(300,600, "${pageContext.request.contextPath}/admin/ProviderAddRole");return false;'>
+                        <li><a href="${pageContext.request.contextPath}/admin/ProviderAddRole"
+                               onclick="popupPage(300, 600, this.href); return false;">
                             <fmt:message key="admin.admin.addRole"/></a></li>
                     </security:oscarSec>
 

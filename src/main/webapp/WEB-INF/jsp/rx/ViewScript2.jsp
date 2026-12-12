@@ -443,10 +443,12 @@
                 try { modal = parent.document.getElementById('carlosModal'); } catch (error) { return; }
                 if (!modal) return;
                 modal.addEventListener('hide.bs.modal', cancelPendingFax);
-                window.addEventListener('unload', function () {
+                window.addEventListener('pagehide', function (event) {
                     cancelPendingFax();
-                    modal.removeEventListener('hide.bs.modal', cancelPendingFax);
-                }, { once: true });
+                    if (!event.persisted) {
+                        modal.removeEventListener('hide.bs.modal', cancelPendingFax);
+                    }
+                });
             }
             bindFaxModalCancellation();
 

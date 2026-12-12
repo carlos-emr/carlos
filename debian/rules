@@ -333,6 +333,10 @@ override_dh_auto_install:
 	install -d $(STAGE)/etc/nginx/conf.d
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-limits.conf
+	# Declarations added after 2026.08.0-beta10 that the site needs: a file of their
+	# own, so an operator's kept carlos-emr-limits.conf cannot leave them undeclared.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-site-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-site-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf
@@ -368,10 +372,14 @@ override_dh_auto_install:
 	# The OSCAR 19 import-in-progress predicate, consulted by the unit's
 	# ExecCondition= and by the postinst (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-o19-guard $(STAGE)/$(LIBDIR)/carlos-emr-o19-guard
+	# Refuses a start while an interrupted in-place rewrite of carlos.properties is
+	# pending, and says how to finish it (carlos-emr.service ExecCondition=).
+	install -m 0755 debian/assets/bin/carlos-emr-config-recovery-guard $(STAGE)/$(LIBDIR)/carlos-emr-config-recovery-guard
 	# Names (and, for another packaged web server, stops) what holds the
 	# front-door ports or keeps MariaDB from answering root; the postinst runs
 	# it on configure (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-host-conflicts $(STAGE)/$(LIBDIR)/carlos-emr-host-conflicts
+	install -m 0755 debian/assets/bin/carlos-emr-nginx-modsecurity-current $(STAGE)/$(LIBDIR)/carlos-emr-nginx-modsecurity-current
 	# The OSCAR 19 import manifests, generated from THIS tree's schema by
 	# scripts/migration/o19/generate_manifests.py and read by carlos-ctl's
 	# importer at run time (its loader checks the "format" every file
@@ -400,6 +408,10 @@ override_dh_auto_install:
 	install -m 0644 debian/assets/skel/carlos-emr.env $(STAGE)/$(SHAREDIR)/skel/carlos-emr.env
 	install -m 0644 debian/assets/skel/backup.env $(STAGE)/$(SHAREDIR)/skel/backup.env
 	install -m 0644 debian/assets/nginx/proxy-params.conf $(STAGE)/$(SHAREDIR)/skel/proxy-params.conf
+	# The packaged limits defaults, outside the conffile an operator may keep:
+	# postinst declares from here any zone the site uses that a kept copy lacks.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
+	    $(STAGE)/$(SHAREDIR)/skel/carlos-emr-limits.conf
 	# CarlosDocument skeleton. Every directory that a property SET by carlos-ctl
 	# names must be here: Startup.checkAndSetProperty only auto-creates
 	# directories for properties it derives itself (i.e. UNSET ones), so a

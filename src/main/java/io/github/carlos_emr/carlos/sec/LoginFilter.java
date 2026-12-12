@@ -221,6 +221,11 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            // Not /share/javascript/prototype-compat.js: legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm in a static <script src>,
+            // which the session-less browser-PDF renderer's per-render grant already covers
+            // (EFormRendererRequestAuthorization.authorizeReferencedStaticResources). Unlike
+            // flatpickr above, nothing injects it at run time, so it needs no global exemption.
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -301,6 +306,7 @@ public class LoginFilter implements Filter {
             "/share/css/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -538,6 +544,13 @@ public class LoginFilter implements Filter {
                     session.setAttribute("last_request_time", thisRequestDate);
                 }
             } catch (Exception e) {
+                // Parameters the container could not decode are a fault of this request, not of
+                // the inactivity check: answer the request and leave the session signed in (#6991).
+                var malformed = io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    io.github.carlos_emr.carlos.app.MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
                 if (inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
                     logger.warn("ERROR checking for last activity on timeout-redirect-exempt public page; "
                                     + "skipping redirect to avoid loop. Limit Activity: {} uri={}",
@@ -763,8 +776,8 @@ public class LoginFilter implements Filter {
      * session is still live.
      *
      * @param session HttpSession non-null authenticated session
-     * @return {@code Boolean.TRUE} when live, {@code Boolean.FALSE} when dead, invalidated, or
-     *         missing its security code, or {@code null} when the lookup failed with an exception
+     * @return LivenessStatus {@code LIVE} when live; {@code DEAD} when dead, invalidated, or missing
+     *         its security code; {@code UNAVAILABLE} when the lookup failed with an exception
      */
     private LivenessStatus checkLoginLiveness(HttpSession session) {
         Object code;

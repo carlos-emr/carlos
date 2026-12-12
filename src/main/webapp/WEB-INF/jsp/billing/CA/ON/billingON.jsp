@@ -81,6 +81,22 @@
             border: 1px solid lightgray
 
         }
+
+        .service-grid-button {
+            background: none;
+            border: 0;
+            padding: 0;
+            color: inherit;
+            font: inherit;
+            text-align: inherit;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .service-grid-description {
+            display: block;
+            width: 100%;
+        }
     </style>
 
     <!-- calendar stylesheet -->
@@ -226,29 +242,30 @@
         }
 
         function checkAllDates() {
-            var b = true;
+            var f = document.forms[0];
 
-            if (document.forms[0].xml_provider.value == "000000") {
+            if (f.xml_provider.value == "000000") {
                 alert("Please select a provider.");
-                b = false;
+                return false;
             }
                 <c:if test="${not formModel.multisite.rmaEnabled}">
-            else if (document.forms[0].xml_visittype.options[2].selected && (document.forms[0].xml_vdate.value == "" || document.forms[0].xml_vdate.value == "0000-00-00")) {
+            if (f.xml_visittype.options[2].selected && (f.xml_vdate.value == "" || f.xml_vdate.value == "0000-00-00")) {
                 alert("Need an admission date.");
-                b = false;
+                return false;
             }
                 </c:if>
-            else if (document.forms[0].xml_vdate.value.length > 0) {
-                b = checkServiceDate(document.forms[0].xml_vdate.value);
-            } else if (document.forms[0].service_date.value.length > 0) {
-                b = checkServiceDate(document.forms[0].service_date.value);
-            } else if (document.forms[0].referralCode.value.length > 0) {
-                if (document.forms[0].referralCode.value.length != 6 || !isInteger(document.forms[0].referralCode.value)) {
-                    alert("Wrong referral code!");
-                    b = false;
-                }
+            // Each check runs independently: an admission date no longer hides a bad service date or referral code.
+            if (f.xml_vdate.value.length > 0 && !checkServiceDate(f.xml_vdate.value)) {
+                return false;
             }
-            return b;
+            if (f.service_date.value.length > 0 && !checkServiceDate(f.service_date.value)) {
+                return false;
+            }
+            if (f.referralCode.value.length > 0 && (f.referralCode.value.length != 6 || !isInteger(f.referralCode.value))) {
+                alert("Wrong referral code!");
+                return false;
+            }
+            return true;
         }
 
         function updateDate() {
@@ -379,26 +396,51 @@
             //awnd.focus();
         }
 
-        function onDblClickServiceCode(item) {
-            if (document.forms[0].serviceCode0.value == "") {
-                document.forms[0].serviceCode0.value = item.id.substring(3);
+        function addGridServiceCode(form, code) {
+            for (var index = 0; index < 12; index++) {
+                var field = form.elements["serviceCode" + index];
+                if (field.value === "") {
+                    field.value = code;
+                    return;
+                }
             }
-                <c:forEach var="i" begin="1" end="11">
-            else if (document.forms[0]['serviceCode' + ${i}].value == "") {
-                document.forms[0]['serviceCode' + ${i}].value = item.id.substring(3);
-            }
-            </c:forEach>
         }
 
-        function onClickServiceCode(item) {
-            if (document.forms[0].serviceCode0.value == "") {
-                document.forms[0].serviceCode0.value = item.id.substring(4);
+        function isRepeatedGridClick(event, control) {
+            if (event.detail === 0) return false;
+            // A rapid tap on a nearby, different control can also carry detail greater than one.
+            var repeated = event.detail > 1 && isRepeatedGridClick.previousControl === control;
+            isRepeatedGridClick.previousControl = control;
+            return repeated;
+        }
+
+        function activateGridCheckbox(event, checkbox) {
+            var singleClick = checkbox.form.dataset.singleClick === "true";
+            // Cancel the second native toggle before it changes the checked count.
+            if (singleClick && isRepeatedGridClick(event, checkbox)) return false;
+            refreshServicesChecked(checkbox);
+            if (singleClick && checkbox.checked) {
+                addGridServiceCode(checkbox.form, checkbox.name.substring(4));
             }
-                <c:forEach var="i" begin="1" end="11">
-            else if (document.forms[0]['serviceCode' + ${i}].value == "") {
-                document.forms[0]['serviceCode' + ${i}].value = item.id.substring(4);
+        }
+
+        function activateGridButton(event, button) {
+            var singleClick = button.form.dataset.singleClick === "true";
+            var touch = event.pointerType === "touch";
+            if ((singleClick || touch) && isRepeatedGridClick(event, button)) return;
+
+            // A keyboard activation or tap on the code provides the same insertion as a double click.
+            if (!singleClick && button.dataset.serviceCode && (event.detail === 0 || touch)) {
+                addGridServiceCode(button.form, button.dataset.serviceCode);
+                return;
             }
-            </c:forEach>
+            button.closest("tr").querySelector('input[type="checkbox"]').click();
+        }
+
+        function doubleClickGridCode(event, button) {
+            if (!event.sourceCapabilities || !event.sourceCapabilities.firesTouchEvents) {
+                addGridServiceCode(button.form, button.dataset.serviceCode);
+            }
         }
 
         function changeCut(dropdown) {
@@ -826,7 +868,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
 
 </div>
 
-<form method="post" id="titlesearch" name="titlesearch"
+<form method="post" id="titlesearch" name="titlesearch" data-single-click="${formModel.visit.singleClickEnabled}"
       action="<carlos:encode value='${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONReview' context='htmlAttribute'/>" onsubmit="return onNext();">
     <input type="hidden" name="checkFlag" id="checkFlag"
            value="<carlos:encode value='${formModel.requestContext.requestParamEchoes[\"checkFlag\"]}' context='htmlAttribute'/>"/>
@@ -843,10 +885,10 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
            style="width: 100%; background-color: silver;">
         <tr>
             <td><H4><i class="fa-solid fa-money-bill" style="margin-left:10px;"></i>&nbsp;<fmt:message key="oscar.billing.ca.on.billingON.headerTitle"/></H4></td>
-            <td style="text-align: right"><i class="fa-solid fa-circle-question"></i>&nbsp;
-                <i class="fa-solid fa-pen-to-square"></i><a href="javascript:void(0);"
+            <td style="text-align: right"><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingONFavourite"
+                                              target="billingfavourite"
                                               onclick="popupPage(800,700,billingContextPath + '/billing/CA/ON/ViewBillingONFavourite'); return false;">
-                    <fmt:message key="oscar.billing.ca.on.billingON.edit"/>
+                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> <fmt:message key="oscar.billing.ca.on.billingON.edit"/>
                 </a> <select name="cutlist" id="cutlist" onchange="changeCut(this)">
                     <option selected="selected" value=""><fmt:message key="oscar.billing.ca.on.billingON.superCodes"/></option>
                     <c:forEach var="fav" items="${formModel.lookupData.billingFavouriteOptions}">
@@ -1160,38 +1202,39 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                 </tr>
                                 <tr>
                                     <td><b><fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode"/></b></td>
+                                    <c:set var="__sliEcho" value="${formModel.requestContext.requestParamEchoes['xml_slicode']}"/>
                                     <td colspan="3"><select name="xml_slicode">
                                         <option value="<carlos:encode value='${formModel.visit.clinicNo}' context='htmlAttribute'/>">
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.NA"/>
                                         </option>
-                                        <option value="HDS">
+                                        <option value="HDS" ${__sliEcho eq 'HDS' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HDS"/>
                                         </option>
-                                        <option value="HED">
+                                        <option value="HED" ${__sliEcho eq 'HED' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HED"/>
                                         </option>
-                                        <option value="HIP">
+                                        <option value="HIP" ${__sliEcho eq 'HIP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HIP"/>
                                         </option>
-                                        <option value="HOP">
+                                        <option value="HOP" ${__sliEcho eq 'HOP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HOP"/>
                                         </option>
-                                        <option value="HRP">
+                                        <option value="HRP" ${__sliEcho eq 'HRP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HRP"/>
                                         </option>
-                                        <option value="IHF">
+                                        <option value="IHF" ${__sliEcho eq 'IHF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.IHF"/>
                                         </option>
-                                        <option value="OFF">
+                                        <option value="OFF" ${__sliEcho eq 'OFF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.OFF"/>
                                         </option>
-                                        <option value="OTN">
+                                        <option value="OTN" ${__sliEcho eq 'OTN' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.OTN"/>
                                         </option>
-                                        <option value="PDF">
+                                        <option value="PDF" ${__sliEcho eq 'PDF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.PDF"/>
                                         </option>
-                                        <option value="RTF">
+                                        <option value="RTF" ${__sliEcho eq 'RTF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.RTF"/>
                                         </option>
                                     </select></td>
@@ -1265,7 +1308,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g1Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g1Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1273,18 +1316,19 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  ondblclick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
+                                            </button>
                                         </td>
                                         <td style="text-align: right; ${entry.displayStyle} ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>
@@ -1317,7 +1361,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g2Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g2Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1325,19 +1369,20 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            </button>
                                         </td>
                                         <td style="text-align: right;${entry.displayStyle}  ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>
@@ -1370,7 +1415,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g3Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g3Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1378,19 +1423,20 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor} "
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            </button>
                                         </td>
                                         <td style="text-align: right; ${entry.displayStyle}  ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>

@@ -31,9 +31,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -98,11 +101,47 @@ class GstSettingsServiceUnitTest {
         row2.setGstPercent(new BigDecimal("13.00"));
         when(dao.findAll()).thenReturn(List.of(row1, row2));
 
-        service.setCurrentPercent(new BigDecimal("7.50"));
+        service.setCurrentPercent(new BigDecimal("13"));
 
-        assertThat(row1.getGstPercent()).isEqualByComparingTo("7.50");
-        assertThat(row2.getGstPercent()).isEqualByComparingTo("7.50");
+        assertThat(row1.getGstPercent()).isEqualByComparingTo("13");
+        assertThat(row2.getGstPercent()).isEqualByComparingTo("13");
         verify(dao, times(2)).merge(any(GstControl.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"7.5", "-1", "101"})
+    void shouldThrow_whenPercentIsNotWholeNumberFromZeroToHundred(String value) {
+        GstControl row = new GstControl();
+        row.setGstPercent(new BigDecimal("5.00"));
+        when(dao.findAll()).thenReturn(List.of(row));
+
+        assertThatThrownBy(() -> service.setCurrentPercent(new BigDecimal(value)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("GST percent must be a whole number from 0 to 100");
+
+        verify(dao, never()).merge(any(GstControl.class));
+    }
+
+    @Test
+    void shouldThrow_whenPercentIsNull() {
+        assertThatThrownBy(() -> service.setCurrentPercent(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("GST percent must be a whole number from 0 to 100");
+
+        verify(dao, never()).merge(any(GstControl.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "100", "7.00"})
+    void shouldStorePercent_whenWholeNumberAtBoundaryOrWithZeroFraction(String value) {
+        GstControl row = new GstControl();
+        row.setGstPercent(new BigDecimal("5.00"));
+        when(dao.findAll()).thenReturn(List.of(row));
+
+        service.setCurrentPercent(new BigDecimal(value));
+
+        assertThat(row.getGstPercent()).isEqualByComparingTo(value);
+        verify(dao).merge(row);
     }
 
     @Test

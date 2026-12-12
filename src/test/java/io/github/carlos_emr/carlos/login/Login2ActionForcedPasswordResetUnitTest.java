@@ -61,6 +61,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -1997,6 +1999,94 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"2026,false", "20261,false", "202612,false", "2026,true", "20261,true", "202612,true"})
+    @DisplayName("should pass a four to six digit PIN on to the credential check at login and after a forced reset")
+    void shouldPassPinToCredentialCheck_whenPinHasFourToSixDigits(String pin, boolean reset) throws Exception {
+        // #6993: the administration screens accept a PIN of up to six digits and OSCAR 19 accounts
+        // arrive with them, but login blanked every PIN that was not exactly four digits long.
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(reset);
+        request.setRequestURI(reset ? "/carlos/forcepasswordresetSubmit" : "/carlos/login");
+        request.setParameter("forcedpasswordchange", Boolean.toString(reset));
+        String password = VALID_PASSWORD;
+        if (reset) {
+            // The forced-reset path re-authenticates with the PIN the first login cached.
+            cacheCredentials(pin);
+            when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+            when(securityManager.encodePassword(password)).thenReturn("encoded-new-password");
+            stubSavedPasswordReset(security);
+        }
+        stubSuccessfulProviderLogin();
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        try (MockedStatic<MfaManager> mfa = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class,
+                     (mock, context) -> {
+                         when(mock.auth(USERNAME, password, pin, request.getRemoteAddr())).thenReturn(STR_AUTH);
+                         when(mock.getSecurity()).thenReturn(security);
+                         when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                     })) {
+            mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(false);
+            Login2Action action = newAction(reset ? OLD_PASSWORD : null,
+                    reset ? password : null, reset ? password : null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            if (!reset) {
+                action.setPin(pin);
+            }
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
+            assertThat(login.constructed()).hasSize(1);
+            verify(login.constructed().getFirst()).auth(USERNAME, password, pin, request.getRemoteAddr());
+            assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026", "20261", "202612", "0000", "000000"})
+    @DisplayName("should keep a PIN of four to six digits")
+    void shouldKeepPin_whenItHasFourToSixDigits(String pin) {
+        assertThat(Login2Action.loginPinOrBlank(pin)).isEqualTo(pin);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "202", "2026123", "20a6", " 2026", "2026 ", "20 26", "-2026", "２０２６", "2026\n"})
+    @DisplayName("should blank a PIN that is not four to six digits")
+    void shouldBlankPin_whenItIsNotFourToSixDigits(String pin) {
+        // Seven digits stays refused: no administration screen can store one. The full-width
+        // digits pin the rule to ASCII digits, which is all the stored PIN can be compared with.
+        assertThat(Login2Action.loginPinOrBlank(pin)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should pass a blank PIN on to the credential check when the submitted PIN has seven digits")
+    void shouldPassBlankPinToCredentialCheck_whenSubmittedPinHasSevenDigits() throws Exception {
+        request.setParameter("forcedpasswordchange", "false");
+        String password = VALID_PASSWORD;
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+
+        try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> when(mock.isBlock(request.getRemoteAddr(), USERNAME)).thenReturn(false))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026123");
+
+            action.execute();
+
+            // The credential check never accepts a blank PIN, so the login fails as a wrong PIN does.
+            verify(login.constructed().getFirst()).auth(USERNAME, password, "", request.getRemoteAddr());
+            verify(login.constructed().getFirst(), never())
+                    .auth(anyString(), anyString(), eq("2026123"), anyString());
+            assertThat(request.getSession().getAttribute("user")).isNull();
+        }
+    }
+
     @Test
     @DisplayName("should persist oauth token provider when program location login completes")
     void shouldPersistOauthTokenProvider_whenProgramLocationLoginCompletes() throws Exception {
@@ -2513,6 +2603,35 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should ask a sign-in refused while others are checked to try again, and tell a locked one it is locked")
+    void shouldReportBusyOrLocked_whenTheAttemptSlotIsRefused(boolean busy) throws Exception {
+        request.setParameter("forcedpasswordchange", "false");
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.isBlockAndReserve(anyString(), anyString())).thenReturn(true);
+                    when(mock.wasRefusedAsBusy()).thenReturn(busy);
+                })) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            String shown = Login2Action.message(request, busy ? "login.errorSignInBusy" : "login.errorAccountLocked");
+            String notShown = Login2Action.message(request, busy ? "login.errorAccountLocked" : "login.errorSignInBusy");
+            assertThat(decodedRedirect()).contains(shown).doesNotContain(notShown);
+            LoginCheckLogin check = mockedLoginChecks.constructed().get(0);
+            verify(check, never()).auth(anyString(), anyString(), anyString(), anyString());
+            verify(check, never()).updateLoginList(anyString(), anyString());
+        }
+    }
+
     @Test
     @DisplayName("should allow empty next page on login route")
     void shouldAllowEmptyNextPage_onLoginRoute() throws Exception {
@@ -2944,9 +3063,15 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             submitMfaCode(step2, "123456");
             step2.execute();
 
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
             verify(securityDao).upgradePasswordHashIfUnchanged(
-                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), any(Date.class));
+                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), upgradedAt.capture());
             assertThat(mfaUser.getPassword()).isEqualTo("{bcrypt}UPGRADED-MFA-HASH");
+            // The copy carries every column the upgrade wrote, so a credential version computed
+            // from it (the first MFA enrolment) matches the stored row.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(mfaUser.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(mfaUser.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
         } finally {
             restoreProperty("mfa.enabled", originalMfaProp);
         }
@@ -3301,8 +3426,13 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     private String cacheCredentials() {
+        return cacheCredentials("2026");
+    }
+
+    /** Stages a forced reset for an account that logged in with {@code pin}. */
+    private String cacheCredentials(String pin) {
         String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, "2026", null, 12345,
+                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, pin, null, 12345,
                         io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(forcedResetSecurity())));
         request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         return token;

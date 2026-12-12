@@ -99,6 +99,20 @@ Clinical `_eform` write covers patient forms. Stream clinic-disk editor document
 no-script policy and the HTML injection skip attribute. Both patient form renderers use
 `EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
 
+## OSCAR 19 eForm Compatibility
+
+- An installed eForm is clinic data written against OSCAR 19 addresses, and CARLOS does not edit
+  it. Where a real form asks for something by its OSCAR 19 name, answer on the server: a `.do`
+  alias in `struts-eform.xml`, or `LegacyPageRedirectFilter` for a public `.jsp` page (closed
+  list, GET/HEAD only, never a pattern rewrite).
+- A request a form chains to that cannot be met gets a page that says so (`EFormNotice`,
+  `efmNotice.jsp`) with the right status, never a bare 404 or 500: these arrive seconds after a
+  save and read as a failed save. A notice names a form or a file, never a patient.
+- The floating toolbar hides a form's own buttons and presses the one NAMED `SubmitButton`; a
+  script-only `type="button"` with that id and no name stays visible (`isScriptOnlySubmitButton`).
+- `EFormReleaseBundleUnitTest` imports `release/rbr2014.zip` and reads the release SQL, so keep
+  those packages loadable. See `docs/eform-oscar19-compatibility.md`.
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`
@@ -125,6 +139,24 @@ Both demographic query builders select SQL projections from `DemographicReportCo
 Update the report checkbox, column title, and registry together when adding a column.
 `AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
 The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
+## Chart Note Edit Locks
+
+- A chart note lock (`casemgmt_note_lock`) is a lease on `lock_acquired`; the rules live in
+  `NoteLockLease` (#3423, #6992). The open editor renews it about once a minute
+  (`method=renewNoteLock`), and so does every save and draft save. A lock with no renewal for
+  `casemgmt.note_lock_timeout_minutes` (default 5) is idle.
+- An idle lock is only ever handed over, in one conditional `UPDATE` (`claimIdle`), to whoever
+  asks for that note. Never sweep idle rows or clear the table at startup: a second server on
+  the same database would lose live locks.
+- Never `merge` a lock row from a copy read earlier: it takes the note back from whoever was
+  handed it in between. Renew, move and advance a lock with the conditional updates
+  (`renewForSession`, `moveToSession`, `pointAtRevision`). A note save runs inside
+  `CaseManagementManager.saveWithOwnedNoteLock`, which holds the lock row until the commit.
+- The prompts are OSCAR 19's. The editor's report must stay silent: it asks the session
+  heartbeat first and is answered 2xx whether or not the lock is still held, because any error
+  from a request every open chart sends fails unrelated browser checks. See
+  `docs/chart-note-locks.md`.
 
 ## PDF and Report Fonts
 

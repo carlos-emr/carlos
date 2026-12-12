@@ -31,6 +31,7 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope;
+import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -59,6 +60,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *       providers and active sites ({@code site.status != 0}). Clinic-wide or unscoped batch rows
  *       ({@code providerOhipNo} blank or {@code "all"}) require unrestricted clinic-wide billing
  *       access.</li>
+ *   <li>The installation's super-root administrator ({@link SuperRootRole}) is not held to the
+ *       site restriction: the seed data grants the {@code admin} role {@code _site_access_privacy},
+ *       which would otherwise leave a multisite clinic with nobody who may generate clinic-wide
+ *       batches or open those made before the upgrade. Team restrictions still apply.</li>
  *   <li>When a practitioner OHIP/MSP number is shared with any provider outside the caller's
  *       permitted provider set, restricted callers are denied access to that ambiguous number on
  *       both download and generation so out-of-scope claims cannot leak.</li>
@@ -190,7 +195,7 @@ public final class BcTeleplanAccessValidator {
             return false;
         }
         return security.hasPrivilege(login, "_admin.billing", SecurityInfoManager.WRITE, null)
-                && !BillingOnProviderScope.forLogin(security, login).restricted();
+                && !scopeFor(security, login).restricted();
     }
 
     /**
@@ -239,7 +244,7 @@ public final class BcTeleplanAccessValidator {
         }
 
         String trimmedSelection = StringUtils.trimToEmpty(providersParam);
-        boolean restricted = BillingOnProviderScope.forLogin(security, login).restricted();
+        boolean restricted = scopeFor(security, login).restricted();
 
         if (hasAdminBillingWrite && !restricted) {
             return;
@@ -332,11 +337,24 @@ public final class BcTeleplanAccessValidator {
         return resolveScope(security, login, providerDataDao, siteDao, providerDao, hasAdminBillingRead);
     }
 
+    /**
+     * The caller's billing provider scope, without the site restriction for the installation's
+     * super-root administrator ({@link SuperRootRole}), whom the release's administrative
+     * boundaries also leave unrestricted. Team restrictions are kept.
+     */
+    private static BillingOnProviderScope scopeFor(SecurityInfoManager security, LoggedInInfo login) {
+        BillingOnProviderScope scope = BillingOnProviderScope.forLogin(security, login);
+        if (scope.siteAccessPrivacy() && SuperRootRole.isHeldByFullAdministrator(security, login)) {
+            return new BillingOnProviderScope(scope.teamBillingOnly(), false, scope.teamAccessPrivacy());
+        }
+        return scope;
+    }
+
     private static Scope resolveScope(SecurityInfoManager security, LoggedInInfo login,
                                       ProviderDataDao providerDataDao, SiteDao siteDao,
                                       ProviderDao providerDao, boolean hasAdminBilling) {
         String callerProviderNo = login.getLoggedInProviderNo();
-        BillingOnProviderScope restriction = BillingOnProviderScope.forLogin(security, login);
+        BillingOnProviderScope restriction = scopeFor(security, login);
         if (hasAdminBilling && !restriction.restricted()) {
             return new Scope(true, Set.of(), Set.of());
         }

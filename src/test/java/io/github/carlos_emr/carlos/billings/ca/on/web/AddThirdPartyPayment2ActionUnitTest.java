@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,10 +50,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
 /**
  * Unit tests for {@link AddThirdPartyPayment2Action} — the POST-only
@@ -118,13 +121,36 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
+    private final BillingOnSave2ActionUnitTest.RecordingTransactionManager transactions =
+            new BillingOnSave2ActionUnitTest.RecordingTransactionManager();
+
     private AddThirdPartyPayment2Action newAction() {
         return new AddThirdPartyPayment2Action(
-                mockSecurityInfoManager, mockAssembler, mockService);
+                mockSecurityInfoManager, mockAssembler, mockService, transactions);
+    }
+
+    /** A payment form for invoice 4242 carrying a token issued for {@code boundTo}. */
+    private void paymentFormFor(String boundTo) {
+        mockRequest.setParameter("billing_no", "4242");
+        mockRequest.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(mockRequest.getSession(),
+                FormSubmissionGuard.Scope.BILLING_ON_THIRD_PARTY_PAYMENT, boundTo));
+    }
+
+    /** The same form posted again, in the same session. */
+    private void resend() {
+        MockHttpServletRequest repeat = new MockHttpServletRequest();
+        repeat.setMethod("POST");
+        repeat.setSession(mockRequest.getSession());
+        repeat.setParameters(mockRequest.getParameterMap());
+        mockRequest = repeat;
+        mockResponse = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
     }
 
     @Test
     void shouldDelegateToService_whenAuthorisedPost() {
+        paymentFormFor("4242");
         when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("success");
 
@@ -133,6 +159,63 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("success");
         verify(mockService).addThirdPartyPayment(eq(mockLoggedInInfo), eq(mockRequest));
         assertThat(mockRequest.getAttribute("correctionModel")).isNotNull();
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRecordThePaymentOnce_whenTheSameFormIsPostedTwice() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("success");
+
+        newAction().execute();
+        resend();
+        String repeat = newAction().execute();
+
+        // The repeat ends on the same page and records nothing more.
+        assertThat(repeat).isEqualTo("success");
+        assertThat(mockRequest.getAttribute("correctionModel")).isNotNull();
+        verify(mockService, times(1)).addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class));
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseWithoutRecording_whenThePostCarriesNoToken() {
+        mockRequest.setParameter("billing_no", "4242");
+
+        String result = newAction().execute();
+
+        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(mockService, never()).addThirdPartyPayment(any(), any());
+    }
+
+    @Test
+    void shouldRefuseWithoutRecording_whenTheTokenWasIssuedForAnotherInvoice() {
+        paymentFormFor("9999");
+
+        String result = newAction().execute();
+
+        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(mockService, never()).addThirdPartyPayment(any(), any());
+    }
+
+    @Test
+    void shouldRecordTheCorrectedRetry_whenTheFirstPaymentWasRejected() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new BillingValidationException("3rd party payment rejected: amount is missing"))
+                .thenReturn("success");
+
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(BillingValidationException.class);
+        resend();
+        String retry = newAction().execute();
+
+        // The rejection rolled back, so the same form may be sent again once corrected.
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(retry).isEqualTo("success");
+        verify(mockService, times(2)).addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class));
     }
 
     @Test

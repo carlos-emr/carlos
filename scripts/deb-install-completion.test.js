@@ -74,7 +74,8 @@ test('an unfinished install is announced through debconf, not only on stderr', (
     /db_fset carlos-emr\/install-incomplete seen false[\s\S]{0,200}db_input critical carlos-emr\/install-incomplete/);
   // Outside the `[ -d /run/systemd/system ]` guard the other trailing blocks
   // sit in: a chroot or image build that provisioned nothing needs it too.
-  const notice = postinst.slice(postinst.indexOf('db_input critical carlos-emr/install-incomplete'));
+  const noticeStart = postinst.indexOf('db_input critical carlos-emr/install-incomplete');
+  const notice = postinst.slice(noticeStart, postinst.indexOf('\nfi\n', noticeStart));
   assert.ok(!notice.includes('/run/systemd/system'));
   assert.ok(postinst.includes('[ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLETE_MARKER}" ]'));
   const templates = read('debian', 'carlos-emr.templates');
@@ -191,8 +192,10 @@ print("ok")
   // not merely before the provisioning verbs. Every mutating step is inside it.
   assert.ok(postinst.indexOf('acquire_provision_lock ||') <
     postinst.indexOf('DB_NAME_SENTINEL="${STATE}/.db-name-default-migrated"'));
+  // init-config is called directly (the postinst has no wrapper around carlos-ctl's property writer);
+  // the lock must come before its call.
   assert.ok(postinst.indexOf('acquire_provision_lock ||') <
-    postinst.indexOf('carlos-ctl init-config'));
+    postinst.indexOf('carlos-ctl init-config || {'));
   assert.match(postinst,
     /if \[ "\$\{PROVISION_LOCK_HELD\}" = 1 \] && \[ ! -e "\$\{DB_NAME_SENTINEL\}" \]; then/);
   // init-config rewrites carlos.properties and reloads nginx: shared state.
@@ -409,6 +412,7 @@ echo rendered
           .replaceAll('/etc/nginx/sites-enabled', root);
         const result = spawnSync('sh', ['-c', `set -eu
 PROVISION_LOCK_HELD=${locked}
+PROPERTIES='${root}/carlos.properties'
 PATH='${root}':$PATH
 mark_incomplete() { echo incomplete; }
 free_front_door() { :; }
@@ -471,7 +475,8 @@ test('postinst records terminal nginx failures and accepts a successful rebind',
   const end = postinst.indexOf('\n        # BEGIN MODERN_CHART_CUTOVER', start);
   assert.ok(end > start);
   const block = postinst.slice(start, end).replaceAll('/run/systemd/system', '/tmp');
-  // How the step treats nginx by its state: running is RELOADED; failed (its
+  // How the step treats nginx by its state: running with the current engine
+  // is RELOADED; failed (its
   // own postinst could not bind port 80 on a beta2 fresh install), or down on
   // a first install, or down after this run cleared a port conflict, is
   // STARTED, because systemd refuses to reload a unit that is not running; an
@@ -493,6 +498,8 @@ set -- configure ${oldVersion}
 FRONT_DOOR_FREED='${freed}'
 nginx() { return ${syntax}; }
 systemctl() { [ "$1" = is-active ] || return 1; echo ${state}; [ ${state} = active ]; }
+nginx_limit_zones_changed() { return 1; }
+nginx_uses_installed_modsecurity() { return 0; }
 sd_invoke() { echo "service:$1"; if [ "$1" = reload ] || [ "$1" = start ]; then return ${reload}; else return ${restart}; fi; }
 calls=0
 front_door_listening() { calls=$((calls + 1)); if [ ${bound} = 2 ]; then [ "$calls" -gt 1 ]; elif [ ${bound} = 3 ]; then return 2; elif [ ${bound} = 4 ]; then if [ "$calls" -gt 1 ]; then return 2; else return 1; fi; else return ${bound}; fi; }
@@ -524,6 +531,34 @@ ${block}
     if (!syntax && (reload || restart || bound === 1)) {
       assert.match(result.stdout, /incomplete:[^|]*\|apache2 \(pid 9, apache2\.service\)/, context);
     }
+  }
+
+  // Debian must leave a live stale nginx upgrade pending, even if a
+  // policy-rc.d denial reports success or the configuration cannot reload.
+  const completion = postinst.slice(postinst.indexOf('# Leave the Debian transaction incomplete'));
+  assert.match(completion, /sudo dpkg --configure -a/);
+  for (const [state, syntax, mappingAfterRestart, expectedAction, exit] of [
+    ['active', 0, 0, 'service:restart', 0],
+    ['active', 0, 1, 'service:restart', 1],
+    ['active', 1, 1, 'incomplete:the nginx configuration test failed', 1],
+    ['inactive', 0, 1, '', 0],
+  ]) {
+    const result = spawnSync('sh', ['-c', `set -eu
+set -- configure 2026.08.0~beta10
+mapping_current=1
+nginx() { return ${syntax}; }
+systemctl() { echo ${state}; }
+nginx_limit_zones_changed() { return 1; }
+nginx_uses_installed_modsecurity() { return "$mapping_current"; }
+sd_invoke() { echo "service:$1"; mapping_current=${mappingAfterRestart}; }
+front_door_listening() { return 0; }
+mark_incomplete() { echo "incomplete:$1"; }
+${block}
+${completion.replaceAll('/run/systemd/system', '/tmp')}
+`], { encoding: 'utf8' });
+    assert.equal(result.status, exit, result.stderr);
+    assert.equal(result.stdout.trim(), expectedAction);
+    if (exit) assert.match(result.stderr, /sudo dpkg --configure -a/);
   }
 });
 
@@ -723,9 +758,10 @@ test('an import holding the lock defers like the import gate: no marker, no migr
     /acquire_provision_lock \|\| provision_lock_rc=\$\?\n\s+if \[ "\$\{provision_lock_rc\}" != 0 \]; then\n\s+PROVISION_LOCK_HELD=0\n\s+fi\n\s+if \[ "\$\{provision_lock_rc\}" = 2 \]; then\n\s+O19_IMPORT_HOLDS_LOCK=1/);
   const branch = postinst.match(/if \[ "\$\{PROVISION_LOCK_HELD\}" = 0 \]; then\n\s+MIGRATION_OK=0\n[\s\S]*?\n\s+elif o19_import_in_progress; then/)[0];
   assert.match(branch, /if \[ "\$\{O19_IMPORT_HOLDS_LOCK\}" = 0 \]; then\n\s+mark_incomplete "another provisioning run held the provisioning lock"/);
-  // Initialised before use: dpkg passes the caller's environment through.
-  assert.ok(postinst.indexOf('O19_IMPORT_HOLDS_LOCK=0') < postinst.indexOf('acquire_provision_lock ||'));
-  assert.ok(postinst.indexOf('provision_lock_rc=0') < postinst.indexOf('acquire_provision_lock ||'));
+  // The main provisioning attempt initializes its status because dpkg passes
+  // through the caller's environment. An earlier recovery attempt uses a subshell.
+  assert.match(postinst,
+    /O19_IMPORT_HOLDS_LOCK=0\n\s+provision_lock_rc=0\n\s+acquire_provision_lock \|\| provision_lock_rc=\$\?/);
   // The DrugRef configure refuses with the import's instructions.
   const drugref = read('debian', 'carlos-emr-drugref.postinst');
   assert.match(drugref, /if \[ "\$\{provision_lock_rc\}" = 2 \]; then[\s\S]*?OSCAR 19 import is in progress[\s\S]*?exit 1/);
@@ -766,6 +802,7 @@ test('configure removes only the stock nginx symlink before its first configurat
         + '[ ! -e "$CARLOS_TEST_DEFAULT_SITE" ] || exit 1\n'
         + 'exit "$CARLOS_TEST_INIT_STATUS"\n', {mode: 0o755});
       const script = 'set -e\nPROVISION_LOCK_HELD=' + (locked ? '1' : '0') + '\n'
+        + 'PROPERTIES=' + JSON.stringify(path.join(nginx, 'carlos.properties')) + '\n'
         + 'free_front_door() { :; }\n'
         + 'mark_incomplete() { printf "incomplete\\n"; }\n'
         + block;

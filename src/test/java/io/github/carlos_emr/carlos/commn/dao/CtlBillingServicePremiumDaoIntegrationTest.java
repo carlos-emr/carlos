@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
+import java.sql.Date;
 import java.util.Arrays;
 import java.util.List;
 
@@ -52,6 +55,12 @@ public class CtlBillingServicePremiumDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private CtlBillingServicePremiumDao dao;
+
+    @Autowired
+    private BillingServiceDao billingServiceDao;
+
+    @jakarta.persistence.PersistenceContext(unitName = "entityManagerFactory")
+    private jakarta.persistence.EntityManager entityManager;
 
     @Test
     @Tag("create")
@@ -96,5 +105,64 @@ public class CtlBillingServicePremiumDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(result).hasSameSizeAs(expectedResult);
         assertThat(result).containsExactlyElementsOf(expectedResult);
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should order by code then newest fee date when searching premium")
+    void shouldOrderByCodeThenNewestFeeDate_whenSearchingPremium() throws Exception {
+        persistFee("Z900A", "Older", "2025-01-01");
+        persistFee("Z900A", "Newer", "2026-01-01");
+        persistFee("Z800A", "Other code", "2026-01-01");
+        persistPremium("Z900A", "A");
+        persistPremium("Z800A", "A");
+
+        List<PremiumRow> rows = dao.search_ctlpremium("A");
+
+        assertThat(rows).extracting(PremiumRow::serviceCode, PremiumRow::description)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("Z800A", "Other code"),
+                        org.assertj.core.groups.Tuple.tuple("Z900A", "Newer"),
+                        org.assertj.core.groups.Tuple.tuple("Z900A", "Older"));
+    }
+
+    @Test
+    @Tag("delete")
+    @DisplayName("should find and remove an active premium that has no fee row")
+    void shouldRemovePremium_whenItHasNoFeeRow() throws Exception {
+        persistPremium("Z700A", "A");
+
+        assertThat(dao.search_ctlpremium("A"))
+                .as("the join query does not return a code without a fee row")
+                .extracting(PremiumRow::serviceCode).doesNotContain("Z700A");
+        List<CtlBillingServicePremium> active = dao.findByStatus("A");
+        assertThat(active).extracting(CtlBillingServicePremium::getServiceCode).contains("Z700A");
+
+        // The same lookup the delete action's service uses: by service code, no fee row needed.
+        for (CtlBillingServicePremium p : dao.findByServiceCode("Z700A")) {
+            dao.remove(p.getId());
+        }
+        entityManager.flush();
+
+        assertThat(dao.findByServiceCode("Z700A")).isEmpty();
+        assertThat(dao.findByStatus("A")).extracting(CtlBillingServicePremium::getServiceCode)
+                .doesNotContain("Z700A");
+    }
+
+    private void persistFee(String code, String description, String date) throws Exception {
+        BillingService bs = new BillingService();
+        EntityDataGenerator.generateTestDataForModelClass(bs);
+        bs.setServiceCode(code);
+        bs.setDescription(description);
+        bs.setBillingserviceDate(Date.valueOf(date));
+        billingServiceDao.persist(bs);
+    }
+
+    private void persistPremium(String code, String status) throws Exception {
+        CtlBillingServicePremium p = new CtlBillingServicePremium();
+        EntityDataGenerator.generateTestDataForModelClass(p);
+        p.setServiceCode(code);
+        p.setStatus(status);
+        dao.persist(p);
     }
 }

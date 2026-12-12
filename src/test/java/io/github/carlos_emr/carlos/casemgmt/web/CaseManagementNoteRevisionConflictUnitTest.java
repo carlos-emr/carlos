@@ -102,12 +102,14 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
         lock.setNoteId(501L);
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         note = new CaseManagementNote();
@@ -151,7 +153,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"))).isSameAs(form);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
         assertThat(lock.getNoteId()).isEqualTo(501L);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(manager, never()).deleteTmpSave(any(), any(), any());
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
     }
@@ -220,12 +222,127 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                         || data.contains("Original"))), never());
     }
 
+    /**
+     * A "continue in this window" move and the edit that opens the note run as separate requests, so the
+     * cached copy can still name the window the lock was moved from. The row is this session's: the CPP
+     * save and the compact save both go ahead, and the copy is replaced by the row.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"compact", "cpp"})
+    void shouldSave_whenTheCachedLockStillNamesTheWindowItWasMovedFrom(String save) throws Exception {
+        CasemgmtNoteLock stale = new CasemgmtNoteLock();
+        stale.setId(10L);
+        stale.setNoteId(501L);
+        stale.setDemographicNo(101);
+        stale.setProviderNo("999998");
+        stale.setSessionId("another-window");
+        stale.setLockAcquired(new java.util.Date());
+        request.getSession().setAttribute("casemgmtNoteLock101", stale);
+        if ("cpp".equals(save)) {
+            prepareCppSave();
+            request.setParameter("forward", "none");
+            CaseManagementNote saved = note.copyForRevision();
+            saved.setId(600L);
+            when(manager.saveCppNoteRevision(any(), any(), any(), any(), any()))
+                    .thenReturn(new CaseManagementNoteSaveResult(saved, "Committed chart text"));
+
+            assertThat(action.issueNoteSave()).isNull();
+
+            verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
+        } else {
+            when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+                CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+                saved.setId(600L);
+                return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
+            });
+
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+            assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
+    }
+
+    /**
+     * The stale copy is replaced only while it is still the cached one. When a newer editor in this session
+     * stores its own copy while the save reads the row, that copy is kept: the save goes ahead under the row,
+     * but does not put the row back in place of the newer editor's lock.
+     */
+    @Test
+    void shouldKeepNewerEditorsCachedLock_whenItReplacesTheStaleCopyDuringTheSave() throws Exception {
+        CasemgmtNoteLock stale = new CasemgmtNoteLock();
+        stale.setId(10L);
+        stale.setNoteId(501L);
+        stale.setDemographicNo(101);
+        stale.setProviderNo("999998");
+        stale.setSessionId("another-window");
+        stale.setLockAcquired(new java.util.Date());
+        request.getSession().setAttribute("casemgmtNoteLock101", stale);
+        CasemgmtNoteLock newer = new CasemgmtNoteLock();
+        newer.setId(11L);
+        newer.setNoteId(502L);
+        newer.setDemographicNo(101);
+        newer.setProviderNo("999998");
+        newer.setSessionId(request.getSession().getId());
+        newer.setLockAcquired(new java.util.Date());
+        when(locks.find(10L)).thenAnswer(call -> {
+            request.getSession().setAttribute("casemgmtNoteLock101", newer);
+            return lock;
+        });
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        verify(manager).saveCompactNoteRevision(any(), any(), anyList(), any());
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(newer);
+    }
+
     @Test
     void shouldKeepDraftAndLock_whenAjaxSaveHasWrappedSnapshotConflict() throws Exception {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenThrow(snapshotConflict());
         assertThat(action.ajaxsave()).isNull();
         assertDraftRetained("Original");
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+    }
+
+    @Test
+    void shouldReportALostLockAndKeepTheEditor_whenTheCompactSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.ajaxsave()).isNull();
+
+        assertDraftRetained("Original");
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndExit"})
+    void shouldReportALostLockAndKeepTheTypedText_whenTheFullSaveLosesItsLockInsideTheSaveTransaction(String operation) throws Exception {
+        String rawDraft = "  Typed while the lock was handed to another editor\n";
+        request.setParameter("caseNote_note", rawDraft);
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
+        assertDraftRetained();
+        verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).removeForSession(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -409,7 +526,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         assertThat(note.getNote()).isEqualTo("Original");
         assertThat(stored.getNote()).isEqualTo("Original");
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -999,7 +1116,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(lock.getNoteId()).isEqualTo(502L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1044,7 +1161,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1061,7 +1178,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Original");
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1073,6 +1190,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         stored.setDemographicNo("patient".equals(mismatch) ? 202 : 101);
         stored.setProviderNo("provider".equals(mismatch) ? "999997" : "999998");
         stored.setSessionId("session".equals(mismatch) ? "another-session" : request.getSession().getId());
+        stored.setLockAcquired(new java.util.Date());
         when(locks.find(10L)).thenReturn(stored);
 
         assertThat(action.save()).isEqualTo("windowCloseError");
@@ -1083,7 +1201,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Original");
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1095,6 +1213,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         other.setDemographicNo(101);
         other.setProviderNo("999998");
         other.setSessionId(request.getSession().getId());
+        other.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", other);
         when(locks.findBySession(request.getSession().getId())).thenReturn(List.of(other, lock));
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
@@ -1111,8 +1230,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(lock.getNoteId()).isEqualTo(600L);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(other);
         assertThat(other.getNoteId()).isEqualTo(502L);
-        verify(locks).merge(lock);
-        verify(locks, never()).merge(other);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 600L);
+        verify(locks, never()).pointAtRevision(eq(other.getId()), any(), any(), any());
         if ("saveAndExit".equals(operation)) verify(locks).removeForSession("999998", 101, 600L, request.getSession().getId());
     }
 

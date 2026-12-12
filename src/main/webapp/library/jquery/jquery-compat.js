@@ -23,6 +23,8 @@
  *   .undelegate()    (removed 3.0 — delegates to .off)
  *   .bind()          (deprecated 3.0 — delegates to .on)
  *   .unbind()        (deprecated 3.0 — delegates to .off)
+ *   jqXHR .success()/.error()/.complete() (removed 3.0 — .done/.fail, and .always with the
+ *                    1.x handler arguments (jqXHR, textStatus))
  */
 (function ($) {
     "use strict";
@@ -157,6 +159,46 @@
         $.fn.size = function () {
             return this.length;
         };
+    }
+
+    // --- jqXHR .success() / .error() / .complete() (removed jQuery 3.0) ---
+    // Legacy eForms chain them on $.post/$.get, e.g. the OSCAR 19 Rourke Baby Record's "Sign & Save":
+    // jQuery.post(...).success(...).error(...). $.get/$.post/$.getJSON all call $.ajax at call time,
+    // so wrapping $.ajax covers them. Existing properties are never overwritten.
+    //
+    // .success() and .error() are .done() and .fail(), as in jQuery Migrate. .complete() is not a
+    // plain alias of .always(): jQuery 1.x called its handlers as fn(jqXHR, textStatus) whatever the
+    // outcome, while .always() passes (data, textStatus, jqXHR) on success, so a handler that reads
+    // xhr.status or xhr.responseText would be handed the response body instead.
+    function legacyComplete(jqXHR) {
+        function add(handlers) {
+            $.each(handlers, function (_, handler) {
+                if (typeof handler === 'function') {
+                    jqXHR.always(function (_dataOrJqXHR, textStatus) {
+                        handler.call(this, jqXHR, textStatus);
+                    });
+                } else if (handler && typeof handler !== 'string' && handler.length) {
+                    add(handler); // an array of handlers, as jQuery's own callback lists accept
+                }
+            });
+        }
+        return function () {
+            add(arguments);
+            return jqXHR;
+        };
+    }
+    if (typeof $.ajax === 'function' && !$.ajax.carlosLegacyJqXhrCallbacks) {
+        var originalAjax = $.ajax;
+        $.ajax = function () {
+            var jqXHR = originalAjax.apply(this, arguments);
+            if (jqXHR && typeof jqXHR.done === 'function') {
+                if (!jqXHR.success) jqXHR.success = jqXHR.done;
+                if (!jqXHR.error) jqXHR.error = jqXHR.fail;
+                if (!jqXHR.complete && typeof jqXHR.always === 'function') jqXHR.complete = legacyComplete(jqXHR);
+            }
+            return jqXHR;
+        };
+        $.ajax.carlosLegacyJqXhrCallbacks = true;
     }
 
 })(window.jQuery);

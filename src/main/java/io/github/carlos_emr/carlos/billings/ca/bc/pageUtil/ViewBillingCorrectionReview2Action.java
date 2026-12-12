@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -26,6 +27,11 @@ import org.apache.struts2.ServletActionContext;
  * {@code _billing} {@code w} privilege before forwarding to the
  * JSP at its {@code /WEB-INF/jsp/} location. Created as part of the BC
  * billing migration to gate direct-access paths behind Struts2 actions.
+ *
+ * <p>Shows the correction named by its {@link BcCorrectionStaging} key (issue #7114), handing its
+ * beans to the page as request attributes, never from the login-wide session, and issues the
+ * page's once-only {@link FormSubmissionGuard} token. A key that names no staged correction ends
+ * on the correction result page as an expired correction.</p>
  *
  * @since 2026-04-13
  */
@@ -51,6 +57,20 @@ public final class ViewBillingCorrectionReview2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
+        BcCorrectionStaging.StagedCorrection correction = BcCorrectionStaging.find(request);
+        if (correction == null) {
+            request.setAttribute(BillingCorrectionSubmit2Action.EXPIRED_ATTRIBUTE, Boolean.TRUE);
+            request.setAttribute("correctionError", Boolean.TRUE);
+            return ERROR;
+        }
+        // The names the review page's jsp:useBean declarations look up, in request scope.
+        request.setAttribute("billing", correction.billing());
+        request.setAttribute("billingDataBean", correction.data());
+        request.setAttribute("billingPatientDataBean", correction.patient());
+        String key = request.getParameter(BcCorrectionStaging.KEY_PARAMETER);
+        request.setAttribute(BcCorrectionStaging.KEY_PARAMETER, key);
+        request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_CORRECTION, key));
         return SUCCESS;
     }
 }

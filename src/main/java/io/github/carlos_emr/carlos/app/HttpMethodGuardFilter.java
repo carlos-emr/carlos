@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -143,7 +144,13 @@ public class HttpMethodGuardFilter implements Filter {
             "mergerecords",
             "unlinkdemographic",
             "clientimage",
-            "seteligibility"
+            "seteligibility",
+            // Ontario invoice prints (#7154 F8): every print appends a "Printed" note to the bill's
+            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoice2Action
+            // refuses non-POST itself as well.
+            "billinginvoiceprint",
+            "billinginvoicelistprint",
+            "billinginvoice"
     );
 
     /**
@@ -214,6 +221,9 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
+            Map.entry("/EditFaxNum", Set.of("faxNumber")),
+            Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),
@@ -508,12 +518,18 @@ public class HttpMethodGuardFilter implements Filter {
         }
         path = normalizePath(path);
 
-        if (path.endsWith(".jsp")) {
-            if (isMutatorJsp(path, httpRequest)) {
-                blockRequest(httpRequest, httpResponse, path);
-                return;
-            }
-        } else if (isActionPath(path) && isMutatorAction(path, httpRequest)) {
+        boolean mutator;
+        try {
+            mutator = path.endsWith(".jsp")
+                    ? isMutatorJsp(path, httpRequest)
+                    : isActionPath(path) && isMutatorAction(path, httpRequest);
+        } catch (InvalidParameterException malformed) {
+            // Judging the route reads the request's parameters, and the container refuses to
+            // decode a stray "%". The request is answered here; nothing downstream runs (#6991).
+            MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+            return;
+        }
+        if (mutator) {
             blockRequest(httpRequest, httpResponse, path);
             return;
         }

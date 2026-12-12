@@ -67,12 +67,46 @@ import jakarta.servlet.http.HttpServletRequest;
 public class ProviderPropertyAction {
 
     /**
+     * Request parameter that only the full Preferences form ({@code providerpreference.jsp}) posts.
+     * Kept here, on a class with no static Spring lookups, so checking it loads nothing else.
+     *
+     * <p>The schedule's group, site and provider switches post to the same save route with only the
+     * fields they change (issue #6911). An absent checkbox or list means "off" or "none" on the full
+     * form, so on any other post the checkbox-backed and list-backed preferences are left as stored.
+     */
+    public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
+
+    /**
+     * A field only the full Preferences form posts, and always posts (a select). A Preferences page
+     * opened before the upgrade that added {@link #FULL_FORM_PARAMETER} has no marker but carries
+     * this, and is still the whole form; no schedule switch posts it.
+     */
+    static final String FULL_FORM_ONLY_FIELD = "rx_page_size";
+
+    /**
+     * Whether this save request is the full Preferences form, the only post that carries every
+     * checkbox and list of the page.
+     *
+     * @param request the preference save request
+     * @return {@code true} when {@link #FULL_FORM_PARAMETER} is {@code "1"}, or when it is absent and
+     *         the post carries {@link #FULL_FORM_ONLY_FIELD} (a page opened before the marker existed)
+     */
+    public static boolean isFullPreferenceForm(HttpServletRequest request) {
+        String marker = request.getParameter(FULL_FORM_PARAMETER);
+        return "1".equals(marker) || (marker == null && request.getParameter(FULL_FORM_ONLY_FIELD) != null);
+    }
+
+    /**
      * Saves all UserProperty-based preferences submitted from {@code providerpreference.jsp}.
      * Called from {@code providerupdatepreference.jsp} after the main
      * {@code ProviderPreference} entity is saved by {@code ProviderPreferencesUIBean}.
      *
      * <p>Each preference group uses the appropriate save strategy based on the HTML
      * form element type and the expected storage format in the {@code property} table.
+     * Only the full Preferences form is saved here
+     * ({@link #isFullPreferenceForm}): the schedule's group, site
+     * and provider switches post to the same route without the page's checkboxes, and
+     * writes nothing to the {@code property} table.
      *
      * @param request {@link HttpServletRequest} containing form parameters from the
      *                preferences page POST submission
@@ -94,6 +128,14 @@ public class ProviderPropertyAction {
             throw new SecurityException("missing required sec object (_pref w)");
         }
 
+        // The schedule's group, site and provider switches reach this save with only the fields they
+        // change. Every checkbox below writes "no" when its box is absent, so on those posts the
+        // clinician's yes/no preferences were turned off (issue #6911). Only the full Preferences form
+        // carries every field; any other post leaves the property table as it is.
+        if (!isFullPreferenceForm(request)) {
+            return;
+        }
+
         UserPropertyDAO propertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -104,7 +146,7 @@ public class ProviderPropertyAction {
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
 
         // Prescription preferences (rx_page_size and rx_default_quantity can be cleared, so use saveAllowEmpty)
-        saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, "rx_page_size");
+        saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, FULL_FORM_ONLY_FIELD);
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.RX_SHOW_PATIENT_DOB, "rx_show_patient_dob");
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_DEFAULT_QUANTITY, "rx_default_quantity");
 

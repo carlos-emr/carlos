@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -53,7 +54,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link InrBillingCreate2Action}. Pins {@code _admin.billing/w}
- * privilege gate, POST-only contract, and the demoid-required validation.
+ * privilege gate, POST-only contract, the demoid-required validation, and
+ * that the INR record's creator is the session provider, never the posted
+ * {@code doccreator} (#7154 F7).
  *
  * <p>The action wires its dependencies via {@code SpringUtils.getBean} in
  * field initializers; {@link CarlosUnitTestBase} sets up the static mock and
@@ -180,5 +183,33 @@ class InrBillingCreate2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
+    }
+
+    // --- #7154 F7: the creator is the session provider, not a request parameter ---
+
+    private BillingInrCreationService.Command createInr() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        mockRequest.setParameter("demoid", "1234");
+
+        assertThat(new InrBillingCreate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        ArgumentCaptor<BillingInrCreationService.Command> command =
+                ArgumentCaptor.forClass(BillingInrCreationService.Command.class);
+        verify(mockBillingInrCreationService).create(command.capture());
+        return command.getValue();
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsPosted() throws Exception {
+        mockRequest.setParameter("doccreator", "spoofed");
+
+        assertThat(createInr().creator()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsAbsent() throws Exception {
+        assertThat(createInr().creator()).isEqualTo("999998");
     }
 }

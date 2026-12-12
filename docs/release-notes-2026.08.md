@@ -202,6 +202,337 @@ The draft remains available, and autosave stops for that editor. Opening a diffe
 editor restores its own saving. Close still asks before discarding unsaved text,
 dates or issue changes, including after a lock is lost.
 
+A note lock left by an editor that is gone no longer blocks the note. Reopening a chart
+after closing a laptop, losing a connection or a browser crash used to ask "You have
+started to edit this note in another window" and then refuse every save with "note lock
+lost"; a colleague was told the note was being edited by another user until the old
+session expired. An open editor now tells the server about once a minute that it is still
+there. A lock with no such sign for five minutes is handed to the next person who opens
+the note, without a prompt. A note someone is really editing is protected as before, with
+the same two messages. `casemgmt.note_lock_timeout_minutes` sets the five minutes (2 to
+1440). Lock rows carried over from OSCAR 19 count as abandoned and block nobody.
+[Chart note edit locks](chart-note-locks.md) ·
+[#3423](https://github.com/carlos-emr/carlos/issues/3423)
+
+Opening a chart whose last unsigned note is being edited by another provider now gives a
+new note that can be saved. The chart said "Another user is currently editing this note"
+and opened a new note, but that note had no lock of its own, so every save and draft save
+of it was refused. The message is shown once, and text restored from an unsaved draft is
+carried into the new note ([#6992](https://github.com/carlos-emr/carlos/issues/6992)).
+
+## Fixes from the pre-release issue review
+
+These were found while deciding which open issues had to be fixed before 2026.08.0. Each
+either lost or hid clinical or billing data, or stopped a clinic that upgraded from OSCAR 19
+from working.
+
+### Patient record
+
+- Saving the master record no longer changes a patient's province to Ontario. The mailing
+  and residential province lists started on Ontario whenever the stored value was a bare
+  code (`BC`, `AB`, `OT`, `US`) or empty, which is what an OSCAR 19 database and the CDS
+  import hold, and the save stored what the lists showed. The lists now start on the
+  record's own value and keep a value they do not know. Provinces already changed this way
+  are not restored by the upgrade. [#6986](https://github.com/carlos-emr/carlos/issues/6986)
+- Saving the master record no longer clears a patient's MRP, nurse, midwife, resident or
+  enrolled-to provider when that provider has been made inactive. The assigned provider is
+  always in the list, marked inactive, and the blank choice is still there to clear the
+  assignment on purpose. [#7003](https://github.com/carlos-emr/carlos/issues/7003)
+
+### Sign-in and sessions
+
+- A provider whose PIN is five or six digits can sign in where a PIN is required. Login
+  accepted only a four-digit PIN, although the administration pages allow up to six and
+  OSCAR 19 accounts arrive with longer ones. [#6993](https://github.com/carlos-emr/carlos/issues/6993)
+- Typing a `%` into the allergy search, the diagnosis-code lookup on the prescription page
+  or the lab search no longer signs the user out. Such a request is answered as a bad
+  request and the session is kept. A lab search for a name or health number holding `%`,
+  `&` or `+` also shows its results; the Inbox it opened used to come up empty.
+  [#6991](https://github.com/carlos-emr/carlos/issues/6991)
+
+### Inbox, laboratory and hospital reports
+
+- The Inbox no longer comes up empty when a hospital report on the page has no result
+  status. [#7001](https://github.com/carlos-emr/carlos/issues/7001)
+- A BioTest, CDL, Spire or TrueNorth upload files every message after a duplicate. The
+  rest of the file used to be dropped without an error once one message repeated a result
+  already on file. [#7002](https://github.com/carlos-emr/carlos/issues/7002)
+- The Inbox's bulk **Forward** and **File** work on hospital reports. A forwarded report
+  now reaches its recipients and a filed one is signed off; both used to report success
+  and do nothing. They require `_hrm` write and access to the report's patients, and a
+  refused or failed bulk action now says so. [#6990](https://github.com/carlos-emr/carlos/issues/6990)
+- After a hospital report is unlinked and linked to another patient, its Msg, Tickler,
+  E-Chart, Master and Appt Hist buttons open the patient it is linked to now. [#7000](https://github.com/carlos-emr/carlos/issues/7000)
+- The packaged web firewall no longer refuses about one in 400 correctly signed lab
+  uploads because the Base64 of the key or signature happened to spell a keyword. A result
+  refused for its signature could never be delivered. [#6976](https://github.com/carlos-emr/carlos/issues/6976)
+
+### Preventions and flowsheets
+
+- The Flu and Child Immunization reports, the shipped flowsheets, the health tracker and
+  the BC health passport form find immunizations recorded under the current type codes
+  (`Inf`, `Pneu-P-23`, `MMR-Var`, `Var`, `HPV`, `HA`, `HB`) as well as the retired names
+  (`Flu`, `Pneumovax`, `MMRV`, `VZ`, `HPV Vaccine`, `HepA`, `HepB`). Immunized patients
+  were listed for recall and vaccines shown as never given. [#6987](https://github.com/carlos-emr/carlos/issues/6987)
+- The flowsheet and health tracker buttons that add an immunization or open a recorded one
+  show the form instead of an error page. [#6999](https://github.com/carlos-emr/carlos/issues/6999)
+
+### Prescriptions
+
+- Amending a brand allergy, for example to correct its reaction, keeps its own ATC code
+  and DIN. After a drug data refresh or an OSCAR 19 import the amendment could take
+  another product's codes, so the allergy stopped warning about its own drug. [#6989](https://github.com/carlos-emr/carlos/issues/6989)
+
+### Billing
+
+- Ontario: a claim with status I (a bonus or incentive billed for no one patient) no
+  longer fails the provider's whole OHIP claim file for its blank date of birth and health
+  number. Regenerating a file that holds such a claim writes it as it was filed, without
+  the name, health number and date of birth of the patient whose chart it was entered from.
+  One exception remains: a patient's claim changed to status I in Billing Correction is
+  filed without them, but its record still names the patient, so a regenerated file writes
+  them back. [#6994](https://github.com/carlos-emr/carlos/issues/6994)
+- Ontario: generating or simulating the OHIP claim file no longer fails when a billed
+  patient has no MRP. [#6995](https://github.com/carlos-emr/carlos/issues/6995)
+- British Columbia: a favourite service code ticked in the third group of the bill form
+  is billed. Its tick disappeared and the code was left off the bill without a message.
+  [#6996](https://github.com/carlos-emr/carlos/issues/6996)
+
+### Forms
+
+- BC Antenatal Record 2020: the Tdap date shows and saves its own date instead of the
+  influenza date, and a checkbox that was disabled and enabled again can be ticked and
+  stays ticked after saving. [#7004](https://github.com/carlos-emr/carlos/issues/7004)
+
+## Fixes from the second pre-release review
+
+A second pass over the pre-release findings looked for problems a clinic moving from OSCAR 19
+would meet in daily use. Records already changed by one of these defects before the upgrade,
+such as preferences that were turned off or contact links marked as decision maker, are not
+corrected by the upgrade.
+
+### Packaged web firewall
+
+- Clinical text is no longer refused as a smuggled request. A chart note, tickler,
+  consultation, message, prescription or encounter form with a line such as "Plan: get CBC",
+  "day 3 post op", "Order head CT" or "copy sent" was answered 403, and the clinician lost
+  what they typed. The request-smuggling rule (CRS 921110) no longer reads the raw body of a
+  POST on the routes that carry clinical text; it still checks every field.
+  [#6910](https://github.com/carlos-emr/carlos/issues/6910)
+- Reply, Reply All, Forward and Delete on a message no longer post the message body back, so
+  a message with a pasted link or a line like "day 3 post op" can be answered and deleted.
+- Ordinary words that CRS also knows as shell commands ("Call", "Start", "Date", "Type",
+  "Print" and others) are accepted in named text fields on 35 more pages, and in fields that
+  15 existing firewall rules did not name: the ScratchPad, document add and edit, the Rx PDF and fax, paste to chart,
+  lab labels, consultation fax, contacts, the waiting list, Ontario and BC billing notes, WCB,
+  episodes, the eForm subject, and the preference and administration pages. Script markup in
+  those fields is still refused.
+
+### Chart and notes
+
+- Edit on another note while the open note has unsaved text asks once, saves the open note
+  and opens the one clicked, as in OSCAR 19. It used to ask a second time whether to continue
+  "in another window", then fail with a script error, and the note never opened. When the
+  clicked note really is open in another of the provider's windows, its lock moves to this
+  window only after the open note has been saved or closed, so that save keeps its own lock.
+  The note opens only once the server confirms this window holds its lock: if another provider
+  was handed the lock while the open note was being saved, the user is told the note is being
+  edited by another user and no editor opens that could not save. After "continue in this
+  window", saving the note is no longer refused as if the lock had been lost. A server that
+  does not answer that check gets "This note could not be opened for editing.  Try again.",
+  not the "another window" refusal, and so does one that has not answered within twenty seconds.
+  [#6916](https://github.com/carlos-emr/carlos/issues/6916)
+- A message linked to a patient opens from the chart's Messages panel for a provider who is
+  not its sender or a recipient; it used to open as "not found".
+  [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+- Each section of the chart's print now needs the permission its chart panel needs:
+  Medications `_rx`, Labs `_lab`, Preventions `_prevention` and Allergies `_allergy`. A user
+  without one no longer sees that print option. A print that asks for the section anyway is
+  refused, for example "missing required sec object (_rx)", and prints nothing. Notes and the
+  other sections print as before. Before, such a print included medications and allergies the
+  user's chart does not show them, and a print with preventions failed part way. With the
+  seeded roles, a role that opens charts without these permissions, such as the nurse role,
+  no longer has those three options or Labs; check custom roles before upgrading. The chart print offered over
+  REST (`/ws/rs/recordUX/{id}/print`) follows the same rule and, like the encounter's print,
+  refuses a print that the patient's imported CDS record cannot fill. A print that includes
+  notes now also checks the imported history entries, which print among the notes when the
+  history sections are not printed. A refused REST chart print is answered before the PDF
+  starts and is no longer logged as a failed write.
+- The Measurements popup fills the observation date with the clinic's day. From the late
+  afternoon (16:00 in British Columbia, 19:00 in Ontario) it used to fill in tomorrow's date.
+  [#6946](https://github.com/carlos-emr/carlos/issues/6946)
+
+### Patient record, appointments and schedule
+
+- Create new patient from an appointment search keeps the booking: after Add Record the
+  user goes back to the booking for the new patient, and the form starts with the name that
+  was searched. [#6918](https://github.com/carlos-emr/carlos/issues/6918)
+- The appointment type is kept. An appointment whose type is no longer in the list opens with
+  that type selected instead of a blank one that the next save stored, and choosing the blank
+  entry no longer writes "undefined" into the notes, resources and location.
+  [#6921](https://github.com/carlos-emr/carlos/issues/6921)
+- A patient's appointment history lists the newest visit first, as in OSCAR 19.
+- The day sheet's W-, W+, 2W, 4W, 3M, 6M, M- and M+ buttons jump from the date the day sheet
+  shows. After the month view's Go they jumped from 30 November 1899.
+  [#6945](https://github.com/carlos-emr/carlos/issues/6945)
+- Editing a tickler assigned to a provider who has since been made inactive keeps that
+  assignee; the next save used to reassign the tickler to the first active provider. Edit
+  Tickler opens when the tickler's creator or assignee has no provider record; it used to show
+  an error page. A printed tickler list shows its rows; it used to print blank.
+
+### Inbox, laboratory and hospital reports
+
+- A MEDITECH report with two exams shows and prints each exam's text once, under its own
+  heading. The text used to be missing when the first exam had no result lines.
+  [#6925](https://github.com/carlos-emr/carlos/issues/6925)
+- A lab PDF with more than one comment on an order prints every comment on its own full-width
+  row.
+- An Excelleris Ontario report with several versions opens when a test has a blank order
+  status; it used to show an error.
+- An Interior Health report from a department the parser does not list is filed as LAB
+  instead of failing its whole upload file.
+- A Dynacare upload rechecks the abnormal status of the labs it stored, not the clinic's
+  oldest labs, and an old lab that no longer parses no longer fails the upload.
+- Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.
+  [#6926](https://github.com/carlos-emr/carlos/issues/6926)
+- A deleted document no longer makes every inbox page say "Results are incomplete", and a
+  page of deleted documents no longer stops the list before the documents after it.
+  [#6927](https://github.com/carlos-emr/carlos/issues/6927)
+- A hospital report opened from the chart shows its earlier versions, and an earlier version
+  of a report linked to more than one patient opens for the patient whose chart it came from.
+  [#6928](https://github.com/carlos-emr/carlos/issues/6928)
+- The lab value and graph pages match a legacy BC lab result to its own order. They could
+  leave a patient's results out and show another patient's result in their place. The lab
+  value history opens for those BC results; it used to show an error.
+  [#6912](https://github.com/carlos-emr/carlos/issues/6912)
+- A patient's lab list shows the newest lab first, and a lab with no readable date is listed
+  instead of failing the whole list.
+
+### Preventions and reports
+
+- The Pap, mammogram and FOBT screening reports no longer fail for the whole list when a
+  patient's last test falls on the report's cutoff day; that test counts as due.
+- The day sheet's prevention stop signs follow the clinic's setting when several schedules
+  load at once. A hidden stop sign could show, or the day sheet could fail.
+  [#6894](https://github.com/carlos-emr/carlos/issues/6894)
+- The disease registry's Automatch runs again; it failed before adding anything. Rebuilding
+  the registry entries from the issue associations is one change: a failure part way through
+  leaves the registry as it was instead of with those entries removed. A chart saved just as
+  Automatch finishes can, rarely, be left without the registry entry its issue gives;
+  the chart note itself is saved, and running Automatch again adds the entry.
+  [#6930](https://github.com/carlos-emr/carlos/issues/6930)
+- A clinic setting stored twice under one name, such as the hidden prevention items, no
+  longer empties the prevention sidebar and fails the Preventions page. Removing a
+  measurement group's decision support removes every stored copy of its setting.
+  [#6738](https://github.com/carlos-emr/carlos/issues/6738)
+- The Security Log Report's "Admin" choice, its default, lists every audit entry again.
+  [#6940](https://github.com/carlos-emr/carlos/issues/6940)
+
+### Prescriptions and allergies
+
+- ReRx of two saved drugs of the same brand with different directions shows a card for each,
+  and Save works. [#6915](https://github.com/carlos-emr/carlos/issues/6915)
+- The allergy list shows an allergy whose severity is empty or not a number as Unknown; the
+  page used to fail.
+- Allergy search shows the drug classes beside each brand again, so an allergy can be
+  recorded against the whole class.
+
+### Consultations, documents, contacts and fax
+
+- A patient's address with an apostrophe, ampersand or quote prints as written on the
+  consultation letter and fax, not as `Queen&#39;s Quay`.
+  [#6946](https://github.com/carlos-emr/carlos/issues/6946)
+- A saved consultation request shows its own specialist's phone, fax and address. It could
+  show another specialist's and fax that number.
+  [#6933](https://github.com/carlos-emr/carlos/issues/6933)
+- The chart note filed with an uploaded document names and links that document. When two
+  uploads landed together, each patient's note could open the other patient's document.
+  [#6927](https://github.com/carlos-emr/carlos/issues/6927)
+- Editing a professional contact linked to a patient no longer marks it as the patient's
+  substitute decision maker and emergency contact.
+  [#6919](https://github.com/carlos-emr/carlos/issues/6919)
+- A fax the fax service took but did not answer in time is no longer sent again every
+  minute. It is marked as an error asking the user to check whether it arrived before using
+  Resend. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+- The document uploader's Remove button and the BC bill form's search buttons show their
+  icons again.
+
+### eForms
+
+- The insert buttons (medications, allergies, referral doctor and others) work on a saved
+  form reopened from the chart. They used to answer "Please contact an administrator".
+  [#6922](https://github.com/carlos-emr/carlos/issues/6922)
+- The Rich Text Letter's Preventions list leaves out refused and ineligible vaccines, which
+  read as given.
+- The CSRF token is no longer stored as one of the form's values.
+  [#6909](https://github.com/carlos-emr/carlos/issues/6909)
+- An eForm's database lookup answers only for a patient the user may open, as the chart
+  does; it used to answer for any patient with eForm access alone.
+
+### Billing
+
+- Ontario: batch billing bills a standing row again on each new service date, as in OSCAR 19.
+  After the first run every row was refused and the whole batch rolled back. A submit for a
+  service date the patient already has an active bill for with that fee code is still
+  refused, even after a later date was billed, and nothing in that batch is billed. A late
+  entry for an earlier visit is billed and no longer moves the row's last-billed date back.
+  The refused form marks the rows already billed and leaves them unticked; Select All no
+  longer ticks them again.
+  [#6935](https://github.com/carlos-emr/carlos/issues/6935)
+- Ontario: a payment typed on the bill review page for a private invoice counts toward the
+  invoice's paid total.
+- Ontario: opening an RA's Summary for all providers no longer sets the RA's stored totals
+  to zero.
+- Ontario: the diagnostic-code search opens on the code or words typed on the bill.
+  [#6944](https://github.com/carlos-emr/carlos/issues/6944)
+- Ontario: double-clicking a service code from row 10 of the code lists onward copies the
+  code itself, not a code with a digit of the row number in front.
+- British Columbia: Send no longer uploads a Teleplan batch twice by accident. A batch marked
+  sent is never sent again, and a second Send of a batch that is being sent (a double click,
+  another window) is refused at once and uploads nothing. When CARLOS cannot confirm that
+  Teleplan received an upload, the batch stays unsent and the submission page shows a warning
+  beside it: check with MSP whether the claims arrived before sending it again, because a
+  resend after an upload that did arrive submits the claims twice. Until then the batch can be
+  sent again only from that warning's Send again, after confirming the check, and a Send from
+  a window opened before the upload sends nothing. CARLOS records each upload in the database
+  before sending it and keeps the record until the upload is settled, so the warning survives a
+  restart of CARLOS during the upload and a failure to mark an accepted batch sent. An upload
+  still on its way shows as under way, with no Send at all, in other windows; Send again appears
+  once it has ended, at once when CARLOS knows the outcome is unknown and otherwise fifteen
+  minutes after it started. A Send's Teleplan login and upload are each stopped after two
+  minutes, so an upload can no longer be under way when Send again appears. A group export's claim file, which several providers' batches name,
+  is sent once: a Send of any of those batches holds them all, finds the file sent when one of
+  them is, and marks them all sent. Every outcome tells the user what
+  happened, including a failed Teleplan
+  login, a connection that never reached Teleplan, and a claim file the server cannot read
+  (in those cases nothing is sent). Going back to an earlier release: an earlier release does
+  not read these upload records. It shows a batch with the warning as an ordinary unsent batch
+  with Send, and sends it again if asked; it does the same with a batch shown as under way.
+  Before going back, stop CARLOS, so that no Send can start after the list below is taken. Then
+  list every batch with a `teleplan.unconfirmedSend.` record in the `property` table
+  (`SELECT name, value FROM property WHERE name LIKE 'teleplan.unconfirmedSend.%'`; the name
+  ends with the batch's `billactivity` id). Every Send records its upload there before the upload
+  starts, so the list holds every batch shown with the warning or as under way, including one
+  whose upload stopping CARLOS cut short. Do not send any of them from the earlier release until
+  MSP has confirmed that its claims did not arrive. The records stay in the database and take
+  effect again after upgrading.
+  [#7011](https://github.com/carlos-emr/carlos/issues/7011)
+- British Columbia: a service time picked with the mouse reaches the bill.
+  [#6937](https://github.com/carlos-emr/carlos/issues/6937)
+- British Columbia: Save and Bill on a WCB form opens a WCB bill with the form's service codes
+  and diagnosis, and changing the billing physician keeps it a WCB bill, also when that
+  physician bills privately by default.
+  [#6938](https://github.com/carlos-emr/carlos/issues/6938)
+
+### Preferences
+
+- Switching the schedule's group, site or provider no longer turns preferences off (Rx date
+  of birth, the lab acknowledge comment, single-line CPP, the maximised encounter window,
+  weekend view, the immunization warnings) or clears the appointment-screen form and eForm
+  shortcuts and the Rx QR code. Only the full Preferences page saves those, including a
+  Preferences page that was open during the upgrade.
+  [#6911](https://github.com/carlos-emr/carlos/issues/6911)
+
 ## New-appointment day-sheet acknowledgment
 
 Opening or printing the new-appointments day sheet is read-only. Appointment
@@ -490,6 +821,22 @@ report again. Downloads are never cached by the browser.
   site or team privacy restriction still lists and downloads them, and scoped readers no
   longer see them. Where a scoped provider needs a pre-upgrade file, an unrestricted
   billing administrator downloads it for them.
+- A new British Columbia install has its billing reference lists again (#6997,
+  migration `bc/V1.0.59.70`). Eight lists were created empty: claim status types and
+  bill types, MSP start-time codes, service code conditions, chronic disease
+  management service codes, service code age rules, and the Teleplan adjustment and
+  explanatory codes. Without them the claim status list on the billing pages offered
+  no statuses, the age, start-time and condition rules of a service code were not
+  applied when a claim was checked, and Teleplan explanatory and adjustment codes on
+  rejected claims and remittances showed without their meaning. The migration adds the rows of the
+  legacy BC build, and only the entries a clinic does not already hold: a status,
+  rule or code a clinic has entered or reworded is left exactly as it is, and nothing
+  is updated or deleted.
+- A clinic imported from OSCAR 19 keeps its own copies of those eight lists, as
+  before. The import replaces the seeded rows with the clinic's rows, so a claim is
+  checked against the same rules and codes the clinic used in OSCAR. A dump that does
+  not contain one of these tables leaves the CARLOS list in place; a table the clinic
+  kept empty in OSCAR stays empty.
 
 ### Laboratory results
 
@@ -575,6 +922,17 @@ counts the rows that are shown, and a list that cannot be loaded says so
   field (a hidden input, a text or date box, or a text area) keeps the marker when a new
   form is saved, so the reopened form shows its own id again. The candidate saved such a
   field empty, because a new form posts it blank. A value typed into the field is still saved.
+- Saving an eForm stores every value the browser submitted. The candidate found a form's
+  fields by scanning its text while each value it wrote re-serialised the whole form, so
+  the scan could step over fields and save them blank or unticked, with no error: fields
+  that sit side by side after self-closing markup such as `<br />`, a field after one
+  whose long default was replaced by a short value, and a field whose name contains `&`.
+  Of the forms shipped under `release/`, the Ontario lab requisition was affected (its
+  "Urine C&S" box and three hidden measurement fields). The form is now read once and
+  written once. A field whose tag is written in capitals is always found, and a value
+  no longer lands on an earlier element that only shares the field's name, such as a
+  `<meta>` tag or an anchor. Forms saved earlier are not changed; the non-blank values
+  submitted with them were also stored in `eform_values`. [#6988](https://github.com/carlos-emr/carlos/issues/6988)
 - Printing, faxing or attaching a form, hospital report, message or letter no longer
   falls back to a plain-text copy because the page is deeply nested, has an element
   with very many attributes or contains a very large amount of escaped text. The print
@@ -705,6 +1063,124 @@ again; see [dependency convergence](dependency-convergence.md). The jsr310 jar i
 the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
 upgrade.
 
+### Fixed in the promotion to `main`
+
+These were found while promoting the release candidate to `main`.
+
+Sign-in and accounts:
+
+- **Staff signing in together are no longer told their account is locked.** Each sign-in
+  takes one of `login_max_failed_times` attempt slots while its password is checked. A
+  correct sign-in that found every slot held by sign-ins still being checked was refused
+  as locked although nothing had failed; with the default `login_lock=false` the slots
+  belong to everyone behind one clinic address. Such a sign-in now waits up to 10 seconds
+  for a slot, then asks the user to try again without counting anything against the
+  account. A `login_max_failed_times` of 0 or less again means the first failure locks.
+- **The first MFA enrolment works after a password-hash upgrade.** A sign-in that upgraded
+  a legacy password hash made the MFA setup in the same sign-in refuse the enrolment as a
+  stale edit.
+- **OAuth consent accepts a provider with a blank or unset status.** The consent page
+  required status `1`, while sign-in admits any status but `0`, so such a provider could
+  sign in but not approve an API client.
+
+Privileges and administration:
+
+- **A blank per-provider privilege row denies again.** Clearing every box on a provider's
+  row of the privilege screen stores a blank privilege, which earlier releases treated as a
+  revocation. The candidate ignored such rows, so the role's grant came back on upgrade.
+  Within its priority tier a blank provider row now denies every right. It cannot lift a
+  role's `o`.
+- **Multisite installations keep an unrestricted administrator.** The seed data gives the
+  `admin` role `_site_access_privacy`, and the shipped `carlos.properties` names `admin` as
+  the multisite super-root role (`multioffice.admin.role.name`). With `multisites=on` the
+  candidate treated every administrator as site-scoped: after upgrading nobody could assign
+  `admin`, administer an administrator's login (their own included) or change a privilege
+  row, and British Columbia Teleplan generation for All Providers was refused to everyone.
+  A full administrator (`_admin` write) holding the configured super-root role is
+  unrestricted again; site administrators use another role. See
+  [delegated administration](delegated-administration-boundaries.md).
+- **Delegated administrators can add a role to a login that already holds a higher one.**
+  On the provider role page, Add was refused when the row's existing role was above what the
+  delegate may manage, although Add does not change that role. Update and Delete still check it.
+- **A role change and its audit entry are saved together.** Adding, changing or deleting a
+  provider role writes its audit entry in the same transaction; if the entry cannot be
+  written, the change is not saved.
+- **The administration menus offer Appointment Types and Group Preference only to users who
+  may open them**: `_admin.schedule` or `_admin` write, and `_admin` write.
+
+Reports and dashboards:
+
+- **Query by Example shows rows that name no patient.** The candidate dropped every row whose
+  patient column was empty, zero or not a number, for every user and without notice, so
+  appointments booked for no patient and unmatched outer-join rows disappeared even for an
+  administrator. Such rows are shown unless the user has patient lockouts. Rows about patients
+  the user may not open are still withheld, and the page now says how many. A refusal for a
+  site- or team-scoped account or an account without `_demographic` read now says why,
+  instead of blaming the reporting account's database grants, and is audited as denied.
+- **Reports and dashboards keep patients who have no MRP for site- and team-scoped users.** A
+  patient without a most responsible provider was left out of every scoped user's report and
+  dashboard cohorts. Such a patient is kept again; a patient whose MRP is outside the user's
+  scope is still left out. The Day Sheet lists every patient booked with a provider the user
+  may see, whoever the patient's MRP is.
+- **Dashboard drilldowns keep rows that name no patient**, such as an appointment booked for
+  no patient, for users without patient restrictions.
+- **A dashboard drilldown or export stopped by a report limit names the limit** and the
+  `carlos.properties` setting that raises it, as the configured reports do, instead of a bare
+  error page.
+
+British Columbia billing:
+
+- **The Teleplan submission page offers only what the user may do.** It listed every billing
+  provider and All Providers, and offered Send and the MSP and HTML downloads for every
+  batch, although anything outside the user's billing scope is refused. It now lists only the
+  practitioners the user may generate for, offers All Providers only to a clinic-wide billing
+  administrator, and shows Send and the downloads only for batches the user may read or send.
+  Send itself refuses a batch with claims outside the user's scope.
+
+Laboratory results:
+
+- **Excelleris Ontario results keep filing through the clinic's PATHL7 mappings.** Until
+  ExcellerisON had a lab type of its own, the measurement-mapping page saved every lab's codes
+  as PATHL7. The candidate ignored those rows for Ontario reports, so local Excelleris codes
+  mapped before the upgrade stopped reaching flowsheets. A local (non-LOINC) code now falls
+  back to the clinic's own PATHL7 mapping when that mapping names one LOINC code.
+- **A stored lab report that cannot be read shows a message** in the lab display and the inbox
+  preview instead of an error page.
+
+Documents and scratch pad:
+
+- **Links saved before this release open again.** Add Link used to store a link as a small
+  script, which the document viewer no longer runs. A saved link now opens the address the
+  browser opened: the `http://` that the old Add Link put in front of every `https://`
+  address is removed, and spaces and similar characters are encoded. A saved link whose
+  address is still not a valid web address shows that address as text instead of a blank page.
+- **A scratch pad over 64 KB saves again.** The candidate refused more than 65,535 bytes, the
+  size of the column before migration `V1.0.59.27` made it `MEDIUMTEXT`. What limits a save now
+  is the packaged web application firewall, which refuses a form post over 16,777,216 bytes. The
+  text is encoded in that post: letters, digits and spaces count once, most punctuation three
+  times, a line break or an accented letter six times, and Chinese or Japanese characters nine
+  times. A scratch pad too large to save is not sent: the page says so and keeps the text.
+  Before, the firewall's refusal was reported as a failed save, and autosave sent the text
+  again every 30 seconds.
+
+Packaging:
+
+- **nginx starts after upgrading an installation whose rate limits were edited.** The new
+  front-door site uses variables and connection zones that the candidate declared in
+  `carlos-emr-limits.conf`. That file is a conffile, so an installation that had edited it kept
+  its own copy on upgrade, `nginx -t` failed and nginx did not start after the next reboot. The
+  declarations now live in a new file, `conf.d/carlos-emr-site-http.conf`, that is always
+  installed with the site.
+- **nginx also starts after upgrading from a release before 2026.08.0-beta10 with an edited
+  limits file.** A `carlos-emr-limits.conf` kept from 2026.08.0-beta9 or earlier does not declare
+  `carlos_wsrest`, `carlos_wsrevoke`, `carlos_wssoap` or `carlos_wssoap_conn`, and older alphas
+  lack more, so `nginx -t` failed in the same way. Configure now declares each zone the site
+  uses that no loaded file declares, with this release's default, in
+  `conf.d/carlos-emr-limits-missing.conf`, which it rewrites at every configure and names in its
+  output. Zones the operator declares are left out, including one in a file the scan does not
+  read, once `nginx -t` reports it declared twice. A deleted limits file is not replaced, since
+  it also declares the upstream; configure prints the command that restores it.
+
 ## Upgrade notes
 
 ### Startup configuration and mandatory modern chart
@@ -798,6 +1274,62 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   when rendering is unavailable. Check that service in standalone deployments.
   Restored upstream Chart.js defaults also show gridlines on Dashboard, Growth
   Chart and Health Tracker charts.
+- The stock `HL7_LAB_MEASUREMENT_FILTER` files a listed word or a date only when it is the
+  whole lab result ([#6121](https://github.com/carlos-emr/carlos/issues/6121)): `No organisms seen`,
+  `N/A` and the blood group `A positive` are no longer filed as `No`, `N` and `A`, and
+  `Negative 2026-10-09` or `Collected 2026-10-09` no longer as the date. A result that starts
+  with a date in 19xx or 20xx and goes on (`2026-10-09 repeat`, `12/05/2026 see note`) is not
+  filed either, nor a date written with spaces or a month name that the stock date forms do not
+  take (`10 12 2026`, `09-Oct-2026`), which was filed as its first part.
+  - Other numbers (`6.5 2026-10-09` is still filed as `6.5`), and a whole date written with `-`,
+    `/` or `.`, are filed as before. The exception is a few date-shaped runs with more after them,
+    such as `1500 12 10^9/L`: it was filed as `1500 12 10` and is now filed as `1500`. When the
+    count itself reads as a year in 19xx or 20xx (`2000 12 10^9/L`, `1950 3 4 cells`), the result
+    is not filed at all (it was filed as `2000 12 10`, also wrong).
+  - A listed word with anything after it is not filed, punctuation included: `Negative.`, `neg.`
+    and `Trace.` were filed as the word and now are not, and `lrg++++` (filed as `lrg+++`) is not
+    filed. If your lab ends result words with a period, these results no longer reach flowsheets.
+  - Other date forms are filed as their leading run, as before, which can be a fragment: a
+    two-digit year (`10/09/26 repeat` as `10/09/26`, `09-Oct-26` as `09-`), `2026-Oct-09` (as
+    `2026-`), and `9 Sept. 2026` or `9 mai 2026` (as `9`).
+  - The package rewrites the exact previous stock line in `/etc/carlos-emr/carlos.properties`
+    once. It leaves an edited line alone, and warns when that line contains the `^\\b(` word
+    alternative of the earlier stock filter. The warning only asks you to inspect the setting: whether
+    your whole expression still matches a word at the start of a longer result depends on how it ends
+    (`^\\b(no)\\b$` does not, `^\\b(no)\\b` does).
+  - This rewrite and the one-time Help link rewrite (`resource_base_url`) change `carlos.properties`
+    in place, under its lock: a symlink to a managed file stays a symlink, and the file keeps its
+    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (1.3.5 through 1.3.9) does not: each
+    setting it writes replaces the file with a new one that keeps only its owner, group and mode, as in
+    earlier releases. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
+    configure runs after these rewrites (`db-users` whenever MariaDB answers) and
+    `carlos-emr-provision.service` runs at boot to finish an incomplete install, so a regular file
+    loses its named ACL entries and extended attributes there, and other hard links to it keep the old
+    settings. The package does not put a symlink back: after a configure that reaches `init-config` or
+    `db-users`, the boot-time provisioner, or another `carlos-ctl` command that changes a setting,
+    `carlos.properties` is a regular file holding the live settings, and later edits of the managed file
+    do not reach CARLOS: compare the two and restore the link by hand. A `carlos-ctl` that rewrites the
+    file in place under its lock (so the link, inode, ACLs and attributes stay, and a setting committed
+    meanwhile is read, not erased) is the planned fix; the package's `Depends` floor will be raised to it.
+    A dangling link is left
+    alone, not replaced by the stock file, and the configure stops until the target is back. If an upgrade is interrupted mid-rewrite, a private
+    record `/etc/carlos-emr/carlos.properties.lab-filter-recovery` is left beside the file and
+    CARLOS does not start until the next `dpkg --configure -a` (or, when an OSCAR 19 import held the
+    provisioning lock and the package shows as configured, `sudo dpkg-reconfigure carlos-emr` once the import has
+    finished) restores the file and removes it. `systemctl status carlos-emr` shows the start as skipped, and
+    `journalctl -u carlos-emr` says why and what to run. `carlos-emr-provision.service` is skipped the same way, so
+    the boot provisioner does not touch the file or the record either. `carlos-ctl start` and `restart`
+    (carlos-ctl 1.3.5) consult only the OSCAR 19 guard before they call systemd, so they can report success while
+    the start is skipped: after an interrupted upgrade, check `systemctl status carlos-emr` or
+    `journalctl -u carlos-emr` rather than relying on their exit status. While the recovery is deferred, no
+    other setting in the file is changed by that configure.
+    If that command refuses (you edited or restored `carlos.properties` meanwhile), check the
+    file, remove the record (it is a copy of the whole configuration, secrets included) and run
+    `sudo dpkg --configure -a` again.
+  - A blank value (`HL7_LAB_MEASUREMENT_FILTER=`) now files every result whole; it used to file
+    blank values. Commenting the line out in `/etc/carlos-emr/carlos.properties` brings back the
+    shipped filter.
+  - Measurements filed earlier keep their values.
 - Graphs use a third render browser of their own, so the packaged render-browser
   unit's memory ceiling rises by one browser's peak, 300 MiB (`MemoryHigh=1324M`,
   `MemoryMax=1836M`). Raise any local override of those limits to match.
@@ -806,6 +1338,11 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   Table paging/sorting is client-side, so old displaytag `d-…-p/s/o` bookmarks
   no longer select a page or ordering. Migrate local JSPs, plugins and reports
   before deployment; restoring removed jars alone is not a supported migration.
+- The shipped Ontario bonus indicators (childhood immunization, breast, cervical
+  and colorectal cancer screening) are corrected: diagnosis exclusions now apply
+  and the childhood drill-down shows the code of the latest bill. A clinic that
+  imported one of them earlier keeps the old copy: import the corrected
+  template, deactivate the old indicator, and add the new one to the dashboard.
 
 The [Java API migration guide](upgrade-2026.08-java-api.md) lists the original
 29 changed types plus subsequent removals, replacements and behavior contracts.
@@ -843,6 +1380,51 @@ The last four items include production corrections delivered in `8e70d7a8`
 (#5701), despite that commit's `test(release)` title. The
 [verification guide](testing/release-2026.08-verification.md) separates implemented
 regressions from installed, vendor and client qualification still required.
+
+### Privileges, reports and documents to review
+
+- Privilege rows are evaluated per security object in a fixed order. Before upgrading, look
+  for rows whose meaning changed:
+  `SELECT * FROM secObjPrivilege WHERE priority < 0 OR (roleUserGroup = '_all' AND objectName NOT LIKE '%$%') OR privilege REGEXP '[rwud]{2}';`
+  - A privilege saved as several letters (`ru`, `rw`, `ruw`, `rd`; the provider privilege
+    screen saves ticked boxes this way) grants each right its letters name. Earlier releases
+    read `ru`, `uw` and `ruw` as their first letter alone and granted nothing for other
+    combinations such as `rw` or `rd`.
+  - An `_all` row of `|or|` limits every user to read on its object, and an `_all` row of `o`
+    denies everyone. Merged charts use such rows on `_eChart$N`.
+  - A negative priority counts as priority 0.
+- Pages that depended on a role now require that exact role name, in any letter case: the
+  Ontario Billing Report Centre's switch to the new report page (`admin` or `doctor`), Program
+  Management listing every program and the waiting list's Create List link (`admin`), and the
+  `er_clerk` and `Vaccine Provider` start pages. Earlier releases accepted any role containing
+  the name, so `doctor2`, `locum doctor`, `admin2` and `er_clerk2` no longer qualify.
+- A privilege check made for patient `0`, `-1`, `null` or a number with leading zeros is
+  refused. Earlier releases treated it as a check with no patient, so a local page or link that
+  passes such a value instead of leaving the patient out is now refused.
+- Query by Example requires `_admin` or `_admin.reporting` read; `_report` no longer opens it.
+  See [Query by Example](query-by-example-least-privilege.md). Generating the Age-Sex report
+  requires `_report` or `_admin.reporting` write. Opening the new-flowsheet editor requires
+  `_admin` or `_admin.flowsheet` write. Appointment Types requires `_admin.schedule` or `_admin`
+  write, and Group Preference `_admin` write.
+- Changing your own password or PIN ends your other sessions and deletes your SOAP tokens and
+  OAuth grants: API clients authorized with that account must be authorized again. REST calls
+  are refused with HTTP 401 while every login of the authorizing provider is expired or awaiting
+  a forced password reset. See [account access revocation](account-access-revocation.md).
+- Configured form reports accept only `demographic` and the tables of registered encounter
+  forms. A schema-qualified or other table name in a report configuration is refused.
+- Dashboards query through the read-only `carlos_report` account, and fail when it is not
+  configured. A dashboard query stops at `configured_report.timeout_seconds` (30 seconds) and
+  `configured_report.max_rows` (10,000 rows); see [report limits](#report-limits-are-settings).
+- The disease registry offers its Excel download only when the list fits
+  `configured_report.max_csv_mb` (5 MB by default; narrow the criteria or raise the setting),
+  and the download expires 30 minutes after the list was shown (HTTP 410).
+- Rourke 2009 exports made before the upgrade can no longer be downloaded (HTTP 409); make
+  them again.
+- Stored HTML documents open in a sandboxed viewer that runs no script. SVG, XML, XSL, MHTML,
+  email (`message/rfc822`) and JavaScript documents download as files instead of opening.
+- An ExcellerisON upload must be an `HL7Messages` file of one or more non-empty `Message`
+  elements, each an ORU^R01 report with one patient and at least one order. Otherwise the whole
+  upload is refused, and the reply names the message that could not be imported.
 
 ## REST and SOAP hardening (candidate)
 

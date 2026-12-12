@@ -140,6 +140,28 @@ runs with `sql_log_bin = 0`, so grants never ride the binary log into a point-in
 - The page tells the user which case applies. When the account is not configured, the warning
   appears as soon as the page opens.
 
+### Patient restrictions (issue #6628)
+
+The reporting account's grants decide which tables a query may read. The signed-in user's own
+patient access is applied on top of them by `RptByExampleData` with `ReportCohortAccessResolver`:
+
+- An account without `_demographic` read, or one that site or team privacy limits to some patients,
+  may not use Query by Example: a free-form query cannot be kept inside those limits. The query is
+  not run, the page says why, and the run is audited as `denied`.
+- An account locked out of some patients' records (a `_demographic$N` or `_eChart$N` lockout) may
+  run only a plain query of the `demographic` table that shows its `demographic_no` column under
+  that name (no joins, grouping or `LIMIT`). Anything else is refused the same way. Rows about the
+  locked patients are left out, and every result for such an account carries the same notice
+  that it may be incomplete, whether or not a row was left out, with no count: a count would tell
+  the user whether a locked patient matched the `WHERE` clause.
+- For any other account, when the result shows a patient number column (`demographic_no`,
+  `demographicno`, `demo_no`, `patient_no` or `patient_id`, read from a table), rows about patients
+  the account may not open, such as a chart merged into another, are left out and the page says
+  how many. A row whose patient column is NULL, blank, 0, negative or not a number names no
+  patient (an appointment booked for no patient, an unmatched outer join) and is shown.
+
+The `rowCount` the audit row records is the number of rows shown.
+
 ### The audit row
 
 Every submitted run leaves exactly one row in the `log` audit table, whatever its outcome. Opening
@@ -340,8 +362,10 @@ keeps working without operator action. What users notice:
 
 ## Known limits
 
-- The boundary withholds secrets and protects integrity. It does not narrow which patient data an
-  authorized Query by Example user can read.
+- The boundary withholds secrets and protects integrity. Patient access is applied on top of it
+  (see [Patient restrictions](#patient-restrictions-issue-6628)), but for an account without
+  patient lockouts that filter only sees a query that shows a patient number column: a query that
+  shows none returns every row the reporting account can read.
 - A new column added to a reportable table is granted at the next sync. The build heuristic
   catches credential-like names; a secret under an innocuous name needs a reviewer.
 - A table created at run time rather than by a Flyway migration is never granted.

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 45.0,
-    "instructions": 70.54794520547945,
+    "lines": 96.72131147540983,
+    "instructions": 96.3963963963964,
     "branches": 100.0,
-    "sourceBlob": "21102fe77eb8fb6d38d721a8d7083e70f0d30b7d"
+    "sourceBlob": "672aba163cfd34a4905ade095bf120a25b5bde86"
   },
-  "evidenceSha256": "4af3515372e1f6db7aeae9c428326087af12b13867d827d5d311c0faa741ecbc"
+  "evidenceSha256": "ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231"
 }

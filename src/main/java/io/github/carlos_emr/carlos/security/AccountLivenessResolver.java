@@ -70,8 +70,9 @@ public class AccountLivenessResolver {
 
     /**
      * Reports whether the login row identified by {@code securityNo} exists, is not expired
-     * ({@code b_ExpireSet == 1} with a missing or past date), and references an existing provider
-     * whose status is not {@code "0"}. Results are cached for 30 seconds.
+     * ({@code b_ExpireSet == 1} with a missing or past date), has no mandatory forced password reset
+     * pending (see {@link #isSecurityLive}), and references an existing provider whose status is not
+     * {@code "0"}. Results are cached for 30 seconds.
      *
      * @param securityNo Integer the {@code security_no} primary key
      * @return boolean {@code true} if the login is live; {@code false} if missing, expired, or inactive
@@ -85,7 +86,8 @@ public class AccountLivenessResolver {
 
     /**
      * Reports whether the provider identified by {@code providerNo} exists with status other than
-     * {@code "0"} and has at least one live login row. Results are cached for 30 seconds.
+     * {@code "0"} and has at least one live login row (unexpired, with no mandatory forced password
+     * reset pending). Results are cached for 30 seconds.
      *
      * @param providerNo String the provider number
      * @return boolean {@code true} if the provider is active and has at least one live login

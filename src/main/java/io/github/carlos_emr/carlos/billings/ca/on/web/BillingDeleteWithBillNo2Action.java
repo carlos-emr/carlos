@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,7 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import java.util.List;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 
 /**
@@ -44,6 +44,14 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
  * the delete logic is also called directly by {@link BillingOnSave2Action}.
  *
  * <p>Migrated from {@code billing/CA/ON/billingDeleteWithBillNo.jsp}.
+ *
+ * <p>With new Ontario billing ({@code isNewONbilling=true}, the default) the claim replaced
+ * is only ever the one the form names in {@code billNo_old}, a {@code billing_on_cheader1}
+ * id. It is deleted through {@link BillingCorrectionRecordService#unbillClaim(int, String)},
+ * which reads the stored status under a row lock and refuses a billed or settled claim.
+ * The legacy {@code billing} table is searched by appointment number only in legacy mode,
+ * where the bill found is also the one deleted: its ids are not claim ids, and appointment
+ * {@code 0} (a bill made without an appointment) matches every such bill.</p>
  *
  * @since 2026-04-08
  */
@@ -106,56 +114,78 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
         String billNo = (billNoParam != null && !billNoParam.isEmpty() && !"null".equals(billNoParam)) ? billNoParam : "";
         String billCode = (billStatusParam != null) ? billStatusParam : " ";
 
-        if (billNo.isEmpty() && apptNoStr != null && !apptNoStr.isEmpty()) {
+        CarlosProperties props = CarlosProperties.getInstance();
+        boolean newOnBilling = props.getProperty("isNewONbilling", "").equals("true");
+
+        // Only legacy mode finds the bill to replace by appointment, in the legacy table it then
+        // deletes from. New billing names the claim it replaces; a legacy id is not a claim id.
+        if (billNo.isEmpty() && !newOnBilling && apptNoStr != null && !apptNoStr.isEmpty()) {
+            int apptNo;
             try {
-                for (Billing b : billingDao.findByAppointmentNo(Integer.parseInt(apptNoStr))) {
-                    billCode = b.getStatus();
-                    billNo = b.getId().toString();
-                }
+                apptNo = Integer.parseInt(apptNoStr);
             } catch (NumberFormatException e) {
                 MiscUtils.getLogger().error("Invalid appointment_no: {}", LogSafe.sanitize(apptNoStr), e);
                 return ERROR;
             }
+            // Appointment 0 is a bill made without an appointment: it identifies no earlier bill.
+            if (apptNo > 0) {
+                for (Billing b : billingDao.findByAppointmentNo(apptNo)) {
+                    billCode = b.getStatus();
+                    billNo = b.getId().toString();
+                }
+            }
         }
 
         // No bill identified, so there is nothing to replace. A new bill's form posts billStatus_old as an
-        // empty string, which the status check below would refuse, and BillingOnSave2Action treats anything
+        // empty string, which the legacy status check below would refuse, and BillingOnSave2Action treats anything
         // but success as a failed replacement and rolls the new bill back.
         if (billNo.isEmpty() || "null".equals(billNo)) {
             return SUCCESS;
         }
 
+        if (newOnBilling) {
+            int headerId;
+            try {
+                headerId = Integer.parseInt(billNo);
+            } catch (NumberFormatException _) {
+                // Not the exception: its message repeats the raw parameter.
+                MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo));
+                return ERROR;
+            }
+            // The stored status decides, read under a row lock: the posted billStatus_old is
+            // only what the form was opened with, so it is not consulted here. A billed or
+            // settled claim was sent to the Ministry, so replacing it would send the service a
+            // second time; a claim already deleted (unbilled since the form was opened) leaves
+            // nothing to replace.
+            switch (correctionPrep.unbillClaim(headerId, curUserNo)) {
+                case DELETED:
+                case ALREADY_DELETED:
+                    return SUCCESS;
+                case REFUSED_BILLED_OR_SETTLED:
+                    return "cannotDelete";
+                default:
+                    return ERROR;
+            }
+        }
+
+        // Legacy mode keeps OSCAR's check of the posted (or appointment-found) status, then
+        // checks the stored one before writing.
         if (billCode == null || billCode.isEmpty() || billCode.startsWith("B")) {
             return "cannotDelete";
         }
-
-        CarlosProperties props = CarlosProperties.getInstance();
-        if (props.getProperty("isNewONbilling", "").equals("true")) {
-            List billStatus = correctionPrep.getBillingNoStatusByBillNo(billNo);
-            if (billStatus == null || billStatus.size() % 2 != 0) return ERROR;
-            if (billStatus != null && ((billStatus.size() == 0) || (billStatus.size() > 1 && ((String) billStatus.get(billStatus.size() - 1)).startsWith("B")))) {
-                return "cannotDelete";
-            } else if (billStatus != null) {
-                for (int idx = 0; idx < billStatus.size(); idx += 2) {
-                    // idx = billing header ID, idx+1 = status; bounds check prevents IOOBE on odd-sized list
-                    if (idx + 1 < billStatus.size() && !((String) billStatus.get(idx + 1)).equals("D")) {
-                        if (!correctionPrep.deleteBilling((String) billStatus.get(idx), "D", curUserNo)) return ERROR;
-                    }
-                }
-            }
-        } else {
-            try {
-                Billing b = billingDao.find(Integer.parseInt(billNo));
-                if (b != null) {
-                    b.setStatus("D");
-                    billingDao.merge(b);
-                } else {
-                    return ERROR;
-                }
-            } catch (NumberFormatException e) {
-                MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo), e);
+        try {
+            Billing b = billingDao.find(Integer.parseInt(billNo));
+            if (b == null) {
                 return ERROR;
             }
+            if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
+                return "cannotDelete";
+            }
+            b.setStatus("D");
+            billingDao.merge(b);
+        } catch (NumberFormatException e) {
+            MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo), e);
+            return ERROR;
         }
 
         return SUCCESS;

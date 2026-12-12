@@ -200,6 +200,10 @@ sd_invoke() {
     deb-systemd-invoke "$@"
 }
 
+nginx_uses_installed_modsecurity() {
+    /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
+}
+
 # CARLOS_BIND_IP as Settings reads it: the last value, without surrounding
 # space or brackets; the wildcard when unset.
 configured_bind_ip() {
@@ -401,7 +405,10 @@ front_door_listening() {
 }
 
 # Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
-# preinst before dpkg unpacked the new conffiles against the live limits file.
+# preinst before dpkg unpacked the new conffiles against the live http-level
+# files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
+# before 2026.08 did not ship, then carlos-emr-limits-missing.conf, which
+# reconcile_nginx_missing_zones() writes).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->
 # $carlos_rate_limit_key) and silently keeps serving the old configuration.
@@ -409,6 +416,8 @@ front_door_listening() {
 # Always removes the preinst state file so stale markers never linger.
 nginx_limit_zones_changed() {
     limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
+    missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     if [ ! -r "${state_file}" ]; then
         return 1
@@ -418,9 +427,156 @@ nginx_limit_zones_changed() {
     if [ ! -r "${limits_conf}" ]; then
         return 1
     fi
-    new_zones="$(sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
-        "${limits_conf}" 2>/dev/null || true)"
+    new_zones="$(
+        sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+            "${limits_conf}" 2>/dev/null || true
+        if [ -r "${site_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${site_http_conf}" 2>/dev/null || true
+        fi
+        if [ -r "${missing_zones_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${missing_zones_conf}" 2>/dev/null || true
+        fi
+    )"
     [ "${old_zones}" != "${new_zones}" ]
+}
+
+# Print the directives of one nginx file, one per line: comments dropped, then
+# the lines joined and split again at ";", "{" and "}", so that a directive
+# written over several lines is still read whole.
+nginx_directives() {
+    # Each of ";", "{" and "}" becomes a newline (tr maps characters, as meant).
+    # shellcheck disable=SC2020
+    sed -e 's/#.*//' "$1" 2>/dev/null | tr '\n' ' ' | tr ';{}' '\n\n\n'
+}
+
+# Print the declaration of zone $2 in nginx file $1 on one line, ending in
+# ";", or nothing when the file does not declare that zone.
+nginx_zone_declaration() {
+    nginx_directives "$1" \
+        | grep -E "^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=$2:" \
+        | head -n 1 \
+        | sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//' -e 's/$/;/'
+}
+
+# nginx refuses the whole configuration when the site uses a limit_req or
+# limit_conn zone that no loaded file declares ("zero size shared memory
+# zone"). The site's zones are declared in carlos-emr-limits.conf, a conffile:
+# an operator who tuned a rate there keeps their copy on upgrade (unattended
+# upgrades keep it without asking), and a copy from a release that predates a
+# zone does not declare it. Copies kept from 2026.08.0-beta9 or earlier lack
+# carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+# older alphas lack more. The upgrade could then not reload the front door,
+# and nginx would not start again at the next reboot.
+#
+# Each zone the site uses that no loaded http-level file declares is declared
+# here, with this release's default from the packaged copy of the limits file,
+# in carlos-emr-limits-missing.conf, which the package owns and rewrites at
+# every configure. The operator's own declarations always win, as nginx
+# refuses a zone declared twice. A zone declared in nginx.conf, conf.d or an
+# enabled site is never declared here, and once the operator copies a line
+# into their limits file the zone leaves this file at the next configure. A
+# declaration in a file this scan does not read (one the operator includes
+# from elsewhere) collides with this file instead; nginx -t names the zone,
+# and it is dropped from here before the test runs again.
+#
+# Nothing is generated while the limits file itself is gone: it also declares
+# the upstream the site proxies to, so only restoring it helps, and a file
+# written here would collide with the restored copy. Always returns 0.
+reconcile_nginx_missing_zones() {
+    nmz_dir="${CARLOS_NGINX_DIR:-/etc/nginx}"
+    nmz_site="${nmz_dir}/sites-available/carlos-emr"
+    nmz_limits="${CARLOS_NGINX_LIMITS_CONF:-${nmz_dir}/conf.d/carlos-emr-limits.conf}"
+    nmz_missing="${CARLOS_NGINX_LIMITS_MISSING_CONF:-${nmz_dir}/conf.d/carlos-emr-limits-missing.conf}"
+    nmz_defaults="${CARLOS_NGINX_LIMITS_DEFAULTS:-/usr/share/carlos-emr/skel/carlos-emr-limits.conf}"
+    if [ ! -r "${nmz_site}" ] || [ ! -r "${nmz_defaults}" ]; then
+        return 0
+    fi
+    if [ ! -e "${nmz_limits}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        echo "carlos-emr: ${nmz_limits} is missing; it declares the upstream and the rate-limit zones the front door uses. If the nginx test fails, restore the packaged copy: sudo cp ${nmz_defaults} ${nmz_limits}" >&2
+        return 0
+    fi
+    # The zones the site uses ("limit_req ... zone=NAME", "limit_conn NAME"),
+    # and those that the files nginx loads at http level declare. The
+    # generated file itself is never counted.
+    nmz_used="$(nginx_directives "${nmz_site}" | sed -n -E \
+        -e 's/^[[:space:]]*limit_req[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\2/p' \
+        -e 's/^[[:space:]]*limit_conn[[:space:]]+([A-Za-z0-9_]+).*/\1/p' | sort -u)" || nmz_used=""
+    nmz_declared="$(
+        for nmz_file in "${nmz_dir}/nginx.conf" "${nmz_dir}"/conf.d/*.conf "${nmz_dir}"/sites-enabled/*; do
+            if [ -f "${nmz_file}" ] && [ "${nmz_file}" != "${nmz_missing}" ]; then
+                nginx_directives "${nmz_file}"
+            fi
+        done | sed -n -E 's/^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\3/p' \
+             | sort -u
+    )" || nmz_declared=""
+    nmz_declared=" $(printf '%s\n' "${nmz_declared}" | tr '\n' ' ')"
+    nmz_names=""
+    for nmz_zone in ${nmz_used}; do
+        case "${nmz_declared}" in
+            *" ${nmz_zone} "*) continue ;;
+        esac
+        # A zone this release does not declare by default is left for nginx -t
+        # to report; nothing here can choose its size or rate.
+        nmz_line="$(nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}")" || nmz_line=""
+        [ -n "${nmz_line}" ] || continue
+        nmz_names="${nmz_names:+${nmz_names} }${nmz_zone}"
+    done
+    nmz_rounds=0
+    while [ -n "${nmz_names}" ]; do
+        # Written beside the target and renamed into place, so a concurrent
+        # nginx reload never reads half a file (the temporary name does not
+        # end in .conf).
+        nmz_tmp="$(mktemp "${nmz_missing}.XXXXXX" 2>/dev/null)" || nmz_tmp=""
+        if [ -z "${nmz_tmp}" ] || ! {
+            printf '%s\n' \
+                "# Generated by the carlos-emr package at every configure; edits here are lost." \
+                "# The CARLOS front door uses these zones and ${nmz_limits}" \
+                "# does not declare them (a copy kept from an earlier release), so they are" \
+                "# declared here with this release's defaults. To tune one, copy its line" \
+                "# into that file, delete this file (nginx refuses a zone declared twice)," \
+                "# then run: sudo nginx -t && sudo systemctl reload nginx" \
+                ""
+            for nmz_zone in ${nmz_names}; do
+                nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}"
+            done
+        } > "${nmz_tmp}" || ! chmod 0644 "${nmz_tmp}" || ! mv -f "${nmz_tmp}" "${nmz_missing}"; then
+            [ -z "${nmz_tmp}" ] || rm -f "${nmz_tmp}" 2>/dev/null || true
+            echo "carlos-emr: WARNING: could not write ${nmz_missing}; nginx needs the zone(s) ${nmz_names}, which ${nmz_limits} does not declare." >&2
+            return 0
+        fi
+        # nginx decides what this file may declare. A collision with a
+        # declaration elsewhere names the zone ("is already bound", "is
+        # already declared for a different use", "conflicts with already
+        # declared size"); nginx stops at the first error, so one zone is
+        # dropped per round. Any other failure is the caller's nginx -t to report.
+        command -v nginx >/dev/null 2>&1 || break
+        nmz_rounds=$((nmz_rounds + 1))
+        [ "${nmz_rounds}" -le 16 ] || break
+        nmz_test="$(nginx -t -c "${nmz_dir}/nginx.conf" 2>&1)" && break
+        nmz_dup=""
+        for nmz_zone in ${nmz_names}; do
+            case "${nmz_test}" in
+                *"zone \"${nmz_zone}\" is already "* | *"zone \"${nmz_zone}\" conflicts with already declared size"*)
+                    nmz_dup="${nmz_zone}"
+                    break ;;
+            esac
+        done
+        [ -n "${nmz_dup}" ] || break
+        nmz_left=""
+        for nmz_zone in ${nmz_names}; do
+            [ "${nmz_zone}" = "${nmz_dup}" ] || nmz_left="${nmz_left:+${nmz_left} }${nmz_zone}"
+        done
+        nmz_names="${nmz_left}"
+    done
+    if [ -z "${nmz_names}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        return 0
+    fi
+    echo "carlos-emr: ${nmz_limits} does not declare the nginx zone(s) ${nmz_names} that the front door uses; ${nmz_missing} declares them with this release's defaults (see README.Debian)." >&2
+    return 0
 }
 
 # Clear carlos-emr.service's start rate-limit counter before a package-driven
@@ -495,6 +651,16 @@ o19_import_in_progress() {
 # after an upgrade.
 install_once() {
     src="$1"; dest="$2"; mode="$3"; owner="$4"
+    if [ -L "${dest}" ] && [ ! -e "${dest}" ]; then
+        # A managed link whose target is not there right now (an unmounted or not yet restored
+        # volume, a target removed by mistake) is the operator's file, not a missing one:
+        # `install` would replace the link with the stock skeleton, and the migrations after this
+        # would then treat the skeleton as the operator's configuration. Leave it. The steps that
+        # need the file refuse a dangling link, say so and stay retryable (`dpkg --configure -a`
+        # once the target is back).
+        echo "carlos-emr: WARNING: ${dest} is a link to a target that is not there; left as it is, the stock file was NOT installed over it. Restore the target, then run sudo dpkg --configure -a" >&2
+        return 0
+    fi
     if [ ! -e "${dest}" ]; then
         install -m "${mode}" -o "${owner%:*}" -g "${owner#*:}" "${src}" "${dest}"
     else
@@ -917,6 +1083,217 @@ if stat.S_ISDIR(target_stat.st_mode):
         fi
 
         # --- configuration files --------------------------------------------
+        # Rewrites ONE stock line of ${PROPERTIES} in place, under the configuration lock, so a
+        # managed symlink and the file's inode, owner, mode and ACLs survive. $5 names the property
+        # key (default HL7_LAB_MEASUREMENT_FILTER); the help-link migration uses it too, so no
+        # migration replaces the file by temp-and-rename.
+        migrate_lab_filter() {
+            python3 - "$1" "$2" "$3" "$4" "${5:-HL7_LAB_MEASUREMENT_FILTER}" <<'PY'
+import errno
+import fcntl
+import json
+import os
+import re
+import stat
+import sys
+
+path, old, new, marker = map(os.fsencode, sys.argv[1:5])
+configuration_key = sys.argv[5]
+recovery = path + b".lab-filter-recovery"
+staged = recovery + b".tmp"
+directory = os.path.dirname(path) or b"."
+# Separate the raw key before decoding it. Escaped characters are part of the key,
+# even when their unescaped forms can delimit a key and value.
+property_key = re.compile(rb"^((?:\\.|[^\\ \t\f=:])*)(?:[ \t\f=:]|$)")
+key_escape = re.compile(r"\\u([0-9a-fA-F]{4})|\\(.)")
+
+def decode_key_escape(match):
+    if match[1] is not None:
+        return chr(int(match[1], 16))
+    return {"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(match[2], match[2])
+
+def is_filter_definition(logical):
+    key = property_key.match(logical)
+    return key is not None and key_escape.sub(
+        decode_key_escape, key[1].decode("latin-1")
+    ) == configuration_key
+
+def filter_definitions(content):
+    start = None
+    parts = []
+    for physical in re.finditer(rb"[^\r\n]*(?:\r\n|\r|\n|$)", content):
+        if not physical[0]:
+            break
+        line = physical[0].rstrip(b"\r\n").lstrip(b" \t\f")
+        if start is None:
+            if not line or line.startswith((b"#", b"!")):
+                continue
+            start = physical.start()
+        if (len(line) - len(line.rstrip(b"\\"))) % 2:
+            parts.append(line[:-1])
+            continue
+        logical = b"".join([*parts, line])
+        if is_filter_definition(logical):
+            yield start, physical.end(), logical
+        start = None
+        parts.clear()
+    if start is not None:
+        logical = b"".join(parts)
+        if is_filter_definition(logical):
+            yield start, len(content), logical
+
+def open_configuration():
+    try:
+        return os.open(path, os.O_RDWR | os.O_NONBLOCK), "r+b"
+    except OSError as error:
+        if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise
+        return os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb"
+
+def write_configuration(configuration, content):
+    configuration.seek(0)
+    configuration.write(content)
+    configuration.flush()
+    configuration.truncate(len(content))
+    os.fsync(configuration.fileno())
+
+def sync_directory():
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+def save_recovery(opened, original, updated):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(staged, flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as backup:
+            json.dump([opened.st_dev, opened.st_ino, original.hex(), updated.hex()], backup)
+            backup.flush()
+            os.fsync(backup.fileno())
+        os.replace(staged, recovery)
+        sync_directory()
+    finally:
+        if os.path.exists(staged):
+            os.unlink(staged)
+
+def clear_recovery():
+    os.unlink(recovery)
+    sync_directory()
+
+def recover_configuration(configuration, opened, writable, content):
+    try:
+        fd = os.open(recovery, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return content
+    with os.fdopen(fd, "r", encoding="ascii") as backup:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077):
+            raise OSError("the lab filter recovery file is not a private regular file")
+        try:
+            device, inode, before, after = json.load(backup)
+            original, updated = bytes.fromhex(before), bytes.fromhex(after)
+        except (TypeError, ValueError):
+            raise OSError("the lab filter recovery file is invalid") from None
+    if (device, inode) != (opened.st_dev, opened.st_ino) or not writable:
+        raise OSError("the lab filter recovery file describes another or read-only configuration")
+    # An interrupted rewrite or rollback can leave bytes from either version.
+    # Refuse to overwrite a separate change made while the process was down.
+    if (not min(len(original), len(updated)) <= len(content) <= max(len(original), len(updated))
+            or any((index >= len(original) or original[index] != byte)
+                   and (index >= len(updated) or updated[index] != byte)
+                   for index, byte in enumerate(content))):
+        raise OSError("the configuration was edited after an interrupted lab filter migration")
+    if content != original:
+        write_configuration(configuration, original)
+    clear_recovery()
+    return original
+
+def migrate():
+    try:
+        fd, mode = open_configuration()
+    except FileNotFoundError:
+        if any(os.path.lexists(name) for name in (path, recovery, staged)):
+            raise
+        return "unchanged"
+    with os.fdopen(fd, mode) as configuration:
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
+            raise OSError("the configuration target is not a regular file")
+        writable = mode == "r+b"
+        fcntl.lockf(configuration, fcntl.LOCK_EX if writable else fcntl.LOCK_SH)
+        if not os.path.samestat(opened, os.stat(path)):
+            raise OSError("the configuration target changed while waiting for its lock")
+        if os.path.lexists(staged):
+            os.unlink(staged)
+        original = recover_configuration(configuration, opened, writable, configuration.read())
+        if not marker:
+            return "unchanged"
+        definitions = list(filter_definitions(original))
+        if old != new and len(definitions) == 1:
+            start, end, _ = definitions[0]
+            if original[start:end] in (old, old + b"\n"):
+                if not writable:
+                    raise OSError("the configuration target is read-only")
+                updated = original[:start] + new + b"\n" + original[end:]
+                save_recovery(opened, original, updated)
+                try:
+                    write_configuration(configuration, updated)
+                    if not os.path.samestat(opened, os.stat(path)):
+                        raise OSError("the configuration target changed during the update")
+                except (OSError, KeyboardInterrupt):
+                    write_configuration(configuration, original)
+                    clear_recovery()
+                    raise
+                clear_recovery()
+                return "updated"
+        return "custom" if definitions and marker in definitions[-1][2] else "unchanged"
+
+try:
+    print(migrate())
+except OSError as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(1)
+PY
+        }
+
+        # Recover a stopped lab-filter write before this configure reads or
+        # rewrites the properties through another migration. Take the usual
+        # provisioning lock and let the helper lock the configuration inode.
+        # While a recovery is deferred the file may be torn: no migration below may write it (a
+        # sed -i would also replace its inode, which a later recovery and a managed symlink rely on).
+        PROPERTIES_RECOVERY_PENDING=0
+        if [ -e "${PROPERTIES}.lab-filter-recovery" ] || [ -L "${PROPERTIES}.lab-filter-recovery" ] \
+            || [ -e "${PROPERTIES}.lab-filter-recovery.tmp" ] || [ -L "${PROPERTIES}.lab-filter-recovery.tmp" ]; then
+            lab_recovery_rc=0
+            (
+                lab_recovery_lock_rc=0
+                acquire_provision_lock || lab_recovery_lock_rc=$?
+                [ "${lab_recovery_lock_rc}" = 0 ] || exit "${lab_recovery_lock_rc}"
+                migrate_lab_filter "${PROPERTIES}" "" "" "" >/dev/null || exit 1
+            ) || lab_recovery_rc=$?
+            if [ "${lab_recovery_rc}" = 2 ]; then
+                # An OSCAR 19 import holds provisioning (as the main path below, status 2): the
+                # application must not start during one anyway, and the record keeps it stopped
+                # afterwards. Defer, as the import gate does; this configure ends successfully, so
+                # the package counts as configured and the retry is dpkg-reconfigure, as for the
+                # lock message above. No other migration may write the file meanwhile.
+                PROPERTIES_RECOVERY_PENDING=1
+                echo "carlos-emr: WARNING: an OSCAR 19 import holds provisioning, so the pending update of ${PROPERTIES}" >&2
+                echo "carlos-emr: WARNING: was not recovered now, and no setting in it is changed by this configure." >&2
+                echo "carlos-emr: WARNING: CARLOS stays stopped until you run, once the import has finished:  sudo dpkg-reconfigure carlos-emr" >&2
+            elif [ "${lab_recovery_rc}" != 0 ]; then
+                echo "carlos-emr: ERROR: could not recover the pending lab-filter update in ${PROPERTIES}" >&2
+                echo "carlos-emr: ERROR: an earlier upgrade was interrupted while it rewrote that file, and the reason is printed above." >&2
+                echo "carlos-emr: ERROR: Check ${PROPERTIES} (the line being migrated, HL7_LAB_MEASUREMENT_FILTER or resource_base_url, and the settings after it). When it is as you want it," >&2
+                echo "carlos-emr: ERROR: remove ${PROPERTIES}.lab-filter-recovery (a private copy of the whole configuration, secrets included)" >&2
+                echo "carlos-emr: ERROR: and run: sudo dpkg --configure -a. CARLOS stays stopped until then." >&2
+                exit 1
+            fi
+        fi
+
         # Recorded BEFORE install_once lays down the skeleton: the province
         # guard below must distinguish "fresh install" from "operator already
         # chose", and once the skel (whose default is CARLOS_PROVINCE=on)
@@ -957,7 +1334,7 @@ if stat.S_ISDIR(target_stat.st_mode):
         # exact old-stock line, and silently flip that choice back to true.
         # Only the value REWRITE stays upgrade-only.
         CONSULT_SIG_SENTINEL="${STATE}/.consult-signature-default-migrated"
-        if [ ! -e "${CONSULT_SIG_SENTINEL}" ]; then
+        if [ ! -e "${CONSULT_SIG_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             if [ -n "${2:-}" ] && [ -f "${PROPERTIES}" ] \
                 && grep -qx 'consultation_signature_enabled=false' "${PROPERTIES}"; then
                 sed -i 's/^consultation_signature_enabled=false$/consultation_signature_enabled=true/' "${PROPERTIES}"
@@ -976,7 +1353,7 @@ if stat.S_ISDIR(target_stat.st_mode):
         # line, ONLY on upgrade, ONLY once; the sentinel is written on fresh
         # installs too so a false the operator sets later is never flipped back.
         HEALTH_TRACKER_SENTINEL="${STATE}/.health-tracker-default-migrated"
-        if [ ! -e "${HEALTH_TRACKER_SENTINEL}" ]; then
+        if [ ! -e "${HEALTH_TRACKER_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             if [ -n "${2:-}" ] && [ -f "${PROPERTIES}" ] \
                 && grep -qx 'health_tracker=false' "${PROPERTIES}"; then
                 sed -i 's/^health_tracker=false$/health_tracker=true/' "${PROPERTIES}"
@@ -999,7 +1376,7 @@ if stat.S_ISDIR(target_stat.st_mode):
         # spelling written later by hand. A persistent false is always preserved:
         # the package cannot distinguish an old stock value from an operator's
         # deliberate choice, so upgrades must not silently enable the feature.
-        if [ -f "${PROPERTIES}" ] && grep -Eqi \
+        if [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ] && [ -f "${PROPERTIES}" ] && grep -Eqi \
             '^[[:space:]]*consultation_fax_enabled[[:space:]]*=[[:space:]]*(yes|no|on|off)[[:space:]]*$' \
             "${PROPERTIES}"; then
             sed -i -E \
@@ -1261,6 +1638,17 @@ except ValueError:
         if [ "${provision_lock_rc}" = 2 ]; then
             O19_IMPORT_HOLDS_LOCK=1
         fi
+        # A deferred properties recovery (above) means carlos.properties may be torn: this configure must
+        # not touch configuration at all, even when the import has finished meanwhile and the lock was
+        # free just now. Every step that writes it, or runs a carlos-ctl step that does (init-config,
+        # db-users, the cutover preflight), is behind PROVISION_LOCK_HELD = 1 or checks
+        # PROPERTIES_RECOVERY_PENDING itself; a NEW writer must do one of the two, which
+        # debian/assets/tests/test_properties_recovery_contract.py checks. The configure then defers like the
+        # import gate and records nothing: the operator's remedy is dpkg-reconfigure (named above).
+        if [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 1 ]; then
+            PROVISION_LOCK_HELD=0
+            O19_IMPORT_HOLDS_LOCK=1
+        fi
 
         # One-time migration (2026.08): the stock carlos.properties shipped the
         # OSCAR pre-installer template values for these clinic features (off),
@@ -1285,7 +1673,7 @@ except ValueError:
         # lose one side. Without the lock nothing is rewritten and the sentinel
         # is not written, so the next configure retries.
         OSCAR_DEFAULTS_SENTINEL="${STATE}/.oscar-feature-defaults-migrated"
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${OSCAR_DEFAULTS_SENTINEL}" ]; then
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${OSCAR_DEFAULTS_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             # Not gated on an old version ($2): purge KEEPS carlos.properties
             # (it holds the encryption key) but removes this sentinel, so a
             # purge-then-reinstall arrives with no $2 and the old stock lines
@@ -1343,7 +1731,7 @@ OSCAR_DEFAULTS
         # scripts/deb-upgrade-verify.sh and OAUTH_ACCESS_MIGRATIONS in
         # scripts/deb-upgrade-baseline.sh.
         OAUTH_ACCESS_SENTINEL="${STATE}/.oauth-access-defaults-migrated"
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${OAUTH_ACCESS_SENTINEL}" ]; then
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${OAUTH_ACCESS_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             if [ -f "${PROPERTIES}" ]; then
                 while IFS='|' read -r key default_line; do
                     [ -n "${key}" ] || continue
@@ -1379,24 +1767,21 @@ OAUTH_ACCESS_DEFAULTS
         # is written on fresh installs too, so a value set later is never
         # rewritten). Not gated on $2, for the purge-then-reinstall reason given
         # there. The new line is the skeleton's, so the /etc copy and the WAR
-        # default cannot disagree. The line is full of regex and sed
-        # metacharacters, so it is matched and replaced as a FIXED string (grep
-        # -F, awk ENVIRON, which unlike awk -v unfolds no backslash), never as
-        # a pattern, and the rewrite goes through a temporary file renamed over
-        # the original with its owner and mode, as sed -i does.
+        # default cannot disagree. Match the stock line as bytes under the same
+        # POSIX record lock as CarlosProperties. Update the opened inode so
+        # managed links, metadata, and writers waiting on the lock stay attached.
+        # Persist recovery data before rewriting the inode so an interrupted
+        # update can restore the previous contents under the lock on retry.
         # scripts/deb-upgrade-verify.sh holds the old line's digest
         # (LAB_FILTER_OLD_SHA); scripts/deb-upgrade-snapshot.test.js and
         # debian/assets/tests/test_lab_filter_migration.py hold them together.
         LAB_FILTER_SENTINEL="${STATE}/.lab-measurement-filter-migrated"
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${LAB_FILTER_SENTINEL}" ]; then
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${LAB_FILTER_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             LAB_FILTER_OLD='HL7_LAB_MEASUREMENT_FILTER=[0-9]{4}([- /.])(((0[13578]|(10|12))\\1(0[1-9]|[1-2][0-9]|3[0-1]))|(02\\1(0[1-9]|[1-2][0-9]))|((0[469]|11)\\1(0[1-9]|[1-2][0-9]|30)))|[0-9]{4}-(((0[13578]|(10|12))-(0[1-9]|[1-2][0-9]|3[0-1]))|(02-(0[1-9]|[1-2][0-9]))|((0[469]|11)-(0[1-9]|[1-2][0-9]|30)))|^([+-\\?]{1,4})|^\\b(t)\\b|^\\b(tr)\\b|^\\b(cpr\\s{1}[a-z]{1}[0-9]{1})\\b|^\\b(dnr\\s{1}[a-z]{1}[0-9]{1})\\b|^\\b(iud)\\b|^\\b(sent\\s{1}to\\s{1}bccdc)\\b|^\\b(large)\\b|^\\b(small)\\b|^\\b(no\\s{1}lmp)\\b|^\\b(mod)\\b|^\\b(no\\s{1}growth)\\b|^\\b(marked)\\b|^\\b(immune)\\b|^\\b(indeterminate)\\b|^\\b(indeterminant)\\b|^\\b(moderate)\\b|^\\b(trace)\\b|^\\b(undefined)\\b|^\\b(defined)\\b|^\\b(reactive)\\b|^\\b(non[\\s-]?reactive)\\b|^\\b(negative)\\b|^\\b(positive)\\b|^\\b(neg)\\b|^\\b(pos)\\b|^\\b(normal)\\b|^\\b(abnormal)\\b|^\\b(ab)\\b|^\\b(a)\\b|^\\b(yes)\\b|^\\b(no)\\b|^\\b(nill)\\b|^\\b(y)\\b|^\\b(regular)\\b|^\\b(irregular)\\b|^\\b(screen\\s{1}negative)\\b|^\\b(unsatisfactory\\s{1}sample)\\b|^\\b(n)\\b|^\\b(equivocal)\\b|^\\b(unequivocal)\\b|^\\b(post[\\s-]{1}meno)\\b|^\\b(not[\\s]{1}reported)\\b|^\\b(lrg)([+]{1,3})|^\\b(test[\\s]{1}not[\\s]{1}performed)\\b|^[-+<>=]{0,2}\\s?(\\d*[\\./:]?\\d+)[-+=]?'
             LAB_FILTER_NEW=""
             if [ "$(grep -c '^HL7_LAB_MEASUREMENT_FILTER=' "${SHARE}/skel/carlos.properties" 2>/dev/null || true)" = 1 ]; then
                 LAB_FILTER_NEW="$(grep '^HL7_LAB_MEASUREMENT_FILTER=' "${SHARE}/skel/carlos.properties")"
             fi
-            # A definition in java.util.Properties syntax: the key, indented or
-            # not, then '=', ':' or whitespace (or nothing, an empty value).
-            LAB_FILTER_KEY_RE='^[[:space:]]*HL7_LAB_MEASUREMENT_FILTER([[:space:]=:]|$)'
             if [ -z "${LAB_FILTER_NEW}" ] || [ "${LAB_FILTER_NEW}" = "HL7_LAB_MEASUREMENT_FILTER=" ]; then
                 # A skeleton without exactly one definition, or with an empty one
                 # (which would file every result as an empty value), is a broken
@@ -1404,33 +1789,71 @@ OAUTH_ACCESS_DEFAULTS
                 # retries.
                 echo "carlos-emr: WARNING: ${SHARE}/skel/carlos.properties does not define one non-empty HL7_LAB_MEASUREMENT_FILTER; ${PROPERTIES} left as it is" >&2
             else
-                if [ -f "${PROPERTIES}" ] && [ "${LAB_FILTER_NEW}" != "${LAB_FILTER_OLD}" ] \
-                    && [ "$(grep -cE "${LAB_FILTER_KEY_RE}" "${PROPERTIES}" || true)" = 1 ] \
-                    && grep -qxF -e "${LAB_FILTER_OLD}" "${PROPERTIES}"; then
-                    lab_filter_tmp="$(mktemp "${PROPERTIES}.XXXXXX")"
-                    if LAB_FILTER_OLD="${LAB_FILTER_OLD}" LAB_FILTER_NEW="${LAB_FILTER_NEW}" \
-                            awk '$0 == ENVIRON["LAB_FILTER_OLD"] { print ENVIRON["LAB_FILTER_NEW"]; next } { print }' \
-                            "${PROPERTIES}" > "${lab_filter_tmp}" \
-                        && chown --reference="${PROPERTIES}" "${lab_filter_tmp}" \
-                        && chmod --reference="${PROPERTIES}" "${lab_filter_tmp}" \
-                        && mv -f "${lab_filter_tmp}" "${PROPERTIES}"; then
-                        echo "carlos-emr: corrected the stock HL7_LAB_MEASUREMENT_FILTER, which filed lab results of five or more digits and signs as their first four characters (#4613)"
-                    else
-                        rm -f "${lab_filter_tmp}"
-                        echo "carlos-emr: ERROR: could not rewrite HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES}" >&2
-                        exit 1
-                    fi
-                elif [ -f "${PROPERTIES}" ] \
-                    && grep -E "${LAB_FILTER_KEY_RE}" "${PROPERTIES}" | tail -n 1 | grep -qF -e '[+-\\?]{1,4}'; then
+                if ! lab_filter_status="$(migrate_lab_filter "${PROPERTIES}" "${LAB_FILTER_OLD}" "${LAB_FILTER_NEW}" '[+-\\?]{1,4}')"; then
+                    echo "carlos-emr: ERROR: could not rewrite HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES}; fix the configuration target, then run sudo dpkg --configure -a" >&2
+                    exit 1
+                fi
+                if [ "${lab_filter_status}" = "updated" ]; then
+                    echo "carlos-emr: corrected the stock HL7_LAB_MEASUREMENT_FILTER, which filed lab results of five or more digits and signs as their first four characters (#4613)"
+                elif [ "${lab_filter_status}" = "custom" ]; then
                     # Not the exact stock line (CRLF endings, trailing blanks, an
                     # edited copy, a second definition), so it is the operator's to
                     # change, but the definition in effect (java.util.Properties
                     # keeps the last) still carries the alternative that cuts
                     # values: say so once, when the sentinel is written.
-                    echo "carlos-emr: WARNING: HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES} still has the alternative ^([+-\\?]{1,4}), which files lab results of five or more digits and signs as their first four characters (#4613); it was left as it is because it is not the exact stock line. Compare it with ${SHARE}/skel/carlos.properties." >&2
+                    echo "carlos-emr: WARNING: HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES} was left as it is because it is not the exact stock line. It contains the alternative ^([+-\\?]{1,4}) of the earlier stock filter, which took only the first four characters of a longer number or sign string (#4613); whether yours still does depends on how the whole expression is written: inspect it and compare it with ${SHARE}/skel/carlos.properties." >&2
                 fi
                 mkdir -p "${STATE}"
                 : > "${LAB_FILTER_SENTINEL}"
+            fi
+        fi
+
+        # One-time migration (2026.08, #6121): the #4613 stock
+        # HL7_LAB_MEASUREMENT_FILTER matched its words at the START of a result
+        # (^\\b(word)\\b, run with find()), so Hl7textResultsData filed "No
+        # organisms seen" as "No", "N/A" as "N" and the blood group "A positive"
+        # as "A": answers the lab did not give, in the flowsheets, the
+        # Measurements module and decision support. The stock line now accepts a
+        # word or a date only as the whole result (^(word)$, ^date$), and its
+        # number alternative skips a result that starts with a date in 19xx or
+        # 20xx and goes on ("2026-10-09 repeat"); other numbers are unchanged.
+        # Same discipline as the #4613 block above, which runs first:
+        # under the provisioning lock, ONLY the exact #4613 stock line, ONLY when
+        # the key is defined once, ONLY once (the sentinel is written on fresh
+        # installs too). An install still on the pre-#4613 line was moved
+        # straight to the skeleton's line above, so this finds nothing to do.
+        # Use the same locked in-place rewrite as the #4613 migration.
+        # scripts/deb-upgrade-verify.sh holds the #4613 line's digest
+        # (LAB_FILTER_WORDS_OLD_SHA); scripts/deb-upgrade-snapshot.test.js and
+        # debian/assets/tests/test_lab_filter_words_migration.py hold them together.
+        LAB_FILTER_WORDS_SENTINEL="${STATE}/.lab-measurement-filter-words-migrated"
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${LAB_FILTER_WORDS_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
+            LAB_FILTER_WORDS_OLD='HL7_LAB_MEASUREMENT_FILTER=[0-9]{4}([- /.])(((0[13578]|(10|12))\\1(0[1-9]|[1-2][0-9]|3[0-1]))|(02\\1(0[1-9]|[1-2][0-9]))|((0[469]|11)\\1(0[1-9]|[1-2][0-9]|30)))|[0-9]{4}-(((0[13578]|(10|12))-(0[1-9]|[1-2][0-9]|3[0-1]))|(02-(0[1-9]|[1-2][0-9]))|((0[469]|11)-(0[1-9]|[1-2][0-9]|30)))|^[-+<>=]{0,2}\\s?[-+,./0-9:;<=>?]+|^\\b(t)\\b|^\\b(tr)\\b|^\\b(cpr\\s{1}[a-z]{1}[0-9]{1})\\b|^\\b(dnr\\s{1}[a-z]{1}[0-9]{1})\\b|^\\b(iud)\\b|^\\b(sent\\s{1}to\\s{1}bccdc)\\b|^\\b(large)\\b|^\\b(small)\\b|^\\b(no\\s{1}lmp)\\b|^\\b(mod)\\b|^\\b(no\\s{1}growth)\\b|^\\b(marked)\\b|^\\b(immune)\\b|^\\b(indeterminate)\\b|^\\b(indeterminant)\\b|^\\b(moderate)\\b|^\\b(trace)\\b|^\\b(undefined)\\b|^\\b(defined)\\b|^\\b(reactive)\\b|^\\b(non[\\s-]?reactive)\\b|^\\b(negative)\\b|^\\b(positive)\\b|^\\b(neg)\\b|^\\b(pos)\\b|^\\b(normal)\\b|^\\b(abnormal)\\b|^\\b(ab)\\b|^\\b(a)\\b|^\\b(yes)\\b|^\\b(no)\\b|^\\b(nill)\\b|^\\b(y)\\b|^\\b(regular)\\b|^\\b(irregular)\\b|^\\b(screen\\s{1}negative)\\b|^\\b(unsatisfactory\\s{1}sample)\\b|^\\b(n)\\b|^\\b(equivocal)\\b|^\\b(unequivocal)\\b|^\\b(post[\\s-]{1}meno)\\b|^\\b(not[\\s]{1}reported)\\b|^\\b(lrg)([+]{1,3})|^\\b(test[\\s]{1}not[\\s]{1}performed)\\b'
+            LAB_FILTER_WORDS_NEW=""
+            if [ "$(grep -c '^HL7_LAB_MEASUREMENT_FILTER=' "${SHARE}/skel/carlos.properties" 2>/dev/null || true)" = 1 ]; then
+                LAB_FILTER_WORDS_NEW="$(grep '^HL7_LAB_MEASUREMENT_FILTER=' "${SHARE}/skel/carlos.properties")"
+            fi
+            if [ -z "${LAB_FILTER_WORDS_NEW}" ] || [ "${LAB_FILTER_WORDS_NEW}" = "HL7_LAB_MEASUREMENT_FILTER=" ]; then
+                # A broken build: rewrite nothing and write no sentinel, so a
+                # fixed package retries.
+                echo "carlos-emr: WARNING: ${SHARE}/skel/carlos.properties does not define one non-empty HL7_LAB_MEASUREMENT_FILTER; ${PROPERTIES} left as it is" >&2
+            else
+                if ! lab_filter_status="$(migrate_lab_filter "${PROPERTIES}" "${LAB_FILTER_WORDS_OLD}" "${LAB_FILTER_WORDS_NEW}" '^\\b(')"; then
+                    echo "carlos-emr: ERROR: could not rewrite HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES}; fix the configuration target, then run sudo dpkg --configure -a" >&2
+                    exit 1
+                fi
+                if [ "${lab_filter_status}" = "updated" ]; then
+                    echo "carlos-emr: updated the stock HL7_LAB_MEASUREMENT_FILTER, which filed a word at the start of a longer lab result, or a date found in it, as that result's value (\"No organisms seen\" as \"No\", \"Negative 2026-10-09\" as the date) (#6121)"
+                elif [ "${lab_filter_status}" = "custom" ]; then
+                    # Not the exact stock line, so it is the operator's to change,
+                    # but the definition in effect (java.util.Properties keeps the
+                    # last) still has a #4613-style word alternative (^\\b(word),
+                    # any word) that matches the start of a result. The new stock
+                    # line has none. Say so once, when the sentinel is written.
+                    echo "carlos-emr: WARNING: HL7_LAB_MEASUREMENT_FILTER in ${PROPERTIES} was left as it is because it is not the stock line. It contains an alternative that starts ^\\b( , the form the earlier stock filter used for its words (#4613); with no end anchor such an alternative matches a word at the start of a longer result, which the new stock filter does not (#6121). Whether yours does depends on how the whole expression ends: inspect it and compare it with ${SHARE}/skel/carlos.properties." >&2
+                fi
+                mkdir -p "${STATE}"
+                : > "${LAB_FILTER_WORDS_SENTINEL}"
             fi
         fi
 
@@ -1447,21 +1870,20 @@ OAUTH_ACCESS_DEFAULTS
         # (the sentinel is written on fresh installs too, so a value set later is
         # never rewritten). Not gated on $2, for the purge-then-reinstall reason
         # given in the OSCAR block. The new line is the skeleton's, so the /etc
-        # copy and the WAR default cannot disagree. The line is matched and
-        # replaced as a FIXED string (grep -F, awk ENVIRON), and the rewrite goes
-        # through a temporary file renamed over the original with its owner and
-        # mode, as sed -i does. scripts/deb-upgrade-verify.sh holds the
+        # copy and the WAR default cannot disagree. The line is matched as a
+        # FIXED string and replaced IN PLACE by migrate_lab_filter (above), under
+        # the configuration lock, so a managed symlink, the inode, owner, mode
+        # and ACLs stay as they are. scripts/deb-upgrade-verify.sh holds the
         # old/new pair (HELP_URL_OLD / HELP_URL_NEW);
         # debian/assets/tests/test_help_url_migration.py holds it to this block
         # and to the shipped carlos.properties.
         HELP_URL_SENTINEL="${STATE}/.help-url-default-migrated"
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${HELP_URL_SENTINEL}" ]; then
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${HELP_URL_SENTINEL}" ] && [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ]; then
             HELP_URL_OLD='resource_base_url=http://oscarmanual.org/14/'
             HELP_URL_NEW=""
             if [ "$(grep -c '^resource_base_url=' "${SHARE}/skel/carlos.properties" 2>/dev/null || true)" = 1 ]; then
                 HELP_URL_NEW="$(grep '^resource_base_url=' "${SHARE}/skel/carlos.properties")"
             fi
-            HELP_URL_KEY_RE='^[[:space:]]*resource_base_url([[:space:]=:]|$)'
             if [ -z "${HELP_URL_NEW}" ] || [ "${HELP_URL_NEW}" = "resource_base_url=" ] \
                 || [ "${HELP_URL_NEW}" = "${HELP_URL_OLD}" ]; then
                 # A skeleton without exactly one definition, with an empty one, or
@@ -1469,22 +1891,14 @@ OAUTH_ACCESS_DEFAULTS
                 # and write no sentinel, so a fixed package retries.
                 echo "carlos-emr: WARNING: ${SHARE}/skel/carlos.properties does not define one live resource_base_url; ${PROPERTIES} left as it is" >&2
             else
-                if [ -f "${PROPERTIES}" ] \
-                    && [ "$(grep -cE "${HELP_URL_KEY_RE}" "${PROPERTIES}" || true)" = 1 ] \
-                    && grep -qxF -e "${HELP_URL_OLD}" "${PROPERTIES}"; then
-                    help_url_tmp="$(mktemp "${PROPERTIES}.XXXXXX")"
-                    if HELP_URL_OLD="${HELP_URL_OLD}" HELP_URL_NEW="${HELP_URL_NEW}" \
-                            awk '$0 == ENVIRON["HELP_URL_OLD"] { print ENVIRON["HELP_URL_NEW"]; next } { print }' \
-                            "${PROPERTIES}" > "${help_url_tmp}" \
-                        && chown --reference="${PROPERTIES}" "${help_url_tmp}" \
-                        && chmod --reference="${PROPERTIES}" "${help_url_tmp}" \
-                        && mv -f "${help_url_tmp}" "${PROPERTIES}"; then
-                        echo "carlos-emr: ${HELP_URL_OLD} -> ${HELP_URL_NEW} (the old stock Help link returns 404; edit ${PROPERTIES} to change it back)"
-                    else
-                        rm -f "${help_url_tmp}"
-                        echo "carlos-emr: ERROR: could not rewrite resource_base_url in ${PROPERTIES}" >&2
-                        exit 1
-                    fi
+                # In place under the configuration lock, like the lab-filter rewrites: a
+                # temp-and-rename would turn a managed symlink into a regular file.
+                if ! help_url_status="$(migrate_lab_filter "${PROPERTIES}" "${HELP_URL_OLD}" "${HELP_URL_NEW}" "resource_base_url" "resource_base_url")"; then
+                    echo "carlos-emr: ERROR: could not rewrite resource_base_url in ${PROPERTIES}" >&2
+                    exit 1
+                fi
+                if [ "${help_url_status}" = "updated" ]; then
+                    echo "carlos-emr: ${HELP_URL_OLD} -> ${HELP_URL_NEW} (the old stock Help link returns 404; edit ${PROPERTIES} to change it back)"
                 fi
                 mkdir -p "${STATE}"
                 : > "${HELP_URL_SENTINEL}"
@@ -1693,8 +2107,14 @@ OAUTH_ACCESS_DEFAULTS
         # that case, and the renderer waits with them.
         RENDER_PROVISION="${PROVISION_LOCK_HELD}"
         if [ "${RENDER_PROVISION}" = 0 ]; then
-            echo "carlos-emr: NOT provisioning the eForm render browser: another provisioning" >&2
-            echo "carlos-emr: run holds the lock. Once it has finished, run:" >&2
+            if [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 1 ]; then
+                echo "carlos-emr: NOT provisioning the eForm render browser: ${PROPERTIES} may be half written" >&2
+                echo "carlos-emr: (a pending recovery, see above), so this configure changes no configuration." >&2
+                echo "carlos-emr: Once the OSCAR 19 import has finished, run:" >&2
+            else
+                echo "carlos-emr: NOT provisioning the eForm render browser: another provisioning" >&2
+                echo "carlos-emr: run holds the lock. Once it has finished, run:" >&2
+            fi
             echo "carlos-emr:   sudo dpkg-reconfigure carlos-emr" >&2
         fi
         if [ "${RENDER_PROVISION}" = 1 ]; then
@@ -1894,6 +2314,9 @@ OAUTH_ACCESS_DEFAULTS
         fi
         [ -e /etc/nginx/sites-enabled/carlos-emr ] || export CARLOS_CONFIGURE_FIRST_RUN=1
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
+            # carlos-ctl's property writer replaces the file (a managed link, ACLs and extended attributes
+            # do not survive it) until a carlos-ctl that writes in place under the record lock is the
+            # floor; the release notes say so. Nothing here compensates for it.
             carlos-ctl init-config || {
                 echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
                 echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
@@ -2206,6 +2629,9 @@ OAUTH_ACCESS_DEFAULTS
         if [ -d /etc/nginx/sites-enabled ]; then
             ln -sfn /etc/nginx/sites-available/carlos-emr /etc/nginx/sites-enabled/carlos-emr
         fi
+        # Before the test: a limits file kept from an older release may not
+        # declare every zone the site uses.
+        reconcile_nginx_missing_zones
         if nginx -t >/dev/null 2>&1; then
             if [ -d /run/systemd/system ]; then
                 # A successful `reload` proves nothing: it only delivers a
@@ -2238,6 +2664,9 @@ OAUTH_ACCESS_DEFAULTS
                     active | reloading)
                         if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
                             echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
+                            NGINX_ACTION=restart
+                        elif ! nginx_uses_installed_modsecurity; then
+                            echo "carlos-emr: restarting nginx to load the installed ModSecurity library." >&2
                             NGINX_ACTION=restart
                         else
                             NGINX_ACTION=reload
@@ -2300,7 +2729,11 @@ OAUTH_ACCESS_DEFAULTS
         # holds a POSIX record lock on the file, not the provisioning flock,
         # and rechecks atomic replacements made by the unchanged CLI. The
         # service runs it again after finish-install/restore (#5764).
-        if ! /usr/lib/carlos-emr/carlos-emr-config-preflight reconcile; then
+        # Not while a properties recovery is deferred: it appends to the possibly torn file in place, which
+        # the recovery's either-version check would then refuse for good. The unit runs it as ExecStartPre
+        # after the recovery, and the recovery guard keeps the unit from starting until then.
+        if [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 0 ] \
+            && ! /usr/lib/carlos-emr/carlos-emr-config-preflight reconcile; then
             echo "carlos-emr: ERROR: could not persist AbandonOldChart=true; the application will not be started." >&2
             echo "carlos-emr: ERROR: fix ${PROPERTIES}, then run: sudo dpkg --configure -a" >&2
             exit 1
@@ -2512,13 +2945,17 @@ if [ "$1" = configure ]; then
         # carlos.properties (which holds encryption.util.secret.key), so a
         # purge-then-reinstall runs configure "" with the old stock 15s line
         # still in place. A fresh install has the 360s skeleton (0 matches).
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] \
-            && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
-            && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
-            && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
-            candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
-            LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
-            cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+        # The lock test stands alone around the block: a writer is gated only by an enclosing
+        # condition with no `||` (test_properties_recovery_contract), and the count below needs one.
+        if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
+            if [ ! -e "${marker}" ] \
+                && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
+                && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
+                && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
+                candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
+                LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
+                cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+            fi
         fi
 
         REPORT_WEB_INF="${SHARE}/webapp/carlos/WEB-INF"
@@ -2535,8 +2972,12 @@ if [ "$1" = configure ]; then
         case "${status}" in
             0|20) ;;
             10)
-                mv -fT -- "${candidate}" "${PROPERTIES}"
-                echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                # Only a candidate made under the lock above can be here; the gate says so where
+                # the file is written, so a deferred properties recovery never finds it replaced.
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ -n "${candidate}" ]; then
+                    mv -fT -- "${candidate}" "${PROPERTIES}"
+                    echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                fi
                 ;;
             15|25) echo "carlos-emr: WARNING: db_remove_abandoned_timeout resolves to 15 seconds. Abandoned lease cleanup can end a running report early." >&2 ;;
             *)  echo "carlos-emr: WARNING: could not verify db_remove_abandoned_timeout. Check systemd service settings, JVM options and the Tomcat deployment before running long reports." >&2 ;;
@@ -2596,9 +3037,15 @@ if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
         # package, activates it regardless, and it must not restart a unit this
         # configure held back just because that unit is in `failed` state.
         mkdir -p "${RUN_DIR}" 2>/dev/null && : > "${START_VETO}" 2>/dev/null || true
-        echo "carlos-emr: NOT starting the service — the schema is not ready (see above)." >&2
-        echo "carlos-emr: the unit stays enabled; it will start on the next boot or when you" >&2
-        echo "carlos-emr: start it after completing the migration." >&2
+        if [ "${PROPERTIES_RECOVERY_PENDING:-0}" = 1 ]; then
+            echo "carlos-emr: NOT starting the service — ${PROPERTIES} has a pending recovery (see above)." >&2
+            echo "carlos-emr: once the OSCAR 19 import has finished, run: sudo dpkg-reconfigure carlos-emr" >&2
+            echo "carlos-emr: (it recovers the file, finishes this configure and starts the service)." >&2
+        else
+            echo "carlos-emr: NOT starting the service — the schema is not ready (see above)." >&2
+            echo "carlos-emr: the unit stays enabled; it will start on the next boot or when you" >&2
+            echo "carlos-emr: start it after completing the migration." >&2
+        fi
     else
         rm -f "${START_VETO}"
         # restart rather than start when this configure generated a new render
@@ -2710,6 +3157,21 @@ if [ "$1" = configure ] && { [ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLE
     db_fset carlos-emr/install-incomplete seen false || true
     db_input critical carlos-emr/install-incomplete || true
     db_go || true
+fi
+
+# Leave the Debian transaction incomplete if a live nginx still maps the old
+# WAF engine. A later dpkg configure repeats the restart and this verification.
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    case "$(systemctl is-active nginx.service 2>/dev/null || true)" in
+        inactive | failed) ;; # A stopped unit will load the library on its next start.
+        *)
+            if ! nginx_uses_installed_modsecurity; then
+                echo "carlos-emr: ERROR: could not verify the installed ModSecurity library in nginx." >&2
+                echo "carlos-emr: check nginx configuration and service policy, then run: sudo dpkg --configure -a" >&2
+                exit 1
+            fi
+            ;;
+    esac
 fi
 
 exit 0

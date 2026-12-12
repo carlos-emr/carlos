@@ -43,7 +43,6 @@ import org.apache.logging.log4j.Logger;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jsoup.parser.TokenQueue;
 import org.jsoup.select.Elements;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -102,6 +101,9 @@ public class EForm extends EFormBase {
     private static final String INPUT_TAG = "input";
     private static final String HIDDEN_INPUT_TYPE = "hidden";
     private static final String VALUE_ATTRIBUTE = "value";
+    private static final String NAME_ATTRIBUTE = "name";
+    /** The named elements a save writes submitted values into, as it always has. */
+    private static final String VALUE_FIELDS = "input[name], select[name], textarea[name], div[name]";
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
@@ -126,10 +128,37 @@ public class EForm extends EFormBase {
      * bundle that carries the compat shim, like every other pre-3.x alias, not to bare 3.7.1: code
      * written for 1.x/2.x calls APIs 3.x removed. Exact versions only, matched with the context
      * path, {@code ..} or no prefix, so an unknown build still 404s visibly.
+     *
+     * <p>{@code /js/jquery-1.9.1.min.js} is OSCAR 19's own bundled copy: the OSCAR 19 "Rourke Baby
+     * Record" eForm (Rourke 2014, script {@code rbr2014.js}) loads {@code ../js/jquery-1.9.1.min.js},
+     * and without it the form's {@code start()} never hides its resource panels.</p>
      */
     private static final java.util.List<String> LEGACY_LIBRARY_JQUERY_PATHS = java.util.List.of(
             "/library/jquery/jquery-2.2.4.min.js",
-            "/library/jquery/jquery-1.4.2.js");
+            "/library/jquery/jquery-1.4.2.js",
+            "/js/jquery-1.9.1.min.js");
+
+    /**
+     * Webapp-relative Prototype.js paths legacy clinic eForms load. CARLOS no longer ships
+     * Prototype; these are aliased to {@link #PROTOTYPE_COMPAT_PATH}, the vanilla-JS shim that
+     * provides the Prototype API legacy CARLOS code still calls ({@code $}, {@code $$},
+     * {@code Element#show/hide/update/setStyle/next}, {@code Enumerable#each}). Exact paths only,
+     * matched with the context path, {@code ..} or no prefix: an unrecognised Prototype copy still
+     * 404s visibly.
+     *
+     * <p>Observed in the OSCAR 19 "Rourke Baby Record" eForm (Rourke 2014), which loads
+     * {@code ../share/javascript/prototype.js}.</p>
+     */
+    private static final java.util.List<String> LEGACY_PROTOTYPE_PATHS = java.util.List.of(
+            "/share/javascript/prototype.js");
+
+    /**
+     * Prototype compatibility shim served in place of {@link #LEGACY_PROTOTYPE_PATHS}. The
+     * {@code legacyEform=1} flag makes the shim take over {@code $} the way real Prototype.js did:
+     * CARLOS's eForm pages load jQuery into {@code $} ahead of the form's own scripts, and without
+     * the takeover the form's {@code $('id')} calls would reach jQuery and silently do nothing.
+     */
+    private static final String PROTOTYPE_COMPAT_PATH = "/share/javascript/prototype-compat.js?legacyEform=1";
 
     /**
      * Public CDN jQuery URLs observed in the shared-eForm corpus, aliased to the local bundle by
@@ -355,31 +384,57 @@ public class EForm extends EFormBase {
      * option under the same name, so the caller may also pass every value it received in
      * {@code submittedValues}; a name missing from that map falls back to its single value.</p>
      *
+     * <p>The form is parsed once, every value is written into the parsed document, and the
+     * document becomes text again once, at the end. A field is an {@code input}, {@code select},
+     * {@code textarea} or {@code div} element whose {@code name} is a submitted name, compared as
+     * the browser sent it. The fields used to be found by scanning the form's text while each
+     * write handed back the whole form re-serialised: the scan kept its character offset from the
+     * previous text, and every field the offset jumped over kept its template content, so a saved
+     * form could reopen with fields blank that the user had filled in (issue #6988). A name that
+     * the parser writes differently from the template, such as one containing {@code &}, was
+     * missed the same way.</p>
+     *
+     * <p>Where several fields share a name the value still goes to the first of them, written as
+     * each one's own kind of control in turn; that is unchanged. A form in which no submitted name
+     * is a field keeps its text exactly as it was.</p>
+     *
      * @param names submitted field names
      * @param values the value of each name, in the same order
      * @param submittedValues every submitted value by field name, for {@code <select multiple>}
+     * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
         if (names.size() != values.size()) return;
+        // Edits an earlier step left in the parsed document become text first, so that a form
+        // with nothing to write can be put back exactly as it was.
+        String unsaved = Objects.requireNonNull(super.getFormHtml(), "eForm has no HTML to write values into");
+        if (unsaved.isBlank()) return;
+        Map<String, String> valueByName = new HashMap<>();
+        for (int i = names.size() - 1; i >= 0; i--) {
+            valueByName.put(names.get(i), values.get(i)); // the first value of a repeated name stands
+        }
         this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
         try {
-            StringBuilder html = new StringBuilder(this.formHtml);
-            int pointer = -1;
-            while ((pointer = getFieldIndex(html, pointer + 1)) >= 0) {
-                String fieldHeader = getFieldHeader(html, pointer);
-                String fieldName = EFormUtil.removeQuotes(EFormUtil.getAttribute("name", fieldHeader));
-                int i;
-                if ((i = names.indexOf(fieldName)) < 0) continue;
-
-                String val = values.get(i);
-                pointer = nextSpot(html, pointer);
-
-                /*
-                 * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
-                 */
-                html = putValue(val, getFieldType(fieldHeader), fieldName, pointer, html);
+            List<Element> fields = new ArrayList<>();
+            Map<String, Element> firstFieldByName = new HashMap<>();
+            for (Element field : getDocument().select(VALUE_FIELDS)) {
+                String fieldName = field.attr(NAME_ATTRIBUTE);
+                if (!valueByName.containsKey(fieldName)) continue;
+                fields.add(field);
+                firstFieldByName.putIfAbsent(fieldName, field);
             }
-            this.formHtml = html.toString();
+            if (fields.isEmpty()) {
+                // Nothing to write. Drop the parse, or the form would be stored reformatted.
+                super.setFormHtml(unsaved);
+                return;
+            }
+            for (Element field : fields) {
+                String fieldName = field.attr(NAME_ATTRIBUTE);
+                writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
+                        valueByName.get(fieldName));
+            }
+            // Back to text: the steps that follow a save edit the text, not the document.
+            super.getFormHtml();
         } finally {
             this.submittedSelectValues = Map.of();
         }
@@ -414,7 +469,7 @@ public class EForm extends EFormBase {
                         /*
                          * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
                          */
-                        html = putValue(values.get(i), OPENER_VALUE, fieldName, pointer, html);
+                        html = putValue(values.get(i), OPENER_VALUE, pointer, html);
         }
         formHtml = html.toString();
     }
@@ -528,7 +583,7 @@ public class EForm extends EFormBase {
                         /*
                          * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
                          */
-                        html = putValue(onclick, type, fieldName, pointer, html);
+                        html = putValue(onclick, type, pointer, html);
 
             log.debug("Opener ==== {}", markerLoc);
             log.debug("=================End Opener Cycle==============");
@@ -584,7 +639,44 @@ public class EForm extends EFormBase {
         }
         this.formHtml = this.formHtml.replace(jsMarker, normalizedContextPath + "/library/");
         this.formHtml = rewriteLegacyRelativeJqueryReferences(this.formHtml, normalizedContextPath);
+        this.formHtml = rewriteLegacyPrototypeReferences(this.formHtml, normalizedContextPath);
         this.formHtml = injectLoadSigFallback(this.formHtml);
+    }
+
+    /**
+     * Points known Prototype.js references at CARLOS's Prototype compatibility shim.
+     *
+     * <p>Legacy OSCAR eForms load Prototype from the webapp, which CARLOS removed. The missing
+     * script takes the whole form's JavaScript down with it: the OSCAR 19 Rourke Baby Record eForm
+     * opens with every resource panel shown and no working Close button, because its
+     * {@code start()} calls Prototype's {@code $()} before it can hide them. Saved instances keep the
+     * original script tags in their stored HTML, so the alias has to run at display time, like the
+     * jQuery alias above, rather than as a one-off template edit.</p>
+     *
+     * <p>The shim is CARLOS's own same-origin file, not a third-party script, and matching is exact
+     * (see {@link #LEGACY_PROTOTYPE_PATHS}). The session-less PDF renderer reaches it through its
+     * per-render grant, which covers this rewritten {@code <script src>}
+     * ({@code EFormRendererRequestAuthorization.authorizeReferencedStaticResources}); it is not a
+     * global {@code LoginFilter} exemption.</p>
+     *
+     * @param html        form HTML, possibly {@code null} or blank
+     * @param contextPath normalized servlet context path ({@code ""} for a root deployment)
+     * @return the HTML with every recognised Prototype reference re-pointed at the shim
+     */
+    private String rewriteLegacyPrototypeReferences(String html, String contextPath) {
+        if (StringUtils.isBlank(html)) return html;
+
+        String shimUrl = contextPath + PROTOTYPE_COMPAT_PATH;
+        String rewritten = html;
+        for (String legacyPath : LEGACY_PROTOTYPE_PATHS) {
+            for (String prefix : new java.util.LinkedHashSet<>(java.util.List.of(contextPath, "..", ""))) {
+                String reference = prefix + legacyPath;
+                rewritten = rewritten
+                        .replace(attributeReference(reference), attributeReference(shimUrl))
+                        .replace(singleQuotedAttributeReference(reference), singleQuotedAttributeReference(shimUrl));
+            }
+        }
+        return html.equals(rewritten) ? html : stripSubresourceIntegrity(rewritten, shimUrl);
     }
 
     /**
@@ -1066,11 +1158,12 @@ public class EForm extends EFormBase {
         return curAP;
     }
 
-    /*
-    * TODO: Remove the use of pointer completely from this method and update values using the org.jsoup.nodes.Document
-    */
-	private StringBuilder putValue(String value, String type, String fieldName, int pointer, StringBuilder html) {
-        // inserts value= into tag or textarea
+    /**
+     * Inserts an opener attribute or an {@code onclick} handler into a field's tag, at
+     * {@code pointer}. Submitted values do not come through here: {@link #setValues} writes them
+     * into the parsed document.
+     */
+    private StringBuilder putValue(String value, String type, int pointer, StringBuilder html) {
         if (type.equals("onclick") || type.equals("onclick_append")) {
             if (type.equals("onclick_append")) {
                 if (html.charAt(pointer - 1) == '"') pointer -= 1;
@@ -1081,8 +1174,6 @@ public class EForm extends EFormBase {
             html.insert(pointer, " " + value);
         } else if (type.equals(OPENER_VALUE)) {
             html.insert(pointer, " " + OPENER_VALUE + "=\"" + value + "\"");
-		} else {
-            html = putValueUsingDocument(fieldName, type, value);
         }
         return html;
     }
@@ -1102,9 +1193,31 @@ public class EForm extends EFormBase {
         return submitted.isBlank() && authored != null && authored.contains(fdidMarker);
     }
 
-    private StringBuilder putValueUsingDocument(String fieldName, String type, String value) {
-        Element field = getDocument().selectFirst("[name=\"" + TokenQueue.escapeCssIdentifier(fieldName) + "\"]");
-        if (field == null) return new StringBuilder(getFormHtml());
+    /**
+     * The kind of control a field is, in the words {@link #writeSubmittedValue} knows. A browser
+     * treats an input without a {@code type}, or with an empty one, as a text input, and reads
+     * the attribute without regard to letter case: {@code type="TEXT"} and {@code type="Checkbox"}
+     * are common in older eForms and were not saved while the case was kept. Only ASCII letters
+     * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
+     * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
+     * treat as that kind.
+     */
+    private static String submittedFieldType(Element field) {
+        String tag = field.normalName();
+        if ("textarea".equals(tag) || "select".equals(tag)) return tag;
+        String type = field.attr("type").trim();
+        return type.isEmpty() ? "text" : Ascii.toLowerCase(type);
+    }
+
+    /**
+     * Writes one submitted value into a field of the parsed form.
+     *
+     * @param field the field that holds the value: the first field of that name
+     * @param fieldName the submitted name
+     * @param type the kind of control being written; a kind not listed here is left alone
+     * @param value the submitted value
+     */
+    private void writeSubmittedValue(Element field, String fieldName, String type, String value) {
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1120,8 +1233,9 @@ public class EForm extends EFormBase {
                 field.attr("checked", "checked");
                 break;
             case "radio":
-                // For radio buttons, find all radios with the same name and check the correct one based on value
-                for (Element radio : getDocument().select("input[type=radio][name=\"" + TokenQueue.escapeCssIdentifier(fieldName) + "\"]")) {
+                // The group is every radio of that name: check the submitted one, clear the rest.
+                for (Element radio : field.ownerDocument().select("input[type=radio]")) {
+                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
                     if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
                         radio.attr("checked", "checked");
                     } else {
@@ -1136,8 +1250,6 @@ public class EForm extends EFormBase {
             default:
                 // Do nothing for unknown types
         }
-
-		return new StringBuilder(getFormHtml());
     }
 
     /**

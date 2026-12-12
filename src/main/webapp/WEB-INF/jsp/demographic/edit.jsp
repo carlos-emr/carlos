@@ -852,8 +852,24 @@
             function updateEnrolledTo() {
                 var rosterSelect = document.getElementById("roster_status");
                 if (rosterSelect.value == "RO") {
-                    if (document.getElementById("enrolledTo").value != document.getElementById("mrp").value && confirm(i18n.msgConfirmEnrolledToMRP)) {
-                        document.getElementById("enrolledTo").value = document.getElementById("mrp").value;
+                    var mrp = document.getElementById("mrp");
+                    var enrolledTo = document.getElementById("enrolledTo");
+                    if (enrolledTo.value != mrp.value && confirm(i18n.msgConfirmEnrolledToMRP)) {
+                        // The MRP list can offer a provider this list does not: one who is no longer
+                        // an active doctor and is listed only because the patient is assigned to them
+                        // (#7003). A select given a value none of its options has selects nothing, and
+                        // the save would then clear Enrolled To. Offer that provider here first.
+                        var chosen = mrp.options[mrp.selectedIndex];
+                        var offered = false;
+                        for (var i = 0; i < enrolledTo.options.length; i++) {
+                            if (enrolledTo.options[i].value == mrp.value) {
+                                offered = true;
+                            }
+                        }
+                        if (chosen && !offered) {
+                            enrolledTo.add(new Option(chosen.text, chosen.value));
+                        }
+                        enrolledTo.value = mrp.value;
                     }
                 } else {
                     if (document.getElementById("enrolledTo").value != "" && confirm(i18n.msgConfirmClearEnrolledTo.replace('{0}', rosterSelect.value))) {
@@ -904,6 +920,10 @@
                     updateResidentialProvinces('');
                 });
 
+                var demoProvince = '<carlos:encode value='<%=demographic.getProvince()%>' context="javaScriptBlock"/>';
+                var resiProvince = '<carlos:encode value='<%=demographic.getResidentialProvince()%>' context="javaScriptBlock"/>';
+                var configuredProvince = '<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("demographic.default_province","") %>' context="javaScriptBlock"/>';
+
                 jQuery.ajax({
                     type: "POST",
                     url: '<%=request.getContextPath()%>/demographicSupport',
@@ -917,33 +937,22 @@
                             jQuery('#residentialCountry').append(jQuery('<option>').text(value.label).attr('value', value.value));
                         });
 
-                        var demoProvince = '<carlos:encode value='<%=demographic.getProvince()%>' context="javaScriptBlock"/>';
-                        var resiProvince = '<carlos:encode value='<%=demographic.getResidentialProvince()%>' context="javaScriptBlock"/>';
-
-                        var defaultProvince = '<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("demographic.default_province","") %>' context="javaScriptBlock"/>';
-                        // override defaultProvince with actual stored demographic's province if present
-                        if (demoProvince.length > 0) { defaultProvince = demoProvince; }
-                        if (defaultProvince.indexOf('-') < 0) {
-                            defaultProvince = 'CA-ON';
-                        }
-                        var defaultCountry = defaultProvince.split('-')[0];
-                        jQuery("#country").val(defaultCountry);
-                        updateProvinces(defaultProvince, true);
-
-                        // initialize residential province separately to avoid overwriting demo values
-                        var defaultResiProvince = '<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("demographic.default_province","") %>' context="javaScriptBlock"/>';
-                        if (resiProvince.length > 0) { defaultResiProvince = resiProvince; }
-                        if (defaultResiProvince.indexOf('-') < 0) {
-                            defaultResiProvince = 'CA-ON';
-                        }
-                        var resiCountry = defaultResiProvince.split('-')[0];
-                        jQuery("#residentialCountry").val(resiCountry);
-                        updateResidentialProvinces(defaultResiProvince);
+                        // Each list starts on what the record holds (#6986). The configured default
+                        // stands in only for a record that holds nothing.
+                        startProvinceList('#country', '#province', provinceListStart(demoProvince, configuredProvince),
+                            function (province) { updateProvinces(province, true); }, rememberStartingProvince);
+                        // The residential list is started on its own so it cannot overwrite the mailing one.
+                        startProvinceList('#residentialCountry', '#residentialProvince',
+                            provinceListStart(resiProvince, configuredProvince), updateResidentialProvinces);
                     },
                     error: function (xhr, status, error) {
                         console.error('Failed to load country codes:', error);
                         jQuery('#country').empty().append(jQuery('<option>').text('Unable to load countries').attr('value', ''));
                         jQuery('#residentialCountry').empty().append(jQuery('<option>').text('Unable to load countries').attr('value', ''));
+                        // Without the lists a save still has to post the provinces the record holds.
+                        selectProvinceKeepingStored('#province', demoProvince);
+                        rememberStartingProvince();
+                        selectProvinceKeepingStored('#residentialProvince', resiProvince);
                     }
                 });
             });
@@ -951,8 +960,75 @@
         </script>
         <% } %>
         <script>
-            function updateProvinces(province, initialSelection) {
-                var country = jQuery("#country").val();
+            // Province lists (#6986).
+            //
+            // With iso3166.2.enabled the two province lists hold ISO 3166-2 codes (CA-BC). A record
+            // can hold something else: OSCAR 19 and the CDS import store a bare Canadian code (BC),
+            // and the older list stored OT (other) and US. Each list has to start on what the record
+            // holds. A list that started on anything else would store that on the next save, whatever
+            // the save was for; this page used to start every such record on Ontario.
+            var CANADIAN_PROVINCE_CODES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
+
+            /**
+             * Where a province list starts for the value a record holds: the country to load and
+             * the option to select. `configuredDefault` stands in only when the record holds nothing.
+             * A value that names no country (blank, OT, US, an unknown code) loads no country.
+             */
+            function provinceListStart(stored, configuredDefault) {
+                var value = (stored || configuredDefault || '').trim();
+                var hyphen = value.indexOf('-');
+                if (hyphen > 0) {
+                    return { country: value.substring(0, hyphen), province: value };
+                }
+                var bare = value.toUpperCase();
+                if (CANADIAN_PROVINCE_CODES.indexOf(bare) >= 0) {
+                    return { country: 'CA', province: 'CA-' + bare };
+                }
+                return { country: '', province: stored || configuredDefault || '' };
+            }
+
+            /**
+             * Selects `province` in a province list. A list without that option gets one, so the
+             * record's value is what the list shows and what the next save posts.
+             */
+            function selectProvinceKeepingStored(provinceSelector, province) {
+                var list = jQuery(provinceSelector);
+                list.val(province);
+                if (list.val() !== province) {
+                    list.append(jQuery('<option>').text(province).attr('value', province));
+                    list.val(province);
+                }
+            }
+
+            /**
+             * Starts one country and province pair. With a country the list has, `loadProvinces`
+             * fills the province list and selects the province. Without one the province list
+             * holds the record's value alone.
+             */
+            function startProvinceList(countrySelector, provinceSelector, start, loadProvinces, afterSelect) {
+                jQuery(countrySelector).val(start.country);
+                if (jQuery(countrySelector).val()) {
+                    loadProvinces(start.province);
+                    return;
+                }
+                selectProvinceKeepingStored(provinceSelector, start.province);
+                if (afterSelect) {
+                    afterSelect();
+                }
+            }
+
+            // ISO selectors normalize legacy codes (ON -> CA-ON).
+            // Remember the rendered starting value only on initialization.
+            function rememberStartingProvince() {
+                document.updatedelete.postal.dataset.originalProvince = jQuery("#province").val() || '';
+            }
+
+            /**
+             * Fills a province list with the divisions of the country chosen beside it, then
+             * selects `province`. An empty `province` (the user chose another country) selects nothing.
+             */
+            function loadProvinceList(countrySelector, provinceSelector, province, afterSelect) {
+                var country = jQuery(countrySelector).val();
                 if(country == '') {
                     console.log('empty country');
                     return;
@@ -963,53 +1039,41 @@
                     data: { method: 'getCountryAndProvinceCodes', country: country },
                     dataType: 'json',
                     success: function (data) {
-                        jQuery('#province').empty();
+                        jQuery(provinceSelector).empty();
                         jQuery.each(data, function (i, value) {
-                            jQuery('#province').append(jQuery('<option>').text(value.label).attr('value', value.value));
+                            jQuery(provinceSelector).append(jQuery('<option>').text(value.label).attr('value', value.value));
                         });
 
-                        if (province != null) {
-                            jQuery("#province").val(province);
-                            // ISO selectors normalize legacy codes (ON -> CA-ON).
-                            // Remember the rendered starting value only on initialization.
-                            if (initialSelection) {
-                                document.updatedelete.postal.dataset.originalProvince = jQuery("#province").val() || '';
-                            }
+                        if (province) {
+                            selectProvinceKeepingStored(provinceSelector, province);
+                        } else if (province != null) {
+                            jQuery(provinceSelector).val(province);
+                        }
+                        if (afterSelect) {
+                            afterSelect();
                         }
                     },
                     error: function (xhr, status, error) {
                         console.error('Failed to load provinces:', error);
-                        jQuery('#province').empty().append(jQuery('<option>').text('Unable to load provinces').attr('value', ''));
+                        jQuery(provinceSelector).empty().append(jQuery('<option>').text('Unable to load provinces').attr('value', ''));
+                        // The record's province has to outlive a failed load, or the next save
+                        // would post the blank option above in its place.
+                        if (province) {
+                            selectProvinceKeepingStored(provinceSelector, province);
+                        }
+                        if (afterSelect) {
+                            afterSelect();
+                        }
                     }
                 });
             }
 
-            function updateResidentialProvinces(province) {
-                var country = jQuery("#residentialCountry").val();
-                if(country == '') {
-                    console.log('empty residential country');
-                    return;
-                }
-                jQuery.ajax({
-                    type: "POST",
-                    url: '<%=request.getContextPath()%>/demographicSupport',
-                    data: { method: 'getCountryAndProvinceCodes', country: country },
-                    dataType: 'json',
-                    success: function (data) {
-                        jQuery('#residentialProvince').empty();
-                        jQuery.each(data, function (i, value) {
-                            jQuery('#residentialProvince').append(jQuery('<option>').text(value.label).attr('value', value.value));
-                        });
+            function updateProvinces(province, initialSelection) {
+                loadProvinceList('#country', '#province', province, initialSelection ? rememberStartingProvince : null);
+            }
 
-                        if (province != null) {
-                            jQuery("#residentialProvince").val(province);
-                        }
-                    },
-                    error: function (xhr, status, error) {
-                        console.error('Failed to load residential provinces:', error);
-                        jQuery('#residentialProvince').empty().append(jQuery('<option>').text('Unable to load provinces').attr('value', ''));
-                    }
-                });
+            function updateResidentialProvinces(province) {
+                loadProvinceList('#residentialCountry', '#residentialProvince', province, null);
             }
         </script>
         <style>

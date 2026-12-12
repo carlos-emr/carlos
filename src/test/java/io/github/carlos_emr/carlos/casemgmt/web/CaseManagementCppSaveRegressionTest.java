@@ -243,7 +243,12 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(js)
                 .contains("function renderedNoteText(el)")
-                .contains("fetchNote(nId, el, function (text) { editNote(e, text); });")
+                // Every editor the read opens gets the fetched text: the lock check after the read only
+                // decides which lock it opens on.
+                .contains("fetchNote(nId, el, function (text, stillCurrent) {")
+                .contains("editNote(e, text, lockHeld, afterFailedMove);")
+                .contains("editNote(e, text, nId, afterFailedMove);")
+                .contains("editNote(e, text, undefined, afterFailedMove);")
                 .contains("var payload = typeof storedText === \"string\" ? storedText : renderedNoteText($(txtId));")
                 .doesNotContain("payload = $(txtId).innerHTML;");
     }

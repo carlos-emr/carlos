@@ -173,11 +173,16 @@ public class FaxSender {
                     } catch (FaxProviderException e) {
                         // Use generic message - full exception details are logged server-side only
                         String statusMessage = "Problem communicating with fax service";
-                        faxJob.setStatusString(statusMessage);
                         log.error("Fax send failed for fax id {} using provider {} {}", faxJob.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));
-                        if (isTransientNetworkError(e)) {
+                        if (e.isOutcomeUnknown()) {
+                            // The fax service had the request but did not answer in time, so it may
+                            // have queued the fax. Sent again automatically, the same document went
+                            // out every minute; leave it in ERROR for a person to check and resend (#6934).
+                            statusMessage = "No answer from fax service - check whether it was received before resending";
+                        } else if (isTransientNetworkError(e)) {
                             faxStatus = FaxJob.STATUS.WAITING;
                         }
+                        faxJob.setStatusString(statusMessage);
                     } finally {
                         faxJob.setStatus(faxStatus);
                         try {

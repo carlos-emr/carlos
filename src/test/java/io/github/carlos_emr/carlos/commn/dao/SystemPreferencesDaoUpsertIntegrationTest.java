@@ -24,10 +24,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.DriverManager;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULATOR_KEYS;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS;
 
 import jakarta.persistence.EntityManager;
@@ -43,7 +46,8 @@ import org.junit.jupiter.api.Test;
 /**
  * H2 tests for {@link SystemPreferencesDao#upsertPreference}: it inserts a row only when none
  * exists, updates in place otherwise, and brings pre-existing duplicate rows to the same value
- * (the {@code name} column has no unique key).
+ * (the {@code name} column has no unique key). {@link SystemPreferencesDao#upsertPreferences}
+ * applies the same rule to a group of keys inside the caller's one transaction.
  *
  * @since 2026-10-01
  */
@@ -143,5 +147,69 @@ class SystemPreferencesDaoUpsertIntegrationTest {
                     .as("other preference rows are untouched")
                     .isEqualTo("true");
         }
+    }
+
+    private Map<String, String> calculatorSwitches() {
+        try (var em = factory.createEntityManager()) {
+            Map<String, String> switches = new LinkedHashMap<>();
+            for (Object[] row : em.createQuery("SELECT sp.name, sp.value FROM SystemPreferences sp "
+                    + "WHERE sp.name LIKE 'echart_calculator_%' ORDER BY sp.id", Object[].class).getResultList()) {
+                switches.merge((String) row[0], (String) row[1], (first, second) -> first + "," + second);
+            }
+            return switches;
+        }
+    }
+
+    private static Map<ECHART_CALCULATOR_KEYS, String> switches(String bmi, String simple) {
+        Map<ECHART_CALCULATOR_KEYS, String> values = new LinkedHashMap<>();
+        values.put(ECHART_CALCULATOR_KEYS.echart_calculator_bmi, bmi);
+        values.put(ECHART_CALCULATOR_KEYS.echart_calculator_simple, simple);
+        return values;
+    }
+
+    @Test
+    @DisplayName("should write every key of a group, updating saved rows rather than adding more")
+    void shouldWriteEveryKey_whenGroupSavedRepeatedly() {
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            dao(em).upsertPreferences(switches("false", "true"));
+            em.getTransaction().commit();
+        }
+        assertThat(calculatorSwitches()).containsExactly(
+                Map.entry("echart_calculator_bmi", "false"), Map.entry("echart_calculator_simple", "true"));
+
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            dao(em).upsertPreferences(switches("true", "false"));
+            em.getTransaction().commit();
+        }
+        // One row per key still: a second row would show here as "true,false".
+        assertThat(calculatorSwitches()).containsExactly(
+                Map.entry("echart_calculator_bmi", "true"), Map.entry("echart_calculator_simple", "false"));
+    }
+
+    @Test
+    @DisplayName("should leave no key of the group written when the transaction rolls back")
+    void shouldWriteNoKey_whenTransactionRollsBack() {
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            dao(em).upsertPreferences(switches("false", "false"));
+            em.getTransaction().rollback();
+        }
+
+        assertThat(calculatorSwitches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should write nothing for an empty group")
+    void shouldWriteNothing_whenGroupIsEmpty() {
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            dao(em).upsertPreferences(Map.<ECHART_CALCULATOR_KEYS, String>of());
+            em.getTransaction().commit();
+        }
+
+        assertThat(calculatorSwitches()).isEmpty();
+        assertThat(rows()).isEmpty();
     }
 }

@@ -38,7 +38,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -78,6 +77,7 @@ class BillingOnInvoiceTotalsServiceUnitTest {
         header.setTotal(total);
         when(headerDao.find(any(Integer.class))).thenReturn(header);
         when(paymentDao.find3rdPartyPayRecordsByBill(any())).thenReturn(List.of(payments));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(any())).thenReturn(List.of(payments));
     }
 
     @Test
@@ -137,16 +137,28 @@ class BillingOnInvoiceTotalsServiceUnitTest {
     }
 
     @Test
-    void shouldPreserveScale_acrossHighPrecisionInputs() {
-        // The DB column is 4-decimal; calculator must not round mid-flight
-        // (caller chooses display rounding).
+    void shouldRoundEachPaymentToCents_acrossHighPrecisionInputs() {
+        // The DB column is 4-decimal. The ledger counts each payment in cents (33.33), as every
+        // other balance on the invoice does, and the balance is rounded to cents:
+        // 100.0001 - 99.99 = 0.0101 -> 0.01.
         stubInvoice(new BigDecimal("100.0001"),
                 payment("33.3333", "0.0000"),
                 payment("33.3333", "0.0000"),
                 payment("33.3333", "0.0000"));
 
-        // 100.0001 - 99.9999 + 0 = 0.0002
-        assertThat(calc.calculateBalanceOwing(1)).isEqualByComparingTo("0.0002");
+        assertThat(calc.calculateBalanceOwing(1)).isEqualTo(new BigDecimal("0.01"));
+    }
+
+    @Test
+    void shouldSubtractDiscountsAndAddCredits_whenComputingBalanceOwing() {
+        // 100 - (60 - 10) - 5 + 3 = 48: the PDF balance_owing counts the discount and the credit
+        // as the payments window does (#7154 C1).
+        BillingONPayment paid = payment("60.00", "0.00");
+        paid.setTotal_discount(new BigDecimal("5.00"));
+        paid.setTotal_credit(new BigDecimal("3.00"));
+        stubInvoice(new BigDecimal("100.00"), paid, payment("0.00", "10.00"));
+
+        assertThat(calc.calculateBalanceOwing(1)).isEqualTo(new BigDecimal("48.00"));
     }
 
     @Test
@@ -158,19 +170,11 @@ class BillingOnInvoiceTotalsServiceUnitTest {
     }
 
     @Test
-    void shouldThrowNullPointer_whenHeaderTotalIsNull() {
-        // Pins the gap noted in the silent-failure review: a header with
-        // null `total` (corrupt RA-import row) NPEs on subtract. The fix
-        // belongs upstream; entity setters validate explicit writes, but
-        // null can still slip through field access.
-        // This test documents the current behavior so a future fix has a
-        // failing-spec to flip.
-        BillingONCHeader1 header = new BillingONCHeader1();
-        // header.total intentionally left null
-        when(headerDao.find(any(Integer.class))).thenReturn(header);
-        when(paymentDao.find3rdPartyPayRecordsByBill(any())).thenReturn(List.of());
+    void shouldTreatNullTotalAsZero_whenHeaderTotalIsNull() {
+        // A header with null `total` (corrupt RA-import row) used to NPE on subtract. The ledger's
+        // balance rule counts a missing total as zero, as the payments window always did.
+        stubInvoice(null);
 
-        assertThatThrownBy(() -> calc.calculateBalanceOwing(1))
-                .isInstanceOf(NullPointerException.class);
+        assertThat(calc.calculateBalanceOwing(1)).isEqualTo(new BigDecimal("0.00"));
     }
 }

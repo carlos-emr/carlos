@@ -569,10 +569,13 @@ public class Hl7textResultsData {
                 : comment.substring(0, comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH));
     }
 
+    /** The filter used when {@code HL7_LAB_MEASUREMENT_FILTER} is unset or blank: the whole result, line breaks included. */
+    static final String NO_FILTER = "(?s).*";
+
     /**
      * The value a result is filed as: the text {@code HL7_LAB_MEASUREMENT_FILTER} matches, in the
-     * lab's own case. {@code null} when the filter does not match or the match is longer than a
-     * measurement holds; the full result stays in the report.
+     * lab's own case. An unset or blank filter matches the whole result. {@code null} when the filter
+     * does not match or the match is longer than a measurement holds; the full result stays in the report.
      */
     private static String projectableValue(String result, String lab, int obr, int obx) {
         return projectableValue(result, "lab " + LogSafe.sanitize(lab) + ", OBX " + obr + "-" + obx);
@@ -621,7 +624,10 @@ public class Hl7textResultsData {
     }
 
     private static Matcher measurementFilter(String shadow) {
-        return Pattern.compile(CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).matcher(shadow);
+        // Matching and text fallback must agree on the effective filter. A blank expression would
+        // match zero characters, and plain .* would silently stop at the first line break.
+        String filter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER", NO_FILTER);
+        return Pattern.compile(StringUtils.isBlank(filter) ? NO_FILTER : filter).matcher(shadow);
     }
 
     /**

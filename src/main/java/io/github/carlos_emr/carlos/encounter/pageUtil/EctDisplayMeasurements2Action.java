@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -137,7 +138,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                         + Encode.forUriComponent(bean.demographicNo) + "&template=tracker');return false;";
                 item.setLinkTitle(dispname);
                 dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                item.setTitle(dispname);
+                item.setTitle(SafeEncode.forHtmlContent(dispname));
                 item.setURL(url);
                 Dao.addItem(item);
             }
@@ -159,7 +160,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -189,7 +190,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -214,7 +215,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 					url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&name=" + Encode.forUriComponent(flowsheetName) + "');return false;";
 					item.setLinkTitle(dispname);
 					dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-					item.setTitle(dispname);
+					item.setTitle(SafeEncode.forHtmlContent(dispname));
 					item.setURL(url);
 					Dao.addItem(item);
 				}
@@ -245,7 +246,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -298,7 +299,8 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     String formattedDate = DateUtils.formatDate(date, request.getLocale());
                     item.setLinkTitle(title + " " + data.getDataField() + " " + formattedDate);
                     title = padd(title, data.getDataField());
-                    String tmp = "<span class=\"measureCol1\">" + title + "</span>";
+                    // The navbar prints titles as HTML: encode the configured name inside the column span (#7107).
+                    String tmp = "<span class=\"measureCol1\">" + SafeEncode.forHtmlContent(title) + "</span>";
                     //tmp += "<span class=\"measureCol2\">" + data.getDataField() + "&nbsp;</span>";
                     item.setValue(StringUtils.maxLenString(data.getDataField(), 6, 5, ELLIPSES));
                     //tmp += "<span class=\"measureCol3\">" + formattedDate + "</span><br style=\"clear:both\">";

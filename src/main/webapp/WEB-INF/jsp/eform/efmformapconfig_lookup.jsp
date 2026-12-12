@@ -39,10 +39,24 @@
 
     // Validate fid: must be digits to prevent NumberFormatException in EForm constructor.
     // Accepts fid (the add/edit viewer's query string) or efmfid (the save result view's
-    // form-action query string, which APCache.js forwards verbatim); see the resolver.
+    // form-action query string, which APCache.js forwards verbatim), or reads the form id and
+    // patient from the saved row a reopened form's fdid names; see the resolver.
     String fid = ApCacheLookupParameterResolver.resolveFid(request);
     if (fid == null) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid fid");
+        // An fdid naming no saved form gets the same refusal as a patient this user may not read
+        // (below), so the lookup does not tell which saved-form ids exist (see the resolver).
+        if (ApCacheLookupParameterResolver.namesSavedForm(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        } else {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid fid");
+        }
+        return;
+    }
+    // The keys below read chart data for this patient: refuse the lookup, before anything is written,
+    // unless this user may open that patient's chart (patient-level _eform read and record access).
+    String demographic_no = ApCacheLookupParameterResolver.resolveDemographicNo(request);
+    if (!ApCacheLookupParameterResolver.mayReadPatient(securityInfoManager, loggedInInfo, demographic_no)) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
         return;
     }
 %><input type="hidden" name="oscarAPCacheLookupType" value="<carlos:encode value='<%= request.getParameter("oscarAPCacheLookupType") != null ? request.getParameter("oscarAPCacheLookupType") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%><%
@@ -53,7 +67,6 @@
     EFormLoader loader = EFormLoader.getInstance();
     DatabaseAP ap;
     String provider_no = (String) session.getAttribute("user");
-    String demographic_no = ApCacheLookupParameterResolver.resolveDemographicNo(request);
     // Load the eForm by its actual fid (from the URL parameter) to get the correct
     // AP configuration. Previously hardcoded to "1" which broke when the RTL eForm
     // had any other fid (e.g., after database re-seeding).

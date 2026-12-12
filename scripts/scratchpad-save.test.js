@@ -10,6 +10,12 @@ const start = jsp.indexOf('let dirty = false;');
 assert.ok(start >= 0);
 const script = jsp.slice(start, jsp.indexOf('</script>', start));
 
+// What jQuery's serialize() gives for the textarea (CRLF line breaks, then
+// encodeURIComponent, so a space is %20), and the body jQuery.ajax puts on the
+// wire for a form post, with each %20 as "+".
+const serialized = text => 'scratchpad=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'));
+const wire = text => serialized(text).replace(/%20/g, '+');
+
 function fixture(text = 'original') {
   const nodes = Object.fromEntries(['dirty', 'savebutton', 'scratch', 'curr_id', 'thetext',
     'lastSavedTimestamp', 'saveError', 'saveErrorText', 'retryScratch', 'openCurrentScratch', 'loadMoreVersions']
@@ -20,7 +26,7 @@ function fixture(text = 'original') {
   const requests = [];
   const listeners = {};
   let reloads = 0;
-  const jquery = () => ({ serialize: () => nodes.thetext.value });
+  const jquery = () => ({ serialize: () => serialized(nodes.thetext.value) });
   jquery.ajax = options => requests.push(options);
   const context = vm.createContext({
     document: { getElementById: id => { assert.ok(nodes[id], `Unexpected DOM access: ${id}`); return nodes[id]; } },
@@ -85,7 +91,7 @@ for (const [oldText, newText] of [
     const f = fixture(oldText);
     f.edit(newText); f.context.autoSave();
     assert.equal(f.requests.length, 1);
-    assert.equal(f.requests[0].data, newText);
+    assert.equal(f.requests[0].data, wire(newText));
     f.requests[0].success({ success: true, id: '8', text: newText });
     assert.equal(f.nodes.thetext.value, newText);
     assert.equal(f.nodes.dirty.value, 'false');
@@ -102,7 +108,7 @@ test('acknowledging an earlier save never erases edits typed while it was pendin
   assert.equal(f.nodes.dirty.value, 'true');
   assert.equal(f.nodes.lastSavedTimestamp.textContent, 'Unsaved changes');
   f.context.autoSave(); assert.equal(f.requests.length, 2);
-  assert.equal(f.requests[1].data, 'newer edit');
+  assert.equal(f.requests[1].data, wire('newer edit'));
 });
 
 for (const status of ['error', 'timeout', 'parsererror']) {
@@ -167,7 +173,7 @@ test('a failed in-flight save remains dirty even if typing was undone while awai
   assert.equal(f.nodes.dirty.value, 'true');
   f.context.scratchpadVersionChanged(); assert.equal(f.reloads(), 0);
   f.context.autoSave(); assert.equal(f.requests.length, 2);
-  assert.equal(f.requests[1].data, 'original');
+  assert.equal(f.requests[1].data, wire('original'));
 });
 
 test('CRLF form serialization acknowledges the unchanged LF textarea value', () => {
@@ -180,4 +186,79 @@ test('CRLF form serialization acknowledges the unchanged LF textarea value', () 
   assert.equal(f.nodes.saveError.hidden, true);
   assert.match(f.nodes.lastSavedTimestamp.textContent, /^Last saved:/);
   f.context.autoSave(); assert.equal(f.requests.length, 1);
+});
+
+// The packaged firewall refuses a form post whose encoded body exceeds
+// SecRequestBodyNoFilesLimit, with an HTML 400. The page measures the body it
+// sends; these tests give it a small limit.
+function withRequestLimit(f, limit) {
+  f.nodes.scratch.dataset = { maxRequestBytes: String(limit) };
+  return f;
+}
+
+test('a save larger than the firewall accepts is refused before it is sent, and the text kept', () => {
+  const f = withRequestLimit(fixture(), wire('x'.repeat(20)).length);
+  f.edit('x'.repeat(21)); f.context.checkScratch();
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.nodes.thetext.value, 'x'.repeat(21));
+  assert.equal(f.nodes.saveError.hidden, false);
+  assert.match(f.nodes.saveErrorText.textContent, /^This scratchpad is too large to save\. Your unsaved text has been kept;/);
+  assert.equal(f.nodes.retryScratch.hidden, false);
+  assert.equal(f.nodes.savebutton.disabled, false);
+  assert.equal(f.nodes.lastSavedTimestamp.textContent, 'Not saved');
+  assert.equal(f.nodes.dirty.value, 'true');
+  assert.equal(warnsBeforeUnload(f), true);
+  f.context.checkScratch();
+  assert.equal(f.requests.length, 0, 'Save and Retry refuse it again without sending it');
+});
+
+test('autosave does not resend text that was too large, and tries again once it is edited', () => {
+  const f = withRequestLimit(fixture(), wire('y'.repeat(20)).length);
+  f.edit('y'.repeat(30)); f.context.autoSave();
+  assert.equal(f.requests.length, 0);
+  f.context.autoSave(); f.context.autoSave();
+  assert.equal(f.requests.length, 0);
+  f.edit('y'.repeat(25)); f.context.autoSave();
+  assert.equal(f.requests.length, 0, 'still too large: refused again, not sent');
+  f.edit('y'.repeat(20)); f.context.autoSave();
+  assert.equal(f.requests.length, 1, 'a body exactly at the limit is sent, as the firewall accepts it');
+  assert.equal(f.requests[0].data, wire('y'.repeat(20)));
+  f.requests[0].success({ success: true, id: '8', text: 'y'.repeat(20) });
+  assert.equal(f.nodes.dirty.value, 'false');
+  assert.equal(f.nodes.saveError.hidden, true);
+});
+
+test('a space counts as the one byte sent ("+"), not the three of %20', () => {
+  const text = 'a b c';
+  assert.equal(serialized(text), 'scratchpad=a%20b%20c');
+  assert.equal(wire(text), 'scratchpad=a+b+c');
+  const refused = withRequestLimit(fixture(), wire(text).length - 1);
+  refused.edit(text); refused.context.checkScratch();
+  assert.equal(refused.requests.length, 0);
+  const sent = withRequestLimit(fixture(), wire(text).length);
+  sent.edit(text); sent.context.checkScratch();
+  assert.equal(sent.requests.length, 1, 'sent, although serialize() is longer than the limit');
+  assert.equal(sent.requests[0].data, 'scratchpad=a+b+c');
+});
+
+test('a 413 from the front door is reported as too large and is not resent by autosave', () => {
+  const f = fixture(); f.edit('draft'); f.save().error({ status: 413 }, 'error');
+  assert.match(f.nodes.saveErrorText.textContent, /^This scratchpad is too large to save\./);
+  assert.equal(f.nodes.thetext.value, 'draft');
+  f.context.autoSave(); assert.equal(f.requests.length, 1);
+  f.edit('draft, shortened'); f.context.autoSave(); assert.equal(f.requests.length, 2);
+});
+
+test('the page refuses exactly the bodies the packaged firewall refuses', () => {
+  const conf = fs.readFileSync(path.join(__dirname, '../debian/assets/modsecurity/main.conf'), 'utf8');
+  const firewall = /^SecRequestBodyNoFilesLimit\s+(\d+)\s*$/m.exec(conf);
+  const page = /data-max-request-bytes="(\d+)"/.exec(jsp);
+  assert.ok(firewall && page);
+  assert.equal(Number(page[1]), Number(firewall[1]));
+  assert.ok(script.includes(`scratchDatasetValue('maxRequestBytes', ${firewall[1]})`),
+    'the script falls back to the same limit');
+  // Without a dataset (the fixture's form has none) that fallback applies: a
+  // short note is sent.
+  const f = fixture(); f.edit('short note'); f.context.autoSave();
+  assert.equal(f.requests.length, 1);
 });

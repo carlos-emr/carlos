@@ -498,6 +498,18 @@ async function workflow(s) {
     const pdf = await pdfText(download, 'BillingInvoiceListPrint');
     h.assert(pdf.includes(headerId) && pdf.includes(total), 'The invoice list PDF does not carry the owned invoice');
     h.assert(listPrintCopies().length === copiesBefore + 1, 'The list print did not render the owned invoice exactly once');
+
+    // A list print stamps "Printed" on every bill, so the route is POST-only (#7154 F8): a GET to
+    // the form's own action is refused before any invoice is rendered or commented.
+    const listAction = await frame.locator('form[name="invoiceForm"]').evaluate(f => f.action);
+    const copiesAfterPrint = listPrintCopies().length;
+    const commentAfterPrint = sql.value(`SELECT comment1 FROM billing_on_cheader1 WHERE id=${headerId}`);
+    const refused = await admin.request.get(listAction, { params: { invoiceAction: String(headerId) }, maxRedirects: 0 });
+    h.assert(refused.status() === 405, `A GET list print answered ${refused.status()}, not 405`);
+    h.assert(refused.headers().allow === 'POST', 'A refused GET list print does not name POST in its Allow header');
+    h.assert(listPrintCopies().length === copiesAfterPrint, 'A refused GET list print still rendered an invoice copy');
+    h.assert(sql.value(`SELECT comment1 FROM billing_on_cheader1 WHERE id=${headerId}`) === commentAfterPrint,
+      'A refused GET list print still stamped the bill comment');
     if (admin !== s.schedule && !admin.isClosed()) await admin.close();
   });
 

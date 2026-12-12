@@ -1018,13 +1018,20 @@ public class OscarRoleObjectPrivilege {
 
         // 5. Within that tier a non-blank per-provider row is more specific than any role row: it
         //    authoritatively sets this provider's rights (a provider-level "r" caps write/delete,
-        //    and an explicit provider grant overrides a role-level "o"). A blank provider row sets
-        //    nothing, so it cannot lift a role-level denial.
+        //    and an explicit provider grant overrides a role-level "o").
         if (anyGrantToken(topProvider)) {
             if (checkingNoRights) {
                 return false;
             }
             return evaluateRowsForRight(topProvider, normRight) == RowOutcome.ALLOW;
+        }
+        //    A blank provider row ("" or the column default "|0|", which is what the privilege
+        //    screen stores when every box on a provider's row is cleared) grants nothing, and it
+        //    denies, as it always has: an administrator who revoked a provider that way must not
+        //    see the role grants come back. It cannot lift a role-level denial either, so a
+        //    role-level "o" beside it is still reported to an "o" check below.
+        if (!topProvider.isEmpty() && !checkingNoRights) {
+            return false;
         }
 
         // 6. Among role rows of the same priority a bare "o" on any held role wins, whatever the
