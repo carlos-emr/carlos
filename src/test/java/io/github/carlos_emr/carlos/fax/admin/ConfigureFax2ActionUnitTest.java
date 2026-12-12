@@ -1580,4 +1580,35 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             verify(faxConfigDao, never()).saveEntity(any());
         }
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "-1,'',password is required",
+            "-1,masked,Re-enter the password",
+            "1,masked,Re-enter the password",
+            "1,'',Re-enter the password",
+            "-1,new,already assigned"
+    })
+    void shouldRequireFreshCredentialsAndUniqueOwnership_whenSavingALine(String id, String credential,
+            String expected) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = new FaxConfig();
+        stored.setId(1);
+        stored.setFaxNumber("4165550100");
+        stored.setFaxUser("654321");
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
+        request.setMethod("POST");
+        setSrfaxAccountRowParams(id, "4165550100",
+                "masked".equals(credential) ? ConfigureFax2Action.PASSWORD_MASK_SENTINEL : credential);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", expected);
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getFaxUser()).isEqualTo("654321");
+        }
+    }
 }

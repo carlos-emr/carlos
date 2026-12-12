@@ -131,4 +131,21 @@ class FaxDestinationUnitTest {
         assertThat(SRFaxProviderClient.normalizeDestinationNumber("+16045550123;ext=22")).isEqualTo("16045550123");
         assertThat(SRFaxProviderClient.normalizeDestinationNumber("+6045550123")).isEqualTo("0116045550123");
     }
+
+    @org.junit.jupiter.api.Test
+    void shouldReserveEveryStoredAlias_withoutTreatingMissingLinesAsOwners() {
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("14165550182");
+        FaxConfig other = new FaxConfig();
+        other.setProviderType(FaxConfig.ProviderType.SRFAX);
+        other.setFaxNumber("6045550199");
+        assertThat(FaxRouting.storedForms(null)).isEmpty();
+        assertThat(FaxRouting.storedForms(" ")).isEmpty();
+        assertThat(FaxRouting.storedForms("legacy")).containsExactly("legacy");
+        assertThat(FaxRouting.ownsLine(null, "4165550182")).isFalse();
+        assertThat(FaxRouting.ownsLine(retired, "4165550182")).isTrue();
+        assertThat(FaxRouting.blockedLines(java.util.Arrays.asList(retired, null, other)))
+                .containsExactlyInAnyOrder("14165550182", "4165550182");
+        assertThat(FaxRouting.supportedAccounts(java.util.List.of(retired, other))).containsExactly(other);
+    }
 }

@@ -159,4 +159,25 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
         assertThat(faxConfigDao.getActiveConfigByNumber("4165550181")).isNull();
         assertThat(faxConfigDao.getConfigByNumber("14165550181").getId()).isEqualTo(retired.getId());
     }
+
+    @Test
+    void shouldSaveAndEditTheSameOwner_whenTheLineIsAvailable() {
+        FaxConfig account = new FaxConfig();
+        account.setFaxNumber("4165550184");
+        account.setProviderType(FaxConfig.ProviderType.SRFAX);
+        account.setActive(true);
+        assertThat(faxConfigDao.saveEntity(account).getId()).isPositive();
+        account.setAccountName("Updated account");
+        faxConfigDao.saveEntity(account);
+        assertThat(faxConfigDao.getActiveConfigByNumber("14165550184").getAccountName())
+                .isEqualTo("Updated account");
+    }
+
+    @Test
+    void shouldRefuseToSaveRetiredOwner_evenWhenTheRowIdIsUnchanged() {
+        FaxConfig retired = persistFaxConfig("4165550183", false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(retired))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already assigned");
+    }
 }
