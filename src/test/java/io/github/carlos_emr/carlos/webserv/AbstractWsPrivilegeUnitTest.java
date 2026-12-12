@@ -486,13 +486,13 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
             return;
         }
 
-        when(schedule.bookIfUnoccupied(eq(caller), any(), any())).thenReturn(reserved);
+        when(schedule.bookIfUnoccupied(eq(caller), any(), any(), eq('A'))).thenReturn(reserved);
         try (var labels = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
             labels.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getProviderName("222"))
                     .thenReturn("FAKE Provider");
             var result = service.bookAppointment("slot", "notes");
             var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
-            verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture());
+            verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture(), eq('A'));
             assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
             assertThat(saved.getValue().getEndTime())
                     .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());

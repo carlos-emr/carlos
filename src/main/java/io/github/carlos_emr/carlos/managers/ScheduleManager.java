@@ -64,7 +64,7 @@ public interface ScheduleManager {
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
 
     /** Check and insert under the selected provider lock. Refuse unsupported bookings explicitly. */
-    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment) {
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment, char offeredCode) {
         throw new UnsupportedOperationException("This manager cannot reserve appointments");
     }
 

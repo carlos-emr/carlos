@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.appointment.dto.AppointmentListItemDTO;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
@@ -171,17 +172,41 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return appointment;
     }
 
+    /**
+     * Serialize direct UI, REST and ScheduleWs inserts with SOAP reservations. A direct
+     * entry can deliberately double-book a provider. It must still wait for any pending
+     * reservation to commit. Historical imports can refer to a provider no longer on file.
+     */
+    @Override
+    public void persist(AbstractModel<?> row) {
+        if (row instanceof Appointment appointment && appointment.getProviderNo() != null) {
+            ScheduleDateDaoImpl.lockProviderForScheduleChange(entityManager, appointment.getProviderNo());
+        }
+        super.persist(row);
+    }
+
+    @Override
+    public List<Appointment> findDayForBooking(String providerNo, Date day) {
+        // Use a current, locking read. An ordinary read can miss a booking committed
+        // while this transaction waited for the provider lock at REPEATABLE READ.
+        return entityManager.createQuery("select a from Appointment a where a.providerNo = :provider "
+                        + "and a.appointmentDate = :day order by a.id", Appointment.class)
+                .setParameter("provider", providerNo).setParameter("day", day)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
     @Override
     public boolean hasBooking(String providerNo, Date day, Date start, Date end) {
         // CARLOS stores the last occupied minute, e.g. 09:29 for a 09:00–09:30 booking.
         // The first character is the status. Signed and verified cancellations are CS and CV.
-        // Include unclassified rows. Do not load patient records to answer a free/busy query.
+        // Compare the first byte so a custom lowercase status still blocks on a case-insensitive
+        // database. Include unclassified rows without loading patient records.
         return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
-                        + "and a.appointmentDate = :day and (a.status is null or substring(a.status, 1, 1) not in (:cancelled, :noShow)) "
+                        + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) not in (:cancelled, :noShow) "
                         + "and (a.startTime is null or a.endTime is null or a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
                 .setParameter("provider", providerNo).setParameter("day", day)
-                .setParameter("noShow", AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW)
-                .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
+                .setParameter("noShow", AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW.codePointAt(0))
+                .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED.codePointAt(0))
                 .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();
     }
 

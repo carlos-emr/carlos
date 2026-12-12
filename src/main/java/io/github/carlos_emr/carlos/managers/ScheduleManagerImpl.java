@@ -173,7 +173,11 @@ public class ScheduleManagerImpl implements ScheduleManager {
                 if (!isWorkingSlot(code)) continue;
                 LocalDateTime slot = day.atStartOfDay().plusMinutes((long) i * timeSlotDuration);
                 if (!zone.getRules().getValidOffsets(slot).isEmpty()) {
-                    dayWorkSchedule.getTimeSlots().put(GregorianCalendar.from(slot.atZone(zone)), code);
+                    // The appointment table has local DATE and TIME columns with no offset.
+                    // Offer a repeated wall time only once, choosing its later occurrence
+                    // so a booking can continue into the next hour without moving backwards.
+                    var instant = slot.atZone(zone).withLaterOffsetAtOverlap();
+                    dayWorkSchedule.getTimeSlots().put(GregorianCalendar.from(instant), code);
                 }
             }
         }
@@ -201,17 +205,22 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     @Transactional(readOnly = true)
     public boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        return start.isBefore(end) && hasWorkingWindow(providerNo, day, start, end, null)
+                && !oscarAppointmentDao.hasBooking(providerNo, java.sql.Date.valueOf(day),
+                        java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
+    }
+
+    private boolean hasWorkingWindow(String providerNo, LocalDate day, LocalTime start, LocalTime end,
+                                     Character offeredCode) {
         var provider = providerDao.getProvider(providerNo);
-        if (provider == null || !"1".equals(provider.getStatus()) || !start.isBefore(end)) return false;
+        if (provider == null || !"1".equals(provider.getStatus())) return false;
         Date date = java.sql.Date.valueOf(day);
         if (scheduleHolidayDao.find(date) != null) return false;
         ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
         if (!hasWorkingHours(schedule)) return false;
         ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
-        if (template == null || !coversInterval(template.getTimecode(), start, end)) return false;
-
-        return !crossesClockGap(day.atTime(start), day.atTime(end))
-                && !oscarAppointmentDao.hasBooking(providerNo, date, java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
+        return template != null && coversInterval(template.getTimecode(), start, end, offeredCode)
+                && !crossesClockGap(day.atTime(start), day.atTime(end));
     }
 
     private static boolean crossesClockGap(LocalDateTime start, LocalDateTime end) {
@@ -239,7 +248,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         // Include blocks and appointments the caller cannot read. Return no patient data.
         // UI, REST, HL7 and BookingWs store the last occupied minute. A 09:00 half hour
         // occupies 09:00 through 09:29, leaving 09:30 free.
-        for (Appointment appointment : oscarAppointmentDao.findByProviderAndDate(providerNo, date)) {
+        for (Appointment appointment : oscarAppointmentDao.findDayForBooking(providerNo, date)) {
             if (cancelledOrAbsent(appointment.getStatus())) continue;
             if (appointment.getStartTime() == null || appointment.getEndTime() == null) return false;
             LocalTime from = clinicTime(appointment.getStartTime());
@@ -249,12 +258,14 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return true;
     }
 
-    private static boolean coversInterval(String codes, LocalTime start, LocalTime end) {
+    private static boolean coversInterval(String codes, LocalTime start, LocalTime end, Character offeredCode) {
         // Index the local wall-clock grid directly, including on daylight-saving days.
         int minutesPerDay = 24 * 60;
         if (!isValidGrid(codes)) return false;
         int minutesPerSlot = minutesPerDay / codes.length();
         int first = start.toSecondOfDay() / 60 / minutesPerSlot;
+        if (offeredCode != null && (start.toSecondOfDay() % (60 * minutesPerSlot) != 0
+                || codes.charAt(first) != offeredCode)) return false;
         int last = (end.toSecondOfDay() - 1) / 60 / minutesPerSlot;
         for (int i = first; i <= last; i++) {
             if (!isWorkingSlot(codes.charAt(i))) return false;
@@ -287,7 +298,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Override
     @Transactional
-    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment) {
+    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment, char offeredCode) {
         String provider = appointment.getProviderNo();
         // Serialize SOAP bookings for the selected provider. Check before inserting anything,
         // so a failed conflict read cannot leave a successful or orphaned booking.
@@ -296,7 +307,12 @@ public class ScheduleManagerImpl implements ScheduleManager {
         }
         LocalTime start = clinicTime(appointment.getStartTime());
         LocalTime through = clinicTime(appointment.getEndTime());
-        if (through.isBefore(start) || !isUnoccupied(provider, appointment.getAppointmentDate(), start, through)) {
+        // The offered slot may predate a closure or schedule edit. Recheck it after
+        // acquiring the same provider lock used by schedule overrides.
+        LocalDate day = new java.sql.Date(appointment.getAppointmentDate().getTime()).toLocalDate();
+        LocalTime end = through.equals(LocalTime.of(23, 59)) ? LocalTime.MAX : through.plusMinutes(1);
+        if (through.isBefore(start) || !hasWorkingWindow(provider, day, start, end, offeredCode)
+                || !isUnoccupied(provider, java.sql.Date.valueOf(day), start, through)) {
             return false;
         }
         addAppointment(caller, security, appointment);

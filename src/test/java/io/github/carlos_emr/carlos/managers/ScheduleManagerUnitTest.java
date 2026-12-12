@@ -162,7 +162,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             var extension = mock(ScheduleManager.class, CALLS_REAL_METHODS);
             assertThatThrownBy(() -> extension.isProviderAvailable(PROVIDER, DAY, LocalTime.of(9, 0),
                     LocalTime.of(9, 30))).isInstanceOf(UnsupportedOperationException.class);
-            assertThatThrownBy(() -> extension.bookIfUnoccupied(mockLoggedInInfo, new Security(), new Appointment()))
+            assertThatThrownBy(() -> extension.bookIfUnoccupied(mockLoggedInInfo, new Security(), new Appointment(), '1'))
                     .isInstanceOf(UnsupportedOperationException.class);
         }
 
@@ -949,6 +949,14 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                             LocalTime.of(9, 0), LocalTime.of(9, 30))).isTrue();
                 }
                 template.setTimecode("A".repeat(96));
+                var zone = java.time.ZoneId.systemDefault();
+                var fall = LocalDate.of(2026, 11, 1);
+                var midnight = java.util.GregorianCalendar.from(fall.atStartOfDay(zone));
+                var slots = scheduleManager.getDayWorkSchedule(TEST_PROVIDER, midnight).getTimeSlots();
+                var repeated = fall.atTime(1, 45).atZone(zone);
+                assertThat(slots).hasSize(96)
+                        .containsKey(java.util.GregorianCalendar.from(repeated.withLaterOffsetAtOverlap()))
+                        .doesNotContainKey(java.util.GregorianCalendar.from(repeated.withEarlierOffsetAtOverlap()));
                 assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
                         LocalTime.of(1, 30), LocalTime.of(2, 0))).isTrue();
                 assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
@@ -965,13 +973,33 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             Appointment request = new Appointment();
             request.setProviderNo(TEST_PROVIDER);
             when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(false);
-            assertThatThrownBy(() -> scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request))
+            assertThatThrownBy(() -> scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1'))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown booking provider");
             verify(mockOscarAppointmentDao, never()).persist(any());
         }
 
         @Test
-        void shouldSerializeSoapBookingsAndCheckTheLastMinuteBeforeInsert() {
+        void shouldRefuseTheOfferedSlot_whenTheScheduleWasClosedBeforeBooking() {
+            Appointment request = new Appointment();
+            request.setProviderNo(TEST_PROVIDER);
+            request.setAppointmentDate(date);
+            request.setStartTime(java.sql.Time.valueOf("09:00:00"));
+            request.setEndTime(java.sql.Time.valueOf("09:29:00"));
+            assertThat(available()).isTrue();
+            template.setTimecode("_".repeat(96));
+            when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(true);
+
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1')).isFalse();
+            var order = inOrder(mockScheduleDateDao, mockScheduleTemplateDao);
+            order.verify(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
+            order.verify(mockScheduleTemplateDao).find(key);
+            template.setTimecode(codes.replace('1', 'B'));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, '1')).isFalse();
+            verify(mockOscarAppointmentDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldSerializeSoapBookings_whenCheckingTheLastMinuteBeforeInsert() {
             var security = new Security();
             security.setSecurityNo(42);
             Appointment request = new Appointment();
@@ -983,16 +1011,16 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             other.setStartTime(java.sql.Time.valueOf("09:29:00"));
             other.setEndTime(java.sql.Time.valueOf("09:44:00"));
             when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(true);
-            when(mockOscarAppointmentDao.findByProviderAndDate(TEST_PROVIDER, date)).thenReturn(List.of(other));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            when(mockOscarAppointmentDao.findDayForBooking(TEST_PROVIDER, date)).thenReturn(List.of(other));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isFalse();
             verify(mockOscarAppointmentDao, never()).persist(any());
             other.setStartTime(java.sql.Time.valueOf("09:30:00"));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isTrue();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isTrue();
             var calls = inOrder(mockScheduleDateDao, mockOscarAppointmentDao);
             calls.verify(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
-            calls.verify(mockOscarAppointmentDao).findByProviderAndDate(TEST_PROVIDER, date);
+            calls.verify(mockOscarAppointmentDao).findDayForBooking(TEST_PROVIDER, date);
             calls.verify(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
-            calls.verify(mockOscarAppointmentDao).findByProviderAndDate(TEST_PROVIDER, date);
+            calls.verify(mockOscarAppointmentDao).findDayForBooking(TEST_PROVIDER, date);
             calls.verify(mockOscarAppointmentDao).persist(request);
         }
 
@@ -1009,28 +1037,28 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             booked.setStatus("t");
             booked.setStartTime(java.sql.Time.valueOf("08:45:00"));
             booked.setEndTime(java.sql.Time.valueOf("08:59:00"));
-            when(mockOscarAppointmentDao.findByProviderAndDate(TEST_PROVIDER, date)).thenReturn(List.of(booked));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isTrue();
+            when(mockOscarAppointmentDao.findDayForBooking(TEST_PROVIDER, date)).thenReturn(List.of(booked));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isTrue();
             booked.setEndTime(java.sql.Time.valueOf("09:00:00"));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isFalse();
             booked.setStartTime(java.sql.Time.valueOf("09:29:00"));
             booked.setEndTime(java.sql.Time.valueOf("09:44:00"));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isFalse();
             booked.setStartTime(java.sql.Time.valueOf("09:30:00"));
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isTrue();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isTrue();
             booked.setStartTime(java.sql.Time.valueOf("09:05:00"));
             for (String status : List.of("C", "CS", "CV", "N", "NS", "NV")) {
                 booked.setStatus(status);
-                assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).as(status).isTrue();
+                assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).as(status).isTrue();
             }
             for (String status : List.of("", "tV", "HS", "B")) {
                 booked.setStatus(status);
-                assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).as(status).isFalse();
+                assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).as(status).isFalse();
             }
             booked.setStatus(null);
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isFalse();
             booked.setEndTime(null);
-            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isFalse();
         }
     }
 

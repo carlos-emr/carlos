@@ -156,6 +156,8 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "C", nextMinute, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time1000, time1100);
         entityManager.clear();
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, today))
+                .hasSize(3).allMatch(row -> PROVIDER_NO.equals(row.getProviderNo()));
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, lastMinute, time1000)).isTrue();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1100)).isTrue();
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, nextMinute, time1000)).isFalse();

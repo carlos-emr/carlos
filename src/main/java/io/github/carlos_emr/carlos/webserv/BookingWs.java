@@ -205,7 +205,7 @@ public class BookingWs extends AbstractWs {
                 appointment.setLocation(appointmentLocation);
             }
 
-            if (!scheduleManager.bookIfUnoccupied(getLoggedInInfo(), getLoggedInSecurity(), appointment)) {
+            if (!scheduleManager.bookIfUnoccupied(getLoggedInInfo(), getLoggedInSecurity(), appointment, timeslot.getCode())) {
                 String msg = "Booking conflict, some one else may have taken that time slot just now.";
                 logger.debug(msg);
                 return new AppointmentConfirmationTransfer(new BookingError("DOUBLE_BOOKED", msg));

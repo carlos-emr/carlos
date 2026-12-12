@@ -45,6 +45,8 @@ class OscarAppointmentDaoImplUnitTest {
     void shouldRefuseUnsupportedQueries_whenExtensionHasNoAvailabilityOrPagingImplementation() {
         OscarAppointmentDao extension = mock(OscarAppointmentDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         var day = java.sql.Date.valueOf("2026-08-03");
+        assertThatThrownBy(() -> extension.findDayForBooking("999001", day))
+                .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> extension.hasBooking("999001", day, java.sql.Time.valueOf("09:00:00"),
                 java.sql.Time.valueOf("09:30:00"))).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> extension.findByUpdateDateAndId(day, 0, 10))
@@ -59,6 +61,35 @@ class OscarAppointmentDaoImplUnitTest {
         entityManager = mock(EntityManager.class);
         query = mock(Query.class);
         dao.entityManager = entityManager;
+    }
+
+    @Test
+    void shouldSerializeDirectInsertsWithReservations_whenSavingAppointment() {
+        Appointment appointment = new Appointment();
+        appointment.setProviderNo("999001");
+        when(entityManager.createNativeQuery("select provider_no from provider where provider_no = ?1 for update"))
+                .thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of("999001"));
+
+        dao.persist(appointment);
+
+        var calls = inOrder(query, entityManager);
+        calls.verify(query).setParameter(1, "999001");
+        calls.verify(query).getResultList();
+        calls.verify(entityManager).persist(appointment);
+    }
+
+    @Test
+    void shouldStopBeforeInserting_whenTheProviderLockFails() {
+        Appointment appointment = new Appointment();
+        appointment.setProviderNo("999001");
+        when(entityManager.createNativeQuery("select provider_no from provider where provider_no = ?1 for update"))
+                .thenReturn(query);
+        var failure = new jakarta.persistence.LockTimeoutException("Provider busy");
+        when(query.getResultList()).thenThrow(failure);
+
+        assertThatThrownBy(() -> dao.persist(appointment)).isSameAs(failure);
+        verify(entityManager, never()).persist(appointment);
     }
 
     @Test

@@ -52,6 +52,11 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public boolean checkForConflict(Appointment appt);
 
+    /** Lock the provider's day while a reservation checks for existing bookings and blocks. */
+    default List<Appointment> findDayForBooking(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This DAO cannot reserve appointments");
+    }
+
     /** Whether an appointment or block occupies any part of the requested half-open window. */
     default boolean hasBooking(String providerNo, Date day, Date start, Date end) {
         throw new UnsupportedOperationException("This DAO cannot check overlapping appointments");

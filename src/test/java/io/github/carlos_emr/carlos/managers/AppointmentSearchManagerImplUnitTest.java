@@ -90,7 +90,7 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipEmptySchedulesBeforeInvokingFilters() {
+    void shouldSkipEmptySchedules_whenPreparingToInvokeFilters() {
         when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
         when(demographic.getProviderNo()).thenReturn("111");
         when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
