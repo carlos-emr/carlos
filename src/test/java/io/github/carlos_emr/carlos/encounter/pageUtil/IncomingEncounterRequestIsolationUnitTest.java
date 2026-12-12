@@ -370,6 +370,67 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             }
         }
 
+        /**
+         * A chart opened from the patient search has no appointment, whatever appointmentNo the link
+         * carries. ChartSpace's redirect carries appointmentNo but not demographicSearch, so its notes
+         * frame would have attached the encounter to that appointment: the provider's display choice
+         * must not decide which visit the encounter belongs to.
+         */
+        @ParameterizedTest(name = "demographicSearch=''{0}''")
+        @ValueSource(strings = {"", "true"})
+        @DisplayName("should open a patient-search entry without its appointment whichever chart view the provider chose")
+        void shouldKeepSearchEntryWithoutAppointment_whenProviderChoseChartSpace(String flag) throws Exception {
+            try (var props = mockStatic(CarlosProperties.class);
+                 var _ = mockStatic(RxPatientData.class);
+                 var _ = clinicalBeans()) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                MockHttpServletRequest chartSpaceUser = request("101", "9001");
+                chartSpaceUser.setParameter("demographicSearch", flag);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(chartSpaceUser, response)).isEqualTo("success2");
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertEncounter((EctSessionBean) chartSpaceUser.getAttribute("EctSessionBean"), "101", "0");
+                assertEncounter(EncounterPatientContext.findEncounter(chartSpaceUser, "101"), "101", "0");
+
+                when(displayPreferences.resolve("999998"))
+                        .thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
+                MockHttpServletRequest legacyUser = request("101", "9001");
+                legacyUser.setParameter("demographicSearch", flag);
+                assertThat(execute(legacyUser, new MockHttpServletResponse())).isEqualTo("success2");
+                assertEncounter(EncounterPatientContext.findEncounter(legacyUser, "101"), "101", "0");
+            }
+        }
+
+        /**
+         * An encounter opened from Messenger records {@code source}, which hides the Bill button on
+         * the notes page; ChartSpace's redirect does not carry it. A source-only entry and one that
+         * also names its message both stay on the legacy eChart and record the source.
+         */
+        @ParameterizedTest(name = "with msgId: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("should record a supported entry source on the legacy eChart, with or without a message")
+        void shouldRecordEntrySource_whenProviderChoseChartSpace(boolean withMessage) throws Exception {
+            try (var props = mockStatic(CarlosProperties.class);
+                 var _ = mockStatic(RxPatientData.class);
+                 var _ = clinicalBeans()) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                MockHttpServletRequest request = request("101", "9001");
+                request.setParameter("source", "messenger");
+                if (withMessage) request.setParameter("msgId", "7");
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(request, response)).isEqualTo("success2");
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
+                assertThat(bean.source).isEqualTo("messenger");
+                assertThat(bean.oscarMsgID).isEqualTo(withMessage ? "7" : null);
+                assertEncounter(bean, "101", "9001");
+            }
+        }
+
         @Test
         @DisplayName("should refuse a patient the provider may not read before offering ChartSpace")
         void shouldDenyBeforeRedirecting_whenThePatientIsNotReadable() {
