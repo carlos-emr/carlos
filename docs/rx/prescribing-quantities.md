@@ -15,7 +15,7 @@ For example, in “Take 1 tablet by mouth every Monday for 4 weeks. Monitor bloo
 
 ## Writing eye-drop instructions
 
-Spell out the eye and the frequency. **OD** can mean the right eye or once daily. Use “in each eye” when the amount applies separately to both eyes. State a combined amount explicitly if that is what you mean.
+Spell out the eye and the frequency. **OD** can mean the right eye or once daily. CARLOS counts “1 drop OU” as one drop in each eye. For a shared amount, write the total explicitly, for example “2 drops split between both eyes.”
 
 All four examples below use the same schedule of twice weekly for four weeks, or eight administrations.
 
@@ -27,6 +27,8 @@ All four examples below use the same schedule of twice weekly for four weeks, or
 | Instill 2 drops total (1 in each eye) | 2 | 16 |
 
 If the two eyes need different doses, use separate directions for each eye. For a taper, write the dose, frequency and duration of each step, joined by “then.” Review the entire course before issuing it.
+
+For eye drops given only on certain days, such as “twice a day on Mondays and Thursdays,” the card asks for clarification before saving. Entering a quantity alone cannot resolve this schedule.
 
 ## Checking the calculation
 

@@ -1361,3 +1361,30 @@ test('an incomplete or unsupported schedule clears a previous suggestion without
     assert.equal(frm.quantity.value, '16');
   }
 });
+
+test('redrawing a shared drop dose keeps the total explicit for a subsequent parse', () => {
+  for (const route of ['OU', 'O.U.']) {
+    const {frm, context, select} = legacyDrops('Instill 2 drops (split between both eyes) twice weekly for 4 weeks', 2, 1, '16');
+    frm.route = select(route);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    context.first = false;
+    context.writeScriptDisplay();
+    assert.match(frm.special.value, /Instill 2 drops total for both eyes twice weekly for 4\s*Weeks/);
+    assert.equal(frm.sugQtyMax.value, 16);
+  }
+});
+
+test('switching between one and both eyes clears a previous single-site or shared-total suggestion', () => {
+  for (const [from, to] of [['O.S.', 'O.U.'], ['OU', 'O.D.']]) {
+    const dose = from === 'OU' ? '2 drops total OU' : '2 drops O.S.';
+    const {frm, context, select} = legacyDrops('Instill ' + dose + ' twice weekly for 4 weeks', 2, 1, '16');
+    frm.route = select(from);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.route = select(to);
+    frm.autoQty.checked = true;
+    context.calcQty();
+    assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], ['', '']);
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.quantity.value, '16');
+  }
+});

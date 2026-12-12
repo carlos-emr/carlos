@@ -27,7 +27,7 @@ The parser checks frequency alternatives before matching a single frequency. “
 
 In “7 tablets (1 PO OD) x 7 days” and “7 tablets (daily dose: 1 tablet) x 7 days,” the leading count may describe the supply. The editor keeps the entered quantity and leaves the dose and frequency unset. When the parentheses contain only a frequency, as in “Take 1 tablet PO (OD) x 7 days,” the parser calculates seven tablets.
 
-“Twice daily every other day” describes a schedule that a single daily frequency cannot represent. The editor asks for clarification when this schedule applies to eye drops. A separate note to check pressure every other day leaves the dosing schedule unchanged.
+A single daily frequency cannot express “twice daily every other day” or “twice a day on Mondays and Thursdays.” The parser withholds both quantity and duration estimates for these schedules. The editor asks for clarification for eye or OD directions. A course starting Monday or a separate note to check pressure on Thursdays leaves a daily schedule unchanged.
 
 ## Converting a dose into a quantity
 
@@ -41,9 +41,12 @@ The route alone does not determine the multiplier. `dispensingSites` uses the wr
 
 | Written amount | Stored dose | Multiplier | Arithmetic |
 | --- | ---: | ---: | --- |
-| 1 drop in each eye or 1 drop in both eyes | 1 | 2 | 1 × 2 × 28 × 2/7 |
+| 1 drop in each eye, 1 drop in both eyes, or 1 drop OU | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 1 drop in the right eye and 1 in the left | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 2 drops total (1 in each eye) | 2 | 1 | 2 × 1 × 28 × 2/7 |
+| 2 drops (split between both eyes) | 2 | 1 | 2 × 1 × 28 × 2/7 |
+
+A count after the duration, as in “1 drop O.U. BID x7 days (28 drops total),” checks the whole course. A conflicting count requires clarification.
 
 `sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A follow-up note after “then stop” does not start another step. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
 
@@ -53,7 +56,7 @@ For a quantity edit, `wholeDurationUnits` uses the same site count and rounds do
 
 - [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) renders `RxUtil.quantitySuggestionSites` as `data-dispensing-sites`. A value of 1 or 2 supplies the multiplier. Zero withholds a single-schedule suggestion for a taper or unclear directions. It never multiplies a dose by zero.
 - `refreshSuggestedQuantity`, `calcQty` and `useQtyMax` share `suggestedQuantityFor`. The browser uses the exact recorded dose while the value is unchanged, then uses the edited dose. `ceilDispenseQuantity` applies the multiplier before the final division using integer arithmetic. Opening the editor leaves the recorded quantity in place. A package or time unit that differs from the administered unit disables automatic replacement.
-- Editing the free text, appending an instruction or changing a per-eye route invalidates the suggestion and disables automatic replacement. Redrawing a confirmed per-eye dose writes “in each eye” so the allocation survives reopening.
+- Editing the free text, appending an instruction or switching between one and both eyes invalidates the suggestion and disables automatic replacement. The editor writes “in each eye” for a per-eye dose and “total for both eyes” for a shared drop count so the allocation survives reopening.
 - The legacy form includes the product heading and dispensing footer. `RxUtil.trimSpecial` removes recognized generated text before schedule validation. The server still checks the full text for dispensing conflicts. `updateAndPrint` checks the other prescriptions in the same submission before persistence.
 - `eyeDirectionClarification` checks each dosing step and any recognized drop allocation or course total. A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
 

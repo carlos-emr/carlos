@@ -447,9 +447,14 @@
                 setQuantity();
             }
 
+            function isBothEyes(route) {
+                return /^O\.?U\.?$/i.test(route);
+            }
+
             function calcQty() {
-                if (frm.quantity.dataset?.dispensingSites === '2' && frm._rxWrittenPrescription
-                        && frm.route.value !== frm._rxWrittenPrescription.route) {
+                const oldRoute = frm._rxWrittenPrescription?.route;
+                if (oldRoute !== undefined && frm.route.value !== oldRoute
+                        && (frm.quantity.dataset?.dispensingSites === '2' || isBothEyes(oldRoute) || isBothEyes(frm.route.value))) {
                     invalidateQuantitySuggestion();
                 }
                 if (frm.cmbDuration.value == 'Other') {
@@ -916,9 +921,14 @@
 
                         preStr = preStr + " " + frm2.unit.options[frm2.unit.selectedIndex].text;
 
-                        // OU alone does not say whether the written amount is per eye or a total.
-                        preStr += " " + (frm2.quantity.dataset?.dispensingSites === '2'
-                            ? "in each eye" : frm2.route.options[frm2.route.selectedIndex].text);
+                        // Keep the allocation when these generated directions are parsed again.
+                        const sites = frm2.quantity.dataset?.dispensingSites;
+                        let route = frm2.route.options[frm2.route.selectedIndex].text;
+                        if (sites === '2') route = 'in each eye';
+                        else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(frm2.unit.value)) {
+                            route = 'total for both eyes';
+                        }
+                        preStr += ' ' + route;
 
                         preStr = preStr + " " + frm2.frequencyCode.value + " ";
 
