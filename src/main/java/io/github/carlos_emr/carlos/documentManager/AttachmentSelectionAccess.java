@@ -53,8 +53,13 @@ public class AttachmentSelectionAccess {
                 case DOC -> documents.findCtlDocsAndDocsByDocNo(id).stream()
                         .anyMatch(row -> isLiveDemographicLink(row, patient));
                 case EFORM -> {
-                    var form = eforms.find(id);
-                    yield form != null && Integer.valueOf(patient).equals(form.getDemographicId());
+                    // The write-side validation runs inside DocumentAttach's transaction.
+                    // Serialize additions with PUT so it either moves this link or the stale
+                    // selection is refused. A previously linked soft deletion can be retained.
+                    boolean retained = existing.contains(value);
+                    var form = retained ? eforms.find(id) : eforms.lockForAttachmentSync(id);
+                    yield form != null && Integer.valueOf(patient).equals(form.getDemographicId())
+                            && (retained || form.isCurrent());
                 }
                 case HRM -> hrms.findByHrmDocumentId(id).stream().anyMatch(link ->
                         String.valueOf(patient).equals(String.valueOf(link.getDemographicNo())));

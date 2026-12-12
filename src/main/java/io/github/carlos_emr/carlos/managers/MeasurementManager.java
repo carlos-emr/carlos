@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -161,6 +162,46 @@ public interface MeasurementManager {
      */
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
+    /**
+     * Adds the measurement unless the patient already has an identical reading: the same provider, type,
+     * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
+     * reading and adds nothing. The lookup and the insert run in one transaction under the patient's
+     * row lock, so overlapping identical requests (a client retrying a request whose response it lost)
+     * store one reading.
+     *
+     * @param loggedInInfo the caller, for the audit row
+     * @param measurement the reading to add; its {@code dateObserved} must already be at the stored
+     *                    (whole-second) precision so the lookup can match it
+     * @return the added measurement, or the identical one already stored
+     * @throws IllegalArgumentException when the measurement's patient does not exist
+     * @throws ArchivedReadingConflict when the identical reading exists only in the archive
+     */
+    public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /** A dated retry must not recreate a retired reading. */
+    final class ArchivedReadingConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** The requested reading was already archived or has associated data requiring source-specific correction. */
+    final class CorrectionConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Prepare a validated replacement under the patient and reading locks, then archive, replace and audit atomically.
+     * @param caller authorized clinician making the correction
+     * @param patient authorized patient
+     * @param id original reading id
+     * @param prepare constructs a new reading from the original without mutating it
+     * @return the replacement or null if the original does not belong to this patient
+     * @throws CorrectionConflict if the reading is already retired or linked to external data
+     */
+    default Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        throw new UnsupportedOperationException("This manager cannot correct measurements atomically");
+    }
+
     public List<Measurement> getMeasurementsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo,
                                                                              Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive,
                                                                              int itemsToReturn);
@@ -278,8 +319,6 @@ public interface MeasurementManager {
     public static String getPropertyValue(String prop) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(prop);
-        String value = p.getValue();
-
-        return value;
+        return p == null ? null : p.getValue();
     }
 }

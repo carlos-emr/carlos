@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.fax.core.FaxAccount;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -280,13 +281,6 @@ public interface FaxManager {
     public static boolean isEnabled() {
 
         FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
-        List<FaxConfig> accounts = faxConfigDao.findAll(0, null);
-        for (FaxConfig account : accounts) {
-            if (account.isActive()) {
-                return Boolean.TRUE;
-            }
-
-        }
-        return Boolean.FALSE;
+        return !FaxRouting.activeLines(faxConfigDao.findAll(0, null)).isEmpty();
     }
 }

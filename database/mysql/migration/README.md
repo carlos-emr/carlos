@@ -107,6 +107,7 @@ migration/
            V1.0.59.71__phone_number_columns_and_archive.sql
            V1.0.59.71.1__complete_adopted_phone_columns.sql
            V1_0_59_72__Convert_phone_numbers.java  # compiled into db/migration/common
+           V1.0.59.73__record_eform_replacements.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -131,7 +132,8 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.71`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.73`.
+It records the replacement instance on an eForm retired by PUT. Existing rows retain a null replacement, so ordinary deletions remain reversible.
 PR #6291 currently proposes `V1.0.59.63` for MCEDT credentials (originally `V1.0.59.51`) and #6264 proposes `V1.0.59.54` for patient alerts. Because Beta 11 ships first with `V1.0.59.63`–`V1.0.59.65` and `V1.0.59.67`, #6291 and each other still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.68`, before converging. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
@@ -157,8 +159,8 @@ exactly its own lists (`scripts/migration/o19/overrides_schema.py`). Phone and f
 `common/V1.0.59.71`: it widens the contact columns, the history copies and the form records filled from
 a contact field, and creates `phone_number_original`, the archive of the values the conversion meets.
 `V1.0.59.71.1` handles adopted columns and widens the archive detail. The Java migration
-`V1.0.59.72` runs once on existing data. Flyway records its type as `JDBC`. The next
-available version is `V1.0.59.73`.
+`V1.0.59.72` runs once on existing data. Flyway records its type as `JDBC`. The eForm revision link follows in
+`V1.0.59.73`. The next available version is `V1.0.59.74`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

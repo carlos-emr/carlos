@@ -151,16 +151,15 @@ class FaxImporterDedupUnitTest extends CarlosUnitTestBase {
         // When
         faxImporter.poll();
 
-        // Then: no re-download, no new row; the provider acknowledgement is retried both ways
+        // Then: no re-download, no new row; the provider acknowledgement is retried with mark-as-read
         // (mark-as-read for SRFax, delete for the middleware relay - each is the other's no-op)
         verify(faxProviderClient, never()).downloadFax(any(), any());
         verify(faxProviderClient).markFaxAsRead(config, inboundFax);
-        verify(faxProviderClient).deleteFax(config, inboundFax);
         verify(faxJobDao, never()).persist(any());
     }
 
     @Test
-    @DisplayName("should bound both failed acknowledgement diagnostics without reimporting an existing fax")
+    @DisplayName("should bound failed acknowledgement diagnostics without reimporting an existing fax")
     void shouldKeepAcknowledgementFailuresPrivate_whenFaxAlreadyImported() throws FaxProviderException {
         FaxConfig config = createActiveConfig();
         FaxJob inboundFax = createInboundFax(PROVIDER_JOB_ID);
@@ -170,14 +169,12 @@ class FaxImporterDedupUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Collections.singletonList(priorRow(FaxJob.STATUS.RECEIVED, null)));
         var failure = new FaxProviderException("PRIVATE_ACK_MESSAGE", new IllegalStateException("PRIVATE_ACK_CAUSE"), 503);
         Mockito.doThrow(failure).when(faxProviderClient).markFaxAsRead(config, inboundFax);
-        Mockito.doThrow(failure).when(faxProviderClient).deleteFax(config, inboundFax);
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxImporter.class)) {
             faxImporter.poll();
             verify(faxProviderClient).markFaxAsRead(config, inboundFax);
-            verify(faxProviderClient).deleteFax(config, inboundFax);
             verify(faxProviderClient, never()).downloadFax(any(), any());
             verify(faxJobDao, never()).persist(any());
-            assertThat(logs.messages().stream().filter(message -> message.contains("HTTP 503")).toList()).hasSize(2);
+            assertThat(logs.messages().stream().filter(message -> message.contains("HTTP 503")).toList()).hasSize(1);
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_ACK");
             assertThat(logs.events()).isNotEmpty().allMatch(event -> event.getThrown() == null);
         }
@@ -315,7 +312,7 @@ class FaxImporterDedupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should finish importing while bounding both provider acknowledgement failures")
+    @DisplayName("should finish importing while bounding provider acknowledgement failures")
     void shouldKeepAcknowledgementFailuresPrivate_whenNewFaxImported() throws Exception {
         FaxConfig config = createActiveConfig();
         FaxJob inboundFax = createInboundFax(PROVIDER_JOB_ID);
@@ -333,17 +330,15 @@ class FaxImporterDedupUnitTest extends CarlosUnitTestBase {
         when(faxProviderClient.downloadFax(config, inboundFax)).thenReturn(downloadedFax);
         var failure = new FaxProviderException("PRIVATE_NEW_ACK_MESSAGE", new IllegalStateException("PRIVATE_NEW_ACK_CAUSE"), 503);
         Mockito.doThrow(failure).when(faxProviderClient).markFaxAsRead(config, inboundFax);
-        Mockito.doThrow(failure).when(faxProviderClient).deleteFax(config, inboundFax);
         try (var documents = Mockito.mockStatic(EDocUtil.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxImporter.class)) {
             documents.when(() -> EDocUtil.addDocumentSQL(any())).thenReturn("4242");
             faxImporter.poll();
             verify(faxProviderClient).markFaxAsRead(config, inboundFax);
-            verify(faxProviderClient).deleteFax(config, inboundFax);
             var saved = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxJobDao).persist(saved.capture());
             assertThat(saved.getValue().getStatus()).isEqualTo(FaxJob.STATUS.RECEIVED);
-            assertThat(logs.messages().stream().filter(message -> message.contains("HTTP 503")).toList()).hasSize(2);
+            assertThat(logs.messages().stream().filter(message -> message.contains("HTTP 503")).toList()).hasSize(1);
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_NEW_ACK");
             assertThat(logs.events()).isNotEmpty().allMatch(event -> event.getThrown() == null);
         }

@@ -3,12 +3,12 @@
     "province": "on",
     "from_contract_sha256": "c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2",
     "from_migrations_sha256": "ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a",
-    "to_contract_sha256": "0952579f0b5c4fe85454517988f51f5f8b4de848829c73afe880a0a64250f639"
+    "to_contract_sha256": "724356011c69b1431892142c22bba1a76aaa55e44e45b3c6dba2331dd5fbefdb"
   },
   {
     "province": "bc",
     "from_contract_sha256": "a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087",
     "from_migrations_sha256": "0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147",
-    "to_contract_sha256": "90abfaafdb83e301b5c5a5bc6b38e305f05bbe29d2a541e71fc0afb477a5de17"
+    "to_contract_sha256": "227c4d4524c3c5e64a54e992559bebe71cc369f3ac051aa4610777e62658fc70"
   }
 ]

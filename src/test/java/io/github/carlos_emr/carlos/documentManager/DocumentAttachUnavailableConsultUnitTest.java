@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private ConsultDocsDao docs;
+    private EFormDataDao eforms;
     private ConsultationManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo info;
@@ -72,8 +74,9 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
+        eforms = mock(EFormDataDao.class);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                mock(DocumentDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+                mock(DocumentDao.class), eforms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
@@ -82,6 +85,29 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         lenient().when(parents.find((Object) 42)).thenReturn(parent);
         lenient().when(parents.lockForAttachmentSync(42)).thenReturn(parent);
         attach = new DocumentAttach(info, 1, false);
+    }
+
+    @Test
+    void shouldKeepTheSuccessorInThePacket_whenTheSelectedFormIsRevisedAfterPreflight() {
+        String type = DocumentType.EFORM.getType();
+        String[] selected = {"7"};
+        EFormData form = new EFormData();
+        form.setDemographicId(1);
+        form.setCurrent(true);
+        when(eforms.find(7)).thenReturn(form);
+        when(docs.findByRequestIdDocType(42, type)).thenReturn(List.of(new ConsultDocs(42, 7, type, "999998")));
+        attach.verifyConsultAttachments(selected, DocumentType.EFORM, 42);
+
+        // PUT has now moved the packet link. The old selection is an addition under the lock.
+        form.retireForRevision(8);
+        when(eforms.lockForAttachmentSync(7)).thenReturn(form);
+        when(docs.findByRequestIdDocTypeForUpdate(42, type)).thenReturn(List.of(new ConsultDocs(42, 8, type, "999998")));
+        assertThatThrownBy(() -> attach.attachToConsult(selected, DocumentType.EFORM, "999998", 42))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(eforms).lockForAttachmentSync(7);
+        verify(docs, never()).findByRequestIdDocNoDocType(any(), any(), any());
+        verify(docs, never()).merge(any());
+        verify(docs, never()).persist(any());
     }
 
     private ConsultDocs stored(DocumentType type) {
