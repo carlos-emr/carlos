@@ -69,70 +69,15 @@
 %>
 <html>
     <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.contactForm.title"/></title>
-        <script language="JavaScript">
-
-            <!--
-            function setfocus() {
-                this.focus();
-                var lastName = document.forms[0].elements["contact.lastName"];
-                if (lastName) {
-                    lastName.focus();
-                    lastName.select();
-                }
-            }
-
-            function onSearch() {
-                //document.forms[0].submit.value="Search";
-                var ret = checkreferral_no();
-                return ret;
-            }
-
-            function onSave() {
-                //document.forms[0].submit.value="Save";
-                /*
-                var ret = true;
-                if(ret==true) {
-                    ret = checkAllFields();
-                }
-                if(ret==true) {
-                    ret = confirm("Are you sure you want to save?");
-                }
-                */
-                return true;
-            }
-
-            function checkAllFields() {
-                var b = true;
-                if (document.forms[0].elements["contact.lastName"].value.length <= 0) {
-                    b = false;
-                    alert("<carlos:encode value='${contactLastNameRequired}' context='javaScriptBlock'/>");
-                } else if (document.forms[0].elements["contact.firstName"].value.length <= 0) {
-                    b = false;
-                    alert("<carlos:encode value='${contactFirstNameRequired}' context='javaScriptBlock'/>");
-                }
-                return b;
-            }
-
-            function isNumber(s) {
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    // Check that current character is number.
-                    var c = s.charAt(i);
-                    if (c == ".") continue;
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                // All characters are numbers.
-                return true;
-            }
-
-            //-->
-
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/contact-editor.js" integrity="sha384-Va4yClxR+xyYunPM4JgCZkuUU01pquDNrsDIl/ev3RzFBZf/BxBsi/hY5/hACh2B"
+                data-contact-last-name-required="${carlos:forHtmlAttribute(contactLastNameRequired)}"
+                data-contact-first-name-required="${carlos:forHtmlAttribute(contactFirstNameRequired)}"></script>
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
+    <body bgcolor="ivory" data-record-load="setfocus" topmargin="0" leftmargin="0"
           rightmargin="0">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
@@ -267,9 +212,9 @@
             <tr>
                 <td align="center" bgcolor="#CCCCFF" colspan="2">
                     <input type="submit" name="submit" value="<fmt:message key="admin.resourcebaseurl.btnSave"/>"
-                           onclick="javascript:return onSave();">
+                           data-record-click="on-save">
                     <input type="button" name="Cancel" value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
-                           onClick="window.close()">
+                           data-record-click="close">
                 </td>
             </tr>
         </table>

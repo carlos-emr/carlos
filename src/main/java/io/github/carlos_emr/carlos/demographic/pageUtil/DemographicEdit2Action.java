@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -38,10 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.CountryCode;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
@@ -251,8 +250,7 @@ public class DemographicEdit2Action extends ActionSupport {
         List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
 
         // --- Country codes ---
-        CountryCodeDao ccDAO = SpringUtils.getBean(CountryCodeDao.class);
-        List<CountryCode> countryList = ccDAO.getAllCountryCodes();
+        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
 
         // --- Case management ---
         CaseManagementManager cmm = SpringUtils.getBean(CaseManagementManager.class);
@@ -399,6 +397,7 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("nurses", nurses);
         request.setAttribute("midwifes", midwifes);
         request.setAttribute("countryList", countryList);
+        request.setAttribute("selectedCountry", MasterRecordCountries.selected(countryList, demographic.getCountryOfOrigin()));
         request.setAttribute("hasImportExtra", hasImportExtra);
         request.setAttribute("usSigned", usSigned);
         request.setAttribute("privacyConsent", privacyConsent);
@@ -467,7 +466,9 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("waitingListLinkVisible", waitingListAvailability.hasCurrentLists());
         request.setAttribute("selectableWaitingLists", waitingListAvailability.findSelectableLists(
                 (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
-        request.setAttribute("userPropertyDAO", userPropertyDAO);
+        UserProperty tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps,
+                tab != null && "yes".equalsIgnoreCase(tab.getValue())));
         request.setAttribute("demographicDao", demographicDao);
         request.setAttribute("demographicExtDao", demographicExtDao);
         request.setAttribute("demographicArchiveDao", demographicArchiveDao);
@@ -476,7 +477,6 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("programManager", pm);
         request.setAttribute("programDao", programDao);
         request.setAttribute("admissionManager", admissionManager);
-        request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("providerDao", providerDao);
 
         if (request.getAttribute("phoneMessagesByInput") != null) {

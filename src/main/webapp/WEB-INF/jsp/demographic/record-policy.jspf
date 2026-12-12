@@ -1,0 +1,6 @@
+<%-- Keep ResponseDefaultsFilter's baseline and intersect it with the view policy. --%>
+<%
+    request.setAttribute("carlosLinkedScripts", Boolean.TRUE);
+    response.addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
+%>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-cnyKiFzcCuH+IH0VjYVsSdy4JsPaVeT4Q6YS01rwDK1gPXzKwQAXNswkqibBeUmL"></script>

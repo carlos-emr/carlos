@@ -187,7 +187,7 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         /** Registers all SpringUtils beans needed by execute(). */
         private void registerSpringBeans() {
             replaceSpringUtilsBean(OscarLogDao.class, mockOscarLogDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(UserPropertyDAO.class, mockUserPropertyDAO);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);

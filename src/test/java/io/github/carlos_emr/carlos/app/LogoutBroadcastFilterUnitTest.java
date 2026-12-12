@@ -259,6 +259,22 @@ class LogoutBroadcastFilterUnitTest {
     }
 
     @Test
+    void shouldLinkVerifiedSessionScriptForMigratedViews() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicEdit");
+        request.setContextPath("/carlos");
+        request.getSession().setAttribute("user", "123");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> {
+            req.setAttribute("carlosLinkedScripts", Boolean.TRUE);
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().write("<html><body>record</body></html>");
+        });
+
+        assertThat(response.getContentAsString()).contains("/js/carlos-logout.js", "integrity=\"sha384-",
+                "data-minutes=\"60\"", "data-message=\"").doesNotContain("(function()", "BroadcastChannel(");
+    }
+
+    @Test
     @DisplayName("should append logout script when response is flushed during rendering")
     void shouldAppendLogoutScript_whenResponseIsFlushedDuringRendering() throws Exception {
         String contextPath = "/carlos";

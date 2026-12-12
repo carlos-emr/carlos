@@ -42,8 +42,9 @@
 <fmt:setBundle basename="oscarResources"/>
 <html>
 <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
 </head>
 <body>
 <center>
@@ -76,7 +77,7 @@
     <%-- HIN duplicate result --%>
     <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
         <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
-        <button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button>
+        <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
     <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
     <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
     <ul>
@@ -84,7 +85,7 @@
         <li><carlos:encode value='<%= validationError %>'/></li>
         <% } %>
     </ul>
-    <a href="#" onClick="history.go(-1);return false;"><b>&lt;-
+    <a href="#" data-record-click="back"><b>&lt;-
         <fmt:message key="global.btnBack"/></b></a>
     <% } else if (hinDuplicateDemo != null) { %>
     <span style="color:red;">
@@ -92,7 +93,7 @@
     <fmt:message key="demographic.msgDuplicatedHINDetail"/>
     <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= hinDuplicateDemo.getDemographicNo().toString() %>' context="uriComponent"/>">
         <carlos:encode value='<%= hinDuplicateDemo.getLastName() + ", " + hinDuplicateDemo.getFirstName() %>' context="html"/></a><br><br>
-    <a href="#" onClick="history.go(-1);return false;"><b>&lt;-
+    <a href="#" data-record-click="back"><b>&lt;-
         <fmt:message key="global.btnBack"/></b></a>
     <% } else if (Boolean.TRUE.equals(addToWl)) { %>
 
@@ -107,21 +108,12 @@
         <input type="hidden" name="dboperation" value="search_detail"/>
 
         <% if (Boolean.TRUE.equals(needsWlConfirm)) { %>
-        <script language="JavaScript">
-            var add2List = confirm("The patient already has an appointment, do you still want to add him/her to the waiting list?");
-            if (add2List) {
-                <c:set var="__enc_1"><carlos:encode value='<%= wlDemoNo %>' context="uriComponent"/></c:set>
-                document.add2WLFrm.action = "<%= request.getContextPath() %>/waitinglist/Add2WaitingList";
-            } else {
-                document.add2WLFrm.action = "DemographicEdit?demographic_no=<carlos:encode value='${__enc_1}' context="javaScript"/>";
-            }
-            document.add2WLFrm.submit();
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-confirm.js" integrity="sha384-ExUI0ayN3tt/03R6rEuLSbWW514A2QvnR8RbvCGoRp1DQXxzeqOY6LhmBzQ7k3Z9"
+                data-context-path="${pageContext.request.contextPath}"
+                data-patient="<carlos:encode value='<%= wlDemoNo %>' context="htmlAttribute"/>"></script>
         <% } else { %>
-        <script language="JavaScript">
-            document.add2WLFrm.action = "<%= request.getContextPath() %>/waitinglist/Add2WaitingList";
-            document.add2WLFrm.submit();
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-submit.js" integrity="sha384-BiP5YA+0vcoJv6tQVrHV5sH7QFpUz72Mf5WyA0kSgPgABxqgcXF6e9IT97sM/M88"
+                data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
     </form>
 

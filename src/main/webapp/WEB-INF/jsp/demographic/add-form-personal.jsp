@@ -56,7 +56,6 @@
     String curDay = (String) request.getAttribute("curDay");
     String billingCentre = (String) request.getAttribute("billingCentre");
     String defaultCity = (String) request.getAttribute("defaultCity");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     String HCType = (String) request.getAttribute("HCType");
     String defaultProvince = (String) request.getAttribute("defaultProvince");
@@ -144,11 +143,11 @@
                                 <input type="button" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard"/>"
-                                       onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
+                                       data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
                                 <input type="button" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnCancel"/>"
-                                       onclick=self.close();>
+                                       data-record-click="close">
                             </div>
                         </div>
                         <%
@@ -190,7 +189,7 @@
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formLastName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="lastName">
-                                <input type="text" name="last_name" id="last_name" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="last_name" id="last_name" data-record-blur="up-case-ctrl"
                                        class="form-control" required
                                        value="<carlos:encode value='<%= lastNameVal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
@@ -201,7 +200,7 @@
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formFirstName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="firstName">
-                                <input type="text" name="first_name" id="first_name" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="first_name" id="first_name" data-record-blur="up-case-ctrl"
                                        class="form-control" required
                                        value="<carlos:encode value='<%= firstNameVal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
@@ -215,14 +214,14 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMiddleNames"/>:</label>
                             </div>
                             <div class="col-sm-4" id="middleName">
-                                <input type="text" name="middleNames" id="middleNames" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="middleNames" id="middleNames" data-record-blur="up-case-ctrl"
                                        class="form-control" value="">
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label for="nameUsed" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
                             </div>
                             <div class="col-sm-4">
-                                <input type="text" name="nameUsed" id="nameUsed" class="form-control" value="" onBlur="upCaseCtrl(this)"/>
+                                <input type="text" name="nameUsed" id="nameUsed" class="form-control" value="" data-record-blur="up-case-ctrl"/>
                             </div>
                         </div>
 
@@ -242,7 +241,7 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.msgDemoTitle"/>:</label>
                             </div>
                             <div class="col-sm-4" id="titleCell">
-                                <select id="title" name="title" onchange="checkTitleSex(value);" class="form-select">
+                                <select id="title" name="title" data-record-change="check-title-sex" class="form-select">
                                     <option value=""><fmt:message key="demographic.demographicaddrecordhtm.msgNotSet"/></option>
                                     <option value="DR"><fmt:message key="demographic.demographicaddrecordhtm.msgDr"/></option>
                                     <option value="MS"><fmt:message key="demographic.demographicaddrecordhtm.msgMs"/></option>
@@ -563,7 +562,7 @@
                                     <% if ("false".equals(CarlosProperties.getInstance().getProperty("skip_postal_code_validation", "false"))) { %>
                                     required
                                     <% } %>
-                                    onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
+                                    data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
                                    <fmt:message key="global.msgInvalidPrefix"/>&nbsp;<fmt:message key="demographic.demographicaddrecordhtm.formPostal"/>
                                 </div>
@@ -687,7 +686,7 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResidentialPostal"/>:</label>
                             </div>
                             <div class="col-sm-4">
-                                <input type="text" id="residentialPostal" name="residentialPostal" class="form-control" onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
+                                <input type="text" id="residentialPostal" name="residentialPostal" class="form-control" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
                             </div>
                         </div>
 
@@ -778,7 +777,7 @@
                                            name="inputDOB" id="inputDOB"
                                            class="form-control"
                                            size="12" required
-                                           onchange="syncInputDobParts();" value="<carlos:encode value='<%= prefillDOB %>' context="htmlAttribute"/>">
+                                           data-record-change="sync-input-dob-parts" value="<carlos:encode value='<%= prefillDOB %>' context="htmlAttribute"/>">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="inputDOB_cal">
                                     <div class="invalid-feedback">
                                            <fmt:message key="demographic.add.msgInvalidDOB"/>
@@ -840,9 +839,9 @@
                             </div>
                             <div class="col-sm-4" id="hinVer">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="hin" id="hin" class="form-control" onfocus="autoFillHin()" onBlur="parseHINforVC()" value="<carlos:encode value='<%= prefillHin %>' context="htmlAttribute"/>">
+                                    <input type="text" name="hin" id="hin" class="form-control" data-record-focus="auto-fill-hin" data-record-blur="parse-h-i-nfor-v-c" value="<carlos:encode value='<%= prefillHin %>' context="htmlAttribute"/>">
                                     <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.formVer"/>:</span>
-                                    <input type="text" id="ver" name="ver" class="form-control" style="width:4em" onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillVer %>' context="htmlAttribute"/>">
+                                    <input type="text" id="ver" name="ver" class="form-control" style="width:4em" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillVer %>' context="htmlAttribute"/>">
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="effDateLbl">
@@ -854,7 +853,7 @@
                                            name="eff_date" id="eff_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('eff_date');">
+                                           data-record-change="date" data-field="eff_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="eff_date_cal">
                                     <input type="hidden" name="eff_date_year">
                                     <input type="hidden" name="eff_date_month">
@@ -958,7 +957,7 @@
                                            name="hc_renew_date" id="hc_renew_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('hc_renew_date');">
+                                           data-record-change="date" data-field="hc_renew_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="hc_renew_date_cal">
                                     <input type="hidden" name="hc_renew_date_year">
                                     <input type="hidden" name="hc_renew_date_month">

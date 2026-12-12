@@ -208,9 +208,9 @@
 5	0	src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/EnrollmentHistory.jsp
 12	0	src/main/webapp/WEB-INF/jsp/demographic/ManageContacts.jsp
-19	4	src/main/webapp/WEB-INF/jsp/demographic/add-form-clinical.jsp
+19	3	src/main/webapp/WEB-INF/jsp/demographic/add-form-clinical.jsp
 227	2	src/main/webapp/WEB-INF/jsp/demographic/add-form-personal.jsp
-3	0	src/main/webapp/WEB-INF/jsp/demographic/add.jsp
+1	0	src/main/webapp/WEB-INF/jsp/demographic/add.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/addDemoToPatientSet.jsp
 14	0	src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/contact.jsp
@@ -230,8 +230,8 @@
 2	0	src/main/webapp/WEB-INF/jsp/demographic/displayFirstNationsModule.jsp
 108	6	src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
 300	2	src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp
-54	4	src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp
-55	1	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp
+50	4	src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp
+55	0	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printAddressLabel.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printClientLabLabel.jsp

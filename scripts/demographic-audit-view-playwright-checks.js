@@ -57,7 +57,7 @@ async function workflow(s) {
 
   let audit;
   await s.step('Audit Info opens the audit page of the owned patient', async () => {
-    const button = s.master.locator(`input[type="button"][onclick*="/demographic/ViewDemographicAudit?demographic_no=${patient}"]`).first();
+    const button = s.master.locator(`input[type="button"][data-url*="/demographic/ViewDemographicAudit?demographic_no=${patient}"]`).first();
     h.assert(await button.count() === 1, 'The Master Record has no Audit Info button');
     audit = await s.popup(s.master, button, 'demographic-audit');
     await audit.waitForLoadState('domcontentloaded');

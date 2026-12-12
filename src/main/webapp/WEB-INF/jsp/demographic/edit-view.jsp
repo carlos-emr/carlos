@@ -14,7 +14,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.OtherIdManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ContactDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicContactDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
@@ -25,7 +24,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
@@ -33,7 +31,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
@@ -91,7 +88,6 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
     String privacyConsent = (String) request.getAttribute("privacyConsent");
@@ -114,7 +110,6 @@
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
     WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
     DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
@@ -123,14 +118,13 @@
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
-    
+
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -152,7 +146,7 @@
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
 
-    
+
     String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
     if (warningLevel == null) warningLevel = "0";
 
@@ -162,7 +156,7 @@
     java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
     LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
     LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
+
     // View section variables also used in edit sections
     String hasPrimaryCarePhysician = "N/A";
     String employmentStatus = "N/A";
@@ -185,11 +179,11 @@
         propDemoExt = demographicExt.split("\\|");
     }
 
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     int nStrShowLen = 20;
     String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
@@ -222,7 +216,7 @@
     String birthMonth = (String) request.getAttribute("birthMonth");
     String birthDate = (String) request.getAttribute("birthDate");
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
+
     // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -291,16 +285,11 @@
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgDemoLanguage"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getOfficialLanguage()) %>' context="html"/></span>
                                                                     </li>
-                                                                    <% if (demographic.getCountryOfOrigin() != null && !demographic.getCountryOfOrigin().equals("") && !demographic.getCountryOfOrigin().equals("-1")) {
-                                                                        CountryCode countryCode = ccDAO.getCountryCode(demographic.getCountryOfOrigin());
-                                                                        if (countryCode != null) {
-                                                                    %>
+                                                                    <c:if test="${not empty requestScope.selectedCountry}">
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgCountryOfOrigin"/>:</span>
-                                                                        <span class="info"><carlos:encode value='<%= countryCode.getCountryName() %>' context="html"/></span>
+                                                                        <span class="info">${carlos:forHtml(requestScope.selectedCountry.countryName)}</span>
                                                                     </li>
-                                                                    <% }
-                                                                    }
-                                                                    %>
+                                                                    </c:if>
                                                                     <% String sp_lang = demographic.getSpokenLanguage();
                                                                         if (sp_lang != null && sp_lang.length() > 0) { %>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgSpokenLang"/>:</span>
@@ -352,8 +341,8 @@
 
                                                             <div class="demographicSection" id="otherContacts">
                                                                 <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>
-                                                                    <a class="h3-pill" href="javascript: function myFunction() {return false; }"
-                                                                            onClick="popup(700,960,'<%= request.getContextPath() %>/demographic/AddRelation?demo=<%=demographic.getDemographicNo()%>','AddRelation')">
+                                                                    <a class="h3-pill" href="#"
+                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="<%= request.getContextPath() %>/demographic/AddRelation?demo=<%=demographic.getDemographicNo()%>" data-window="AddRelation">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></a>
                                                                 </h3>
                                                                 <ul>
@@ -371,7 +360,9 @@
                                                                             String sdb = relHash.get("subDecisionMaker") == null ? "" : ((Boolean) relHash.get("subDecisionMaker")).booleanValue() ? "<span title=\"SDM\" >/SDM</span>" : "";
                                                                             String ec = relHash.get("emergencyContact") == null ? "" : ((Boolean) relHash.get("emergencyContact")).booleanValue() ? "<span title=\"Emergency Contact\">/EC</span>" : "";
                                                                             String masterLink = "<a target=\"demographic" + dNo + "\" href=\"" + request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + dNo + "\">M</a>";
-                                                                            String encounterLink = "<a target=\"encounter" + dNo + "\" href=\"javascript: function myFunction() {return false; }\" onClick=\"popupEChart(800,1200,'" + request.getContextPath() + "/encounter/IncomingEncounter?demographicNo=" + dNo + "&providerNo=" + loggedInInfo.getLoggedInProviderNo() + "&appointmentNo=&curProviderNo=&reason=&appointmentDate=&startTime=&status=&userName=" + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8) + "&curDate=" + dateString + "');return false;\">E</a>";
+                                                                            String encounterUrl = request.getContextPath() + "/encounter/IncomingEncounter?demographicNo=" + dNo + "&providerNo=" + loggedInInfo.getLoggedInProviderNo() + "&appointmentNo=&curProviderNo=&reason=&appointmentDate=&startTime=&status=&userName=" + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8) + "&curDate=" + dateString;
+                                        String encounterLink = "<a target=\"encounter" + dNo + "\" data-popup=\"chart\" data-height=\"800\" data-width=\"1200\" href=\""
+                                                + SafeEncode.forHtmlAttribute(encounterUrl) + "\">E</a>";
                                                                     %>
                                                                     <%-- SDM/EC and link fragments are server-generated markup; encode only patient-controlled text fields here. --%>
                                                                     <li><span
@@ -388,8 +379,8 @@
                                                             <div class="demographicSection" id="otherContacts2">
                                                                 <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
                                                                     <b><a
-                                                                            href="javascript: function myFunction() {return false; }"
-                                                                            onClick="popup(700,960,'${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>','ManageContacts')">
+                                                                            href="#"
+                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>" data-window="ManageContacts">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgManageContacts"/><!--i18n--></a></b>
                                                                 </h3>
                                                                 <ul>
@@ -427,7 +418,7 @@
                                                                     <c:set var="__encEnrollmentHistoryDemoNo"><carlos:encode value='<%= demographic_no %>' context="uriComponent"/></c:set>
                                                                     <c:set var="__encEnrollmentHistoryUrl" value="${pageContext.request.contextPath}/demographic/ViewEnrollmentHistory?demographicNo=${__encEnrollmentHistoryDemoNo}" />
                                                                     <a class="h3-pill" href="#"
-                                                                        onclick="popup(1000, 650, '<carlos:encode value='${__encEnrollmentHistoryUrl}' context="javaScriptAttribute"/>', 'enrollmentHistory'); return false;"><fmt:message key="demographic.demographiceditdemographic.msgEnrollmentHistory"/></a>
+                                                                        data-popup="named" data-height="1000" data-width="650" data-popup-url="<carlos:encode value='${__encEnrollmentHistoryUrl}' context="htmlAttribute"/>" data-window="enrollmentHistory"><fmt:message key="demographic.demographiceditdemographic.msgEnrollmentHistory"/></a>
                                                                 </h3>
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formRosterStatus"/>:</span>
@@ -621,9 +612,10 @@
                                                                                         <c:if test="${ patientConsent.consentType.active }">
                                     <%-- The popup shows the consent type's description as text. --%>
                           			<span class="popup label"
-                                          onmouseover="nhpup.popup('${carlos:forJavaScriptAttribute(carlos:forHtml(patientConsent.consentType.description))}',{'width':350} );">
+                                          data-record-mouseover="consent-help" data-description="${carlos:forHtmlAttribute(carlos:forHtml(patientConsent.consentType.description))}">
 										${carlos:forHtml(patientConsent.consentType.name)}
-									</span>
+									    <span class="visually-hidden"> ${carlos:forHtml(patientConsent.consentType.description)}</span>
+                                    </span>
 
                                                                                             <c:choose>
                                                                                                 <c:when test="${ patientConsent.optout }">
@@ -996,11 +988,11 @@
                                                                             %>
                                                                                 <a style="text-decoration: none;"
                                                                                    href="#"
-                                                                                   onclick="return !showAppt('_doctor_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
+                                                                                   data-record-click="appointments" data-menu="_doctor_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
                                                                                 </b></a>
                                                                                 <div id='menu_doctor_<%=thisDateArr[0]%>'
                                                                                      class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
+                                                                                     data-record-click="keep-open">
                                                                                     <h3 style='text-align: center; color: black;'>
                                                                                         Available Appts.
                                                                                         (<%=thisDispDate%>)</h3>
@@ -1013,7 +1005,7 @@
                                                                                         %>
                                                                                         <li>[<%=thisTimeArr[1]%>] <a
                                                                                                 href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("doctor").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
+                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("doctor").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
                                                                                         </a></li>
                                                                                         <%
                                                                                             }
@@ -1046,11 +1038,11 @@
                                                                                 %>
                                                                                 <a style="text-decoration: none;"
                                                                                    href="#"
-                                                                                   onclick="return !showAppt('_prov1_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
+                                                                                   data-record-click="appointments" data-menu="_prov1_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
                                                                                 </b></a>
                                                                                 <div id='menu_prov1_<%=thisDateArr[0]%>'
                                                                                      class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
+                                                                                     data-record-click="keep-open">
                                                                                     <h3 style='text-align: center; color: black;'>
                                                                                         Available Appts.
                                                                                         (<%=thisDispDate%>)</h3>
@@ -1063,7 +1055,7 @@
                                                                                         %>
                                                                                         <li>[<%=thisTimeArr[1]%>] <a
                                                                                                 href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov1").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
+                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov1").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
                                                                                         </a></li>
                                                                                         <%
                                                                                             }
@@ -1097,11 +1089,11 @@
                                                                                 %>
                                                                                 <a style="text-decoration: none;"
                                                                                    href="#"
-                                                                                   onclick="return !showAppt('_prov2_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
+                                                                                   data-record-click="appointments" data-menu="_prov2_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
                                                                                 </b></a>
                                                                                 <div id='menu_prov2_<%=thisDateArr[0]%>'
                                                                                      class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
+                                                                                     data-record-click="keep-open">
                                                                                     <h3 style='text-align: center; color: black;'>
                                                                                         Available Appts.
                                                                                         (<%=thisDispDate%>)</h3>
@@ -1114,7 +1106,7 @@
                                                                                         %>
                                                                                         <li>[<%=thisTimeArr[1]%>] <a
                                                                                                 href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov2").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
+                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov2").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
                                                                                         </a></li>
                                                                                         <%
                                                                                             }
@@ -1148,11 +1140,11 @@
                                                                                 %>
                                                                                 <a style="text-decoration: none;"
                                                                                    href="#"
-                                                                                   onclick="return !showAppt('_prov3_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
+                                                                                   data-record-click="appointments" data-menu="_prov3_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
                                                                                 </b></a>
                                                                                 <div id='menu_prov3_<%=thisDateArr[0]%>'
                                                                                      class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
+                                                                                     data-record-click="keep-open">
                                                                                     <h3 style='text-align: center; color: black;'>
                                                                                         Available Appts.
                                                                                         (<%=thisDispDate%>)</h3>
@@ -1165,7 +1157,7 @@
                                                                                         %>
                                                                                         <li>[<%=thisTimeArr[1]%>] <a
                                                                                                 href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov3").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
+                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov3").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
                                                                                         </a></li>
                                                                                         <%
                                                                                             }

@@ -67,7 +67,8 @@ class JspJavaScriptEncodingRegressionTest {
 
         assertThat(editJsp)
                 .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                .contains("jQuery(\"#paper_chart_archived_program\").val('<%=SafeEncode.forJavaScript(currentProgram)%>');")
+                .contains("data-current-program=\"<%= SafeEncode.forHtmlAttribute(currentProgram) %>\"")
+                .contains("/js/demographic/record-details.js")
                 .doesNotContain("jQuery(\"#paper_chart_archived_program\").val('<%=currentProgram%>');");
     }
 

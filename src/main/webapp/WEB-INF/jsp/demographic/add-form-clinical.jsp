@@ -58,8 +58,6 @@
     String curDay = (String) request.getAttribute("curDay");
     String billingCentre = (String) request.getAttribute("billingCentre");
     String defaultCity = (String) request.getAttribute("defaultCity");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     String HCType = (String) request.getAttribute("HCType");
     String defaultProvince = (String) request.getAttribute("defaultProvince");
@@ -186,7 +184,7 @@
                                         }
                                     }
                                 %>
-                                <select name="r_doctor" onChange="changeRefDoc()" class="form-select">
+                                <select name="r_doctor" data-record-change="referral" class="form-select">
                                     <option value=""></option>
                                     <% for (int k = 0; k < vecRef.size(); k++) {
                                         prop = (Properties) vecRef.get(k);
@@ -198,12 +196,7 @@
                                     </option>
                                     <% } %>
                                 </select>
-                                <script>
-                                    function changeRefDoc() {
-                                        var option = document.forms[1].r_doctor.options[document.forms[1].r_doctor.selectedIndex];
-                                        document.forms[1].r_doctor_ohip.value = option ? (option.getAttribute("data-referral-no") || "") : "";
-                                    }
-                                </script>
+
                                 <% } else { %>
                                 <input type="text" name="r_doctor" maxlength="40" class="form-control" value="">
                                 <% } %>
@@ -215,7 +208,7 @@
                                 <div class="d-flex gap-1 align-items-center">
                                     <input type="text" name="r_doctor_ohip" maxlength="6" class="form-control">
                                     <% if ("ON".equals(prov)) { %>
-                                    <a href="javascript:referralScriptAttach2('r_doctor_ohip','r_doctor')"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/> #</a>
+                                    <a href="#" data-record-click="referral-search"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/> #</a>
                                     <% } %>
                                 </div>
                             </div>
@@ -237,7 +230,7 @@
                                         <option value="<%= SafeEncode.forHtmlAttribute(status) %>"><%= SafeEncode.forHtml(status) %></option>
                                         <% } // end while %>
                                     </select>
-                                    <input type="button" onClick="newStatus1();" class="btn btn-outline-secondary btn-sm"
+                                    <input type="button" data-record-click="new-status1" class="btn btn-outline-secondary btn-sm"
                                            value="<fmt:message key="demographic.demographicaddrecordhtm.AddNewRosterStatus"/>"/>
                                 </div>
                             </div>
@@ -250,7 +243,7 @@
                                            name="roster_date" id="roster_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('roster_date');">
+                                           data-record-change="date" data-field="roster_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="roster_date_cal">
                                     <input type="hidden" name="roster_date_year">
                                     <input type="hidden" name="roster_date_month">
@@ -303,7 +296,7 @@
                                         <option value="<%= SafeEncode.forHtmlAttribute(status) %>"><%= SafeEncode.forHtml(status) %></option>
                                         <% } // end while %>
                                     </select>
-                                    <input type="button" onClick="newStatus();" class="btn btn-outline-secondary btn-sm"
+                                    <input type="button" data-record-click="new-status" class="btn btn-outline-secondary btn-sm"
                                            value="<fmt:message key="demographic.demographicaddrecordhtm.AddNewPatient"/>">
                                 </div>
                             </div>
@@ -331,7 +324,7 @@
                                            name="date_joined" id="date_joined"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('date_joined');">
+                                           data-record-change="date" data-field="date_joined">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_joined_cal">
                                     <input type="hidden" name="date_joined_year">
                                     <input type="hidden" name="date_joined_month">
@@ -347,7 +340,7 @@
                                            name="end_date" id="end_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('end_date');">
+                                           data-record-change="date" data-field="end_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="end_date_cal">
                                     <input type="hidden" name="end_date_year">
                                     <input type="hidden" name="end_date_month">
@@ -461,10 +454,8 @@
                         </div>
                         <% }
                         }
-                            if (oscarVariables.getProperty("demographicExtJScript") != null) {
-                                out.println(oscarVariables.getProperty("demographicExtJScript"));
-                            }
                         %>
+                        <%@ include file="record-extension.jspf" %>
 
                         <%
                             if (oscarProps.getProperty("EXTRA_DEMO_FIELDS") != null) {
@@ -593,7 +584,7 @@
                                             </div>
                                             <input type="button" class="btn btn-outline-secondary btn-sm"
                                                     name="clearRadio_${stableConsentKey}_btn"
-                                                    onclick="consentClearBtn('${carlos:forJavaScript(consentType.type)}')" value="<fmt:message key='demographic.demographicaddrecordhtm.clear'/>"/>
+                                                    data-record-click="clear-consent" data-consent="${carlos:forHtmlAttribute(consentType.type)}" value="<fmt:message key='demographic.demographicaddrecordhtm.clear'/>"/>
                                         </fieldset>
                                     </div>
                                 </c:forEach>
@@ -650,7 +641,7 @@
                                     %>
                                     <iframe scrolling="no" id="eform_iframe" name="eform_iframe" frameborder="0"
                                             src="<%= request.getContextPath() %>/eform/efmshowform_data?fid=<%=fid%>"
-                                            onload="this.height=0;var fdh=(this.Document?this.Document.body.scrollHeight:this.contentDocument.body.offsetHeight);this.height=(fdh>800?fdh:800)"
+                                            data-record-load="resize-frame"
                                             width="100%"></iframe>
                                     <%}%>
                                 </div>
@@ -667,11 +658,11 @@
                                 <input type="button" id="btnSwipeCard" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard"/>"
-                                       onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
+                                       data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
                                 <input type="button" name="closeButton"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnCancel"/>"
-                                       onclick="self.close();">
+                                       data-record-click="close">
                             </div>
                         </div>
 

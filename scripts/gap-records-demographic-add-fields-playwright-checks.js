@@ -38,6 +38,7 @@ async function openAddForm(s, term) {
 }
 
 async function workflow(s) {
+  const checkScripts = await require('./lib/master-record-scripts').monitorRecordScripts(s.context);
   const { sql, marker, config } = s;
   const hin = freshOntarioHin(sql);
   s.cleanup(() => removeMarkedPatients(sql, marker));
@@ -53,6 +54,7 @@ async function workflow(s) {
 
   await s.step('the add form is reached from Search ▸ Create Demographic and refuses an empty submit', async () => {
     add = await openAddForm(s, marker);
+    await checkScripts(add);
     const url = add.url();
     for (const name of ['roster_date', 'date_joined', 'end_date', 'hc_renew_date', 'eff_date']) {
       h.assert(await add.locator(`input[name="${name}"]`).inputValue() === '', `${name} unexpectedly defaults to a date`);

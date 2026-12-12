@@ -34,35 +34,14 @@
 <fmt:setBundle basename="oscarResources"/>
 <html>
 <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <title>PATIENT DETAIL INFO</title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script LANGUAGE="JavaScript">
-        <!--
-
-        function Attach(lname, fname, hin, yob, mob, dob, vercode, sex, effyear, effmonth, effdate, endyear, endmonth, enddate) {
-            self.close();
-            self.opener.document.adddemographic.last_name.value = lname;
-            self.opener.document.adddemographic.first_name.value = fname;
-            self.opener.document.adddemographic.hin.value = hin;
-            self.opener.document.adddemographic.year_of_birth.value = yob;
-            self.opener.document.adddemographic.month_of_birth.value = mob;
-            self.opener.document.adddemographic.date_of_birth.value = dob;
-            self.opener.document.adddemographic.ver.value = vercode;
-            self.opener.document.adddemographic.sex.value = sex;
-            self.opener.document.adddemographic.eff_date_year.value = effyear;
-            self.opener.document.adddemographic.eff_date_month.value = effmonth;
-            self.opener.document.adddemographic.eff_date_date.value = effdate;
-            self.opener.document.adddemographic.hc_renew_date_year.value = endyear;
-            self.opener.document.adddemographic.hc_renew_date_month.value = endmonth;
-            self.opener.document.adddemographic.hc_renew_date_date.value = enddate;
-        }
-
-        -->
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-fill.js" integrity="sha384-MJP6gkhyei8794P0X0is6rQSZVkNMlkJ4HcW9mOc3PzsPOOEhTiwwrtxt8FRlwOQ"></script>
 </head>
-<body topmargin="0" onLoad="setfocus()" leftmargin="0" rightmargin="0">
+<body topmargin="0" data-record-load="setfocus" leftmargin="0" rightmargin="0">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF">PATIENT'S
@@ -104,18 +83,26 @@
         DOBYEAR: <carlos:encode value='<%= dobyear %>' context="html"/>-<carlos:encode value='<%= dobmonth %>' context="html"/>-<carlos:encode value='<%= dobdate %>' context="html"/> End Date: <carlos:encode value='<%= endyear %>' context="html"/>-<carlos:encode value='<%= endmonth %>' context="html"/>-<carlos:encode value='<%= enddate %>' context="html"/>
         EFF Date: <carlos:encode value='<%= effyear %>' context="html"/>-<carlos:encode value='<%= effmonth %>' context="html"/>-<carlos:encode value='<%= effdate %>' context="html"/>
     </td>
-    <script LANGUAGE="JavaScript">
-        <!--
-        Attach('<carlos:encode value='<%= lastname %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= firstname %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= hin %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= dobyear %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= dobmonth %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= dobdate %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= vercode %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= sex %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= effyear %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= effmonth %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= effdate %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= endyear %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= endmonth %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= enddate %>' context="javaScriptBlock"/>');
-
-        -->
-
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-transfer.js" integrity="sha384-c03ZFMZ3G1MwDPB2RYmUn8LXywQT/7x+2iIya8zrxXHPlvCgU9mZJb5m+x+r/61E"
+                data-lastname="<carlos:encode value='<%= lastname %>' context="htmlAttribute"/>"
+                data-firstname="<carlos:encode value='<%= firstname %>' context="htmlAttribute"/>"
+                data-hin="<carlos:encode value='<%= hin %>' context="htmlAttribute"/>"
+                data-dobyear="<carlos:encode value='<%= dobyear %>' context="htmlAttribute"/>"
+                data-dobmonth="<carlos:encode value='<%= dobmonth %>' context="htmlAttribute"/>"
+                data-dobdate="<carlos:encode value='<%= dobdate %>' context="htmlAttribute"/>"
+                data-vercode="<carlos:encode value='<%= vercode %>' context="htmlAttribute"/>"
+                data-sex="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>"
+                data-effyear="<carlos:encode value='<%= effyear %>' context="htmlAttribute"/>"
+                data-effmonth="<carlos:encode value='<%= effmonth %>' context="htmlAttribute"/>"
+                data-effdate="<carlos:encode value='<%= effdate %>' context="htmlAttribute"/>"
+                data-endyear="<carlos:encode value='<%= endyear %>' context="htmlAttribute"/>"
+                data-endmonth="<carlos:encode value='<%= endmonth %>' context="htmlAttribute"/>"
+                data-enddate="<carlos:encode value='<%= enddate %>' context="htmlAttribute"/>"></script>
 </table>
 
 <br>
 <br>
 <form><input type="button" name="Button" value="Cancel"
-             onclick=self.close();></form>
+             data-record-click="close"></form>
 </body>
 </html>

@@ -76,193 +76,13 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
+<c:if test="${not requestScope.carlosLinkedScripts}">
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-cnyKiFzcCuH+IH0VjYVsSdy4JsPaVeT4Q6YS01rwDK1gPXzKwQAXNswkqibBeUmL"></script>
+</c:if>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-axz+1gy7lFm+EQO4YahNUxFRiXU18h+ikrfAMxNcGDhkDIexDzQLzOmtOwctZ7d8"></script>
 <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
-<script type="application/javascript">
-    var DOB_FORMAT_MESSAGE = '${carlos:forJavaScript(dobFormatMessage)}';
-
-    /**
-     * Extracts Health Identification Number (HIN) from Ontario health card barcode format.
-     * Ontario health card barcodes follow the %b610054 prefix format with HIN at positions 8-18.
-     *
-     * @param {string} input - Raw barcode input string
-     * @returns {string|null} - Validated 10-digit HIN or null if invalid
-     */
-    function extractHINFromBarcode(input) {
-        const BARCODE_PREFIX = '%b610054';
-        const BARCODE_MIN_LENGTH = 18;
-        const HIN_START_INDEX = 8;
-        const HIN_END_INDEX = 18;
-
-        if (input.indexOf(BARCODE_PREFIX) === 0 && input.length >= BARCODE_MIN_LENGTH) {
-            const hin = input.substring(HIN_START_INDEX, HIN_END_INDEX).trim();
-            // Validate Ontario HIN format: exactly 10 digits
-            if (/^\d{10}$/.test(hin)) {
-                return hin;
-            }
-        }
-        return null;
-    }
-
-    // Global Barcode Scanner Listener
-    // Captures health card swipes even when cursor isn't in search box
-    // Only enabled on standalone search page via window.enableGlobalBarcodeSearch flag
-    // to prevent unwanted form submissions on edit/add patient pages
-    if (window.enableGlobalBarcodeSearch) {
-        (function() {
-            let barcodeBuffer = '';
-            let barcodeTimeout = null;
-            const BARCODE_PREFIX = '%b610054';
-            const BARCODE_MIN_LENGTH = 18;
-            // Maximum buffer size to prevent unbounded growth
-            const MAX_BUFFER_LENGTH = 50;
-            // Timeout to distinguish scanner (fast) from human typing (slow)
-            const TYPING_TIMEOUT = 100;
-
-        /**
-         * Submits HIN search and resets barcode buffer state.
-         * Centralizes the submit logic to ensure consistent behavior across all barcode detection paths.
-         *
-         * @param {string} hin - The validated 10-digit Health Identification Number
-         * @param {Event} event - The keyboard event to prevent default behavior on
-         */
-        function submitHIN(hin, event) {
-            const searchInput = document.getElementById('keyword');
-            const searchMode = document.getElementById('search_mode');
-
-            if (searchInput && searchMode) {
-                searchInput.value = hin;
-                searchMode.value = 'search_hin';
-                document.titlesearch.submit();
-            }
-
-            barcodeBuffer = '';
-            event.preventDefault();
-        }
-
-        document.addEventListener('keydown', function(e) {
-            // Ignore if already focused on search input
-            if (document.activeElement === document.getElementById('keyword')) {
-                return;
-            }
-
-            // Only process single printable characters
-            if (e.key.length !== 1) {
-                return;
-            }
-
-            // Clear buffer after typing pause (human typing vs scanner)
-            if (barcodeTimeout) {
-                clearTimeout(barcodeTimeout);
-            }
-
-            // Add character to buffer
-            barcodeBuffer += e.key;
-
-            // Prevent unbounded buffer growth
-            if (barcodeBuffer.length > MAX_BUFFER_LENGTH) {
-                barcodeBuffer = '';
-                return;
-            }
-
-            // Check for Enter key to finalize barcode scan
-            // Many scanners send Enter after the barcode data
-            if (e.key === 'Enter' && barcodeBuffer.length >= BARCODE_MIN_LENGTH) {
-                const hin = extractHINFromBarcode(barcodeBuffer);
-
-                if (hin) {
-                    submitHIN(hin, e);
-                    return;
-                }
-            }
-
-            // Also check if buffer has complete barcode without Enter
-            // (for scanners that don't send Enter)
-            if (barcodeBuffer.length >= BARCODE_MIN_LENGTH &&
-                barcodeBuffer.indexOf(BARCODE_PREFIX) === 0) {
-
-                const hin = extractHINFromBarcode(barcodeBuffer);
-
-                if (hin) {
-                    submitHIN(hin, e);
-                    return;
-                }
-            }
-
-            // Reset buffer after short delay (human typing is slower)
-            barcodeTimeout = setTimeout(function() {
-                barcodeBuffer = '';
-            }, TYPING_TIMEOUT);
-        });
-        })();
-    }
-
-    function checkdbstatus() {
-        if (document.titlesearch.search_mode.value === 'search_band_number') {
-            document.titlesearch.dboperation.value = 'search_status_id';
-        } else {
-            document.titlesearch.dboperation.value = 'search_titlename';
-        }
-    }
-
-    function searchInactive() {
-        document.titlesearch.ptstatus.value = "inactive";
-        if (checkTypeIn()) document.titlesearch.submit();
-    }
-
-    function searchAll() {
-        document.titlesearch.ptstatus.value = "";
-        if (checkTypeIn()) document.titlesearch.submit();
-    }
-
-    function searchOutOfDomain() {
-        document.titlesearch.outofdomain.value = "true";
-        if (checkTypeIn()) document.titlesearch.submit();
-    }
-
-    // DOB formatting/validation lives in share/javascript/dobSearchKeyword.js so the
-    // grammar (YYYY, YYYY-MM, YYYY-MM-DD, % as a whole-segment wildcard) can be unit
-    // tested against the server-side DobSearchPattern parser (issue #3956).
-    function formatDateInput(input) {
-        CarlosDobSearch.formatInput(input);
-    }
-
-    function checkTypeIn() {
-        const keyword = document.titlesearch.keyword;
-        let typeInOK = true;
-
-        // Health Card Barcode Scanner Support (Ontario format)
-        // Detects barcode swipe input starting with %b610054 and extracts HIN
-        const hin = extractHINFromBarcode(keyword.value);
-        if (hin !== null) {
-            document.titlesearch.keyword.value = hin;
-            document.titlesearch.search_mode.value = 'search_hin';
-            return true;
-        }
-
-        // Convert name searches to lowercase for consistency
-        if (document.titlesearch.search_mode.value === 'search_name') {
-            document.titlesearch.keyword.value = keyword.value.toLowerCase();
-        }
-
-        // DOB format validation. An empty keyword is left to the server as before;
-        // anything else must be YYYY, YYYY-MM or YYYY-MM-DD with optional % segments.
-        if (document.titlesearch.search_mode.value === 'search_dob') {
-            let dobValue = keyword.value.trim();
-            // Preserve compact dates restored/populated without an input event.
-            if (/^[0-9]{8}$/.test(dobValue)) {
-                keyword.value = CarlosDobSearch.format(dobValue);
-                dobValue = keyword.value;
-            }
-            if (dobValue.length > 0 && !CarlosDobSearch.isValid(dobValue)) {
-                alert(DOB_FORMAT_MESSAGE);
-                typeInOK = false;
-            }
-        }
-        return typeInOK;
-    }
-
-</script>
+<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-bvmvLQhCF3ERX3hbk8fNR0PR28J7lJUg/gdw4g6eiDfR9FIfJVsh9r7CBaRk6Kja"
+                data-dob-format-message="${carlos:forHtmlAttribute(dobFormatMessage)}"></script>
 <div class="searchBox">
     <!-- Styled Header with Search Icon -->
     <div class="RowTop header search-header">
@@ -276,7 +96,7 @@
         </div>
     </div>
     <form method="post" name="titlesearch" action="<%=request.getContextPath()%>/demographic/DemographicSearch"
-          onsubmit="return checkTypeIn()">
+          data-record-submit="check-type-in">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 
         <% String searchMode = request.getParameter("search_mode");
@@ -290,7 +110,7 @@
         %>
         <div class="input-group select-group">
             <label class="visually-hidden" for="search_mode"><fmt:message key="admin.search.formSearchCriteria"/></label>
-            <select class="form-select" name="search_mode" id="search_mode" onchange="if(this.value === 'search_dob') document.titlesearch.keyword.value = '';">
+            <select class="form-select" name="search_mode" id="search_mode" data-record-change="search-mode">
                 <option value="search_name" <%=searchMode.equals("search_name") ? "selected" : ""%>>
                     <fmt:message key="demographic.zdemographicfulltitlesearch.formName"/>
                 </option>
@@ -324,8 +144,8 @@
                    NAME="keyword" ID="keyword"
                    aria-label="<fmt:message key="demographic.zdemographicfulltitlesearch.msgSearch"/>"
                    VALUE="<carlos:encode value='<%= keyWord %>' context="htmlAttribute"/>" SIZE="17" MAXLENGTH="100"
-                   oninput="if(document.titlesearch.search_mode.value === 'search_dob') formatDateInput(this);"
-                   onkeyup="if(document.titlesearch.search_mode.value === 'search_dob') formatDateInput(this);">
+                   data-record-input="search-date"
+                   data-record-keyup="search-date">
 
 
             <INPUT TYPE="hidden" NAME="orderby" VALUE="last_name, first_name">
@@ -342,34 +162,34 @@
                        TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchActive"/>">
 
 
-                <INPUT TYPE="button" class="btn btn-secondary" onclick="searchInactive();"
+                <INPUT TYPE="button" class="btn btn-secondary" data-record-click="search-inactive"
                        TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchInactive"/>"
                        VALUE="<fmt:message key="demographic.search.Inactive"/>">
 
-                <INPUT TYPE="button" class="btn btn-secondary" onclick="searchAll();"
+                <INPUT TYPE="button" class="btn btn-secondary" data-record-click="search-all"
                        TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchAll"/>"
                        VALUE="<fmt:message key="demographic.search.All"/>">
 
                 <INPUT TYPE="button" class="btn btn-secondary search-back-btn"
-                       onclick="try{if(window.opener && !window.opener.closed){window.opener.location.reload();window.close();}else if(window.history.length>1){window.history.back();}else{window.close();}}catch(e){if(window.history.length>1){window.history.back();}else{window.close();}}"
+                       data-record-click="return-to-opener"
                        VALUE="<fmt:message key="global.btnBack"/>"
                        TITLE="<fmt:message key="global.btnBack"/>">
 
                 <INPUT TYPE="button" class="btn btn-link"
-                       onclick="document.titlesearch.keyword.value='';document.titlesearch.submit();"
+                       data-record-click="reset-search"
                        VALUE="<fmt:message key="demographic.demographicsearchresults.msgMostRecentPatients"/>"
                        TITLE="<fmt:message key="demographic.demographicsearchresults.msgMostRecentPatients"/>">
             </div>
 
             <security:oscarSec roleName="<%=roleName%>" objectName="_search.outofdomain" rights="r">
-                <INPUT TYPE="button" onclick="searchOutOfDomain();"
+                <INPUT TYPE="button" data-record-click="search-out-of-domain"
                        TITLE="<fmt:message key="demographic.zdemographicfulltitlesearch.tooltips.searchOutOfDomain"/>"
                        VALUE="<fmt:message key="demographic.search.OutOfDomain"/>">
             </security:oscarSec>
 
             <caisi:isModuleLoad moduleName="caisi">
                 <input type="button" value="cancel"
-                       onclick="location.href='${pageContext.request.contextPath}/PMmodule/ProviderInfo'">
+                       data-record-click="provider" data-url="${pageContext.request.contextPath}/PMmodule/ProviderInfo">
             </caisi:isModuleLoad>
         </div>
 

@@ -15,13 +15,9 @@ const vm = require('node:vm');
 
 const JSP = path.join(__dirname, '..', 'src/main/webapp/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp');
 
-/** The page script that holds the auto-fill, without the JSP's HTML comment wrapper lines. */
 function pageScript() {
-  const source = fs.readFileSync(JSP, 'utf8');
-  const blocks = [...source.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g)].map(m => m[1]);
-  const script = blocks.find(block => block.includes('communityClearedByUser'));
-  assert.ok(script, 'the First Nations page script was not found in the JSP');
-  return script.replace(/^\s*\/\/<!--\s*$/m, '').replace(/^\s*\/\/-->\s*$/m, '');
+  assert.match(fs.readFileSync(JSP, 'utf8'), /\/js\/demographic\/first-nations\.js/);
+  return fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/first-nations.js'), 'utf8');
 }
 
 function element(props = {}) {

@@ -1,7 +1,7 @@
 <%-- Shared, localized qualifiers for controls that share a single visible field label. --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js"></script>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js" integrity="sha384-isBJDbBDVUqOfKauP7IOIvRiRefBifBgYqcuEJrBpRTRSrR+oz7aMcLPZ86NyDkZ"></script>
 <div hidden>
     <span id="record-year"><fmt:message key="global.year"/></span>
     <span id="record-month"><fmt:message key="admin.jobs.month"/></span>

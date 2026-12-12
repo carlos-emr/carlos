@@ -25,29 +25,11 @@ const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit.jsp'), 'utf8');
 const ISO = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'main', 'resources', 'iso-3166-2.json'), 'utf8'));
 
-/** The page's start-up block and its province-list functions, with the server values filled in. */
-function pageScript({ province, residentialProvince, configuredDefault }) {
-  const startUp = PAGE.indexOf('jQuery(document).ready(function () {\n\n                jQuery("#country").on(\'change\'');
-  const startUpEnd = PAGE.indexOf('</script>', startUp);
-  const lists = PAGE.indexOf('var CANADIAN_PROVINCE_CODES');
-  const listsEnd = PAGE.indexOf('</script>', lists);
-  assert.ok(startUp > 0 && startUpEnd > startUp && lists > startUpEnd && listsEnd > lists,
-    'edit.jsp no longer has the province start-up block followed by the province-list functions');
-
-  const quoted = (value) => JSON.stringify(value).slice(1, -1);
-  let script = PAGE.slice(lists, listsEnd) + '\n' + PAGE.slice(startUp, startUpEnd);
-  const serverValues = [
-    [/<carlos:encode value='<%=demographic\.getProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(province)],
-    [/<carlos:encode value='<%=demographic\.getResidentialProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(residentialProvince)],
-    [/<carlos:encode value='<%= CarlosProperties\.getInstance\(\)\.getProperty\("demographic\.default_province",""\) %>' context="javaScriptBlock"\/>/g, quoted(configuredDefault)],
-    [/<%=request\.getContextPath\(\)%>/g, '/carlos'],
-  ];
-  for (const [pattern, value] of serverValues) {
-    assert.match(script, pattern, `edit.jsp no longer writes ${pattern}`);
-    script = script.replace(pattern, value);
-  }
-  assert.ok(!/<%|<carlos:/.test(script), 'the province script has a server expression this test does not fill in');
-  return script;
+function pageScript() {
+  return ['province-lists', 'record-provinces'].map(name => {
+    assert.ok(PAGE.includes(`/js/demographic/${name}.js`));
+    return fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic', name + '.js'), 'utf8');
+  }).join('\n');
 }
 
 /** A select as jQuery's val() treats it: no matching option leaves nothing selected. */
@@ -115,7 +97,9 @@ function openPage(record, failing = '') {
   };
 
   const context = {
-    jQuery, document: { updatedelete: { postal } },
+    jQuery, document: { updatedelete: { postal }, currentScript: { dataset: {
+      ...record, defaultProvince: record.configuredDefault, contextPath: '/carlos',
+    } } },
     console: { log() {}, error() {} },
   };
   vm.createContext(context);

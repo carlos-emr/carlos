@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp', 'utf8');
+const jsp = fs.readFileSync('src/main/webapp/js/demographic/record-navigation.js', 'utf8');
 const section = (start, end) => {
   const from = jsp.indexOf(start);
   const to = jsp.indexOf(end, from);
@@ -17,6 +17,8 @@ function harness(original, value = original, province = 'ON', originalProvince =
   const alerts = [];
   let focused = false;
   const context = {
+    recordNavigationData: { validatePostal: 'true' },
+    provinceListsData: { contextPath: '/carlos' },
     document: { updatedelete: {
       postal: { defaultValue: original, value, dataset: { originalProvince }, focus() { focused = true; } },
       province: { value: province, options: [{ value: province }], selectedIndex: 0 },
@@ -79,7 +81,7 @@ test('an ISO province change revalidates an unchanged invalid postal code', () =
 
 test('ISO initialization remembers the rendered province without resetting it on later choices', () => {
   const h = harness('UNKNOWN', 'UNKNOWN', 'CA-ON', 'ON');
-  const edit = fs.readFileSync('src/main/webapp/WEB-INF/jsp/demographic/edit.jsp', 'utf8');
+  const edit = fs.readFileSync('src/main/webapp/js/demographic/province-lists.js', 'utf8');
   // updateProvinces() is built on the province-list functions declared just before it.
   const start = edit.indexOf('var CANADIAN_PROVINCE_CODES');
   const end = edit.indexOf('function updateResidentialProvinces(', start);

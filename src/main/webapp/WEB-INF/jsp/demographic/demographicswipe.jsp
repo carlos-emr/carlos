@@ -55,45 +55,17 @@
 <!doctype html>
 <html lang="${pageContext.request.locale.language}">
 <head>
+        <%@ include file="record-policy.jspf" %>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <title><fmt:message key="demographic.demographicswipe.title"/></title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <fmt:message key="demographic.demographicswipe.confirmReplace" var="replaceMessage"/>
     <fmt:message key="demographic.demographicswipe.cannotApply" var="cannotApply"/>
-    <script>
-        function Attach(lname, fname, hin, yob, mob, dob, vercode, sex, effyear, effmonth, effdate, endyear, endmonth, enddate) {
-            // A stale popup must never copy a card into a different registration or chart.
-            const owner = window.opener;
-            const form = owner && !owner.closed && owner.demographicSwipePopup === window
-                && (owner.document.forms.adddemographic || owner.document.forms.updatedelete);
-            const adding = form && form.name === 'adddemographic';
-            const fields = {
-                last_name: lname, first_name: fname, hin, ver: vercode, sex,
-                year_of_birth: yob, month_of_birth: mob, date_of_birth: dob,
-                [adding ? 'inputDOB' : 'dob']: [yob, mob, dob].join('-'),
-                eff_date_year: effyear, eff_date_month: effmonth, eff_date_date: effdate,
-                hc_renew_date_year: endyear, hc_renew_date_month: endmonth, hc_renew_date_date: enddate
-            };
-            if (adding) {
-                fields.eff_date = [effyear, effmonth, effdate].join('-');
-                fields.hc_renew_date = [endyear, endmonth, enddate].join('-');
-            }
-            // Validate every target before assigning anything. Save rebuilds the hidden
-            // date parts from the visible dates, so the two representations must agree.
-            if (!form || Object.keys(fields).some(name => !form.elements.namedItem(name)
-                    || form.elements.namedItem(name).disabled)) {
-                alert('<carlos:encode value="${cannotApply}" context="javaScriptBlock"/>');
-                return;
-            }
-            if (!adding && !confirm('<carlos:encode value="${replaceMessage}" context="javaScriptBlock"/>')) return;
-            for (const [name, value] of Object.entries(fields)) {
-                form.elements.namedItem(name).value = value;
-            }
-            window.close();
-        }
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-confirm.js" integrity="sha384-dnCL+op+b8tSTUp/CtBXI7Tzc2C8fJFHuOnvACYIy+pxju97SetBaozfnV0c0zyy"
+                data-cannot-apply="${carlos:forHtmlAttribute(cannotApply)}"
+                data-replace-message="${carlos:forHtmlAttribute(replaceMessage)}"></script>
     <style>
         body { margin: 0; color: #172b45; font: 14px/1.4 Arial, sans-serif; }
         h1 { margin: 0; padding: .35rem .6rem; font-size: 1rem; color: white; background: #003399; }
@@ -246,10 +218,8 @@
     </div>
 </div>
 <form><input type="button" name="Button1" value="<fmt:message key='demographic.demographicswipe.confirm'/>"
-             onclick="javascript:Attach('<carlos:encode value='<%= lastName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= firstName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= healthNumber %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= dobyear %>' context="javaScriptAttribute"/>'
-                     ,'<carlos:encode value='<%= dobmonth %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= dobdate %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= cardVersion %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= gender %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effyear %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effmonth %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effdate %>' context="javaScriptAttribute"/>'
-                     , '<carlos:encode value='<%= endyear %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= endmonth %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= enddate %>' context="javaScriptAttribute"/>');"><input
-        type="button" name="Button" value="<fmt:message key='demographic.demographicswipe.cancel'/>" onclick=self.close();>
+             data-confirm-card><input
+        type="button" name="Button" value="<fmt:message key='demographic.demographicswipe.cancel'/>" data-record-click="close">
 </form>
 </main>
 </body>

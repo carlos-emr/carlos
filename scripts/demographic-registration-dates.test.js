@@ -27,10 +27,10 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/demographic');
-const source = fs.readFileSync(path.join(root, 'add.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(root, '../../../js/demographic/registration.js'), 'utf8');
 const dateFields = ['roster_date', 'date_joined', 'end_date', 'hc_renew_date', 'eff_date'];
 function functionSource(name) {
-  const functions = [...source.matchAll(/^            function (\w+)\([^)]*\) \{[\s\S]*?^            \}/gm)];
+  const functions = [...source.matchAll(/^function (\w+)\([^)]*\) \{[\s\S]*?^\}/gm)];
   const match = functions.find(candidate => candidate[1] === name);
   assert.ok(match, `Missing production function ${name}`);
   return match[0];
@@ -115,8 +115,7 @@ test('submission synchronizes current date values before validating or checking 
     alert: message => assert.fail(`Unexpected validation alert: ${message}`),
     i18n: { msgEnrolledToRequired: 'Provider required', msgRosterDateRequired: 'Date required' },
   });
-  // The only JSP directives in aSubmit conditionally enable postal validation;
-  // keep that validation branch, as on the tested Ontario installation.
-  vm.runInContext(functionSource('aSubmit').replace(/<%[\s\S]*?%>/g, ''), context);
+  context.registrationData = { validatePostal: 'true' };
+  vm.runInContext(functionSource('aSubmit'), context);
   assert.equal(context.aSubmit(), true);
 });

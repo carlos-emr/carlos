@@ -46,13 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Master Record history popup")
 class MasterRecordHistoryPopupJspUnitTest {
 
-    private static String editJsp() throws IOException, URISyntaxException {
+    private static String recordScript() throws IOException, URISyntaxException {
         Path current = Path.of(MasterRecordHistoryPopupJspUnitTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         while (current != null && !Files.isDirectory(current.resolve("src/main/webapp"))) {
             current = current.getParent();
         }
         assertThat(current).as("project root with src/main/webapp").isNotNull();
-        return Files.readString(current.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit.jsp"), StandardCharsets.UTF_8);
+        return Files.readString(current.resolve("src/main/webapp/js/demographic/record-details.js"), StandardCharsets.UTF_8);
     }
 
     /** The source of the named page function, from its declaration to the next named function declaration. */
@@ -66,7 +66,7 @@ class MasterRecordHistoryPopupJspUnitTest {
 
     @Test
     void shouldPutEachDateAndValueThroughHistoryText_whenBuildingThePopup() throws Exception {
-        String markup = function(editJsp(), "generateMarkup");
+        String markup = function(recordScript(), "generateMarkup");
 
         assertThat(markup).contains("historyText(addresses[x].dateSeen)").contains("historyText(addresses[x].name)");
         assertThat(markup).doesNotContain("+ addresses[x].dateSeen +").doesNotContain("+ addresses[x].name +");
@@ -74,7 +74,7 @@ class MasterRecordHistoryPopupJspUnitTest {
 
     @Test
     void shouldReplaceEveryHtmlSpecialCharacter_inHistoryText() throws Exception {
-        String historyText = function(editJsp(), "historyText");
+        String historyText = function(recordScript(), "historyText");
 
         assertThat(historyText).contains("/[&<>\"']/g")
                 .contains("'&': '&amp;'").contains("'<': '&lt;'").contains("'>': '&gt;'")

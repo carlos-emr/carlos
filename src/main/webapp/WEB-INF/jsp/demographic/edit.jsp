@@ -67,10 +67,10 @@
     // DemographicEdit2Action decides this through WaitingListAvailabilityService: the
     // link shows while the feature is on and any current list exists (issue #4229).
     boolean waitingListLinkVisible = Boolean.TRUE.equals(request.getAttribute("waitingListLinkVisible"));
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     String alert = (String) request.getAttribute("alert");
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -79,6 +79,7 @@
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
     <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="demographic.demographiceditdemographic.title"/></title>
@@ -98,827 +99,92 @@
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css"/>
         <!-- main calendar program -->
-        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js"></script>
+        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js" integrity="sha384-1FU2UOTAm69qMTI55Y5MTOGZNtFfZ/6vzxhJRloWgXSnXj6iBBnhVvxIdMgCXqAJ"></script>
 
         <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
+        <%@ include file="record-calendar-language.jspf" %>
 
         <!-- the following script defines the Calendar.setup helper function, which makes
        adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-cmYOHoRLZNRhWf4Do1SlrEJKFuCR8H93V4nI4csJyXDLeuoQppi7Cd9L0y8TaarD"></script>
 
-        <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js"></script>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-j0LyGGfDkEHHM6n2aE9LbYLsUtb0UdznldGfTg2PmBliy6r06EXKgLQ1x8KKnvKK"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js" integrity="sha384-EUDGUxbZY9QSxrhYBKr4x5EXz9ZS4lRSa6R7ZA+7jgdgBUIEZeAyPJ4iTX4DWbBN"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-Y10XKVrFRoj460diDJBt7ITNgral4Sz59MXycl/tOhvnB8cNEtnW52F14E0UfBZy"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-StMZt8yDV5kjGuNhmkGfTleu8cc3UIz74xLVJ7Hj6zF5ukq32gIZzR04Hvkmmvy3"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-6YHUk/C2Pr7AeEImmAjJzjQ75286pUo/FJ+nbU5r1Vkynp8HGqZHGrH6H/eog1/f"></script>
 
         <% if (isMobileOptimized) { %>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/mobile/editdemographicstyle.css">
         <% } %>
 
         <!--popup menu for encounter type -->
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js"
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js" integrity="sha384-4SP+6LqgYmgMih3k/ZwK/8VP8isiL7tK6njEUxw842g2AitBeTJNxMJ1ezDy8FVy"
                 type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js"
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script type="text/javascript"
-                src="<%=request.getContextPath() %>/demographic/ViewDemographicEditDemographicJs"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-SloEyyt6WJG0AeVzb25Cud7vRB5h+aVTsMTB3mGo+3UWBJIfwN3iWalGZFTWBd5o"
+                data-validate-postal="${recordScripts.validatePostal}"
+                data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"
+                data-context-path="${pageContext.request.contextPath}"></script>
 
-        <!-- Pre-computed i18n strings, safely encoded for JavaScript embedding -->
-        <script>
-            var i18n = {
-                msgWrongDOB:                  '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgWrongDOB") %>' context="javaScriptBlock"/>',
-                msgNameRequired:              '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgNameRequired") %>' context="javaScriptBlock"/>',
-                msgWrongDate:                 '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgWrongDate") %>' context="javaScriptBlock"/>',
-                msgWrongHIN:                  '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgWrongHIN") %>' context="javaScriptBlock"/>',
-                msgBlankRoster:               '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgBlankRoster") %>' context="javaScriptBlock"/>',
-                msgForbiddenRosterDate:       '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgForbiddenRosterDate") %>' context="javaScriptBlock"/>',
-                msgLeaveBlank:                '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgLeaveBlank") %>' context="javaScriptBlock"/>',
-                msgWrongRosterDate:           '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgWrongRosterDate") %>' context="javaScriptBlock"/>',
-                msgWrongRosterEnrolledTo:     '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgWrongRosterEnrolledTo") %>' context="javaScriptBlock"/>',
-                msgWrongRosterTerminationDate:'<carlos:encode value='<%= oscarResources.getString("demographic.search.msgWrongRosterTerminationDate") %>' context="javaScriptBlock"/>',
-                msgNoTerminationReason:       '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgNoTerminationReason") %>' context="javaScriptBlock"/>',
-                msgWrongPatientStatusDate:    '<carlos:encode value='<%= oscarResources.getString("demographic.search.msgWrongPatientStatusDate") %>' context="javaScriptBlock"/>',
-                msgWrongReferral:             '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgWrongReferral") %>' context="javaScriptBlock"/>',
-                msgPromptStatus:              '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgPromptStatus") %>' context="javaScriptBlock"/>',
-                msgInvalidEntry:              '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgInvalidEntry") %>' context="javaScriptBlock"/>',
-                btnCancel:                    '<carlos:encode value='<%= oscarResources.getString("global.btnCancel") %>' context="javaScriptBlock"/>',
-                btnBack:                      '<carlos:encode value='<%= oscarResources.getString("global.btnBack") %>' context="javaScriptBlock"/>',
-                msgConfirmClearConsent:       '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearConsent") %>' context="javaScriptBlock"/>',
-                msgConfirmEnrolledToMRP:      '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgConfirmEnrolledToMRP") %>' context="javaScriptBlock"/>',
-                msgConfirmClearEnrolledTo:    '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearEnrolledTo") %>' context="javaScriptBlock"/>',
-                msgAjaxError:                 '<carlos:encode value='<%= oscarResources.getString("demographic.demographiceditdemographic.msgAjaxError") %>' context="javaScriptBlock"/>'
-            };
+        <!-- Localized record labels -->
+        <script src="${pageContext.request.contextPath}/js/demographic/record-labels-and-alerts.js" integrity="sha384-+G5qnbN07cgzKGlozHN5142KYF4vLwlcjWRi4BVVVooN7Bb1K+xyhA0cN36QRx3E"
+                data-msg-wrong-d-o-b="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongDOB")) %>"
+                data-msg-name-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgNameRequired")) %>"
+                data-msg-wrong-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgWrongDate")) %>"
+                data-msg-wrong-h-i-n="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgWrongHIN")) %>"
+                data-msg-blank-roster="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgBlankRoster")) %>"
+                data-msg-forbidden-roster-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgForbiddenRosterDate")) %>"
+                data-msg-leave-blank="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgLeaveBlank")) %>"
+                data-msg-wrong-roster-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongRosterDate")) %>"
+                data-msg-wrong-roster-enrolled-to="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongRosterEnrolledTo")) %>"
+                data-msg-wrong-roster-termination-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongRosterTerminationDate")) %>"
+                data-msg-no-termination-reason="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgNoTerminationReason")) %>"
+                data-msg-wrong-patient-status-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongPatientStatusDate")) %>"
+                data-msg-wrong-referral="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgWrongReferral")) %>"
+                data-msg-prompt-status="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgPromptStatus")) %>"
+                data-msg-invalid-entry="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgInvalidEntry")) %>"
+                data-btn-cancel="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("global.btnCancel")) %>"
+                data-btn-back="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("global.btnBack")) %>"
+                data-msg-confirm-clear-consent="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearConsent")) %>"
+                data-msg-confirm-enrolled-to-m-r-p="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmEnrolledToMRP")) %>"
+                data-msg-confirm-clear-enrolled-to="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearEnrolledTo")) %>"
+                data-msg-ajax-error="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgAjaxError")) %>"></script>
 
-            function showAlert(message) {
-                var container = document.getElementById('carlos-alert-container');
-                var alertDiv = document.createElement('div');
-                alertDiv.className = 'alert alert-warning alert-dismissible fade show';
-                alertDiv.setAttribute('role', 'alert');
-                var text = document.createElement('span');
-                text.style.whiteSpace = 'pre-line';
-                text.textContent = String(message).replace(/<br\s*\/?>/gi, '\n');
-                alertDiv.appendChild(text);
-                var closeButton = document.createElement('button');
-                closeButton.type = 'button';
-                closeButton.className = 'btn-close';
-                closeButton.setAttribute('data-bs-dismiss', 'alert');
-                closeButton.setAttribute('aria-label', 'Close');
-                alertDiv.appendChild(closeButton);
-                container.appendChild(alertDiv);
-            }
-        </script>
-
-        <script>
-
-            function checkTypeIn() {
-                var dob = document.titlesearch.keyword;
-                typeInOK = false;
-
-                if (dob.value.indexOf('%b610054') == 0 && dob.value.length > 18) {
-                    document.titlesearch.keyword.value = dob.value.substring(8, 18);
-                    document.titlesearch.search_mode[4].checked = true;
-                }
-
-                if (document.titlesearch.search_mode[2].checked) {
-                    if (dob.value.length == 8) {
-                        dob.value = dob.value.substring(0, 4) + "-" + dob.value.substring(4, 6) + "-" + dob.value.substring(6, 8);
-                        //alert(dob.value.length);
-                        typeInOK = true;
-                    }
-                    if (dob.value.length != 10) {
-                        showAlert(i18n.msgWrongDOB);
-                        typeInOK = false;
-                    }
-
-                    return typeInOK;
-                } else {
-                    return true;
-                }
-            }
-
-            function checkName() {
-                var typeInOK = false;
-                if (document.updatedelete.last_name.value != "" && document.updatedelete.first_name.value != "" && document.updatedelete.last_name.value != " " && document.updatedelete.first_name.value != " ") {
-                    typeInOK = true;
-                } else {
-                    showAlert(i18n.msgNameRequired);
-                }
-                return typeInOK;
-            }
-
-            function checkDate(yyyy, mm, dd, err_msg) {
-
-                var typeInOK = false;
-
-                if (checkTypeNum(yyyy) && checkTypeNum(mm) && checkTypeNum(dd)) {
-                    var check_date = new Date(yyyy, (mm - 1), dd);
-                    var now = new Date();
-                    var year = now.getFullYear();
-                    var month = now.getMonth() + 1;
-                    var date = now.getDate();
-                    //alert(yyyy + " | " + mm + " | " + dd + " " + year + " " + month + " " +date);
-
-                    var young = new Date(year, month, date);
-                    var old = new Date(1800, 1, 1);
-                    //alert(check_date.getTime() + " | " + young.getTime() + " | " + old.getTime());
-                    if (check_date.getTime() <= young.getTime() && check_date.getTime() >= old.getTime() && yyyy.length == 4) {
-                        typeInOK = true;
-                    }
-                    if (yyyy == "0000") {
-                        typeInOK = false;
-                    }
-                }
-
-                if (!isValidDate(dd, mm, yyyy) || !typeInOK) {
-                    showAlert(err_msg + '<br>' + i18n.msgWrongDate);
-                    typeInOK = false;
-                }
-
-                return typeInOK;
-            }
-
-            function checkDob() {
-                syncDobParts();  // ensure hidden part-fields reflect current visible input
-                var yyyy = document.updatedelete.year_of_birth.value;
-                var mm = document.updatedelete.month_of_birth.value;
-                var dd = document.updatedelete.date_of_birth.value;
-
-                return checkDate(yyyy, mm, dd, i18n.msgWrongDOB);
-            }
-
-            function isValidDate(day, month, year) {
-                month = (month - 1);
-                dteDate = new Date(year, month, day);
-                //alert(dteDate);
-                return ((day == dteDate.getDate()) && (month == dteDate.getMonth()) && (year == dteDate.getFullYear()));
-            }
-
-            function checkHin() {
-                var hin = document.updatedelete.hin.value;
-                var province = document.updatedelete.hc_type.value;
-
-                if (!isValidHin(hin, province)) {
-                    showAlert(i18n.msgWrongHIN);
-                    return (false);
-                }
-
-                return (true);
-            }
-
-
-            function rosterStatusChangedNotBlank() {
-                if (rosterStatusChanged()) {
-
-                    if (document.updatedelete.roster_status.value == "") {
-                        showAlert(i18n.msgBlankRoster);
-                        document.updatedelete.roster_status.focus();
-                        return false;
-                    }
-
-                    return true;
-                }
-                return false;
-            }
-
-            function rosterStatusDateAllowed() {
-                if (document.updatedelete.roster_status.value == "") {
-                    yyyy = document.updatedelete.roster_date_year.value.trim();
-                    mm = document.updatedelete.roster_date_month.value.trim();
-                    dd = document.updatedelete.roster_date_day.value.trim();
-
-                    if (yyyy != "" || mm != "" || dd != "") {
-                        showAlert(i18n.msgForbiddenRosterDate);
-                        return false;
-                    }
-                    return true;
-                }
-                return true;
-            }
-
-            function rosterStatusDateValid(trueIfBlank) {
-                yyyy = document.updatedelete.roster_date_year.value.trim();
-                mm = document.updatedelete.roster_date_month.value.trim();
-                dd = document.updatedelete.roster_date_day.value.trim();
-                var errMsg = i18n.msgWrongRosterDate;
-
-                if (trueIfBlank) {
-                    errMsg += '<br>' + i18n.msgLeaveBlank;
-                    if (yyyy == "" && mm == "" && dd == "") return true;
-                }
-                return checkDate(yyyy, mm, dd, errMsg);
-            }
-
-
-            function rosterEnrolledToValid(trueIfBlank) {
-                var val = document.updatedelete.roster_enrolled_to.value.trim();
-
-                if (trueIfBlank) {
-                    // blank or non-blank is acceptable when trueIfBlank=true
-                    return true;
-                }
-
-                if (val === '') {
-                    showAlert(i18n.msgWrongRosterEnrolledTo);
-                    return false;
-                }
-                return true;
-            }
-
-            function rosterStatusTerminationDateFilled() {
-                yyyy = document.updatedelete.roster_termination_date_year.value.trim();
-                mm = document.updatedelete.roster_termination_date_month.value.trim();
-                dd = document.updatedelete.roster_termination_date_day.value.trim();
-
-                if (yyyy != '' || mm != '' || dd != '') {
-                    return true;
-                }
-                return false;
-            }
-
-            function rosterStatusTerminationReasonFilled() {
-                reason = document.updatedelete.roster_termination_reason.value;
-
-                if (reason != '') {
-                    return true;
-                }
-                return false;
-            }
-
-            function rosterStatusTerminationDateValid(trueIfBlank) {
-                yyyy = document.updatedelete.roster_termination_date_year.value.trim();
-                mm = document.updatedelete.roster_termination_date_month.value.trim();
-                dd = document.updatedelete.roster_termination_date_day.value.trim();
-                var errMsg = i18n.msgWrongRosterTerminationDate;
-
-                if (trueIfBlank) {
-                    errMsg += '<br>' + i18n.msgLeaveBlank;
-                    if (yyyy == "" && mm == "" && dd == "") return true;
-                }
-                return checkDate(yyyy, mm, dd, errMsg);
-            }
-
-            function rosterStatusTerminationReasonNotBlank() {
-                if (document.updatedelete.roster_termination_reason.value == "") {
-                    showAlert(i18n.msgNoTerminationReason);
-                    return false;
-                }
-                return true;
-            }
-
-
-            function patientStatusDateValid(trueIfBlank) {
-                var yyyy = document.updatedelete.patientstatus_date_year.value.trim();
-                var mm = document.updatedelete.patientstatus_date_month.value.trim();
-                var dd = document.updatedelete.patientstatus_date_day.value.trim();
-
-                if (trueIfBlank) {
-                    if (yyyy == "" && mm == "" && dd == "") return true;
-                }
-                return checkDate(yyyy, mm, dd, i18n.msgWrongPatientStatusDate);
-            }
-
-
-            function checkONReferralNo() {
-                <%
-		String skip = CarlosProperties.getInstance().getProperty("SKIP_REFERRAL_NO_CHECK","false");
-		if(!skip.equals("true")) {
-	%>
-                // The clinic status module owns the referral field and can be disabled.
-                const referralNo = document.updatedelete.r_doctor_ohip?.value;
-                if (!referralNo) return;
-                if (document.updatedelete.hc_type?.value === 'ON' && referralNo.length !== 6) {
-                    showAlert(i18n.msgWrongReferral);
-                }
-
-                <% } %>
-            }
-
-
-            function newStatus() {
-                newOpt = prompt(i18n.msgPromptStatus + ':', "");
-                if (newOpt == null) {
-                    return;
-                } else if (newOpt != "") {
-                    document.updatedelete.patient_status.options[document.updatedelete.patient_status.length] = new Option(newOpt, newOpt);
-                    document.updatedelete.patient_status.options[document.updatedelete.patient_status.length - 1].selected = true;
-                } else {
-                    showAlert(i18n.msgInvalidEntry);
-                }
-            }
-
-            function newStatus1() {
-                newOpt = prompt(i18n.msgPromptStatus + ':', "");
-                if (newOpt == null) {
-                    return;
-                } else if (newOpt != "") {
-                    document.updatedelete.roster_status.options[document.updatedelete.roster_status.length] = new Option(newOpt, newOpt);
-                    document.updatedelete.roster_status.options[document.updatedelete.roster_status.length - 1].selected = true;
-                } else {
-                    showAlert(i18n.msgInvalidEntry);
-                }
-            }
-
-        </script>
-        <script>
-            function showEdit() {
-                if (!document.getElementById('editBtn')) return;
-                document.getElementById('editDemographic').style.display = 'table';
-                document.getElementById('viewDemographics2').style.display = 'none';
-                document.getElementById('updateButton').style.display = 'block';
-                document.getElementById("editDemographicWrapper").classList.add("editing");
-                var swipeBtn = document.getElementById('swipeButton');
-                if (swipeBtn) swipeBtn.style.display = 'none';
-                var editBtn = document.getElementById('editBtn');
-                if (editBtn) editBtn.style.display = 'none';
-                var closeBtn = document.getElementById('closeBtn');
-                if (closeBtn) closeBtn.style.display = 'inline';
-            }
-
-            function showHideDetail() {
-                if (!document.getElementById('editBtn')) return;
-                showHideItem('editDemographic');
-                showHideItem('viewDemographics2');
-                showHideItem('updateButton');
-                if (document.getElementById('swipeButton')) showHideItem('swipeButton');
-
-                showHideBtn('editBtn');
-                showHideBtn('closeBtn');
-                document.getElementById("editDemographicWrapper").classList.toggle("editing",
-                    document.getElementById("viewDemographics2").style.display === "none");
-
-            }
-
-            // Used to display demographic sections, where sections is an array of id's for
-            // div elements with class "demographicSection"
-            function showHideMobileSections(sections) {
-                showHideItem('mobileDetailSections');
-                for (var i = 0; i < sections.length; i++) {
-                    showHideItem(sections[i]);
-                }
-                // Change behaviour of cancel button
-                var cancelValue = i18n.btnCancel;
-                var backValue = i18n.btnBack;
-                var cancelBtn = document.getElementById('cancelButton');
-                if (cancelBtn.value == cancelValue) {
-                    cancelBtn.value = backValue;
-                    cancelBtn.onclick = function () {
-                        showHideMobileSections(sections);
-                    };
-                } else {
-                    cancelBtn.value = cancelValue;
-                    cancelBtn.onclick = function () {
-                        self.close();
-                    };
-                }
-            }
-
-            function showHideItem(id) {
-                var el = document.getElementById(id);
-                if (!el) return;
-                if (el.style.display === 'inline' || el.style.display === 'block' || el.style.display === 'table') {
-                    el.style.display = 'none';
-                } else {
-                    el.style.display = (el.tagName === 'TABLE') ? 'table' : 'block';
-                }
-            }
-
-            function showHideBtn(id) {
-                var el = document.getElementById(id);
-                if (!el) return;
-                if (el.style.display === 'none') {
-                    el.style.display = 'inline';
-                } else {
-                    el.style.display = 'none';
-                }
-            }
-
-
-            function showItem(id) {
-                document.getElementById(id).style.display = 'inline';
-            }
-
-            function hideItem(id) {
-                document.getElementById(id).style.display = 'none';
-            }
-
-            <security:oscarSec roleName="<%= roleName$ %>" objectName="_eChart" rights="r" reverse="<%= false %>" >
-            var numMenus = 1;
-
-            function showMenu(menuNumber, eventObj) {
-                var menuId = 'menu' + menuNumber;
-                return showPopup(menuId, eventObj);
-            }
-
+        <script src="${pageContext.request.contextPath}/js/demographic/record-validation.js" integrity="sha384-85zHzvmd9/CPqiTMxJLYu2OXM7pEsHuTRWthW1wzZTBkY/wXtXsS4USd/t+kbYRc"
+                data-check-referral="${recordScripts.checkReferral}"></script>
+        <security:oscarSec roleName="<%= roleName$ %>" objectName="_eChart" rights="r" reverse="<%= false %>" >
+            <script src="${pageContext.request.contextPath}/js/demographic/record-encounter.js" integrity="sha384-TslAlaatTcLcyxmdq6pZgfDzhTLKNfTw6oRevhkeHgcAg61Rk1pS8jVTB7Sg+qv2"
+                data-context-path="${pageContext.request.contextPath}"></script>
             <%if (oscarProps.getProperty("workflow_enhance")!=null && oscarProps.getProperty("workflow_enhance").equals("true")) {%>
-
-            function showAppt(targetAppt, eventObj) {
-                if (eventObj) {
-                    targetObjectId = 'menu' + targetAppt;
-                    hideCurrentPopup();
-                    eventObj.cancelBubble = true;
-                    moveObject(targetObjectId, 300, 200);
-                    if (changeObjectVisibility(targetObjectId, 'visible')) {
-                        window.currentlyVisiblePopup = targetObjectId;
-                        return true;
-                    } else {
-                        return false;
-                    }
-                } else {
-                    return false;
-                }
-            } // showPopup
-
-            function closeApptBox(e) {
-                if (!e) var e = window.event;
-                var tg = (window.event) ? e.srcElement : e.target;
-                if (tg.nodeName != 'DIV') return;
-                var reltg = (e.relatedTarget) ? e.relatedTarget : e.toElement;
-                while (reltg != tg && reltg.nodeName != 'BODY')
-                    reltg = reltg.parentNode;
-                if (reltg == tg) return;
-
-                // Mouseout took place when mouse actually left layer
-                // Handle event
-                hideCurrentPopup();
-            }
-
-            <%}%>
-
-            function addToPatientSet(demoNo, patientSet) {
-                if (patientSet == "-") return;
-                // Open the popup inside the change handler (popup blockers), then
-                // post into it. carlosPostForm attaches the CSRF token, which
-                // CSRFGuard cannot inject into a runtime-built form in time (#4130).
-                var popup = window.open('', 'addpsetwin', 'width=50,height=50');
-                carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/demographic/ViewAddDemoToPatientSet',
-                    {demoNo: demoNo, patientSet: patientSet}, {target: 'addpsetwin', popup: popup});
-            }
-
-            </security:oscarSec>
-
-            var demographicNo = '<carlos:encode value='<%= demographic_no %>' context="javaScriptBlock"/>';
-
-
-            function checkRosterStatus2() {
-                return true;
-            }
-
-            jQuery(document).ready(function ($) {
-                jQuery("a.popup").click(function () {
-                    var $me = jQuery(this);
-                    var name = $me.attr("title");
-                    var rel = $me.attr("rel");
-                    var content = jQuery("#" + rel).html();
-                    var win = window.open(null, name, "height=250,width=600,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes");
-                    jQuery(win.document.body).html(content);
-                    return false;
-                });
-
-            });
-
-
-            var addressHistory = "";
-            var homePhoneHistory = "";
-            var workPhoneHistory = "";
-            var cellPhoneHistory = "";
-
-            // The history values are the patient's own text: the popup shows them as text, not as markup.
-            function historyText(value) {
-                return String(value).replace(/[&<>"']/g, function (c) {
-                    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
-                });
-            }
-
-            function generateMarkup(addresses, type, header) {
-                var markup = '<table border="0" cellpadding="2" cellspacing="2" width="200px">';
-                markup += '<tr><th><b>Date Entered</b></th><th><b>' + header + '</b></th></tr>';
-                for (var x = 0; x < addresses.length; x++) {
-                    if (addresses[x].type == type) {
-                        markup += '<tr><td>' + historyText(addresses[x].dateSeen) + '</td><td>' + historyText(addresses[x].name) + '</td></tr>';
-                    }
-                }
-                markup += "</table>";
-                return markup;
-            }
-
-            function updatePaperArchive(paperArchiveSel) {
-                var val = jQuery("#paper_chart_archived").val();
-                if (val == '' || val == 'NO') {
-                    jQuery("#paper_chart_archived_date").val('');
-                    jQuery("#paper_chart_archived_program").val('');
-                }
-                if (val == 'YES') {
-                    jQuery("#paper_chart_archived_program").val('<%=SafeEncode.forJavaScript(currentProgram)%>');
-                }
-            }
-
-            function updatePatientStatusDate() {
-                var d = new Date();
-                document.updatedelete.patientstatus_date_year.value = d.getFullYear();
-                var mth = "" + (d.getMonth() + 1);
-                if (mth.length == 1) {
-                    mth = "0" + mth;
-                }
-                document.updatedelete.patientstatus_date_month.value = mth;
-                var day = "" + d.getDate();
-                if (day.length == 1) {
-                    day = "0" + day;
-                }
-                document.updatedelete.patientstatus_date_day.value = day;
-            }
-
-
-            jQuery(document).ready(function () {
-                var addresses;
-
-                jQuery.getJSON("${ctx}/demographicSupport",
-                    {
-                        method: "getAddressAndPhoneHistoryAsJson",
-                        demographicNo: demographicNo
-                    },
-                    function (response) {
-                        if (response instanceof Array) {
-                            addresses = response;
-                        } else {
-                            var arr = new Array();
-                            arr[0] = response;
-                            addresses = arr;
-                        }
-
-                        addressHistory = generateMarkup(addresses, 'address', 'Address');
-                        homePhoneHistory = generateMarkup(addresses, 'phone', 'Phone #');
-                        workPhoneHistory = generateMarkup(addresses, 'phone2', 'Phone #');
-                        cellPhoneHistory = generateMarkup(addresses, 'cell', 'Phone #');
-                        document.dispatchEvent(new CustomEvent("record-history", {detail: addresses}));
-                    }).fail(function () {
-                        document.dispatchEvent(new CustomEvent("record-history", {detail: null}));
-                    });
-            });
-
-            function consentClearBtn(radioBtnName) {
-
-                if (confirm(i18n.msgConfirmClearConsent)) {
-
-                    //clear out opt-in/opt-out radio buttons
-                    var ele = document.getElementsByName(radioBtnName);
-                    var preset = document.getElementById("consentPreset_" + radioBtnName).value;
-
-                    for (var i = 0; i < ele.length; i++) {
-                        ele[i].checked = false;
-                    }
-
-                    //hide consent date field from displaying
-                    var consentDate = document.getElementById("consentDate_" + radioBtnName);
-
-                    if (consentDate) {
-                        consentDate.style.display = "none";
-                    }
-
-                    // is the user trying to clear an old consent or are they just curious what the clear button does.
-                    if (preset === "true") {
-                        // set the delete parameter to update the deleted status in the database entry.
-                        document.getElementById("deleteConsent_" + radioBtnName).value = 1;
-                    }
-                }
-            }
-
-            function updateEnrolledTo() {
-                var rosterSelect = document.getElementById("roster_status");
-                if (rosterSelect.value == "RO") {
-                    var mrp = document.getElementById("mrp");
-                    var enrolledTo = document.getElementById("enrolledTo");
-                    if (enrolledTo.value != mrp.value && confirm(i18n.msgConfirmEnrolledToMRP)) {
-                        // The MRP list can offer a provider this list does not: one who is no longer
-                        // an active doctor and is listed only because the patient is assigned to them
-                        // (#7003). A select given a value none of its options has selects nothing, and
-                        // the save would then clear Enrolled To. Offer that provider here first.
-                        var chosen = mrp.options[mrp.selectedIndex];
-                        var offered = false;
-                        for (var i = 0; i < enrolledTo.options.length; i++) {
-                            if (enrolledTo.options[i].value == mrp.value) {
-                                offered = true;
-                            }
-                        }
-                        if (chosen && !offered) {
-                            enrolledTo.add(new Option(chosen.text, chosen.value));
-                        }
-                        enrolledTo.value = mrp.value;
-                    }
-                } else {
-                    if (document.getElementById("enrolledTo").value != "" && confirm(i18n.msgConfirmClearEnrolledTo.replace('{0}', rosterSelect.value))) {
-                        document.getElementById("enrolledTo").value = "";
-                    }
-                }
-            }
-
-            function validateHC() {
-                const hin = jQuery("#hinBox").val();
-                const ver = jQuery("#verBox").val();
-                const hcType = jQuery("#hcTypeBox").val();
-
-                jQuery.ajax({
-                    type: "POST",
-                    url: '<%=request.getContextPath() %>/ws/rs/patientDetailStatusService/validateHC',
-                    data: JSON.stringify({hin: hin, ver: ver}),
-                    dataType: 'json',
-                    contentType: 'application/json',
-                    success: function (data) {
-                        showAlert(data.responseDescription);
-                    },
-                    error: function (data) {
-                        showAlert(i18n.msgAjaxError);
-                    }
-                });
-            }
-
-        </script>
-        <script type="application/javascript">
-            <%
-		if(oscarProps.getProperty("demographicExtJScript") != null) {
-			out.println(oscarProps.getProperty("demographicExtJScript"));
-		}
-	%>
-        </script>
+            <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-afN+BeOBrjupLCAy7LuUiujwzv05xV7P1XJNI/8+Xg3yCUGRVyF7tMit2pqOBxh/"></script>
+            <% } %>
+        </security:oscarSec>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-+pwu6AVF7iwWsdnIuBi+4OUqPv+5EOT6KAEHLnlCTAV1IEK+q/eTSxvsuX/wvLP6"
+                data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
+                data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
+                data-context-path="${pageContext.request.contextPath}"></script>
+        <%@ include file="record-extension.jspf" %>
             <%
             if("true".equals(oscarProps.getProperty("iso3166.2.enabled"))) {
             %>
-        <script>
-            jQuery(document).ready(function () {
-
-                jQuery("#country").on('change', function () {
-                    updateProvinces('');
-                });
-
-                jQuery("#residentialCountry").on('change', function () {
-                    updateResidentialProvinces('');
-                });
-
-                var demoProvince = '<carlos:encode value='<%=demographic.getProvince()%>' context="javaScriptBlock"/>';
-                var resiProvince = '<carlos:encode value='<%=demographic.getResidentialProvince()%>' context="javaScriptBlock"/>';
-                var configuredProvince = '<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("demographic.default_province","") %>' context="javaScriptBlock"/>';
-
-                jQuery.ajax({
-                    type: "POST",
-                    url: '<%=request.getContextPath()%>/demographicSupport',
-                    data: { method: 'getCountryAndProvinceCodes' },
-                    dataType: 'json',
-                    success: function (data) {
-                        jQuery('#country').append(jQuery('<option>').text('').attr('value', ''));
-                        jQuery('#residentialCountry').append(jQuery('<option>').text('').attr('value', ''));
-                        jQuery.each(data, function (i, value) {
-                            jQuery('#country').append(jQuery('<option>').text(value.label).attr('value', value.value));
-                            jQuery('#residentialCountry').append(jQuery('<option>').text(value.label).attr('value', value.value));
-                        });
-
-                        // Each list starts on what the record holds (#6986). The configured default
-                        // stands in only for a record that holds nothing.
-                        startProvinceList('#country', '#province', provinceListStart(demoProvince, configuredProvince),
-                            function (province) { updateProvinces(province, true); }, rememberStartingProvince);
-                        // The residential list is started on its own so it cannot overwrite the mailing one.
-                        startProvinceList('#residentialCountry', '#residentialProvince',
-                            provinceListStart(resiProvince, configuredProvince), updateResidentialProvinces);
-                    },
-                    error: function (xhr, status, error) {
-                        console.error('Failed to load country codes:', error);
-                        jQuery('#country').empty().append(jQuery('<option>').text('Unable to load countries').attr('value', ''));
-                        jQuery('#residentialCountry').empty().append(jQuery('<option>').text('Unable to load countries').attr('value', ''));
-                        // Without the lists a save still has to post the provinces the record holds.
-                        selectProvinceKeepingStored('#province', demoProvince);
-                        rememberStartingProvince();
-                        selectProvinceKeepingStored('#residentialProvince', resiProvince);
-                    }
-                });
-            });
-
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-tto1xGJmzvmd5xwiGIeIcRvY0a0EvfW8efpHqRXB8fuDCnq5yGpUw+0O0gNorVU/"
+                data-province="<carlos:encode value='<%= demographic.getProvince() %>' context="htmlAttribute"/>"
+                data-residential-province="<carlos:encode value='<%= demographic.getResidentialProvince() %>' context="htmlAttribute"/>"
+                data-default-province="${carlos:forHtmlAttribute(recordScripts.defaultProvince)}"
+                data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
-        <script>
-            // Province lists (#6986).
-            //
-            // With iso3166.2.enabled the two province lists hold ISO 3166-2 codes (CA-BC). A record
-            // can hold something else: OSCAR 19 and the CDS import store a bare Canadian code (BC),
-            // and the older list stored OT (other) and US. Each list has to start on what the record
-            // holds. A list that started on anything else would store that on the next save, whatever
-            // the save was for; this page used to start every such record on Ontario.
-            var CANADIAN_PROVINCE_CODES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
-
-            /**
-             * Where a province list starts for the value a record holds: the country to load and
-             * the option to select. `configuredDefault` stands in only when the record holds nothing.
-             * A value that names no country (blank, OT, US, an unknown code) loads no country.
-             */
-            function provinceListStart(stored, configuredDefault) {
-                var value = (stored || configuredDefault || '').trim();
-                var hyphen = value.indexOf('-');
-                if (hyphen > 0) {
-                    return { country: value.substring(0, hyphen), province: value };
-                }
-                var bare = value.toUpperCase();
-                if (CANADIAN_PROVINCE_CODES.indexOf(bare) >= 0) {
-                    return { country: 'CA', province: 'CA-' + bare };
-                }
-                return { country: '', province: stored || configuredDefault || '' };
-            }
-
-            /**
-             * Selects `province` in a province list. A list without that option gets one, so the
-             * record's value is what the list shows and what the next save posts.
-             */
-            function selectProvinceKeepingStored(provinceSelector, province) {
-                var list = jQuery(provinceSelector);
-                list.val(province);
-                if (list.val() !== province) {
-                    list.append(jQuery('<option>').text(province).attr('value', province));
-                    list.val(province);
-                }
-            }
-
-            /**
-             * Starts one country and province pair. With a country the list has, `loadProvinces`
-             * fills the province list and selects the province. Without one the province list
-             * holds the record's value alone.
-             */
-            function startProvinceList(countrySelector, provinceSelector, start, loadProvinces, afterSelect) {
-                jQuery(countrySelector).val(start.country);
-                if (jQuery(countrySelector).val()) {
-                    loadProvinces(start.province);
-                    return;
-                }
-                selectProvinceKeepingStored(provinceSelector, start.province);
-                if (afterSelect) {
-                    afterSelect();
-                }
-            }
-
-            // ISO selectors normalize legacy codes (ON -> CA-ON).
-            // Remember the rendered starting value only on initialization.
-            function rememberStartingProvince() {
-                document.updatedelete.postal.dataset.originalProvince = jQuery("#province").val() || '';
-            }
-
-            /**
-             * Fills a province list with the divisions of the country chosen beside it, then
-             * selects `province`. An empty `province` (the user chose another country) selects nothing.
-             */
-            function loadProvinceList(countrySelector, provinceSelector, province, afterSelect) {
-                var country = jQuery(countrySelector).val();
-                if(country == '') {
-                    console.log('empty country');
-                    return;
-                }
-                jQuery.ajax({
-                    type: "POST",
-                    url: '<%=request.getContextPath()%>/demographicSupport',
-                    data: { method: 'getCountryAndProvinceCodes', country: country },
-                    dataType: 'json',
-                    success: function (data) {
-                        jQuery(provinceSelector).empty();
-                        jQuery.each(data, function (i, value) {
-                            jQuery(provinceSelector).append(jQuery('<option>').text(value.label).attr('value', value.value));
-                        });
-
-                        if (province) {
-                            selectProvinceKeepingStored(provinceSelector, province);
-                        } else if (province != null) {
-                            jQuery(provinceSelector).val(province);
-                        }
-                        if (afterSelect) {
-                            afterSelect();
-                        }
-                    },
-                    error: function (xhr, status, error) {
-                        console.error('Failed to load provinces:', error);
-                        jQuery(provinceSelector).empty().append(jQuery('<option>').text('Unable to load provinces').attr('value', ''));
-                        // The record's province has to outlive a failed load, or the next save
-                        // would post the blank option above in its place.
-                        if (province) {
-                            selectProvinceKeepingStored(provinceSelector, province);
-                        }
-                        if (afterSelect) {
-                            afterSelect();
-                        }
-                    }
-                });
-            }
-
-            function updateProvinces(province, initialSelection) {
-                loadProvinceList('#country', '#province', province, initialSelection ? rememberStartingProvince : null);
-            }
-
-            function updateResidentialProvinces(province) {
-                loadProvinceList('#residentialCountry', '#residentialProvince', province, null);
-            }
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-99BE5RkN8OJBuhHWkoiQbd2qXFVd0nVD3crTO9xjCY1MxpAAz4zhtfy+GNvqPN94"
+                data-context-path="${pageContext.request.contextPath}"></script>
     </head>
-    <body onLoad="setfocus(); checkONReferralNo(); checkRosterStatus2();"
+    <body data-record-load="record"
           topmargin="0" leftmargin="0" rightmargin="0" id="demographiceditdemographic">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div><source:cdsSourceFields demographicNo="${requestScope.demographic_no}" category="Demographics"/></div>
@@ -1000,7 +266,7 @@
                                     <c:set var="__encBillingHistoryDemoNo"><carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/></c:set>
                                     <c:set var="__encBillingHistoryUrl" value="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONHistory?demographic_no=${__encBillingHistoryDemoNo}" />
                                     <a href="${carlos:forHtmlAttribute(__encBillingHistoryUrl)}"
-                                       onClick="popupPage(500,800,this.href);return false;">
+                                       data-popup="page" data-height="500" data-width="800">
                                         <fmt:message key="demographic.demographiceditdemographic.msgBillHistory"/></a>
                                     <%
                                     } else {
@@ -1008,7 +274,7 @@
                                     <c:set var="__encInvoiceDemoNo"><carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/></c:set>
                                     <c:set var="__encInvoiceUrl" value="${pageContext.request.contextPath}/billing/CA/BC/reprocessBill?filterPatient=true&demographicNo=${__encInvoiceDemoNo}" />
                                     <a href="${carlos:forHtmlAttribute(__encInvoiceUrl)}"
-                                       onclick="popupPage(800,1000,this.href);return false;">
+                                       data-popup="page" data-height="800" data-width="1000">
                                         <fmt:message key="demographic.demographiceditdemographic.msgInvoiceList"/></a>
 
 
@@ -1047,7 +313,7 @@
                                         <c:param name="status" value="t"/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink2)}"
-                                        onClick="popupPage(700,1000,this.href);return false;"
+                                        data-popup="page" data-height="700" data-width="1000"
                                         title="<fmt:message key="demographic.demographiceditdemographic.msgBillPatient"/>"><fmt:message key="demographic.demographiceditdemographic.msgCreateInvoice"/></a></td>
                             </tr>
                             <%
@@ -1074,7 +340,7 @@
                                         <c:param name="status" value="t"/>
                                     </c:url>
                                     <a id="hospitalBillingLink" href="${carlos:forHtmlAttribute(masterRecordHospitalBilling)}"
-                                        onClick="popupPage(700,1000,this.href);return false;"
+                                        data-popup="page" data-height="700" data-width="1000"
                                         title="<fmt:message key="demographic.demographiceditdemographic.msgBillPatient"/>"><fmt:message key="demographic.demographiceditdemographic.msgHospitalBilling"/></a></td>
                             </tr>
                             <%
@@ -1091,7 +357,7 @@
                                         <c:param name="proNo" value='<%= demographic.getProviderNo() %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink3)}"
-                                    onClick="popupPage(700,960,this.href);return false;"><fmt:message key="demographic.demographiceditdemographic.btnConsultation"/></a></td>
+                                    data-popup="page" data-height="700" data-width="960"><fmt:message key="demographic.demographiceditdemographic.btnConsultation"/></a></td>
                         </tr>
 
                         <tr>
@@ -1100,7 +366,7 @@
                                         <c:param name="demographicNo" value='<%= demographic_no %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink4)}"
-                                    onClick="popupOscarRx(700,1027,this.href);return false;"><fmt:message key="global.prescriptions"/></a>
+                                    data-popup="prescription" data-height="700" data-width="1027"><fmt:message key="global.prescriptions"/></a>
                             </td>
                         </tr>
 
@@ -1122,7 +388,7 @@
                                         <c:param name="status" value=""/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink5)}"
-                                           onClick="popupEChart(710,1024,this.href);return false;"
+                                           data-popup="chart" data-height="710" data-width="1024"
                                            title="<fmt:message key="demographic.demographiceditdemographic.btnEChart"/>">
                                             <fmt:message key="demographic.demographiceditdemographic.btnEChart"/></a>
                                     </td>
@@ -1132,7 +398,7 @@
                                         <c:param name="demographic_no" value='<%= demographic_no %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink6)}"
-                                        onClick="popupPage(700,960,this.href);return false;">
+                                        data-popup="page" data-height="700" data-width="960">
                                     <fmt:message key="encounter.LeftNavBar.Prevent"/></a></td>
                             </tr>
                         </security:oscarSec>
@@ -1142,7 +408,7 @@
                                         <c:param name="demoview" value='<%= demographic_no %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink7)}"
-                                        onClick="popupPage(700,1000,this.href);return false;">
+                                        data-popup="page" data-height="700" data-width="1000">
                                     <fmt:message key="global.tickler"/></a>
                             </td>
                         </tr>
@@ -1156,7 +422,7 @@
                                         <c:param name="demographic_no" value="${requestScope.demographic.demographicNo}"/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink8)}"
-                                    onClick="popupPage(700,1000,this.href);return false;">AR1</a>
+                                    data-popup="page" data-height="700" data-width="1000">AR1</a>
                             </td>
                         </tr>
                         <tr>
@@ -1165,7 +431,7 @@
                                         <c:param name="demographic_no" value="${requestScope.demographic.demographicNo}"/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink9)}"
-                                    onClick="popupPage(700,1000,this.href);return false;">AR2</a>
+                                    data-popup="page" data-height="700" data-width="1000">AR2</a>
                             </td>
                         </tr>
                         <% } %>
@@ -1181,7 +447,7 @@
                                         <c:param name="demographic_no" value='<%= demographic_no %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink10)}"
-                                       onClick="window.open(this.href,'_blank','resizable=yes,status=yes,scrollbars=yes');return false;">Inbox
+                                       data-record-click="inbox">Inbox
                                         Manager</a><br>
                                 </td>
                             </tr>
@@ -1195,7 +461,7 @@
                                         <c:param name="functionid" value='<%= String.valueOf(demographic.getDemographicNo()) %>'/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink11)}"
-                                       onClick="popupPage(710,970,this.href);return false;"><fmt:message key="demographic.demographiceditdemographic.msgDocuments"/></a></td>
+                                       data-popup="page" data-height="710" data-width="970"><fmt:message key="demographic.demographiceditdemographic.msgDocuments"/></a></td>
                             </tr>
                             <c:if test="${masterRecord.documentBrowser}">
                             <tr>
@@ -1207,7 +473,7 @@
                                         <c:param name="categorykey" value="private"/>
                                     </c:url>
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink12)}"
-                                       onClick="popupPage(710,970,this.href);return false;"><fmt:message key="demographic.demographiceditdemographic.msgDocumentBrowser"/></a></td>
+                                       data-popup="page" data-height="710" data-width="970"><fmt:message key="demographic.demographiceditdemographic.msgDocumentBrowser"/></a></td>
                             </tr>
                             </c:if>
                         </special:SpecialPlugin>
@@ -1224,16 +490,16 @@
                     <div id="mobileDetailSections" style="display:<%=(isMobileOptimized)?"block":"none"%>;">
                         <ul class="wideList">
                             <% if (!"".equals(alert)) { %>
-                            <li><a style="color:brown"
-                                   onClick="showHideMobileSections(new Array('alert'))"><fmt:message key="demographic.demographiceditdemographic.formAlert"/></a></li>
+                            <li><button type="button" class="btn btn-link p-0" style="color:brown"
+                                   data-record-click="sections" data-sections="alert"><fmt:message key="demographic.demographiceditdemographic.formAlert"/></button></li>
                             <% } %>
-                            <li><a onClick="showHideMobileSections(new Array('demographic'))"><fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></a></li>
-                            <li><a onClick="showHideMobileSections(new Array('contactInformation'))"><fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></a></li>
-                            <li><a onClick="showHideMobileSections(new Array('otherContacts'))"><fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/></a></li>
-                            <li><a onClick="showHideMobileSections(new Array('healthInsurance'))"><fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></a></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="demographic"><fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></button></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="contactInformation"><fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></button></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="otherContacts"><fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/></button></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="healthInsurance"><fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></button></li>
                             <li>
-                                <a onClick="showHideMobileSections(new Array('patientClinicStatus','clinicStatus'))"><fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></a></li>
-                            <li><a onClick="showHideMobileSections(new Array('notes'))"><fmt:message key="demographic.demographiceditdemographic.formNotes"/></a></li>
+                                <button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="patientClinicStatus,clinicStatus"><fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></button></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="notes"><fmt:message key="demographic.demographiceditdemographic.formNotes"/></button></li>
                         </ul>
                     </div>
                     <table role="presentation" class="w-100">
@@ -1246,7 +512,7 @@
                             <td>
                                 <form method="post" name="updatedelete" id="updatedelete"
                                       action="<%=request.getContextPath()%>/demographic/DemographicUpdate"
-                                      onSubmit="return checkTypeInEdit();" autocomplete="off">
+                                      data-record-submit="check-type-in-edit" autocomplete="off">
                                     <input type="hidden" name="demographic_no"
                                            value="<%=demographic.getDemographicNo()%>">
                                     <%-- The record version this form was rendered from (issue #4225): a save from a
@@ -1316,13 +582,13 @@
                                                                    rights="r" reverse="<%=false%>">
                                                     <input type="button"
                                                            value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
-                                                           onclick="window.open('<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>');">
+                                                           data-record-click="open" data-url="<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>">
                                                 </security:oscarSec>
                                                 <c:if test="${requestScope.masterRecordEditable}">
                                                     <span id="swipeButton" style="display: inline;">
                                                         <input type="button" name="Button"
                                                                value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                                               onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
+                                                               data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
                                                     </span>
                                                 </c:if>
                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
@@ -1330,29 +596,29 @@
                                                 </security:oscarSec>
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/>"
-                                                       onclick="popupPage(400,700,'<%=printEnvelope%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printEnvelope%><%=demographic.getDemographicNo()%>">
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/>"
-                                                       onclick="popupPage(400,700,'<%=printLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLbl%><%=demographic.getDemographicNo()%>">
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/>"
-                                                       onclick="popupPage(400,700,'<%=printAddressLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printAddressLbl%><%=demographic.getDemographicNo()%>">
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
-                                                       onclick="popupPage(400,700,'<%=printChartLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>">
                                                 <%
                                                     if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
                                                 %>
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
-                                                       onclick="popupPage(400,700,'<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>">
                                                 <% } %>
                                                 <input type="button" name="Button" size="110"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
-                                                       onclick="popupPage(600,800,'<%=printHtmlLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>">
                                                 <input type="button" size="110" name="Button"
                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/>"
-                                                       onclick="popupPage(400,700,'<%=printLabLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                       data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLabLbl%><%=demographic.getDemographicNo()%>">
                                                 </div>
                                             </td>
                                         </tr>
@@ -1383,99 +649,11 @@
         <%@ include file="record-labels.jspf" %>
         </main>
     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_WAITING_LIST" value="true">
-        <script type="text/javascript">
-            Calendar.setup({
-                inputField: "waiting_list_referral_date",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "referral_date_cal",
-                singleClick: true,
-                step: 1
-            });
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-calendar.js" integrity="sha384-omHfX/sIeosqHWw1yIJKYMvk+q+a1+NlkESPlemAlf5TXpPRU2SkvGT+f0ytwE72"></script>
     <c:set var="__enc_3"><carlos:encode value='<%= demographic_no %>' context="uriComponent"/></c:set>
     </oscar:oscarPropertiesCheck>
 
-    <script type="text/javascript">
-
-        Calendar.setup({
-            inputField: "paper_chart_archived_date",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "archive_date_cal",
-            singleClick: true,
-            step: 1
-        });
-
-        /* -------------------------------------------------------
-         * DOB single-input: calendar picker + hidden-field sync
-         * The server expects separate year_of_birth / month_of_birth /
-         * date_of_birth parameters; we derive them from the one visible
-         * yyyy-mm-dd field every time it changes or the calendar selects.
-         * ------------------------------------------------------- */
-        Calendar.setup({
-            inputField: "dob",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "dob_cal",
-            singleClick: true,
-            step: 1,
-            onSelect: function() { syncDobParts(); }
-        });
-
-        function syncDobParts() {
-            var dobEl = document.getElementById('dob');
-            var yearEl = document.getElementById('year_of_birth');
-            var monthEl = document.getElementById('month_of_birth');
-            var dayEl = document.getElementById('date_of_birth');
-            var val = dobEl ? dobEl.value.trim() : '';
-
-            if (!yearEl || !monthEl || !dayEl) {
-                return;
-            }
-
-            yearEl.value = '';
-            monthEl.value = '';
-            dayEl.value = '';
-
-            var parts = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-            if (parts) {
-                yearEl.value = parts[1];
-                monthEl.value = parts[2];
-                dayEl.value = parts[3];
-            }
-        }
-
-        var dobEl = document.getElementById('dob');
-        if (dobEl) {
-            dobEl.addEventListener('change', syncDobParts);
-            dobEl.addEventListener('blur',   syncDobParts);
-        }
-
-        <%
-if (privateConsentEnabled) {
-%>
-        jQuery(document).ready(function () {
-            var countryOfOrigin = jQuery("#countryOfOrigin").val();
-            if ("US" != countryOfOrigin) {
-                jQuery("#usSigned").hide();
-            } else {
-                jQuery("#usSigned").show();
-            }
-
-            jQuery("#countryOfOrigin").change(function () {
-                var countryOfOrigin = jQuery("#countryOfOrigin").val();
-                if ("US" == countryOfOrigin) {
-                    jQuery("#usSigned").show();
-                } else {
-                    jQuery("#usSigned").hide();
-                }
-            });
-        });
-        <%
-}
-%>
-
-    </script>
+    <script src="${pageContext.request.contextPath}/js/demographic/record-calendar.js" integrity="sha384-HaZltbikmKdQW5Zsqb9j/8ZnfLGTUumj8IlIaZQwktcDZyOLwuYr+ML8SnmELZOO"
+                data-private-consent="${requestScope.privateConsentEnabled}"></script>
     </body>
 </html>

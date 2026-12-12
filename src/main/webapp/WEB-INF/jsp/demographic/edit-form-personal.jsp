@@ -13,7 +13,6 @@
 
 
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
@@ -24,7 +23,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
@@ -111,7 +109,6 @@
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
     WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
     DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
@@ -120,14 +117,13 @@
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
-    
+
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -149,7 +145,7 @@
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
 
-    
+
     String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
     if (warningLevel == null) warningLevel = "0";
 
@@ -159,7 +155,7 @@
     java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
     LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
     LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
+
     // View section variables also used in edit sections
     String hasPrimaryCarePhysician = "N/A";
     String employmentStatus = "N/A";
@@ -182,11 +178,11 @@
         propDemoExt = demographicExt.split("\\|");
     }
 
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     int nStrShowLen = 20;
     String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
@@ -228,7 +224,7 @@
             && birthDate != null && !"00".equals(birthDate);
     String dobDisplay = hasDob ? (birthYear + "-" + birthMonth + "-" + birthDate) : "";
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
+
     // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -249,14 +245,14 @@
                                                                                 name="last_name" <%=getDisabled("last_name")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getLastName() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formFirstName"/>:
                                                         </b></td>
                                                         <td align="left"><input type="text"
                                                                                 name="first_name" <%=getDisabled("first_name")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getFirstName() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                     </tr>
                                                     <tr>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formMiddleNames"/>:
@@ -265,7 +261,7 @@
                                                                                 name="middleNames" <%=getDisabled("middleNames")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getMiddleNames() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.msgDemoTitle"/>: </b>
                                                         </td>
                                                         <td align="left">
@@ -343,7 +339,7 @@
                                                                                 id="patientNameUsed" name="nameUsed" <%=getDisabled("nameUsed")%>
                                                                                 size="30" maxlength="<%= Demographic.ALIAS_MAX_LENGTH %>"
                                                                                 value="<carlos:encode value='<%= demographic.getAlias() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td style="text-align: right;">
                                                             <strong><label for="patientPronouns"><fmt:message key="demographic.demographicaddrecordhtm.formPronouns"/></label></strong>
                                                         </td>
@@ -655,8 +651,8 @@
                                                                                 size="30" <%=getDisabled("postal")%>
                                                                                 data-original-province="<carlos:encode value='<%= StringUtils.trimToEmpty(province) %>' context="htmlAttribute"/>"
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPostal()) %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"
-                                                                                onChange="isPostalCode()"></td>
+                                                                                data-record-blur="up-case-ctrl"
+                                                                                data-record-change="is-postal-code"></td>
                                                     </tr>
 
 
@@ -929,8 +925,8 @@
                                                         <td align="left"><input type="text" name="residentialPostal"
                                                                                 size="30" <%=getDisabled("residentialPostal")%>
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getResidentialPostal()) %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"
-                                                                                onChange="isPostalCode2()"></td>
+                                                                                data-record-blur="up-case-ctrl"
+                                                                                data-record-change="is-postal-code2"></td>
                                                     </tr>
 
 
@@ -1122,10 +1118,10 @@
                                                                     type="text" name="ver"
                                                                     style="width:20% !important;" <%=getDisabled("ver")%>
                                                                     value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getVer()) %>' context="htmlAttribute"/>"
-                                                                    onBlur="upCaseCtrl(this)" id="verBox">
+                                                                    data-record-blur="up-case-ctrl" id="verBox">
                                                             <%if ("online".equals(oscarProps.getProperty("hcv.type", "simple"))) { %>
                                                             <input type="button" value="Validate"
-                                                                   onClick="validateHC()"/>
+                                                                   data-record-click="validate-h-c"/>
                                                             <% } %>
                                                         </td>
                                                         <td align="right">

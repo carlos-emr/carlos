@@ -461,7 +461,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(DemographicExtArchiveDao.class, mockExtArchiveDao);
             replaceSpringUtilsBean(AdmissionManager.class, mockAdmissionManager);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(CaseManagementManager.class, mockCaseManagementManager);
             replaceSpringUtilsBean(ProgramManager2.class, mockProgramManager2);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);

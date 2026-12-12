@@ -248,6 +248,7 @@ async function main() {
   const browser = await launchBrowser(config);
   try {
     const context = await newContext(browser, config);
+    const checkScripts = await require('./lib/master-record-scripts').monitorRecordScripts(context);
     const schedulePage = await login(context, config, recorder);
     const { masterPage } = await openMasterRecord(context, schedulePage, recorder, {
       searchTerm, preferredDemographicNo, timeout,
@@ -260,6 +261,7 @@ async function main() {
     assertStrictPage(recorder, ['login', 'patient-search', 'master-record']);
 
     await checkMasterRecordLayout(masterPage, timeout);
+    await checkScripts(masterPage);
     const items = dedupe(await catalogueLinks(masterPage));
     assert(items.length > 0, 'The Master Record offered no navigable links at all');
 

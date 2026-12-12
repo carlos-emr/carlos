@@ -55,182 +55,24 @@
 
 <html>
     <head>
+        <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
-        <script type="text/javascript">
-
-            //<!--
-            function setfocus() {
-                this.window.focus();
-                captureParameters(this);
-                forwardToParent();
-                // document.forms[0].referral_no.focus();
-                // document.forms[0].referral_no.select();
-            }
-
-            function captureParameters(id) {
-
-                var keyword = '${carlos:forJavaScript(param.keyword)}';
-                var keywordLastName = null;
-                var keywordFirstName = null;
-                var firstName = '${carlos:forJavaScript(pcontact.firstName)}';
-                var lastName = '${carlos:forJavaScript(pcontact.lastName)}';
-
-                if (keyword && keyword.includes(",")) {
-                    keywordLastName = keyword.split(",")[0].trim();
-                    keywordFirstName = keyword.split(",")[1].trim();
-                } else if (keyword) {
-                    keywordLastName = keyword;
-                }
-
-                if (!lastName) {
-                    document.getElementById("pcontact.lastName").value = keywordLastName;
-                }
-                if (!firstName) {
-                    document.getElementById("pcontact.firstName").value = keywordFirstName;
-                }
-            }
-
-            function forwardToParent() {
-
-                var contactId = '${carlos:forJavaScript(requestScope.contactId)}'; // server returns the id that was saved.
-                var demographicContactId = '${carlos:forJavaScript(requestScope.demographicContactId)}';
-                var contactRole = '${carlos:forJavaScript(requestScope.contactRole)}';
-                var contactName = '${carlos:forJavaScript(requestScope.contactName)}';
-                var contactType = '${carlos:forJavaScript(requestScope.contactType)}';
-
-                if (contactId) {
-
-                    var data = new Object();
-                    data.contactId = contactId;
-                    data.contactName = contactName;
-                    data.contactRole = contactRole;
-                    data.demographicContactId = demographicContactId;
-                    data.method = "saveManage";
-                    data.contactType = contactType;
-
-                    try {
-                        if (typeof opener.popUpData === 'function') {
-                            // The Health Care Team panel takes the whole contact and links it to the patient.
-                            if (opener.popUpData(JSON.stringify(data))) {
-                                this.window.close()
-                            }
-                        } else if (fillParentFields(contactId, contactName, contactType)) {
-                            // The Contacts editor only has an id and a name field on the row being filled: choose the
-                            // saved contact there, the same as picking it from the search list (#4987).
-                            this.window.close()
-                        }
-                    } catch (error) {
-                        // do nothing
-                    }
-
-                }
-            }
-
-            /**
-             * Puts the saved contact's id and name in the opener's row, as the search popup does for a picked result.
-             * Returns false when the opener named no row to fill, or when the row's type was changed to something
-             * other than the saved contact's type while this popup was open: the id would then be saved under the
-             * wrong kind of contact.
-             */
-            function fillParentFields(contactId, contactName, contactType) {
-                var parentForm = '${carlos:forJavaScript(param.parentForm)}';
-                var parentElementId = '${carlos:forJavaScript(param.parentElementId)}';
-                var parentElementName = '${carlos:forJavaScript(param.parentElementName)}';
-                if (!parentForm || !parentElementId || !parentElementName) {
-                    return false;
-                }
-                var elements = opener.document.forms[parentForm].elements;
-                var rowType = elements[parentElementId.replace(/\.contactId$/, '.type')];
-                if (rowType && rowType.value !== contactType) {
-                    return false;
-                }
-                elements[parentElementId].value = contactId;
-                elements[parentElementName].value = contactName;
-                return true;
-            }
-
-            function onSearch() {
-                //document.forms[0].submit.value="Search";
-                var ret = checkreferral_no();
-                return ret;
-            }
-
-            function onSave() {
-
-                if ((!window.carlosPhoneInput || window.carlosPhoneInput.check(document.contactForm)) && checkAllFields()) {
-                    document.contactForm.submit();
-                }
-
-                //document.forms[0].submit.value="Save";
-                /*
-                var ret = true;
-                if(ret==true) {
-                    ret = checkAllFields();
-                }
-                if(ret==true) {
-                    ret = confirm("Are you sure you want to save?");
-                }
-                */
-                // return true;
-            }
-
-            function checkAllFields() {
-
-                var verified = true;
-                var fields = document.forms[0].elements;
-                var fieldname;
-                var fieldvalue;
-                var fieldobject;
-
-                for (var i = 0; i < fields.length; i++) {
-
-                    fieldobject = fields[i];
-                    fieldname = fieldobject.id;
-                    fieldvalue = fieldobject.value.trim();
-
-                    if (fieldname == "pcontact.lastName" && fieldvalue.length == 0) {
-                        verified = false;
-                        paintErrorField(fieldobject);
-                    }
-
-                    if (fieldname == "pcontact.firstName" && fieldvalue.length == 0) {
-                        verified = false;
-                        paintErrorField(fieldobject);
-                    }
-
-                    if (fieldname == "pcontact.workPhone" && fieldvalue.length == 0) {
-                        verified = false;
-                        paintErrorField(fieldobject);
-                    }
-
-                }
-
-                return verified;
-            }
-
-            function paintErrorField(fieldobject) {
-                fieldobject.style.border = "medium solid red";
-            }
-
-            function isNumber(s) {
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    // Check that current character is number.
-                    var c = s.charAt(i);
-                    if (c == ".") continue;
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                // All characters are numbers.
-                return true;
-            }
-
-            //-->
-
-        </script>
+        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-u7YM8SCrpLtxgbBs/U5Tr0bc6qUEi1fRai7QAtXLXFLdOPN6+JqkTU+3lD2b8jeD"
+                data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
+                data-first-name="${carlos:forHtmlAttribute(pcontact.firstName)}"
+                data-last-name="${carlos:forHtmlAttribute(pcontact.lastName)}"
+                data-contact-id="${carlos:forHtmlAttribute(requestScope.contactId)}"
+                data-demographic-contact-id="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"
+                data-contact-role="${carlos:forHtmlAttribute(requestScope.contactRole)}"
+                data-contact-name="${carlos:forHtmlAttribute(requestScope.contactName)}"
+                data-contact-type="${carlos:forHtmlAttribute(requestScope.contactType)}"
+                data-parent-form="${carlos:forHtmlAttribute(param.parentForm)}"
+                data-parent-element-id="${carlos:forHtmlAttribute(param.parentElementId)}"
+                data-parent-element-name="${carlos:forHtmlAttribute(param.parentElementName)}"></script>
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" data-record-load="setfocus" topmargin="0" leftmargin="0" rightmargin="0">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
         <tr>
@@ -442,10 +284,10 @@
                 <td align="center" bgcolor="#CCCCFF" colspan="2">
                     <%-- Check before blur adds a message that can move this button out from under the pointer. --%>
                     <input type="button" name="submitbtn" value="<fmt:message key="admin.resourcebaseurl.btnSave"/>"
-                           onpointerdown="return event.button !== 0 || !window.carlosPhoneInput || window.carlosPhoneInput.check(this.form)"
-                           onclick="javascript: onSave();">
+                           data-record-pointerdown="check-phone"
+                           data-record-click="on-save">
                     <input type="button" name="cancelbtn" value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
-                           onClick="window.close()">
+                           data-record-click="close">
                 </td>
             </tr>
         </table>

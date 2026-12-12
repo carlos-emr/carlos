@@ -34,6 +34,18 @@ Use an immutable record for a fixed response shape. Project only the fields the 
 
 Use Caffeine for repeated, measured work with a clear freshness limit. Define a size or weight bound, an expiry policy and the change that makes a value stale. Include every dimension that affects the value in a typed key. Check permissions on every request. Keep mutable entities and request objects out of caches. A failed load should be retryable. Test changes of patient, provider and program as well as expiry and invalidation. See [the ChartSpace examples](https://github.com/carlos-emr/carlos/blob/d8792191f5/docs/chartspace/design.md#dtos-and-caffeine).
 
+### Choose what can be reused
+
+| Data | Lifetime and owner | Verification |
+| --- | --- | --- |
+| Patient, merge links, role decisions, provider preferences, programs, encounter context and version tokens | Build fresh DTOs per authorized request. Read again on writes. | Switch patient and provider. Revoke a permission. Check stale submissions and denied reads. |
+| Common reference options | A Spring service may cache immutable projections in Caffeine after confirming repeated loads. Document the query, key dimensions, size, expiry and update path. | Count DAO calls across multiple renders. Check mutation isolation, expiry, explicit invalidation, application isolation and retry after a failed load. |
+| Mutable or user-specific lists | Keep them on the request unless an owner can guarantee correct isolation, freshness and invalidation across deployments. | Test a change in another session before allowing reuse. |
+
+Use a single cache key only for a query with a single result scope. For a filtered query account for clinic, tenant, locale, role, filter and version wherever they affect the result. Bind the cache to its data source, bound memory and use atomic loading. Return an immutable snapshot in the DTO. Keep current selections, form defaults and rendered HTML out of shared entries. A cache miss must be safe. Never turn a lookup failure into an empty cached result.
+
+For example, the [Master Record country directory](../../src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordCountries.java) serves one immutable list of code and label pairs to both forms. It has one entry per application context for the all-locales reference query. A five-minute expiry bounds staleness after an external reference-table update. Invalidate the entry immediately after a local refresh. The action resolves the selected option from the same snapshot on each request.
+
 ## Two examples to copy
 
 - **Billing review**. [ViewBillingOnReview2Action](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnReview2Action.java) receives a POST, invokes `BillingOnReviewDiagPersister` for the optional update, then uses `BillingOnReviewViewModelAssembler` for the review. The next save has a separate submission token. See [Ontario billing](../billing-ontario-module.md).
