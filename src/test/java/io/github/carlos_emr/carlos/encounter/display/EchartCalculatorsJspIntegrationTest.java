@@ -71,11 +71,14 @@ class EchartCalculatorsJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)
                 .jsp(CHART_NOTES, CALCULATORS, SETTINGS)
                 .grantRole("doctor", "x")
                 .bean(DemographicManager.class, demographics)
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
+                .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(EchartCalculatorResolver.class, new EchartCalculatorResolver(switches))
                 .start();
@@ -247,12 +250,14 @@ class EchartCalculatorsJspIntegrationTest {
     }
 
     private static Document renderChart() throws Exception {
-        return server.request(CHART_NOTES)
+        Document chart = server.request(CHART_NOTES)
                 .header("Accept-Language", "en")
                 .parameter("demographicNo", PATIENT)
                 .render(EchartCalculatorsJspIntegrationTest::signIn)
                 .assertOk()
                 .document();
+        assertThat(chart.select("script[src$=/js/chartNotes.js][integrity^=sha384-]")).hasSize(1);
+        return chart;
     }
 
     private record CalculatorButton(int height, int width, String address, String windowName, String external) {
