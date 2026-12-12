@@ -63,6 +63,8 @@ These are characterization tests. The PDF and history differences above still re
 
 [PR #7139](https://github.com/carlos-emr/carlos/pull/7139) added a separate writer to the same measurement columns. The [REST service](https://github.com/carlos-emr/carlos/blob/734491c2023b2518c0716dde3c7465a0b0367571/src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java#L314-L370) accepts epoch milliseconds and rounds down to a whole second. Creation without an observation time uses the current clock. Correction without a replacement time retains the original value. The measurement manager and DAO use the stored observation time when comparing dated retries with current and archived readings.
 
+[PR #6337](https://github.com/carlos-emr/carlos/pull/6337) added paged measurement history. The chart preview requests one result. The history reader requests pages of 50, ordered by observation time, then creation time, then ID, all descending. The late-arrival fixture splits three readings across two pages and checks their IDs. An older observation entered tomorrow follows today’s observation and precedes the original entry from yesterday.
+
 Keep these manual writes distinct from laboratory observations. A matching stored second cannot establish the source, precision or event identity. Before changing this column, test two submissions within one second, a retry after archival, and a correction with no replacement time. Compare patient, row and archive identities as well as the displayed day.
 
 ## Consumer review

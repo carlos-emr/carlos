@@ -137,7 +137,7 @@ migration/
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.77`.
-It records the replacement instance on an eForm retired by PUT. Existing rows retain a null replacement, so ordinary deletions remain reversible.
+`V1.0.59.73` records the replacement instance on an eForm retired by PUT. Existing rows retain a null replacement, so ordinary deletions remain reversible.
 PR #6291 currently proposes `V1.0.59.63` for MCEDT credentials (originally `V1.0.59.51`) and #6264 proposes `V1.0.59.54` for patient alerts. Because Beta 11 ships first with `V1.0.59.63`–`V1.0.59.65` and `V1.0.59.67`, #6291 and each other still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.68`, before converging. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
@@ -170,8 +170,9 @@ wildcard reports and positional inserts. `V1.0.59.75` adds the CARLOS program in
 defaults patients to program 0. `V1.0.59.76` widens the name fields on the Annual, Annual V2,
 MMSE, Perimenopausal and Immunization/Allergy forms to hold both chart names. It also makes
 room for the complete localized age on the four forms that store it. It leaves existing
-values and wider fields unchanged. The EPSILON rehearsal adds seven empty companion tables in
-`V1.0.59.77`. It installs no site, jobs or historical conversions. The next available version is `V1.0.59.78`.
+values and wider fields unchanged. The EPSILON rehearsal adds seven empty restricted
+companion tables in `V1.0.59.77`. It leaves site configuration empty and schedules no jobs
+or historical conversions. The next available version is `V1.0.59.78`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
