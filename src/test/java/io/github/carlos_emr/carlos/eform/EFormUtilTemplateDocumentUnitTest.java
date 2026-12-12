@@ -102,6 +102,30 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveUnfinishedDirectives_whenExpandingAnInstanceTemplate() {
+        EForm form = new EForm();
+        form.setFormName("Report <one>");
+        form.setDemographicNo("7");
+        form.setProviderNo("111");
+        form.setFormDate("2026-10-16");
+        form.setFormHtml("<form action=\"old\"><p>Report</p></form>");
+        String unfinished = "$t{unfinished $te{eform.name";
+        String actions = "<document belong=\"patient\"><docdesc>$TE{EFORM.PATIENT}/$te{eform.provider}"
+                + " $te{eform.link} $T{cost}$t{absent}</docdesc>"
+                + "<content>$te{eform.link} $te{eform.html} " + unfinished + "</content></document>";
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            EFormUtil.writeInstanceTemplate(null, new ArrayList<>(List.of("cost")),
+                    new ArrayList<>(List.of("$5\\unit")), form, "5", null, "/carlos", actions);
+            ArgumentCaptor<EDoc> filed = ArgumentCaptor.forClass(EDoc.class);
+            documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            assertThat(filed.getValue().getDescription()).isEqualTo(
+                    "7/111 /carlos/eform/efmshowform_data?fdid=5 $5\\unit");
+            assertThat(filed.getValue().getHtml()).contains("Report &lt;one&gt;", "<p>Report</p>")
+                    .doesNotContain("action=\"old\"").endsWith(unfinished);
+        }
+    }
+
+    @Test
     void shouldRefuseConsultation_whenCallerLacksWriteOrNamesAnotherProvider() {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo info = org.mockito.Mockito.mock(LoggedInInfo.class);

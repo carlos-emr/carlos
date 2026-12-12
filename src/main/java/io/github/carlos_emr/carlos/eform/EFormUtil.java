@@ -928,7 +928,7 @@ public class EFormUtil {
      * Browser saves have already expanded their legacy template and use the original HTML writer.
      */
     private record ActionFields(EForm form, String fdid, String path, Map<String, String> values) {
-        private static final Pattern FIELD = Pattern.compile("\\$(te?)\\{([^}]*)}", Pattern.CASE_INSENSITIVE);
+        private static final Pattern FIELD_START = Pattern.compile("\\$te?\\{", Pattern.CASE_INSENSITIVE);
 
         String content(String tag, String template, String fallback) {
             String authored = getContent(tag, template, null);
@@ -950,33 +950,48 @@ public class EFormUtil {
 
         private String expand(String authored, boolean html) {
             if (values == null || authored == null) return authored;
-            return FIELD.matcher(authored).replaceAll(match -> {
-                String name = match.group(2);
-                String value;
-                if (match.group(1).length() == 1) {
-                    value = values.get(name);
-                } else {
-                    String key = com.google.common.base.Ascii.toLowerCase(name);
-                    if (html && key.equals("eform.html")) {
-                        return Matcher.quoteReplacement(removeAction(form.getFormHtml()));
-                    }
-                    if (html && key.equals("eform.link")) {
-                        String url = path + "/eform/efmshowform_data?fdid=" + fdid;
-                        return Matcher.quoteReplacement("<a href='" + org.owasp.encoder.Encode.forHtmlAttribute(url)
-                                + "' target='_blank'>" + org.owasp.encoder.Encode.forHtmlContent(form.getFormName()) + "</a>");
-                    }
-                    value = switch (key) {
-                        case "eform.name" -> form.getFormName();
-                        case "eform.subject" -> form.getFormSubject();
-                        case "eform.patient" -> form.getDemographicNo();
-                        case "eform.provider", "eform.providers" -> form.getProviderNo();
-                        case "eform.link" -> path + "/eform/efmshowform_data?fdid=" + fdid;
-                        default -> "";
-                    };
+            Matcher field = FIELD_START.matcher(authored);
+            StringBuilder result = new StringBuilder(authored.length());
+            int cursor = 0;
+            // Consume each directive once. If the closing brace is missing, the remaining
+            // text is literal and no later start in the same suffix can be complete.
+            while (field.find(cursor)) {
+                int end = authored.indexOf('}', field.end());
+                if (end < 0) break;
+                result.append(authored, cursor, field.start());
+                String name = authored.substring(field.end(), end);
+                boolean metadata = field.end() - field.start() == "$te{".length();
+                result.append(replacement(name, metadata, html));
+                cursor = end + 1;
+            }
+            return result.append(authored, cursor, authored.length()).toString();
+        }
+
+        private String replacement(String name, boolean metadata, boolean html) {
+            String value;
+            if (!metadata) {
+                value = values.get(name);
+            } else {
+                String key = com.google.common.base.Ascii.toLowerCase(name);
+                if (html && key.equals("eform.html")) {
+                    return removeAction(form.getFormHtml());
                 }
-                String literal = Objects.toString(value, "");
-                return Matcher.quoteReplacement(html ? org.owasp.encoder.Encode.forHtml(literal) : literal);
-            });
+                if (html && key.equals("eform.link")) {
+                    String url = path + "/eform/efmshowform_data?fdid=" + fdid;
+                    return "<a href='" + org.owasp.encoder.Encode.forHtmlAttribute(url)
+                            + "' target='_blank'>" + org.owasp.encoder.Encode.forHtmlContent(form.getFormName()) + "</a>";
+                }
+                value = switch (key) {
+                    case "eform.name" -> form.getFormName();
+                    case "eform.subject" -> form.getFormSubject();
+                    case "eform.patient" -> form.getDemographicNo();
+                    case "eform.provider", "eform.providers" -> form.getProviderNo();
+                    case "eform.link" -> path + "/eform/efmshowform_data?fdid=" + fdid;
+                    default -> "";
+                };
+            }
+            String literal = Objects.toString(value, "");
+            return html ? org.owasp.encoder.Encode.forHtml(literal) : literal;
         }
     }
 
