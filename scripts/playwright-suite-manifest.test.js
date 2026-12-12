@@ -929,7 +929,7 @@ test('shouldFailStrictRelease_whenOauthClinicalApiSelectorNarrowsTheRun', () => 
 
 test('shouldRunFullOauthClinicalApi_whenSelectorIsAllOrUnsetInStrictRelease', () => {
   const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
-  for (const env of [{}, { OAUTH_CLINICAL_API_ONLY: '' }, { OAUTH_CLINICAL_API_ONLY: 'all' }]) {
+  for (const env of [{}, { OAUTH_CLINICAL_API_ONLY: '' }, { OAUTH_CLINICAL_API_ONLY: 'all' }, { OAUTH_CLINICAL_API_ONLY: ' ALL ' }]) {
     const seen = [];
     const result = runOne(oauth, { strictRelease: true, env: { ...env, LAB_UPLOAD_DOCUMENT_STORE: '/fixture' } },
       child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } }));

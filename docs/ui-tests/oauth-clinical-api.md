@@ -149,7 +149,10 @@ rows.
 A focused run is for development only. Under
 `node scripts/run-playwright-suite.js --strict-release`, the runner fails the
 `oauth-clinical-api` check without starting it when `OAUTH_CLINICAL_API_ONLY`
-selects a subset or `LAB_UPLOAD_DOCUMENT_STORE` is missing or blank. A partial run cannot count as release coverage.
+selects a subset or `LAB_UPLOAD_DOCUMENT_STORE` is missing or blank. Both the runner and
+the child trim the selector and ignore case. The packaged check allows 1,200 seconds,
+including the 900-second child timeout, 180 seconds for signal cleanup and time to
+record the outcome. An interruption during cleanup is a failed run in the JSON report.
 
 `EXPECT_OAUTH_MODE` is an assertion, not a server configuration mechanism.
 The script refuses a non-scoped expectation, and the OAuth consent page must

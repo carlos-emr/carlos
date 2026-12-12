@@ -1778,6 +1778,15 @@ async function runCheck(options) {
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
     }
+    // A signal can arrive during the final await or cleanup, after the last cancellation check.
+    // Keep the machine-readable outcome, console summary and signal exit code consistent.
+    if (cancellation.exitCode !== undefined) {
+      outcome = 'FAIL';
+      failedStep = undefined;
+      if (!detail.startsWith('interrupted')) {
+        detail = detail ? 'interrupted; ' + detail : 'interrupted';
+      }
+    }
     cancellation.dispose();
   }
   const durationMs = (options.now ? options.now() : Date.now()) - started;

@@ -102,13 +102,14 @@ test('createAuthorizer checks cancellation before initiating and closes consent 
   await assert.rejects(cancelledAuth('demographic.read'), /cancelled by SIGINT/);
   assert.equal(initiateCalls, 0);
 
-  let cancelOnSecondCheck = 0;
+  let cancellationChecks = 0;
+  let navigated = false;
   let closed = false;
   const midFlowAuth = createAuthorizer({
     state: {
       throwIfCancelled: () => {
-        cancelOnSecondCheck += 1;
-        if (cancelOnSecondCheck >= 3) throw cancelError;
+        cancellationChecks += 1;
+        if (cancellationChecks >= 3) throw cancelError;
       },
     },
     app: (p) => `https://127.0.0.1/carlos${p}`,
@@ -122,7 +123,7 @@ test('createAuthorizer checks cancellation before initiating and closes consent 
       newPage: async () => ({
         on: () => {},
         url: () => 'https://127.0.0.1/carlos/ws/oauth/authorize',
-        goto: async () => ({ status: () => 200 }),
+        goto: async () => { navigated = true; return { status: () => 200 }; },
         title: async () => 'Authorize',
         locator: (sel) => ({
           innerText: async () => (sel === 'body' ? 'Authorize demographic.read' : ''),
@@ -138,6 +139,7 @@ test('createAuthorizer checks cancellation before initiating and closes consent 
     recordEndpoint: () => {},
   });
   await assert.rejects(midFlowAuth('demographic.read'), /cancelled by SIGINT/);
+  assert.equal(navigated, false, 'cancellation after page creation must stop consent navigation');
   assert.equal(closed, true, 'consent page must be closed in finally when cancelled before approval');
 });
 
@@ -253,4 +255,12 @@ test('Rx list checks distinguish active and archived medication IDs and fail emp
   ctx.signedRequest = async () => ({ status: () => 200, json: async () => ({ drug: [] }) });
   await checkRxReads(ctx, '12', false);
   assert.equal(failures.length, 4);
+  failures.length = 0;
+  ctx.signedRequest = async (_method, path) => ({
+    status: () => 200,
+    json: async () => ({ drug: path.includes('/archived/') ? [{ drugId: 11 }]
+      : [{ drugId: 11 }, { drugId: 12 }] }),
+  });
+  await checkRxReads(ctx, '12', false, ['11']);
+  assert.deepEqual(failures, ['/ws/services/rx/drugs/current/42', '/ws/services/rx/drugs/longterm/42']);
 });

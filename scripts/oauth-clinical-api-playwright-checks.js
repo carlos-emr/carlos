@@ -522,6 +522,7 @@ function createAuthorizer({
     let verifier;
     try {
       wireStrictPage(consent, 'oauth-clinical-api-consent', recorder);
+      checkCancelled();
       const pageResponse = await handshakeStep('OAuth consent page', () => consent.goto(
         app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' }));
       assert(pageResponse && pageResponse.status() === 200, 'The OAuth consent page did not load successfully');
@@ -1347,7 +1348,7 @@ async function checkDrugDetails({ signedRequest, fullToken, recordEndpoint, reco
   }
 }
 
-async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo }, drugId, archived) {
+async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo }, drugId, archived, replacedIds = []) {
   const rxReadRoutes = [
     ['/rx/drugs', 'all drugs', true],
     [`/rx/drugs/all/${patientNo}`, 'all-drugs view', true],
@@ -1371,6 +1372,11 @@ async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFa
       if (drugId) {
         const present = body.drug.some((row) => String(row.drugId) === drugId);
         assert(present === expected, `${description} has incorrect membership for the synthetic medication`);
+      }
+      for (const replaced of replacedIds) {
+        const present = body.drug.some((row) => String(row.drugId) === replaced);
+        const activeView = route.includes('/current/') || route.includes('/longterm/');
+        assert(present === !activeView, description + ' has incorrect membership for a replaced medication');
       }
       recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
     } catch (error) {
@@ -1421,7 +1427,8 @@ async function checkMedicationLifecycle(ctx) {
   const addedDrug = addedDrugBody.drug;
   recordEndpoint('POST', '/ws/services/rx/new', addDrugResponse,
     'synthetic medication created for the owned patient');
-  await checkRxReads(ctx, sqlId(addedDrug.drugId, 'created drug id'), false);
+  const createdDrugId = sqlId(addedDrug.drugId, 'created drug id');
+  await checkRxReads(ctx, createdDrugId, false);
 
   const represcribeResponse = await signedRequest(
     'POST', `/ws/services/rx/drug/${addedDrug.drugId}`, fullToken, {},
@@ -1449,6 +1456,9 @@ async function checkMedicationLifecycle(ctx) {
   const updatedMedicationRow = updatedDrugBody.drug;
   recordEndpoint('POST', '/ws/services/rx/update', updateDrugResponse,
     'updated medication saved as a replacement row');
+  const updatedDrugId = sqlId(updatedMedicationRow.drugId, 'updated drug id');
+  const replacedIds = [createdDrugId];
+  await checkRxReads(ctx, updatedDrugId, false, replacedIds);
 
   const prescribeResponse = await signedRequest(
     'POST', `/ws/services/rx/prescribe?demographicNo=${patientNo}`, fullToken, [updatedMedicationRow],
@@ -1463,7 +1473,8 @@ async function checkMedicationLifecycle(ctx) {
   recordEndpoint('POST', '/ws/services/rx/prescribe', prescribeResponse,
     'prescription created for the synthetic patient');
 
-  await checkRxReads(ctx, latestDrugId, false);
+  if (latestDrugId !== updatedDrugId) replacedIds.push(updatedDrugId);
+  await checkRxReads(ctx, latestDrugId, false, replacedIds);
   const discontinueResponse = await signedRequest(
     'POST',
     `/ws/services/rx/discontinue?drugId=${latestDrugId}&demographicNo=${patientNo}&reason=other`,
@@ -1482,7 +1493,7 @@ async function checkMedicationLifecycle(ctx) {
   recordEndpoint('POST', '/ws/services/rx/discontinue', discontinueResponse,
     'drug row archived in the database with reason "other" and an archived date');
 
-  await checkRxReads(ctx, latestDrugId, true);
+  await checkRxReads(ctx, latestDrugId, true, replacedIds);
   const rxHistoryResponse = await signedRequest(
     'GET', `/ws/services/rx/history?id=${latestDrugId}&demographicNo=${patientNo}`, fullToken,
   );
@@ -1523,11 +1534,12 @@ async function checkSchedule({
   const year = today.getFullYear();
   const month = today.getMonth() + 1;
   scheduleRoutes.push(
-    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list', isObject, 'an object'],
+    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list',
+      (body) => isObject(body) && Array.isArray(body.appointments), 'an appointments array'],
     [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period',
-      isObject, 'an object'],
+      (body) => isObject(body) && Array.isArray(body.ProviderPeriodApps), 'a ProviderPeriodApps array'],
     [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider',
-      isObject, 'an object'],
+      (body) => isObject(body) && Array.isArray(body.appointmentExt), 'an appointmentExt array'],
   );
   for (const [route, description, hasExpectedShape, shapeName] of scheduleRoutes) {
     const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
@@ -1609,11 +1621,18 @@ async function checkEformTemplates({
   recordEndpoint('GET', '/ws/services/eforms/', limitedEformRead,
     'missing eform.read refused with insufficient_scope');
   const limitedEformUpdate = await signedRequest('PUT', `/ws/services/eform/${formId}/json`, limitedToken, {
-    formName, formHtml: htmlAfter,
+    formName, formHtml: htmlBefore, formSubject: 'Refused template change',
   });
   await expectInsufficientScope(limitedEformUpdate, 'OAuth eForm update with a token lacking eform.write');
   recordEndpoint('PUT', '/ws/services/eform/{id}/json', limitedEformUpdate,
     'missing eform.write refused with insufficient_scope');
+  const afterRefusal = await signedRequest('GET', '/ws/services/eform/' + formId, fullToken);
+  const unchanged = await expectSuccessJson(afterRefusal, 'OAuth eForm template after refused update');
+  assert(String(unchanged.id) === formId && unchanged.formName === formName
+    && unchanged.formHtml === htmlAfter && unchanged.subject === reloadedEform.subject,
+  'The refused template update changed the stored eForm');
+  recordEndpoint('GET', '/ws/services/eform/{id}', afterRefusal,
+    'refused template update left the authorized HTML and subject intact');
 }
 
 async function checkDemographicDelete({
@@ -2041,7 +2060,9 @@ if (require.main === module) {
       // checks this before each request so an interrupted run stops early instead of finishing.
       state.throwIfCancelled = throwIfCancelled;
       try {
-        return await main(state);
+        const result = await main(state);
+        throwIfCancelled();
+        return result;
       } catch (error) {
         state.failureMessage = error.message || 'check failed';
         // A skip (missing opt-in or provider) is reported by runCheck as a skip, not as a FAIL row.

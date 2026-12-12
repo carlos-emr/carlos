@@ -6915,7 +6915,7 @@
         "node": "22",
         "npm": "10.9.9"
       },
-      "timeoutSeconds": 1020,
+      "timeoutSeconds": 1200,
       "command": [
         "node",
         "scripts/run-playwright-suite.js",

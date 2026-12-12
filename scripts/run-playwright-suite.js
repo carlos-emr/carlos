@@ -423,7 +423,7 @@ function strictReleaseProblem(check, options) {
   if (!options.strictRelease) return null;
   const env = { ...(options.env || process.env), ...check.envSet };
   if (selector?.name) {
-    const value = env[selector.name];
+    const value = env[selector.name]?.trim().toLowerCase();
     if (value && value !== selector.full) {
       return `strict release: ${selector.name}=${value} runs only part of this check; unset it or set ${selector.full}`;
     }
