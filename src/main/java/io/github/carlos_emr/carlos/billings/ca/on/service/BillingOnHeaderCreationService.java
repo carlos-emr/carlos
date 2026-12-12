@@ -224,7 +224,6 @@ public class BillingOnHeaderCreationService {
             item.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
             item.setServiceCode(code);
 
-            requireBillingService(code, serviceDate);
             item.setFee(lineFees.get(i).setScale(2, RoundingMode.HALF_UP).toPlainString());
             item.setServiceCount("1");
             item.setServiceDate(serviceDate);
@@ -259,12 +258,7 @@ public class BillingOnHeaderCreationService {
         List<Integer> percentLineIndexes = new ArrayList<>();
 
         for (String code : codes) {
-            BillingService bs = billingServiceDao.searchBillingCode(code, "ON", serviceDate);
-            // A code that is not found counts for nothing here; addItems still refuses it.
-            if (bs == null) {
-                lineFees.add(BillingMoney.zeroAmount());
-                continue;
-            }
+            BillingService bs = requireBillingService(code, serviceDate);
 
             if (bs.getPercentage() != null && !bs.getPercentage().isEmpty()) {
                 percentCodes.add(bs);
@@ -358,11 +352,18 @@ public class BillingOnHeaderCreationService {
     }
 
     private BillingService requireBillingService(String code, Date serviceDate) {
-        BillingService billingService = billingServiceDao.searchBillingCode(code, "ON", serviceDate);
+        BillingService billingService = billingServiceDao.findLatestFee(code, "ON", serviceDate);
         if (billingService == null) {
             throw new BillingValidationException(
                     "Cannot create batch bill: service code not found for code="
                             + LogSafe.sanitizeForDisplay(code));
+        }
+        // Match the interactive submission's exclusive termination date. Only the latest
+        // effective fee is eligible, even if an older row still has an open-ended date.
+        Date termination = billingService.getTerminationDate();
+        if (termination == null || !termination.after(serviceDate)) {
+            throw new BillingValidationException("Cannot create batch bill: service code not active on service date for code="
+                    + LogSafe.sanitizeForDisplay(code));
         }
         return billingService;
     }

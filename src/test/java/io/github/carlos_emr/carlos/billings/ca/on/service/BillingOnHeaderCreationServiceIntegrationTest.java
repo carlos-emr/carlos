@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billing.CA.dao.GstControlDao;
 import io.github.carlos_emr.carlos.billing.CA.model.GstControl;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -48,8 +49,10 @@ import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -79,6 +82,7 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    private final BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
     private BillingOnHeaderCreationService service;
 
     @BeforeEach
@@ -96,7 +100,7 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
         GstControl noGst = new GstControl();
         noGst.setGstPercent(BigDecimal.ZERO);
         when(gst.find(any(Integer.class))).thenReturn(noGst);
-        service = new BillingOnHeaderCreationService(mock(BillingONCHeader1Dao.class), providers, demographics,
+        service = new BillingOnHeaderCreationService(headers, providers, demographics,
                 billingServiceDao, gst, billingPercLimitDao);
     }
 
@@ -148,6 +152,46 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
         assertThat(total(laterToday.getTime())).isEqualTo("50.00");
     }
 
+    @Test
+    void shouldRefuseExpiredFees_withoutFallingBackToAnOlderOpenRow() throws Exception {
+        persistFees("2025-01-01");
+        BillingService fee = persistFee(BASE_CODE, "40.00", null, "2026-01-01");
+        fee.setTerminationDate(day("2026-04-01"));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> service.createBill("999998", 1, BASE_CODE, "00001", day("2026-04-01"), "999998"))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("not active");
+        assertThatThrownBy(() -> total(day("2026-05-13")))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("not active");
+        verifyNoInteractions(headers);
+        assertThat(total(day("2026-03-31"))).isEqualTo("60.00");
+    }
+
+    @Test
+    void shouldRefuseExpiredPercentageLine_beforeCreatingAnyPatientBill() throws Exception {
+        persistFees("2025-01-01");
+        BillingService fee = persistFee(PERCENT_CODE, "", "0.25", "2026-01-01");
+        fee.setTerminationDate(day("2026-04-01"));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> total(day("2026-05-13")))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining(PERCENT_CODE);
+        verifyNoInteractions(headers);
+    }
+
+    @Test
+    void shouldRefuseAPrefixOfAnOtherwiseBillableCode() throws Exception {
+        persistFees("2025-01-01");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> service.createBill("999998", 1, "Y5350", "00001", day("2026-05-13"), "999998"))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("not found");
+        verifyNoInteractions(headers);
+    }
+
     private String total(Date serviceDate) {
         return service.createBills("999998", List.of("1"), List.of(BASE_CODE, PERCENT_CODE), List.of("401"),
                 "00001", serviceDate, "999998");
@@ -158,7 +202,7 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
         persistFee(PERCENT_CODE, "", "0.50", effective);
     }
 
-    private void persistFee(String code, String value, String percentage, String effective) throws Exception {
+    private BillingService persistFee(String code, String value, String percentage, String effective) throws Exception {
         BillingService fee = new BillingService();
         fee.setServiceCode(code);
         fee.setRegion("ON");
@@ -170,6 +214,7 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
         fee.setGstFlag(false);
         fee.setSliFlag(false);
         billingServiceDao.persist(fee);
+        return fee;
     }
 
     private void persistLimit(String code, String effective, String min, String max) throws Exception {

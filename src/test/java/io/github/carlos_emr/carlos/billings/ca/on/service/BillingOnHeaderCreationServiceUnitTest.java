@@ -96,7 +96,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         // No demographic stub -> getDemographicById returns null.
         BillingService bs = stubServiceCode("A007A", "30.00", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         assertThatThrownBy(() -> service.createBill("999998", 1, "A007A", "00001", new Date(), "999998"))
@@ -111,7 +111,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
         BillingService bs = stubServiceCode("A007A", "30.00", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         Date serviceDate = new Date();
@@ -136,7 +136,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
         BillingService bs = stubServiceCode("A007A", "   ", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         String total = service.createBill("999998", 1, "A007A", "00001", new Date(), "999998");
@@ -152,7 +152,7 @@ class BillingOnHeaderCreationServiceUnitTest {
     void shouldThrowValidationAndNotPersist_whenServiceCodeMissingForItemCreation() {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
-        when(billingServiceDao.searchBillingCode(eq("ZZ999"), eq("ON"), any())).thenReturn(null);
+        when(billingServiceDao.findLatestFee(eq("ZZ999"), eq("ON"), any())).thenReturn(null);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         assertThatThrownBy(() -> service.createBill("999998", 1, "ZZ999", "00001", new Date(), "999998"))
@@ -163,12 +163,26 @@ class BillingOnHeaderCreationServiceUnitTest {
         verify(headerDao, never()).persist(any());
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "2026-04-01", "2026-05-13"}, nullValues = "NULL")
+    void shouldRefuseAnInactiveFee_beforePersistingTheClaim(String termination) {
+        Date serviceDate = java.sql.Date.valueOf("2026-05-13");
+        BillingService fee = stubServiceCode("A007A", "30.00", false, "");
+        fee.setTerminationDate(termination == null ? null : java.sql.Date.valueOf(termination));
+        when(billingServiceDao.findLatestFee("A007A", "ON", serviceDate)).thenReturn(fee);
+
+        assertThatThrownBy(() -> service.createBill("999998", 1, "A007A", "00001", serviceDate, "999998"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("not active");
+        verify(headerDao, never()).persist(any());
+    }
+
     @Test
     void shouldUseRmbPayProgram_forNonOntarioHcType() {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "BC"));
         BillingService bs = stubServiceCode("A007A", "30.00", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         service.createBill("999998", 1, "A007A", "00001", new Date(), "999998");
@@ -183,7 +197,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
         BillingService bs = stubServiceCode("A007A", "100.00", true, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("5"));
 
         String total = service.createBill("999998", 1, "A007A", "00001", new Date(), "999998");
@@ -197,7 +211,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
         BillingService bs = stubServiceCode("A007A", "100.00", true, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("8.333"));
 
         String total = service.createBill("999998", 1, "A007A", "00001", new Date(), "999998");
@@ -212,7 +226,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(demographicDao.getDemographicById(2)).thenReturn(demographic(2, "ON"));
         when(demographicDao.getDemographicById(3)).thenReturn(demographic(3, "ON"));
         BillingService bs = stubServiceCode("A007A", "30.00", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         String total = service.createBills("999998",
@@ -232,7 +246,7 @@ class BillingOnHeaderCreationServiceUnitTest {
         when(demographicDao.getDemographicById(2)).thenReturn(null); // missing
         when(demographicDao.getDemographicById(3)).thenReturn(demographic(3, "ON"));
         BillingService bs = stubServiceCode("A007A", "30.00", false, "");
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any())).thenReturn(bs);
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any())).thenReturn(bs);
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
         assertThatThrownBy(() -> service.createBills("999998",
@@ -403,7 +417,7 @@ class BillingOnHeaderCreationServiceUnitTest {
     void shouldStoreGstInclusiveFee_whenServiceCodeIsGstFlagged() {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any()))
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any()))
                 .thenReturn(stubServiceCode("A007A", "100.00", true, ""));
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("5"));
 
@@ -448,7 +462,7 @@ class BillingOnHeaderCreationServiceUnitTest {
     private BillingONCHeader1 createSingleBillFor(Demographic d) {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(d);
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any()))
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any()))
                 .thenReturn(stubServiceCode("A007A", "30.00", false, ""));
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
 
@@ -463,9 +477,9 @@ class BillingOnHeaderCreationServiceUnitTest {
     private Date stubPercentageBatch() {
         when(providerDao.getProvider("999998")).thenReturn(provider("999998"));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic(1, "ON"));
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any()))
+        when(billingServiceDao.findLatestFee(eq("A007A"), eq("ON"), any()))
                 .thenReturn(stubServiceCode("A007A", "30.00", false, ""));
-        when(billingServiceDao.searchBillingCode(eq("E400B"), eq("ON"), any()))
+        when(billingServiceDao.findLatestFee(eq("E400B"), eq("ON"), any()))
                 .thenReturn(stubServiceCode("E400B", "", false, "0.50"));
         when(gstControlDao.find(any(Integer.class))).thenReturn(gstControl("0"));
         return new Date();
@@ -511,6 +525,7 @@ class BillingOnHeaderCreationServiceUnitTest {
     private BillingService stubServiceCode(String code, String value, boolean gstFlag, String percentage) {
         BillingService s = new BillingService();
         s.setServiceCode(code);
+        s.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
         s.setValue(value);
         s.setGstFlag(gstFlag);
         s.setPercentage(percentage);
