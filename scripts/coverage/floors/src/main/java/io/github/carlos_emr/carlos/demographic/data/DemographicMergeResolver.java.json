@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMergeResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6c8ab12e974c2bb7570ef33562c8cf5ca6719ccb"
+  },
+  "evidenceSha256": "bb7650c3006b92a6a5846354e2f632acc409c9cf91128daff9dc89cfbbc4fd51"
+}
