@@ -88,6 +88,15 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStopBeforeLockingTheParent_whenTheAttachmentPatientIsMissing() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        assertThatThrownBy(() -> attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing attachment patient");
+        verify(parents, never()).lockForAttachmentSync(42);
+        verify(docs, never()).merge(any());
+    }
+
+    @Test
     void shouldLockPatientBeforeParentAndLinks_whenSynchronizingEForms() {
         var patients = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         when(patients.findForUpdate(1)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());

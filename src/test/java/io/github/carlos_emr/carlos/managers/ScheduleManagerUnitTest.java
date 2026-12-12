@@ -162,6 +162,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             var extension = mock(ScheduleManager.class, CALLS_REAL_METHODS);
             assertThatThrownBy(() -> extension.isProviderAvailable(PROVIDER, DAY, LocalTime.of(9, 0),
                     LocalTime.of(9, 30))).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> extension.bookIfUnoccupied(mockLoggedInInfo, new Security(), new Appointment()))
+                    .isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
@@ -959,6 +961,16 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
+        void shouldStopBeforeWriting_whenTheBookingProviderCannotBeLocked() {
+            Appointment request = new Appointment();
+            request.setProviderNo(TEST_PROVIDER);
+            when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(false);
+            assertThatThrownBy(() -> scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown booking provider");
+            verify(mockOscarAppointmentDao, never()).persist(any());
+        }
+
+        @Test
         void shouldSerializeSoapBookingsAndCheckTheLastMinuteBeforeInsert() {
             var security = new Security();
             security.setSecurityNo(42);
@@ -1688,6 +1700,18 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
     @DisplayName("removeIfDoubleBooked")
     @Tag("delete")
     class RemoveIfDoubleBooked {
+
+        @Test
+        void shouldPropagateLookupFailures_whenConflictsCannotBeVerified() {
+            var failure = new IllegalStateException("calendar unavailable");
+            when(mockOscarAppointmentDao.findByDateRangeAndProvider(any(Date.class), any(Date.class), eq(TEST_PROVIDER)))
+                    .thenThrow(failure);
+            assertThatThrownBy(() -> scheduleManager.removeIfDoubleBooked(mockLoggedInInfo,
+                    createCalendarTime(2026, 1, 15, 10, 0), createCalendarTime(2026, 1, 15, 10, 30),
+                    TEST_PROVIDER, createAppointmentWithTimes(1, 2026, 1, 15, 10, 0, 10, 30)))
+                    .isInstanceOf(IllegalStateException.class).hasCause(failure);
+            verify(mockAppointmentManager, never()).deleteAppointment(any(), anyInt());
+        }
 
         @Test
         @DisplayName("should not remove when no conflicts exist")

@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -58,6 +59,8 @@ import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @DisplayName("AbstractWs privilege enforcement")
@@ -450,8 +453,9 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(prescriptionManager);
     }
 
-    @Test
-    void shouldStoreLastOccupiedMinuteForSelectedProvider_whenSoapBooksAHalfHour() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"30,true", "30,false", "0,false", "1441,false"})
+    void shouldReportTheReservationOutcome_whenSoapBooksTheSelectedProvider(int duration, boolean reserved) throws Exception {
         var caller = loggedInInfo("101");
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(caller, "_appointment", "w", (String) null)).thenReturn(true);
@@ -472,16 +476,35 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         when(search.getProviderSearchConfig("101")).thenReturn(config);
         when(config.decryptTimeSlot("slot")).thenReturn(slot);
         when(config.getAppointmentType(1L)).thenReturn(new io.github.carlos_emr.carlos.appointment.search.AppointmentType());
-        when(config.getAppointmentDuration("222", 1L, 'A')).thenReturn(30);
+        when(config.getAppointmentDuration("222", 1L, 'A')).thenReturn(duration);
         when(demographics.getDemographic(caller, 7)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
 
-        var result = service.bookAppointment("slot", "notes");
-        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
-        verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture());
-        org.assertj.core.api.Assertions.assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
-        org.assertj.core.api.Assertions.assertThat(saved.getValue().getEndTime())
-                .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
-        org.assertj.core.api.Assertions.assertThat(result.getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
+        if (duration != 30) {
+            var result = service.bookAppointment("slot", "notes");
+            assertThat(result.getBookingError().getCode()).isEqualTo("ERROR");
+            verifyNoInteractions(schedule);
+            return;
+        }
+
+        when(schedule.bookIfUnoccupied(eq(caller), any(), any())).thenReturn(reserved);
+        try (var labels = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
+            labels.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getProviderName("222"))
+                    .thenReturn("FAKE Provider");
+            var result = service.bookAppointment("slot", "notes");
+            var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
+            verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture());
+            assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
+            assertThat(saved.getValue().getEndTime())
+                    .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
+            if (reserved) {
+                assertThat(result.getBookingError()).isNull();
+                assertThat(result.getProviderName()).isEqualTo("FAKE Provider");
+                assertThat(result.getAppointmentEndTime().getTime())
+                        .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 30).getTime());
+            } else {
+                assertThat(result.getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
+            }
+        }
     }
 
     @Test
