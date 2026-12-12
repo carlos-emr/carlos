@@ -21,8 +21,10 @@
  */
 package io.github.carlos_emr.carlos.lab;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,7 +59,10 @@ class CumulativeLabGridRenderTest {
         when(security.hasPrivilege(login, "_lab", SecurityInfoManager.READ, Integer.toString(patient))).thenReturn(true);
         try (var server = JspRenderServer.builder(directory).jsp(grid)
                 .file("/WEB-INF/measurements.xml", "<measures><map loinc_code=\"14647-2\" name=\"CHOLESTEROL\"/></measures>")
-                .grantRole("doctor", "r", security).bean(MeasurementDao.class, measurements).start()) {
+                .grantRole("doctor", "r", security)
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(MeasurementDao.class, measurements).start()) {
             var page = server.request(grid).parameter("demographic_no", Integer.toString(patient)).render(request -> {
                 request.getSession().setAttribute("user", "999998");
                 request.getSession().setAttribute("userrole", "doctor");
