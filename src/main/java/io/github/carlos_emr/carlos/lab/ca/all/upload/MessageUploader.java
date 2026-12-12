@@ -104,6 +104,9 @@ public final class MessageUploader {
         if (h == null) {
             throw new Exception("Unabled to continue. No valid handler found.");
         }
+        if ("PATHL7".equals(type) && h.getOBRCount() == 0) {
+            throw new IllegalArgumentException("A PATHL7 report must contain an order");
+        }
         if (h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler ontario) {
             // New Ontario uploads only; stored reports are read without these checks.
             ontario.requireUploadableReport();
@@ -114,7 +117,6 @@ public final class MessageUploader {
         String dob = h.getDOB();
         String sex = h.getSex();
         String hin = h.getHealthNum();
-        String resultStatus = "";
         String priority = h.getMsgPriority();
         String requestingClient = h.getDocName();
         String reportStatus = h.getOrderStatus();
@@ -184,17 +186,6 @@ public final class MessageUploader {
             throw e;
         }
 
-        int i = 0;
-        int j = 0;
-        while (resultStatus.equals("") && i < h.getOBRCount()) {
-            j = 0;
-            while (resultStatus.equals("") && j < h.getOBXCount(i)) {
-                if (h.isOBXAbnormal(i, j)) resultStatus = "A";
-                j++;
-            }
-            i++;
-        }
-
         String discipline = disciplineForStorage(h);
         Hl7TextMessage hl7TextMessage = new Hl7TextMessage();
         Hl7TextInfo hl7TextInfo = new Hl7TextInfo();
@@ -211,7 +202,7 @@ public final class MessageUploader {
         hl7TextInfo.setFirstName(firstName);
         hl7TextInfo.setSex(sex);
         hl7TextInfo.setHealthNumber(hin);
-        hl7TextInfo.setResultStatus(resultStatus);
+        hl7TextInfo.setResultStatus(MessageHandler.hasCurrentAbnormalResult(h) ? "A" : "");
         hl7TextInfo.setFinalResultCount(finalResultCount);
         hl7TextInfo.setObrDate(obrDate.trim());
         hl7TextInfo.setPriority(priority);

@@ -2424,6 +2424,10 @@
               "container": ""
             },
             {
+              "name": "shouldClearOnlySystemMergeRestrictions_whenUnmergingThroughTheManager",
+              "container": ""
+            },
+            {
               "name": "shouldRefuseDeniedParticipants_beforeAnyDatabaseOrAuditChange",
               "container": ""
             }
@@ -3253,7 +3257,7 @@
               "container": ""
             },
             {
-              "name": "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+              "name": "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
               "container": ""
             },
             {
@@ -3419,23 +3423,6 @@
             "shouldRollbackLegacyResolutionAlias_whenALaterStoredPatientIsDenied"
           ]
         },
-        "io.github.carlos_emr.carlos.managers.ProgramAdmissionAuditMariaDbIntegrationTest": {
-          "check": "java-native-generated",
-          "cases": [
-            {
-              "name": "shouldCommitSynchronousAdmissionAudits_withThePatientFilteredResponse",
-              "container": ""
-            },
-            {
-              "name": "shouldRollbackEarlierReadAudits_whenLaterPatientPolicyAbortsTheResponse",
-              "container": ""
-            },
-            {
-              "name": "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
-              "container": ""
-            }
-          ]
-        },
         "io.github.carlos_emr.carlos.webserv.rest.ReportingPatientListAuditMariaDbIntegrationTest": {
           "check": "java-native-generated",
           "cases": [
@@ -3504,6 +3491,11 @@
         "io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDaoMariaDbIntegrationTest": {
           "check": "java-cds-transfer-export",
           "cases": [
+            {
+              "name": "shouldAllowANewProviderToReadAnUnscopedNoteDespiteARetainedAdmission",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
             {
               "name": "shouldMatchTheActiveReadersRoleName_preservingSpacesAndIgnoringAccessType",
               "container": "",
@@ -3759,6 +3751,11 @@
         "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicArchiveMariaDbIntegrationTest": {
           "check": "java-cds-transfer-export",
           "cases": [
+            {
+              "name": "shouldKeepTheExportReceiptCompatible_whenPatientHasLocalProgramIndex",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
             {
               "name": "shouldVerifyRawChunkReadsPreserveUtf8BoundariesAndRejectForeignPatientRowsOrUndeclaredColumns_forDemographicArchiveContract",
               "container": "",
@@ -5625,7 +5622,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
+        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5669,7 +5666,6 @@
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
-        "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "AppointmentUpdateDaoIntegrationTest": 19,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -5720,7 +5716,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5762,7 +5758,6 @@
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
-        "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
         "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
@@ -5819,7 +5814,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5858,7 +5853,6 @@
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
-        "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
         "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
@@ -8817,7 +8811,7 @@
         "CdsExportDemographicAddressReconcilerUnitTest": 14,
         "CdsExportDemographicAdjunctAssemblyUnitTest": 5,
         "CdsExportDemographicAncillaryReconcilerUnitTest": 14,
-        "CdsExportDemographicArchiveMariaDbIntegrationTest": 8,
+        "CdsExportDemographicArchiveMariaDbIntegrationTest": 9,
         "CdsExportDemographicAssemblerUnitTest": 12,
         "CdsExportDemographicAssociationEvidenceUnitTest": 20,
         "CdsExportDemographicBirthDateReconcilerUnitTest": 12,
@@ -8890,7 +8884,7 @@
         "CdsExportNativeFieldAssessmentValidatorUnitTest": 12,
         "CdsExportNativePreventionDateMapperUnitTest": 6,
         "CdsExportNewCategoryOccurrenceServiceUnitTest": 13,
-        "CdsExportNoteAccessDaoMariaDbIntegrationTest": 15,
+        "CdsExportNoteAccessDaoMariaDbIntegrationTest": 16,
         "CdsExportNoteIssueLinkReceiptUnitTest": 8,
         "CdsExportNoteRevisionInventoryServiceUnitTest": 6,
         "CdsExportNoteRevisionPlannerUnitTest": 10,
@@ -11496,7 +11490,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePage.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11514,7 +11508,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleLegacySyncIntegrationTest.java",
@@ -11534,7 +11528,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncHeaders.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11553,7 +11547,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncOutInterceptor.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11571,7 +11565,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11589,7 +11583,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11610,7 +11604,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11628,7 +11622,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentArchiveDao.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11646,7 +11640,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentArchiveDaoImpl.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11664,7 +11658,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11682,7 +11676,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
-      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin ties, consent gaps, transaction isolation, failure propagation and late-write reconciliation.",
+      "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/ScheduleSyncMariaDbIntegrationTest.java",
@@ -11717,8 +11711,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11735,8 +11728,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11753,8 +11745,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11771,8 +11762,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11789,8 +11779,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11807,8 +11796,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/TicklerPatientAccessMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientDiscoveryEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/TicklerPatientMutationEndpointTest.java"
       ],
       "checks": [
         "java-all",
@@ -11821,22 +11809,19 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ProgramService.java": {
-      "reason": "Patient-scoped rows and totals; synchronous admission audit commits and rollback are qualified on all three native schemas.",
+      "reason": "Authorized legacy roster callers receive HTTP 410 after CAISI admissions retire.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/managers/ProgramAdmissionAuditMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/ProgramServiceEndpointTest.java"
       ],
       "checks": [
-        "java-all",
-        "java-native-generated",
-        "java-native-flyway",
-        "java-native-bc-flyway"
+        "java-all"
       ],
       "workstreams": [
         "T08"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java": {
-      "reason": "Patient-scoped rows and totals; synchronous admission audit commits and rollback are qualified on all three native schemas.",
+      "reason": "Patient-scoped rows and totals. Patient-name enrichment audit commits and rollback are checked on all three native schemas.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/ReportingPatientDiscoveryEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/ReportingPatientListAuditMariaDbIntegrationTest.java"
@@ -13838,7 +13823,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
-      "reason": "Pins view_referral and view_admission rendering their results without touching the audit log DAO or publishing the unused date-history attributes (#6029).",
+      "reason": "Pins referral rendering without unused audit history and verifies an explicit retirement response from the old admission routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2ActionDateHistoryUnitTest.java"
       ],

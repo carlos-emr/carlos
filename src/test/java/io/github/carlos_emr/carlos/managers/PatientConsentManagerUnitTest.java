@@ -238,9 +238,17 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
     class AddEditConsentRecord {
 
         @Test
+        void shouldLeaveTheArchivedProviderDecisionUntouched() {
+            ConsentType retired = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            when(mockConsentTypeDao.find(1)).thenReturn(retired);
+            assertThat(manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false)).isFalse();
+            verifyNoInteractions(mockConsentDao);
+        }
+
+        @Test
         @DisplayName("should create new consent when none exists for demographic")
         void shouldCreateNewConsent_whenNoneExists() {
-            ConsentType ct = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
             when(mockConsentTypeDao.find(1)).thenReturn(ct);
             when(mockConsentDao.findByDemographicAndConsentTypeId(100, ct.getId())).thenReturn(null);
 
@@ -253,7 +261,7 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should merge existing consent when already exists")
         void shouldMergeExistingConsent_whenAlreadyExists() {
-            ConsentType ct = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
             Consent existing = new Consent();
             setConsentId(existing, 10);
             existing.setConsentType(ct);

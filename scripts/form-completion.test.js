@@ -223,7 +223,7 @@ test('the generic Save and Exit page supplies either legacy or BC-AR patient par
 function withChartPaste(f) {
   const vm = require('node:vm');
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
-  const start = source.indexOf('    // Text a template or a measurement window adds');
+  const start = source.indexOf('    var noteSignPreflightPending');
   const end = source.indexOf('    function writeToEncounterNote(', start);
   assert.ok(start > 0 && end > start, 'the production hold and paste are present');
   f.editor.id = 'caseNote_note7';

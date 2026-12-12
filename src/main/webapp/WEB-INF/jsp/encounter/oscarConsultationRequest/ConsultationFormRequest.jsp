@@ -69,7 +69,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 
-<%@page import="java.util.ArrayList, java.util.List, java.util.*, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.lab.ca.on.*" %>
+<%@page import="java.util.List, java.util.*, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.lab.ca.on.*" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote, io.github.carlos_emr.carlos.casemgmt.model.Issue, io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, org.springframework.web.context.support.*" %>
 
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
@@ -94,22 +94,16 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicContactDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ConsultationManager" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
 <%@ page import="java.io.File" %>
 
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.service.CppTextLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.RxInformation" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
@@ -122,17 +116,26 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFormPatientResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditSnapshotLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao" %>
 <%
     Integer verifiedConsultPatient;
+    ConsultationEditSnapshotLoader.Snapshot editSnapshot = null;
     String suppliedPatient = request.getParameter("de");
     if (suppliedPatient == null || suppliedPatient.isBlank()) suppliedPatient = (String) request.getAttribute("demographicId");
     String suppliedRequest = request.getParameter("requestId");
     if (suppliedRequest == null || suppliedRequest.isBlank()) suppliedRequest = (String) request.getAttribute("reqId");
     try {
-        verifiedConsultPatient = new ConsultationFormPatientResolver(SpringUtils.getBean(ConsultationRequestDao.class),
-                SpringUtils.getBean(SecurityInfoManager.class)).resolve(
-                LoggedInInfo.getLoggedInInfoFromSession(request), suppliedRequest, suppliedPatient);
+        if (suppliedRequest != null && !suppliedRequest.isBlank() && !"null".equals(suppliedRequest)) {
+            editSnapshot = SpringUtils.getBean(ConsultationEditSnapshotLoader.class).load(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), suppliedRequest, suppliedPatient,
+                    (EctConsultationFormRequest2Form) request.getAttribute("EctConsultationFormRequest2Form"), request.getSession());
+            verifiedConsultPatient = editSnapshot.patient();
+        } else {
+            verifiedConsultPatient = new ConsultationFormPatientResolver(SpringUtils.getBean(ConsultationRequestDao.class),
+                    SpringUtils.getBean(SecurityInfoManager.class)).resolve(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), null, suppliedPatient);
+        }
     } catch (SecurityException deniedConsultPatient) {
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
         return;
@@ -199,39 +202,15 @@
         Provider thisProvider = rx.getProvider(providerNo);
         ClinicData clinic = new ClinicData();
 
-        EctConsultationFormRequestUtil consultUtil = new EctConsultationFormRequestUtil();
+        EctConsultationFormRequestUtil consultUtil = editSnapshot == null
+                ? new EctConsultationFormRequestUtil() : editSnapshot.details();
 
         String consultSecurityTarget = StringUtils.isNullOrEmpty(demo) ? null : demo;
-        String verifiedConsultSecurityTarget = null;
-        if (requestId != null
-                && consultSecurityTarget != null
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
             response.sendRedirect(request.getContextPath() + "/securityError?type=_con");
             return;
         }
-        if (requestId != null && consultSecurityTarget != null) {
-            verifiedConsultSecurityTarget = consultSecurityTarget;
-        }
-
-        if (requestId != null) {
-            consultUtil.estRequestFromId(loggedInInfo, requestId);
-            if (!StringUtils.isNullOrEmpty(consultUtil.demoNo)) {
-                demo = consultUtil.demoNo;
-            }
-        }
-
-        if (demo == null) {
-            demo = consultUtil.demoNo;
-        }
-
-        consultSecurityTarget = StringUtils.isNullOrEmpty(demo) ? null : demo;
-        boolean consultReadAlreadyVerified = consultSecurityTarget != null
-                && consultSecurityTarget.equals(verifiedConsultSecurityTarget);
-        if (!consultReadAlreadyVerified
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
-            response.sendRedirect(request.getContextPath() + "/securityError?type=_con");
-            return;
-        }
+        if (editSnapshot != null && !StringUtils.isNullOrEmpty(consultUtil.appointmentNo)) appNo = consultUtil.appointmentNo;
         boolean canWriteConsult = securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, consultSecurityTarget);
         Integer consultPatientId = null;
         if (consultSecurityTarget != null) {
@@ -323,17 +302,14 @@
 			// Get attached documents and labs
 		 --%>
     <%
-        if (requestId != null && Integer.parseInt(requestId) > 0) {
-            List<EDoc> attachedDocuments = EDocUtil.listDocs(loggedInInfo, demo, requestId, EDocUtil.ATTACHED);
-            CommonLabResultData commonLabResultData = new CommonLabResultData();
-            List<LabResultData> attachedLabs = commonLabResultData.populateLabResultsData(loggedInInfo, demo, requestId, CommonLabResultData.ATTACHED);
-            ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
-            // Share the stored relationships between the visible panels and the omission notice.
-            List<ConsultDocs> storedForms = consultationManager.getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_FORM);
-            List<ConsultDocs> storedHRMDocuments = consultationManager.getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_HRM);
-            List<EctFormData.PatientForm> attachedForms = consultationManager.getAttachedForms(loggedInInfo, Integer.parseInt(requestId), Integer.parseInt(demo), storedForms);
-            List<EFormData> attachedEForms = consultationManager.getAttachedEForms(requestId);
-            ArrayList<HashMap<String, ? extends Object>> attachedHRMDocuments = consultationManager.getAttachedHRMDocuments(loggedInInfo, demo, requestId, storedHRMDocuments);
+        if (editSnapshot != null) {
+            List<EDoc> attachedDocuments = editSnapshot.documents();
+            List<LabResultData> attachedLabs = editSnapshot.labs();
+            List<ConsultDocs> storedForms = editSnapshot.storedForms();
+            List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();
+            List<EctFormData.PatientForm> attachedForms = editSnapshot.forms();
+            List<EFormData> attachedEForms = editSnapshot.eForms();
+            List<HashMap<String, ?>> attachedHRMDocuments = editSnapshot.hrms();
             if (canWriteConsult && CarlosProperties.getInstance().isOntarioBillingRegion()
                     && securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, (String) null)) {
                 java.util.Set<String> availableHrmIds = attachedHRMDocuments.stream()
@@ -347,44 +323,10 @@
             }
 
 
-            pageContext.setAttribute("unavailableHrmSelection", SpringUtils.getBean(
-                io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService.class)
-                .prepare(loggedInInfo, Integer.parseInt(requestId), storedHRMDocuments, request.getSession()));
-
-            Collections.sort(attachedLabs);
-            List<LabResultData> attachedLabsSortedByVersions = new ArrayList<>();
-            for (LabResultData attachedLab1 : attachedLabs) {
-                if (attachedLabsSortedByVersions.contains(attachedLab1)) {
-                    continue;
-                }
-                // Version chains exist for HL7 labs only, and segment ids are only unique within a
-                // source: the chain is walked for HL7 labs and matched on source and id, so an
-                // MDS/CML/BCP lab sharing an id with an HL7 version is never pulled into its place.
-                boolean hl7Lab = !attachedLab1.isAttachmentUnavailable() && LabResultData.HL7TEXT.equals(attachedLab1.getLabType());
-                String[] matchingLabIds = hl7Lab
-                        ? Hl7textResultsData.getMatchingLabs(attachedLab1.getSegmentID()).split(",")
-                        : new String[]{attachedLab1.getSegmentID()};
-                if (matchingLabIds.length == 1) {
-                    attachedLabsSortedByVersions.add(attachedLab1);
-                    continue;
-                }
-                for (int i = matchingLabIds.length - 1; i >= 0; i--) {
-                    for (LabResultData attachedLab2 : attachedLabs) {
-                        if (!attachedLab2.getSegmentID().equals(matchingLabIds[i])
-                                || !LabResultData.HL7TEXT.equals(attachedLab2.getLabType())) {
-                            continue;
-                        }
-                        if (i != matchingLabIds.length - 1) {
-                            attachedLab2.setDescription("v" + (i + 1));
-                        }
-                        attachedLabsSortedByVersions.add(attachedLab2);
-                        break;
-                    }
-                }
-            }
+            pageContext.setAttribute("unavailableHrmSelection", editSnapshot.unavailableHrmSelection());
 
             pageContext.setAttribute("attachedDocuments", attachedDocuments);
-            pageContext.setAttribute("attachedLabs", attachedLabsSortedByVersions);
+            pageContext.setAttribute("attachedLabs", attachedLabs);
             pageContext.setAttribute("attachedForms", attachedForms);
             pageContext.setAttribute("attachedEForms", attachedEForms);
             pageContext.setAttribute("attachedHRMDocuments", attachedHRMDocuments);
@@ -998,33 +940,53 @@
         //-------------------------------------------------------------------
 
         //-----------------disableDateFields() disables date fields if "Patient Will Book" selected
-        document.addEventListener('click', async function (event) {
+        let hrmDetachPending = false;
+        // Individual and bulk removals update the same hidden version after the server commits.
+        async function withHrmDetachControls(operation) {
+            if (hrmDetachPending) return;
+            hrmDetachPending = true;
+            const controls = Array.from(document.querySelectorAll('.remove-unavailable-hrm, #removeUnavailableHrm'))
+                .filter(control => !control.disabled);
+            controls.forEach(control => { control.disabled = true; });
+            try {
+                await operation();
+            } finally {
+                controls.forEach(control => { control.disabled = false; });
+                hrmDetachPending = false;
+            }
+        }
+
+        document.addEventListener('click', function (event) {
             const button = event.target.closest('.remove-unavailable-hrm');
             if (!button || button.disabled) return;
             event.preventDefault();
-            const result = button.parentElement.querySelector('.hrm-detach-result');
-            const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
-            button.disabled = true;
-            try {
-                if (!token || !token.value) throw new Error('Missing CSRF token');
-                const response = await fetch('<carlos:encode value='<%= request.getContextPath() + "/encounter/DetachConsultationHrm" %>' context="javaScript"/>', {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded',
-                        'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
-                    body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association})
-                });
-                if (response.status !== 204) throw new Error('Detach refused');
-                await response.text();
-                button.closest('tr').remove();
-                if (!document.querySelector('.remove-unavailable-hrm')) {
-                    document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
-                    const notice = document.getElementById('consultAttachmentsNotIncluded');
-                    if (notice && !notice.querySelector('li')) notice.remove();
+            return withHrmDetachControls(async function () {
+                const result = button.parentElement.querySelector('.hrm-detach-result');
+                const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
+                const version = document.querySelector('#EctConsultationFormRequest2Form input[name="consultationVersion"]');
+                try {
+                    if (!token || !token.value) throw new Error('Missing CSRF token');
+                    const response = await fetch('<carlos:encode value='<%= request.getContextPath() + "/encounter/DetachConsultationHrm" %>' context="javaScript"/>', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
+                        body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association,
+                            consultationVersion: version.value})
+                    });
+                    if (response.status !== 204) throw new Error('Detach refused');
+                    await response.text();
+                    const updated = response.headers.get('X-Consultation-Version');
+                    if (updated) version.value = updated;
+                    button.closest('tr').remove();
+                    if (!document.querySelector('.remove-unavailable-hrm')) {
+                        document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
+                        const notice = document.getElementById('consultAttachmentsNotIncluded');
+                        if (notice && !notice.querySelector('li')) notice.remove();
+                    }
+                } catch (error) {
+                    result.textContent = '<carlos:encode value="${hrmDetachFailureText}" context="javaScript"/>';
                 }
-            } catch (error) {
-                result.textContent = '<carlos:encode value="${hrmDetachFailureText}" context="javaScript"/>';
-                button.disabled = false;
-            }
+            });
         });
 
         var readOnlyConsult = <%= canWriteConsult ? "false" : "true" %>;
@@ -1647,6 +1609,20 @@
                 jQuery('#specialistInput').val(chosen.specialist.name);
                 jQuery('#specialist').val(chosen.specialist.specId);
                 onSpecialistSelected(chosen.specialist);
+            }
+        }
+
+        function restoreDraftConsultant(id, unavailableLabel) {
+            // Clear the stored recipient's contact fields and fax destination before resolving the draft.
+            onServiceSelected(jQuery('#service').val());
+            if (!id || id === 'null' || id === '-1') return;
+            jQuery('#specialist').val(id);
+            const chosen = allSpecialistsData.find(s => String(s.specId) === String(id));
+            if (chosen) {
+                jQuery('#specialistInput').val(chosen.name);
+                onSpecialistSelected(chosen);
+            } else {
+                jQuery('#specialistInput').val(unavailableLabel + ' (' + id + ')');
             }
         }
 
@@ -2437,8 +2413,10 @@ if (userAgent != null) {
                 url: "${ pageContext.request.contextPath }/encounter/RequestConsultation",
                 data: jQuery(form).serialize(),
                 dataType: "json",
-                success: function (data) {
+                success: function (data, status, xhr) {
                     HideSpin();
+                    const updated = xhr.getResponseHeader('X-Consultation-Version');
+                    if (updated && form.elements.consultationVersion) form.elements.consultationVersion.value = updated;
                     if (data.errorMessage) {
                         alert(data.errorMessage.replace(/\\n/g, '\n'));
                         return;
@@ -2461,7 +2439,7 @@ if (userAgent != null) {
                 },
                 error: function (xhr, status, error) {
                     HideSpin();
-                    alert("Preview request failed: " + status + ", " + error);
+                    alert(xhr.responseJSON?.errorMessage || ("Preview request failed: " + status + ", " + error));
                 }
             });
         }
@@ -2536,6 +2514,10 @@ if (userAgent != null) {
         </ul>
     </div>
 <% } %>
+    <c:if test="${consultationEditConflict}">
+        <c:url var="currentConsultationUrl" value="/encounter/ViewRequest"><c:param name="requestId" value="${reqId}"/></c:url>
+        <p class="mx-2"><a target="_blank" rel="noopener" href="${carlos:forHtmlAttribute(currentConsultationUrl)}"><fmt:message key="consultation.editConflict.reopen"/></a></p>
+    </c:if>
     <form id="EctConsultationFormRequest2Form" name="EctConsultationFormRequest2Form" action="${pageContext.request.contextPath}/encounter/RequestConsultation"
                 method="post">
         <%
@@ -2547,7 +2529,8 @@ if (userAgent != null) {
 
             if (thisForm != null) {
                 if (requestId != null && !"null".equals(requestId) && !requestId.isEmpty()) {
-                    EctViewRequest2Action.fillFormValues(LoggedInInfo.getLoggedInInfoFromSession(request), thisForm, new Integer(requestId));
+                    thisForm = editSnapshot.form();
+                    request.setAttribute("EctConsultationFormRequest2Form", thisForm);
                     thisForm.setSiteName(consultUtil.siteName);
                     defaultSiteName = consultUtil.siteName;
 
@@ -2594,7 +2577,7 @@ if (userAgent != null) {
             if (request.getAttribute("consultationSubmittedValues") != null) {
                 // Overlay posted fields after loading patient/legacy metadata and defaults.
                 new org.springframework.beans.BeanWrapperImpl(thisForm).setPropertyValues((Map) request.getAttribute("consultationSubmittedValues"));
-                thisForm.setSpecialist(""); // force a fresh active directory selection
+                if (request.getAttribute("consultationEditConflict") == null) thisForm.setSpecialist(""); // invalid directory selection
                 if (bMultisites && thisForm.getSiteName() != null && !thisForm.getSiteName().isEmpty()) {
                     defaultSiteName = thisForm.getSiteName(); // redisplay the site the clinician chose
                 }
@@ -2613,8 +2596,11 @@ if (userAgent != null) {
         <input type="hidden" name="providerNo" value="<%=providerNo%>">
         <% } %>
         <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demo %>' context="htmlAttribute"/>">
+        <% if (requestId != null) { %>
+        <input type="hidden" name="consultationVersion" value="<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.editVersion : request.getParameter("consultationVersion") %>' context="htmlAttribute"/>">
+        <% } %>
         <input type="hidden" name="requestId" id="requestId" value="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>">
-        <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("appNo")) %>' context="htmlAttribute"/>">
+        <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= appNo %>' context="htmlAttribute"/>">
         <input type="hidden" name="source"
                value="<carlos:encode value='<%= (requestId!=null)?thisForm.getSource():StringUtils.noNull(request.getParameter("source")) %>' context="htmlAttribute"/>">
         <input type="hidden" name="submission" value="">
@@ -2863,9 +2849,7 @@ if (userAgent != null) {
         <%-- Right Main Column --%>
         <div class="col-md-9 col-lg-10">
                         <% if (requestId != null && "ocean".equals(props.get("cme_js"))) {
-                            ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
-                            Integer consultId = Integer.parseInt(requestId);
-                            String eReferralRef = consultationRequestExtDao.getConsultationRequestExtsByKey(consultId, ConsultationRequestExtKey.EREFERRAL_REF.getKey());
+                            String eReferralRef = thisForm.geteReferralId();
                             if (eReferralRef != null) {
                         %>
                         <input id="ereferral_ref" type="hidden" value="<carlos:encode value='<%= eReferralRef %>' context="htmlAttribute"/>"/>
@@ -3381,6 +3365,7 @@ if (userAgent != null) {
                                             </select>
                                             <%if (canFaxConsult) {%>
                                             <div>
+                                                <input type="hidden" name="letterheadTitleShown" value="true">
                                                 <input type="checkbox" id="ext_letterheadTitle"
                                                        name="ext_letterheadTitle"
                                                        value="Dr" <%=(consultUtil.letterheadTitle != null && consultUtil.letterheadTitle.equals("Dr") ? "checked"  : "") %>>
@@ -3700,15 +3685,22 @@ if (userAgent != null) {
                                         if (!restoredService || restoredService === 'null' || restoredService === '-1') {
                                             jQuery('#serviceInput').trigger('input');
                                         }
+                                        var restoredServiceName = '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>';
+                                        <% if (request.getAttribute("consultationEditConflict") != null) { %>
+                                        initializeConsultation(restoredService, restoredServiceName);
+                                        <fmt:message key="consultation.editConflict.consultantUnavailable" var="draftConsultantUnavailable"/>
+                                        restoreDraftConsultant('<carlos:encode value='<%= thisForm.getSpecialist() %>' context="javaScriptBlock"/>',
+                                            '<carlos:encode value="${draftConsultantUnavailable}" context="javaScriptBlock"/>');
+                                        <% } else { %>
                                         initializeConsultation(
-                                            restoredService,
-                                            '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>',
+                                            restoredService, restoredServiceName,
                                             '<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.specialist : thisForm.getSpecialist() %>' context="javaScriptBlock"/>',
-                                            '<%=((consultUtil.specialist==null)?"":SafeEncode.forJavaScript(consultUtil.getSpecailistsName(consultUtil.specialist.toString())))%>',
+                                            '<%=((consultUtil.specialist==null)?"":SafeEncode.forJavaScript(editSnapshot == null ? consultUtil.getSpecailistsName(consultUtil.specialist.toString()) : consultUtil.directoryConsultantName))%>',
                                             '<carlos:encode value='<%= consultUtil.specPhone %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specFax %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specAddr %>' context="javaScriptBlock"/>'
                                         );
+                                        <% } %>
                                         <%-- A new consultation opened from a link that names its referral (see
                                              resolveLaunchReferral). Never on a saved request or a redisplayed
                                              POST, where "service" and "specialist" are the form's own fields. --%>
@@ -3808,22 +3800,29 @@ if (userAgent != null) {
 <fmt:message key="consult.removeUnavailableFailed" var="removeHrmFailed"/>
 <script>
 function removeUnavailableHrmAttachments(button) {
-    var csrf = document.querySelector('input[name="CSRF-TOKEN"]');
+    if (button.disabled || hrmDetachPending) return;
+    const form = document.getElementById('EctConsultationFormRequest2Form');
+    const csrf = form.querySelector('input[name="CSRF-TOKEN"]');
     if (!csrf || !csrf.value) { window.alert('<carlos:encode value="${removeHrmFailed}" context="javaScript"/>'); return; }
-    if (!window.confirm('<carlos:encode value="${removeHrmConfirm}" context="javaScript"/>')) { return; }
-    button.disabled = true;
-    var data = new URLSearchParams({selection: button.dataset.selection, 'CSRF-TOKEN': csrf.value});
-    fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/documentManager/removeUnavailableHrm', {
-        method:'POST', body:data, credentials:'same-origin', headers:{'CSRF-TOKEN':csrf.value}
-    })
-        .then(function(response) { if (!response.ok) throw new Error('unconfirmed'); return response.json(); })
-        .then(function(result) {
-            if (!result.success) throw new Error('unconfirmed');
+    if (!window.confirm('<carlos:encode value="${removeHrmConfirm}" context="javaScript"/>')) return;
+    return withHrmDetachControls(async function () {
+        const status = document.getElementById('removeUnavailableHrmStatus');
+        try {
+            const version = form.querySelector('input[name="consultationVersion"]');
+            const data = new URLSearchParams({selection: button.dataset.selection, 'CSRF-TOKEN': csrf.value,
+                consultationVersion: version.value});
+            const response = await fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/documentManager/removeUnavailableHrm', {
+                method: 'POST', body: data, credentials: 'same-origin', headers: {'CSRF-TOKEN': csrf.value}
+            });
+            if (!response.ok || !(await response.json()).success) throw new Error('Unconfirmed detach');
+            const refreshed = response.headers.get('X-Consultation-Version');
+            if (refreshed) version.value = refreshed;
             button.hidden = true;
-            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmDone}" context="javaScript"/>';
-        }).catch(function() {
-            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmFailed}" context="javaScript"/>';
-        });
+            status.textContent = '<carlos:encode value="${removeHrmDone}" context="javaScript"/>';
+        } catch (error) {
+            status.textContent = '<carlos:encode value="${removeHrmFailed}" context="javaScript"/>';
+        }
+    });
 }
 </script>
 </body>

@@ -7,13 +7,10 @@
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Measurements module menu ▸
  * Vitals (encounter/oscarMeasurements/SetupMeasurements, Measurements.jsp) ▸ BP and
  * Heart Rate ▸ Submit. Measurements.jsp saves through encounter/Measurements?ajax=true
- * and hands the returned encounter text to window.opener.postMessage(); the chart's
- * receiveMessage() accepts it only from a window it registered in popupPage() and
- * appends it to the open note editor.
+ * from its registered opener. The readings and the open encounter's draft commit together.
  * Asserts the popup opens for the owned patient, Submit writes exactly the two
  * measurements rows, the popup closes, and the chart's note editor gains the BP text
- * WITHOUT reloading (markOpener sentinel). echart-vitals-bmi opens the popup by URL
- * (no opener), so this callback was not covered.
+ * without reloading. Signing that draft must leave one group note on the chart.
  * Fixtures: the owned FAKE- patient; cleanup deletes its measurements rows (and their
  * measurementsExt rows) and asserts they are gone.
  */
@@ -27,6 +24,12 @@ async function workflow(s) {
   const { sql, patient } = s;
   const chain = documentChain(s.context);
   s.cleanup(() => {
+    sql.execute(`DELETE FROM casemgmt_tmpsave WHERE demographic_no=${patient};
+      DELETE FROM casemgmt_note_link WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
+      DELETE FROM casemgmt_note_ext WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
+      DELETE FROM casemgmt_issue_notes WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
+      DELETE FROM casemgmt_note WHERE demographic_no=${patient};
+      DELETE FROM eChart WHERE demographicNo=${patient}`);
     const ids = sql.rows(`SELECT id FROM measurements WHERE demographicNo=${patient}`).map(row => row[0]);
     h.assert(ids.every(id => /^[1-9]\d*$/.test(id)), 'Owned measurement id is invalid');
     if (ids.length) {
@@ -57,7 +60,7 @@ async function workflow(s) {
     const state = await openerState(vitals);
     const closed = vitals.waitForEvent('close', { timeout: 20000 }).then(() => true, () => false);
     const [saved] = await Promise.all([
-      vitals.waitForResponse(r => r.request().method() === 'POST' && /\/encounter\/Measurements\?ajax=true/.test(r.url())),
+      s.context.waitForEvent('response', r => r.request().method() === 'POST' && /\/encounter\/Measurements\?ajax=true/.test(r.url())),
       vitals.locator('input[name="Button"][value="Submit"]').click(),
     ]);
     h.assert(saved.ok(), `The measurement save answered HTTP ${saved.status()}`);
@@ -70,6 +73,17 @@ async function workflow(s) {
       `The saved reading never reached the chart's note editor (window.opener ${state} at save; popup documents: ${chain.describe(vitals)})`);
     h.assert(await chart.evaluate(name => window[name], sentinel.marker) === sentinel.token,
       'The chart reloaded instead of receiving the reading in place');
+    const savedDraft = sql.value(`SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
+      AND provider_no=${h.sqlString(s.provider)} ORDER BY id DESC LIMIT 1`);
+    h.assert(savedDraft && savedDraft.includes('120/80') && savedDraft.includes('72'), 'The committed draft omitted group readings');
+    h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE '%120/80%'`) === '0',
+      'The group created an additional standalone note alongside the editable draft');
+
+    const closedChart = chart.waitForEvent('close', {timeout: 30000});
+    await chart.locator('#signSaveImg').first().click();
+    await closedChart;
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND signed=1
+      AND note LIKE '%120/80%' AND note LIKE '%72%'`, '1', 'Signing the chart did not leave exactly one signed group note');
   });
 }
 

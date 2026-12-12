@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditVersion;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -28,8 +29,11 @@ public class RemoveUnavailableHrm2Action extends ActionSupport {
             response.setHeader("Allow", "POST"); response.sendError(405); return NONE;
         }
         try {
-            SpringUtils.getBean(UnavailableHrmAttachmentService.class).remove(info,
-                    request.getParameter("selection"), request.getSession(false));
+            String[] versions = request.getParameterValues(ConsultationEditVersion.PARAMETER);
+            String editVersion = versions != null && versions.length == 1 ? versions[0] : null;
+            String refreshed = SpringUtils.getBean(UnavailableHrmAttachmentService.class).remove(info,
+                    request.getParameter("selection"), request.getSession(false), editVersion);
+            if (refreshed != null) response.setHeader("X-Consultation-Version", refreshed);
             response.setContentType("application/json");
             response.getWriter().write("{\"success\":true}");
         } catch (SecurityException denied) {

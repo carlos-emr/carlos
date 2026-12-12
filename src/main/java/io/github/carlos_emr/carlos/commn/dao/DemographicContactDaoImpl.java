@@ -42,6 +42,12 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContact> implements DemographicContactDao {
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public DemographicContact findForUpdate(int associationId) {
+        return entityManager.find(DemographicContact.class, associationId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {

@@ -156,7 +156,7 @@ public class SendMostResponProv2Action extends ActionSupport {
                     // Nothing was routed (the change is one transaction). Say so instead of success.
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 }
-            } catch (HRMReportAccess.NotFiledToPatientException relinked) {
+            } catch (HRMReportAccess.NotFiledToPatientException | io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.Changed relinked) {
                 // The report was linked to another patient while this request waited for it, so
                 // this patient's MRP is no longer its provider. Nothing was routed.
                 response.sendError(HttpServletResponse.SC_CONFLICT);

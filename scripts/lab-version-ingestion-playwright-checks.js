@@ -18,7 +18,7 @@ async function settled(page) {
 const q=h.sqlString;
 const VERSIONS={
   original:{key:'ORIGINAL',time:'20260310080000',date:'2026-03-10 08:00:00',value:'5.1',flag:'N',status:'F'},
-  corrected:{key:'CORRECTION',time:'20260310120000',date:'2026-03-10 12:00:00',value:'12.7',flag:'H',status:'C'},
+  corrected:{key:'CORRECTION',time:'20260310120000',date:'2026-03-10 12:00:00',value:'12.7',flag:'N~AA',status:'C'},
   older:{key:'OLDER',time:'20260310070000',date:'2026-03-10 07:00:00',value:'4.3',flag:'N',status:'F'},
   lateFinal:{key:'LATE_FINAL',time:'20260310120000',date:'2026-03-10 12:00:00',value:'8.6',flag:'N',status:'F'},
 };
@@ -203,6 +203,11 @@ async function workflow(s) {
         record(sql.value(`SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='HL7' AND lab_no=${corrected} AND provider_no=${q(provider)} AND status='N'`)==='1',version.key+': new correction is not independently New');
         const active=sql.rows(`SELECT m.demographicNo,m.dataField,DATE_FORMAT(m.dateObserved,'%Y-%m-%d %H:%i:%s'),e.val FROM measurements m JOIN measurementsExt e ON e.measurement_id=m.id AND e.keyval='lab_no' WHERE e.val IN (${[...known.keys()].map(q).join(',')}) ORDER BY m.id`);
         record(JSON.stringify(active)===JSON.stringify([[patient,VERSIONS.corrected.value,VERSIONS.corrected.date,corrected]]),version.key+': active derived measurements do not retain only the corrected value/source');
+        const flags=sql.rows(`SELECT f.keyval,f.val FROM measurementsExt f
+          JOIN measurementsExt lab ON lab.measurement_id=f.measurement_id AND lab.keyval='lab_no'
+          WHERE lab.val=${q(corrected)} AND f.keyval IN ('abnormal','abnormal_source') ORDER BY f.keyval`);
+        record(JSON.stringify(flags)===JSON.stringify([['abnormal','A'],['abnormal_source',VERSIONS.corrected.flag]]),
+          version.key+': the corrected measurement lost its critical interpretation or original OBX-8 flags');
         console.log('  Observed '+version.key+' source metadata: '+JSON.stringify({versions:sourceRows(),activeMeasurements:active}));
         await verifySurfaces(corrected,version.key+' ingestion');
         if(version===VERSIONS.corrected){
