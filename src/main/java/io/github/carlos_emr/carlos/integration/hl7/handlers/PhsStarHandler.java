@@ -742,7 +742,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         String previous = specialist.getAnnotation();
         var inputs = List.of(telephone, facsimile);
         String annotation = MachinePhoneInput.append(previous, inputs);
-        if (!java.util.Objects.equals(annotation, previous)) specialist.setAnnotationFromIntake(annotation);
+        if (!java.util.Objects.equals(annotation, previous)) specialist.applyIntakeAnnotation(annotation);
         if (specialist.getId() == null) professionalSpecialistDao.persist(specialist);
         else professionalSpecialistDao.merge(specialist);
         var rows = new java.util.ArrayList<PhoneOriginalRow>();

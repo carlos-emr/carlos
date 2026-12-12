@@ -305,7 +305,7 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     }
 
     /** Preserve both existing whitespace and the exact annotation appended by a machine import. */
-    public void setAnnotationFromIntake(String annotation) {
+    public void applyIntakeAnnotation(String annotation) {
         this.annotation = annotation;
     }
 
