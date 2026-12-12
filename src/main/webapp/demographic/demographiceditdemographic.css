@@ -629,7 +629,16 @@ body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection,
         white-space: normal;
         overflow-wrap: anywhere;
     }
-    table#editDemographic tr > :is(th, [colspan]) { grid-column: 1 / -1; width: 100%; }
+    table#editDemographic tr > :is(th, [colspan], td:only-child) { grid-column: 1 / -1; width: 100%; }
+    /* The consent cells have inline percentages for the desktop table layout. */
+    table#editDemographic tr.privacyConsentRow > td {
+        grid-column: 1 / -1;
+        width: auto !important;
+        text-align: left;
+    }
+    table#editDemographic .privacyConsentRow [id^="consentDate_"] { white-space: normal !important; }
+    table#editDemographic #addEditHealthCareTeam tr { display: flex; flex-wrap: wrap; gap: 4px; }
+    table#editDemographic #addEditHealthCareTeam td { max-width: 100%; }
     table#editDemographic tr.category_table_heading { background: var(--record-heading); }
     table#editDemographic tr td :is(input, select, textarea) { max-width: 100%; }
 }

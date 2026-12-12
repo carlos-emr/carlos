@@ -8,7 +8,7 @@
 }
 
 body#demographiceditdemographic .demographicSection > h3,
-#editDemographicWrapper .category_table_heading > td,
+#editDemographicWrapper .category_table_heading > :is(td, th),
 #addDemographicPage .record-heading {
     background: var(--record-heading);
     color: var(--record-ink);
@@ -200,7 +200,7 @@ body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker
     }
     #editDemographicWrapper .demographicSection li { line-height: 1.4; }
     #editDemographicWrapper .MainTableLeftColumn :is(a, .eligibility-trigger) { padding-block: 4px; }
-    #editDemographicWrapper .category_table_heading > td { padding-block: 1px; }
+    #editDemographicWrapper .category_table_heading > :is(td, th) { padding-block: 1px; }
     #editDemographicWrapper :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a, summary) {
         min-height: var(--record-control-height);
     }

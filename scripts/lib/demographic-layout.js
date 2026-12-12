@@ -34,7 +34,7 @@ async function checkDemographicLayout(page, rootSelector) {
         if (!rect('city')?.width) return null;
         const add = form.id === 'adddemographic';
         const panel = form.querySelector(add ? '#addDemographicTbl' : '#editDemographic');
-        const headers = form.querySelectorAll(add ? '.record-heading' : '.category_table_heading > td');
+        const headers = form.querySelectorAll(add ? '.record-heading' : '.category_table_heading > :is(td, th)');
         if (!panel || getComputedStyle(panel).backgroundColor !== 'rgb(243, 243, 243)') return 'Panel colour';
         if (!headers.length || [...headers].some(header => header.getClientRects().length
           && getComputedStyle(header).backgroundColor !== 'rgb(185, 229, 250)')) return 'Heading colour';
