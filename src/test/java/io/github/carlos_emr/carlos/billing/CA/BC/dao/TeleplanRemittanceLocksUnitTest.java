@@ -82,7 +82,9 @@ class TeleplanRemittanceLocksUnitTest {
         verify(release, never()).executeQuery();
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         for (String key : keys.getAllValues()) verify(release).setString(1, key);
+        verify(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
         verify(release, times(2)).executeQuery();
+        verify(release).close();
         verifyNoInteractions(source);
     }
 
@@ -113,6 +115,7 @@ class TeleplanRemittanceLocksUnitTest {
         assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("database");
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(connection, never()).prepareStatement(any());
         verifyNoInteractions(acquire, release);
     }
 

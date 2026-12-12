@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.Locale;
@@ -62,25 +63,25 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             if (held.contains(key)) return;
             // Files can contain the same folios in different orders. Never wait on
             // another file while holding earlier folios or payment row locks.
-            int acquired = query("SELECT GET_LOCK(?, 0)", key);
-            if (acquired == 0) throw new BusyException();
-            if (acquired != 1) throw new SQLException("Unconfirmed remittance lock");
-            held.add(key);
+            try (var acquire = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                int acquired = lockResult(acquire, key);
+                if (acquired == 0) throw new BusyException();
+                if (acquired != 1) throw new SQLException("Unconfirmed remittance lock");
+                held.add(key);
+            }
         } catch (SQLException failure) {
             uncertain = true;
             throw new IllegalStateException("Cannot obtain remittance lock", failure);
         }
     }
 
-    private int query(String sql, String key) throws SQLException {
-        try (var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, key);
-            try (var rows = statement.executeQuery()) {
-                if (!rows.next()) throw new SQLException("Missing remittance lock result");
-                int result = rows.getInt(1);
-                if (rows.wasNull()) throw new SQLException("Null remittance lock result");
-                return result;
-            }
+    private static int lockResult(PreparedStatement statement, String key) throws SQLException {
+        statement.setString(1, key);
+        try (var rows = statement.executeQuery()) {
+            if (!rows.next()) throw new SQLException("Missing remittance lock result");
+            int result = rows.getInt(1);
+            if (rows.wasNull()) throw new SQLException("Null remittance lock result");
+            return result;
         }
     }
 
@@ -90,9 +91,10 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             discard();
             return;
         }
-        try {
+        if (held.isEmpty()) return;
+        try (var release = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
             for (String key : held) {
-                if (query("SELECT RELEASE_LOCK(?)", key) != 1) throw new SQLException("Unconfirmed remittance lock release");
+                if (lockResult(release, key) != 1) throw new SQLException("Unconfirmed remittance lock release");
             }
         } catch (SQLException failure) {
             MiscUtils.getLogger().error("Could not release remittance locks after transaction completion", failure);
