@@ -54,11 +54,13 @@ public final class TeleplanClaimFields {
 
     /** Validate decimal dollars before fixed-width formatting can truncate or mis-scale them. */
     static BigDecimal claimAmount(String source) {
-        if (source == null || !source.strip().matches("[0-9]++(?:\\.[0-9]*+)?+")) {
+        String dollars = source == null ? "" : source.strip();
+        BigDecimal amount = TeleplanAmount.knownDecimal(dollars);
+        // P27 must start with a digit. Stored decimals can also start with a sign or a point.
+        if (amount == null || !Character.isDigit(dollars.charAt(0))) {
             throw new IllegalArgumentException("A valid Teleplan claim amount is required");
         }
-        BigDecimal amount;
-        try { amount = new BigDecimal(source.strip()).setScale(2, java.math.RoundingMode.UNNECESSARY); }
+        try { amount = amount.setScale(2, java.math.RoundingMode.UNNECESSARY); }
         catch (ArithmeticException invalid) { throw new IllegalArgumentException("Teleplan claim amount must use whole cents"); }
         if (amount.compareTo(new BigDecimal("99999.99")) > 0) {
             throw new IllegalArgumentException("Teleplan claim amount exceeds the wire capacity");
