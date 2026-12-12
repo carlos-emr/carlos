@@ -958,6 +958,9 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 }
                 template.setTimecode("A".repeat(96));
                 var zone = java.time.ZoneId.systemDefault();
+                var springMidnight = java.util.GregorianCalendar.from(spring.atStartOfDay(zone));
+                assertThat(scheduleManager.getDayWorkSchedule(TEST_PROVIDER, springMidnight).getTimeSlots())
+                        .hasSize(92).allSatisfy((start, code) -> assertThat(start.get(Calendar.HOUR_OF_DAY)).isNotEqualTo(2));
                 var fall = LocalDate.of(2026, 11, 1);
                 var midnight = java.util.GregorianCalendar.from(fall.atStartOfDay(zone));
                 var slots = scheduleManager.getDayWorkSchedule(TEST_PROVIDER, midnight).getTimeSlots();
@@ -971,6 +974,19 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                         LocalTime.of(2, 15), LocalTime.of(2, 45))).isFalse();
                 assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
                         LocalTime.of(1, 45), LocalTime.of(3, 15))).isFalse();
+            } finally {
+                java.util.TimeZone.setDefault(original);
+            }
+        }
+
+        @Test
+        void shouldAllowContiguousSlots_whenTheClinicTimeZoneHasNoTransitions() {
+            var original = java.util.TimeZone.getDefault();
+            try {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+                when(mockScheduleDateDao.findByProviderNoAndDate(TEST_PROVIDER, java.sql.Date.valueOf(day)))
+                        .thenReturn(schedule);
+                assertThat(available()).isTrue();
             } finally {
                 java.util.TimeZone.setDefault(original);
             }
@@ -2021,6 +2037,21 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
             // Then - Cancelled appointment is skipped in conflict check
             assertThat(removed).isFalse();
+            verify(mockAppointmentManager, never()).deleteAppointment(any(), anyInt());
+        }
+
+        @Test
+        void shouldKeepTheNewBooking_whenTheExistingVisitIsAVerifiedNoShow() {
+            Calendar start = createCalendarTime(2026, 1, 15, 10, 0);
+            Calendar end = createCalendarTime(2026, 1, 15, 10, 30);
+            Appointment current = createAppointmentWithTimes(1, 2026, 1, 15, 10, 0, 10, 30);
+            current.setStatus("t");
+            Appointment absent = createAppointmentWithTimes(2, 2026, 1, 15, 10, 0, 10, 30);
+            absent.setStatus("NV");
+            when(mockOscarAppointmentDao.findByDateRangeAndProvider(any(), any(), eq(TEST_PROVIDER)))
+                    .thenReturn(List.of(absent));
+
+            assertThat(scheduleManager.removeIfDoubleBooked(mockLoggedInInfo, start, end, TEST_PROVIDER, current)).isFalse();
             verify(mockAppointmentManager, never()).deleteAppointment(any(), anyInt());
         }
 

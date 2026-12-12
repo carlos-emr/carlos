@@ -99,13 +99,17 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         when(demographic.getProviderNo()).thenReturn("111");
         when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
                 .thenReturn(Map.of(provider, new Character[]{'A'}));
-        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(3);
         when(provider.getProviderNo()).thenReturn("200");
-        when(scheduleManager.getDayWorkSchedule(eq("200"), any(Calendar.class))).thenReturn(new DayWorkSchedule());
+        var holiday = new DayWorkSchedule();
+        holiday.setHoliday(true);
+        when(scheduleManager.getDayWorkSchedule(eq("200"), any(Calendar.class)))
+                .thenReturn(null, holiday, new DayWorkSchedule());
 
         assertThat(appointmentSearchManager.findAppointment(
                 loggedInInfo, searchConfig, 123, 456L, Calendar.getInstance())).isEmpty();
         org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).getFilter();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
