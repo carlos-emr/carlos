@@ -85,8 +85,8 @@ does.
 
 - Developer-locked forms (Rourke, Ontario lab requisition, Rich Text Letter), discussed on #3166, are
   a separate change. Today they fall in the `HTML` kind because they have no visual-editor structure.
-- Two editors saving the same form at once: the last save wins, as it always has for both editors
-  (`PUT /ws/rs/eform/<fid>/json` has no version check).
+- For ordinary saves through `PUT /ws/rs/eform/<fid>/json`, the last save wins. The check described
+  below applies when saving new PDF pages.
 
 ## Tests
 
@@ -104,8 +104,12 @@ does.
    **Visual detection** uses lines and boxes alone. **Background only** adds the page images for manual
    editing. The editor uses the empty first page when available and otherwise appends pages.
 3. Review the highlighted areas, exclude unwanted suggestions, and edit the generated names and
-   oscarDB tags. Names must be unique and start with `pdf_`. Verify each tag against the intended
-   person and date format. Only tags from the site's catalogue appear. Signatures require opt-in.
+   oscarDB tags. Names must be unique, start with `pdf_` and fit within 30 characters including
+   the prefix and any suffix.
+   Verify each tag against the intended person and date format. Separate birth-date boxes can use
+   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Leave a relative's
+   details and health-card expiry dates untagged unless you have an appropriate tag. Signatures
+   require opt-in.
 4. Choose **Apply** to add editable widgets. **Undo last batch** reverses the last application before
    saving. For an existing background, select a page or all pages and use **Detect missing fields**.
    **Auto-tag untagged fields** proposes tags from existing text field names without replacing set tags.
@@ -114,11 +118,13 @@ does.
 
 PDF parsing and English OCR run in the browser using local assets. The PDF stays on the workstation.
 Saving sends the template HTML and rendered PNG backgrounds to CARLOS EMR. Only use unencrypted PDFs
-up to 20 MiB. Save at most 20 new pages and about 9 MiB of PNG data at a time. If recognition misses
-a label, place or tag the field manually. For a large scan, import smaller sections.
+up to 20 MiB. XFA-only forms are unsupported. Save at most 20 new pages and about 9 MiB of PNG data
+at a time. If recognition misses a label, place or tag the field manually. For a large scan,
+import smaller sections.
 
 Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
 to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
-or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. The editor checks the stored
-template fingerprint on PDF updates. If someone else has changed the form, reopen the current version
-before applying the changes again.
+or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. On update the editor sends
+the original library name (`baseFormName`) and HTML fingerprint (`baseFingerprint`). The server
+checks both against the active template under a row lock. If someone else renamed or edited it,
+reopen the current version before applying changes again. A retry of an identical save is safe.
