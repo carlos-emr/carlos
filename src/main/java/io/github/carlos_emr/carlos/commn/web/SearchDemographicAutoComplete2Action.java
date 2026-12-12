@@ -87,10 +87,8 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        boolean outOfDomain = false;
-        if (request.getParameter("outofdomain") != null && request.getParameter("outofdomain").equals("true")) {
-            outOfDomain = true;
-        }
+        boolean outOfDomain = !CarlosProperties.getInstance().isProgramsEnabled()
+                || "true".equals(request.getParameter("outofdomain"));
 
         DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
         String searchStr = request.getParameter("demographicKeyword");

@@ -100,7 +100,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         when(manager.replaceTmpSaveWithOwnedLock(any(CasemgmtNoteLock.class), anyString(), any(), anyString()))
-                .thenReturn(true);
+                .thenReturn(81);
         note = new CaseManagementNote();
         note.setId(501L);
         note.setDemographic_no("101");
@@ -178,7 +178,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportConfirmedLoss_whenTakeoverCommitsBeforeLockedDraftSave() {
         when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
-                .thenReturn(false);
+                .thenReturn(null);
 
         action.autosave();
 
@@ -202,7 +202,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
             when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
                     .thenAnswer(invocation -> {
                         form.setCaseNote(replacement);
-                        return false;
+                        return null;
                     });
         } else {
             when(locks.find(10L)).thenAnswer(invocation -> {

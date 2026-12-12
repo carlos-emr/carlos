@@ -53,5 +53,7 @@ public interface CaseManagementTmpSaveDao extends AbstractDao<CaseManagementTmpS
     /** Finds the current clinic draft, falling back to this provider's latest legacy draft. */
     CaseManagementTmpSave findClinicDraft(String providerNo, Integer demographicNo, Date since);
 
+    int removeOwnedDraft(int id, String provider, int patient, Integer program);
+
     boolean noteHasContent(Integer id);
 }

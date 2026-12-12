@@ -296,9 +296,9 @@ public interface CaseManagementManager {
     /**
      * Replaces a web editor's draft while holding its validated note lease.
      *
-     * @return whether the observed lease was still owned and the draft was replaced
+     * @return the replaced draft's ID, or null if the observed lease was lost
      */
-    boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
 
     /**
      * Runs a web editor's full save only while the editor still holds the note lock it was
@@ -328,6 +328,8 @@ public interface CaseManagementManager {
                                 java.util.function.Function<T, Long> savedNoteId) throws Exception;
 
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
+
+    void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId);
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
 

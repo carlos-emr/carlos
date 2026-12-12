@@ -891,7 +891,7 @@ for (const outcome of ['clean', 'blocked', 'failed', 'saved', 'switched']) {
         assert.match(opened[0], /noteId=600/);
       } else assert.equal(opened.length, 0);
     }
-    assert.equal(deleted, outcome === 'saved' ? 1 : 0);
+    assert.equal(deleted, 0, 'a successful save has already consumed its own draft');
     assert.equal(removed.includes('editor'), outcome === 'saved');
     assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
   });
@@ -1119,14 +1119,34 @@ function chartMeasurement() {
   declarations('var noteSignPreflightPending', 'var insertTemplateError');
   declarations('function beginNoteSwitchSave(', 'function setNoteIssueControlsBusy(');
   declarations('var measurementDraftPending', 'function receiveMessage(');
-  function post(value = '72') {
-    const params = new URLSearchParams({demographicNo: '101', carlosFormSubmission: 'form-a', 'inputValue-0': value, 'date-0': '2026-10-15'});
+  function post(value = '72', token = 'form-a') {
+    const params = new URLSearchParams({demographicNo: '101', carlosFormSubmission: token, 'inputValue-0': value, 'date-0': '2026-10-15'});
     return h.context.beginMeasurementDraft(source, params)('/carlos/encounter/Measurements?ajax=true', {
       method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}, body: params.toString(),
     });
   }
   return {...h, source, chart, sign, post};
 }
+
+test('a server-rotated token releases an uncertain measurement retry for correction', async () => {
+  const h = chartMeasurement();
+  const tokenField = {value: 'form-a'};
+  const replacement = '487fb4f1-8fc1-4d2e-9e60-e875f13474a4';
+  h.source.document = {querySelector: () => tokenField};
+  h.source.fetch = async () => { throw new Error('Connection closed'); };
+  h.chart.fetch = async () => Response.json({errors: ['Invalid reading'], demographicNo: '101',
+    submission: 'form-a', replacementSubmission: replacement});
+  assert.deepEqual((await (await h.post('invalid')).json()).errors, ['Invalid reading']);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.sign.disabled, false);
+  assert.equal(tokenField.value, replacement);
+  h.source.fetch = async (url, options) => {
+    assert.equal(new URLSearchParams(options.body).get('inputValue-0'), '72');
+    return Response.json({draftSaved: true, submission: replacement, demographicNo: '101', encounterText: measurementText});
+  };
+  await h.post('72', replacement);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+});
 
 test('backup leaves an unchanged acknowledged measurement draft alone and still detects an observation date edit', async () => {
   const h = chartMeasurement();

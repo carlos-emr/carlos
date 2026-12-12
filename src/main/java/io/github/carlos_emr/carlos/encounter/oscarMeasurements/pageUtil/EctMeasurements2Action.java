@@ -140,6 +140,8 @@ public class EctMeasurements2Action extends ActionSupport {
 
         boolean ajax = Boolean.parseBoolean(request.getParameter("ajax"));
         HttpSession session = request.getSession();
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        String priorText = request.getParameter("note");
         String providerNo = (String) session.getAttribute("user");
         request.setAttribute("parentChanged", request.getParameter("parentChanged"));
         int count;
@@ -162,15 +164,17 @@ public class EctMeasurements2Action extends ActionSupport {
             readings.add(reading);
         }
         if (readings.isEmpty()) addActionError(getText("oscarEncounter.measurements.enterReading"));
-        if (hasActionErrors()) return errors(ajax);
+        if (hasActionErrors()) {
+            String replacement = ajax && priorText != null ? FormSubmissionGuard.replaceUnused(session, token,
+                    FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demographicNo) : null;
+            return errors(ajax, demographicNo, token, replacement);
+        }
 
-        String priorText = request.getParameter("note");
         String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
         String encounterText = separator + describe(readings, demographicNo, providerNo);
         // Older clients explicitly requested readings alone. The shipped entry forms save either the
         // active encounter draft or a standalone chart note with the group.
         boolean draft = priorText != null;
-        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
         String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(java.util.Arrays.asList(providerNo,
                 draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
@@ -302,12 +306,21 @@ public class EctMeasurements2Action extends ActionSupport {
     }
 
     private String errors(boolean ajax) throws IOException {
+        return errors(ajax, null, null, null);
+    }
+
+    private String errors(boolean ajax, String patient, String token, String replacement) throws IOException {
         if (!ajax) {
             request.setAttribute("actionErrors", getActionErrors());
             return "submissionErrors";
         }
         var json = objectMapper.createObjectNode();
         json.set("errors", objectMapper.valueToTree(getActionErrors()));
+        if (replacement != null) {
+            json.put("demographicNo", patient);
+            json.put("submission", token);
+            json.put("replacementSubmission", replacement);
+        }
         writeJson(json);
         return NONE;
     }

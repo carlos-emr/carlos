@@ -40,6 +40,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -130,16 +131,11 @@ public class ChildImmunizationReport implements PreventionReport {
 
             boolean needsReview = Stream.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)
                     .anyMatch(PreventionReportUtil::hasIneligibleVaccination);
-            // Preserve the report's same-date overlap rule for the two DTaP products. A refusal
-            // or ineligible entry cannot hide an administered dose on that date.
-            List<Map<String, Object>> dtapDoses = new ArrayList<>(prevs1.stream()
-                    .filter(PreventionReportUtil::isRecordedDose).toList());
-            for (Map<String, Object> dose : prevsDtapIPVHIB) {
-                if (PreventionReportUtil.isRecordedDose(dose) && dtapDoses.stream()
-                        .noneMatch(other -> other.get("prevention_date").equals(dose.get("prevention_date")))) {
-                    dtapDoses.add(dose);
-                }
-            }
+            Map<String, Map<String, Object>> dtapByDay = new LinkedHashMap<>();
+            Stream.concat(prevs1.stream(), prevsDtapIPVHIB.stream()).forEach(event ->
+                    dtapByDay.merge(clinicalDay(event), event, ChildImmunizationReport::preferDtapEvent));
+            List<Map<String, Object>> dtapDoses = dtapByDay.values().stream()
+                    .filter(PreventionReportUtil::isRecordedDose).toList();
             int totalImmunizations = dtapDoses.size()
                     + (int) prevs4.stream().filter(PreventionReportUtil::isRecordedDose).count();
             if (needsReview) {
@@ -148,7 +144,7 @@ public class ChildImmunizationReport implements PreventionReport {
                 eligibilityReview++;
                 continue;
             }
-            prevs1.addAll(prevsDtapIPVHIB);
+            prevs1 = new ArrayList<>(dtapByDay.values());
             Collections.sort(prevs1, new DtapComparator());
             Collections.sort(prevs4, new DtapComparator());
 
@@ -220,14 +216,14 @@ public class ChildImmunizationReport implements PreventionReport {
                 Calendar cal = Calendar.getInstance();
                 cal.setTime(dob);
                 cal.add(Calendar.MONTH, 30);
-                Date twoYearsAfterDOB = cal.getTime();
-                if (lastDate != null) {
-                    log.debug("twoYearsAfterDOB date " + twoYearsAfterDOB + " " + lastDate.before(twoYearsAfterDOB));
-                    if (!refused && (totalImmunizations >= recommTotal) && lastDate.before(twoYearsAfterDOB) && (ageInMonths >= 18)) {//&& endOfYear.after(prevDate)){
-                        prd.bonusStatus = "Y";
-                        prd.billStatus = "Y";
-                        done++;
-                    }
+                String deadline = formatter.format(cal.getTime());
+                long dosesBeforeDeadline = Stream.concat(dtapDoses.stream(), prevs4.stream())
+                        .filter(PreventionReportUtil::isRecordedDose)
+                        .filter(event -> clinicalDay(event).compareTo(deadline) < 0).count();
+                if (!refused && dosesBeforeDeadline >= recommTotal && ageInMonths >= 18) {
+                    prd.bonusStatus = "Y";
+                    prd.billStatus = "Y";
+                    done++;
                 }
                 //outcomes
                 if (!refused && totalImmunizations < recommTotal && ageInMonths >= 18 && ageInMonths <= 23) { // less < 9
@@ -305,6 +301,19 @@ public class ChildImmunizationReport implements PreventionReport {
         h.put("BillCode", "Q004A");
         log.debug("set returnReport " + returnReport);
         return h;
+    }
+
+    private static String clinicalDay(Map<String, Object> event) {
+        return ((String) event.get("prevention_date")).split(" ", 2)[0];
+    }
+
+    private static Map<String, Object> preferDtapEvent(Map<String, Object> first, Map<String, Object> second) {
+        boolean firstDose = PreventionReportUtil.isRecordedDose(first);
+        boolean secondDose = PreventionReportUtil.isRecordedDose(second);
+        if (firstDose != secondDose) return firstDose ? first : second;
+        int byTime = ((String) first.get("prevention_date")).compareTo((String) second.get("prevention_date"));
+        if (byTime != 0) return byTime > 0 ? first : second;
+        return "1".equals(second.get("refused")) ? second : first;
     }
 
     //TODO: THIS MAY NEED TO BE REFACTORED AT SOME POINT IF MAM and PAP are exactly the same

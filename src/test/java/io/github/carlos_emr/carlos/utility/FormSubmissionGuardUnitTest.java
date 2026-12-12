@@ -52,6 +52,22 @@ class FormSubmissionGuardUnitTest {
 
     private final MockHttpSession session = new MockHttpSession();
 
+    @Test
+    void shouldOnlyReplaceAValidationTokenWhenItsOriginalWriteIsNeitherPendingNorCommitted() {
+        var scope = Scope.ENCOUNTER_MEASUREMENTS;
+        String token = FormSubmissionGuard.issue(session, scope, "42");
+        String replacement = FormSubmissionGuard.replaceUnused(session, token, scope, "42");
+        assertThat(replacement).isNotEmpty().isNotEqualTo(token);
+        assertThat(FormSubmissionGuard.replaceUnused(session, token, scope, "42")).isEqualTo(replacement);
+        assertThat(FormSubmissionGuard.attempt(session, token, scope, "42", 0).verdict()).isEqualTo(Verdict.STALE);
+        try (Claim claim = FormSubmissionGuard.attempt(session, replacement, scope, "42", 0).claim()) {
+            assertThat(FormSubmissionGuard.replaceUnused(session, replacement, scope, "42")).isNull();
+            assertThat(FormSubmissionGuard.replaceUnused(session, token, scope, "42")).isNull();
+            claim.saved("committed");
+        }
+        assertThat(FormSubmissionGuard.replaceUnused(session, replacement, scope, "42")).isNull();
+    }
+
     @AfterEach
     void clearSynchronization() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

@@ -234,6 +234,10 @@
                     legacyAutosavePending = false;
                     if (legacyAutosaveStopped) return;
                     if (legacyAutosaveAcknowledged(xhr, autosaveUrl)) {
+                        var draftId = xhr.getResponseHeader('X-Carlos-Encounter-Draft-Id');
+                        if (/^[1-9]\d*$/.test(draftId || '')) {
+                            document.forms.caseManagementEntryForm.elements.encounterDraftId.value = draftId;
+                        }
                         showLegacyAutosaveStatus('saved', '${carlos:forJavaScriptBlock(draftSavedLabel)}');
                     } else if (xhr.status === 409 && xhr.getResponseHeader('X-Carlos-Note-Lock-Lost') === 'true') {
                         // Only a confirmed loss stops autosave. An unmarked 409 (a session handoff
@@ -320,6 +324,7 @@
         <input type="hidden" name="caseNote.program_no" value="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="method" value="save"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
         <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
             <input type="hidden" name="from" value="casemgmt"/>
         </c:if>

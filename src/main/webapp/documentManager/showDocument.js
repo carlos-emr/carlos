@@ -37,7 +37,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
 
     const form = input.form;
     const target = form.elements.demog;
-    const filedPatient = form.elements.filedPatient;
+    const filedPatient = form.elements.filedPatient?.value === '0' ? null : form.elements.filedPatient;
     const changePatient = input.closest('details');
     const activeOnly = document.getElementById('activeOnly' + docId);
     // Filed chart links always use the persisted owner. Only the metadata POST uses the pending selection.

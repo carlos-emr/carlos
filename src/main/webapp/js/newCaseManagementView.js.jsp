@@ -2414,7 +2414,9 @@ function updateCPPNote() {
 
         //clear auto save
         clearTimeout(autoSaveTimer);
-        deleteAutoSave();
+        if (!saving) deleteAutoSave();
+        var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
+        if (draftField) draftField.value = '';
 
     jQuery('#' + id).off('keyup', monitorCaseNote);
     jQuery('#' + caseNote).off('paste');
@@ -4456,7 +4458,11 @@ function updateCPPNote() {
                     // The updater calls onSuccess before replacing the fragment. Capture
                     // the latest unsaved choices by patient-issue id, since edit rebuilds
                     // the checklist from the persisted note and may reorder its indexes.
-                    onSuccess: function () {
+                    onSuccess: function (request) {
+                        if (method === 'edit' && !preserveSelections && frm.elements?.encounterDraftId) {
+                            var draftId = request?.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
+                            frm.elements.encounterDraftId.value = /^[1-9]\d*$/.test(draftId || '') ? draftId : '';
+                        }
                         if (!preserveSelections) return;
                         try {
                             originalDate = origObservationDate;
@@ -4914,6 +4920,10 @@ function autoSave() {
                     if (!autosaveAcknowledged(req, url)) {
                         autosaveFailed(req, true);
                         return;
+                    }
+                    var draftId = req.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
+                    if (cmeFrm.elements?.encounterDraftId && /^[1-9]\d*$/.test(draftId || '')) {
+                        cmeFrm.elements.encounterDraftId.value = draftId;
                     }
                     acknowledgedDrafts.set(editor, { noteId: String(nId), text: submittedText, needsRetry: false });
                     showDraftSavedTime();
@@ -5584,7 +5594,7 @@ function autoSave() {
                 return;
             }
             clearAutoSaveTimer();
-            deleteAutoSave();
+            if (form.elements?.encounterDraftId) form.elements.encounterDraftId.value = '';
 
             jQuery('#' + caseNote).off('keyup', monitorCaseNote).off('paste');
             Element.stopObserving(caseNote, 'click', getActiveText);
@@ -5750,7 +5760,13 @@ function autoSave() {
                         return {response: response, uncertain: response.status === 408 || response.status >= 500};
                     }
                     var data = await Promise.race([response.clone().json(), deadline]);
-                    if (Array.isArray(data.errors) && data.errors.length) return {response: response};
+                    if (Array.isArray(data.errors) && data.errors.length) {
+                        var replacement = data.replacementSubmission;
+                        return {response: response, replacement: data.submission === token
+                            && String(data.demographicNo) === String(demographicNo)
+                            && typeof replacement === 'string' && /^[0-9a-f-]{36}$/.test(replacement)
+                            ? replacement : null};
+                    }
                     if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
                             || typeof data.encounterText !== 'string') throw new Error(measurementUnconfirmedMessage);
                     return {response: response, text: data.encounterText};
@@ -5760,7 +5776,16 @@ function autoSave() {
             }
             function apply(answer) {
                 var savedText;
+                if (answer.replacement) {
+                    try {
+                        var field = source.document.querySelector('input[name="carlosFormSubmission"]');
+                        if (field && field.value === token) field.value = answer.replacement;
+                    } catch (closedOrNavigated) { /* The old token has already been retired by the server. */ }
+                }
                 if (answer.text !== undefined) {
+                    var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
+                    var returnedId = answer.response.headers?.get('X-Carlos-Encounter-Draft-Id');
+                    if (draftField && /^[1-9]\d*$/.test(returnedId || '')) draftField.value = returnedId;
                     savedText = original + answer.text;
                     editor.value += answer.text;
                     acknowledgedDrafts.set(editor, {noteId: String(reference), text: savedText, needsRetry: false});
@@ -5792,7 +5817,7 @@ function autoSave() {
             function retry() {
                 if (!retrying) {
                     retrying = receipt(window).then(function (answer) {
-                        if (answer.text !== undefined) return apply(answer);
+                        if (answer.text !== undefined || answer.replacement) return apply(answer);
                         // A refusal now cannot rule out an earlier commit with a lost response.
                         offerRetry();
                         return answer.response;

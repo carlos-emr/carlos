@@ -892,6 +892,31 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD 5 times daily x 7 days", "1 drop OS BID QID x 7 days",
+                "1 drop OU BID QID x 7 days", "1 drop in the left eye BID QID x 7 days",
+                "1 drop OD x 7 days and check pressure twice daily", "1 drop OD x 7 days; recheck pressure daily",
+                "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})
+        void shouldRefuseAFrequencyOrTaperThatCannotBeCalculatedOrSaved(String text) {
+            var rx = prescriptionWithSpecial(text);
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            String clarification = RxUtil.eyeDirectionClarification(text, rx.getDrugForm());
+            assertThat(clarification).isNotBlank();
+            assertThat(rx.getPolicyViolations()).contains(clarification);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @Test
+        void shouldTreatRepeatedWhitespaceAsPartOfTheWrittenFrequency() {
+            var rx = prescriptionWithSpecial("1 drop OD twice  daily x 7 days then stop");
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm())).isNull();
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"1 BID x 3 days", "1 OD BID x 3 days", "1 in the left eye BID x 3 days"})
         void shouldKeepOphthalmicContext_whenALaterTaperStepOmitsTheDosageForm(String laterStep) {
             String text = "1 drop OD QID x 7 days then " + laterStep;

@@ -390,9 +390,56 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
 
         assertThat(saved.getProgram_no()).isEqualTo("8");
         assertThat(saved.getReporter_caisi_role()).isEqualTo("801");
-        assertThat(snapshot()).containsExactlyElementsOf(before.stream()
-                .filter(draft -> !ownedBy(draft, "8")).toList());
+        var remaining = before.stream().filter(draft -> !ownedBy(draft, "8")).toList();
+        service.deleteTmpSave("999998", "1", "0"); // A follow-up legacy cancel has no opened draft ID.
+        assertThat(snapshot()).containsExactlyElementsOf(remaining);
+        var opened = service.restoreTmpSave("999998", "1", "0");
+        service.discardTmpSave("999998", "1", "0", opened.getId());
+        assertThat(snapshot()).containsExactlyElementsOf(remaining.stream()
+                .filter(draft -> draft.id() != opened.getId()).toList());
         verifyNoInteractions(admissions, programs);
+    }
+
+    @Test
+    void shouldKeepIndependentBlankAndNullUuids_whenSelectingTheProvidersLatestUnsignedEncounter() {
+        doReturn(false).when(properties).isProgramsEnabled();
+        List<Long> encounterIds = tx().execute(status -> List.of(
+                seedUnsigned("999998", "", 1_710_000_000_000L, "Earlier unsigned encounter"),
+                seedUnsigned("999997", "", 1_720_000_000_000L, "Another provider's unsigned encounter"),
+                seedUnsigned("999998", null, 1_730_000_000_000L, "Current unsigned encounter")));
+        try {
+            var note = service.getLastSaved("0", "1", "999998");
+            assertThat(note.getId()).isEqualTo(encounterIds.getLast());
+            assertThat(service.getLastSaved("0", "1", "999997").getId()).isEqualTo(encounterIds.get(1));
+            note.setNote(note.getNote() + "\nSynthetic prescription");
+            tx().executeWithoutResult(status -> caseManagementNoteDAO.saveNote(note));
+            tx().executeWithoutResult(status -> {
+                assertThat(caseManagementNoteDAO.getNote(encounterIds.getFirst()).getNote()).isEqualTo("Earlier unsigned encounter");
+                assertThat(caseManagementNoteDAO.getNote(encounterIds.getLast()).getNote()).endsWith("Synthetic prescription");
+            });
+        } finally {
+            tx().executeWithoutResult(status -> entityManager.createQuery("delete CaseManagementNote n where n.id in :ids")
+                    .setParameter("ids", encounterIds).executeUpdate());
+        }
+    }
+
+    private Long seedUnsigned(String provider, String uuid, long timestamp, String text) {
+        var note = new CaseManagementNote();
+        note.setProviderNo(provider);
+        note.setDemographic_no("1");
+        note.setProgram_no("8");
+        note.setUuid(uuid);
+        note.setSigned(false);
+        note.setUpdate_date(new Date(timestamp));
+        note.setObservation_date(new Date(timestamp));
+        note.setNote(text);
+        note.setHistory(text);
+        entityManager.persist(note);
+        entityManager.flush();
+        // The persist hook initializes new notes with a UUID. Simulate legacy storage directly.
+        entityManager.createNativeQuery("UPDATE casemgmt_note SET uuid=:uuid WHERE note_id=:id")
+                .setParameter("uuid", uuid).setParameter("id", note.getId()).executeUpdate();
+        return note.getId();
     }
 
     @Test

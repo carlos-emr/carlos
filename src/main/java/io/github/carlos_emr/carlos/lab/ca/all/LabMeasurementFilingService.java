@@ -404,18 +404,12 @@ public class LabMeasurementFilingService {
         // Locks BEFORE any plain read: under REPEATABLE READ a locking read does not open the
         // consistent-read snapshot, so the reads that follow see what the thread that held these
         // rows committed. Always the same order: accession, filler order number, the report's own row.
-        var lockedReports = new java.util.TreeMap<Integer, Hl7TextInfo>();
-        locks.lockByAccession(dto.accession()).forEach(row -> lockedReports.put(row.getLabNumber(), row));
-        locks.lockByFillerOrderNumber(dto.fillerOrderNumber()).forEach(row -> lockedReports.put(row.getLabNumber(), row));
-        Hl7TextInfo own = locks.lockByLabNumber(report);
+        Map<Integer, Hl7TextInfo> lockedReports = lockReports(report, dto.accession(), dto.fillerOrderNumber());
+        Hl7TextInfo own = lockedReports.get(report);
         if (own == null) {
             if (pending) filingQueue.complete(report, dto.patient());
             return Result.LAB_REMOVED;
         }
-        // The accession and filler-order rows cover the chain before a snapshot is opened.
-        // Matchers take routing locks in this same numeric order.
-        lockedReports.put(report, own);
-        lockedReports.keySet().forEach(routingLocks::lockRoutingReport);
         if (pending && !filingQueue.complete(report, dto.patient())) {
             return Result.NO_PENDING_FILING;
         }
@@ -464,6 +458,66 @@ public class LabMeasurementFilingService {
         archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
         store(currentFiling.measurements());
         return Result.FILED;
+    }
+
+    private Map<Integer, Hl7TextInfo> lockReports(int report, String accession, String fillerOrderNumber) {
+        var reports = new java.util.TreeMap<Integer, Hl7TextInfo>();
+        locks.lockByAccession(accession).forEach(row -> reports.put(row.getLabNumber(), row));
+        locks.lockByFillerOrderNumber(fillerOrderNumber).forEach(row -> reports.put(row.getLabNumber(), row));
+        Hl7TextInfo own = locks.lockByLabNumber(report);
+        if (own == null) return Map.of();
+        reports.put(report, own);
+        reports.keySet().forEach(routingLocks::lockRoutingReport);
+        return reports;
+    }
+
+    /** Acquire the filing locks before changing ownership of a Dynacare report. */
+    public Map<Integer, Hl7TextInfo> lockDynacareMove(Hl7TextInfo source) {
+        if (source == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Dynacare chart changes require a stored report and a transaction");
+        }
+        var reports = lockReports(source.getLabNumber(), source.getAccessionNumber(), source.getFillerOrderNum());
+        if (!reports.containsKey(source.getLabNumber())) throw new IllegalStateException("Dynacare report is no longer available");
+        return reports;
+    }
+
+    /** Rebuild all affected patient projections using the routes visible after the move. */
+    public void rebuildDynacareMove(Map<Integer, Hl7TextInfo> lockedReports, int selected,
+                                    List<Integer> formerVersions, Set<Integer> priorPatients, int destination) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || !lockedReports.keySet().containsAll(formerVersions)) {
+            throw new IllegalStateException("Dynacare chart changes require the full locked history");
+        }
+        var affected = new java.util.TreeSet<>(priorPatients);
+        affected.add(destination);
+        for (int patient : affected) {
+            Integer anchor = patient == destination ? selected : formerVersions.stream()
+                    .filter(version -> liveRouteMatches(version, patient)).findFirst().orElse(null);
+            var replaced = new LinkedHashSet<String>();
+            formerVersions.forEach(version -> replaced.add(version.toString()));
+            if (anchor == null) {
+                archive(Integer.toString(selected), patient, replaced);
+                continue;
+            }
+            String[] chain = matchingLabs.apply(anchor.toString(), version -> {
+                if (!lockedReports.containsKey(version)) {
+                    throw new IllegalStateException("Dynacare history changed beyond the locked reports");
+                }
+                return liveRouteMatches(version, patient);
+            }).split(",");
+            String current = Hl7textResultsData.currentVersion(chain, false, true).trim();
+            replaced.addAll(Arrays.asList(chain));
+            LabMeasurementFilingDto projection = rebuildLockedFiling(current, patient, lockedReports.get(reportNumber(current)));
+            for (String version : chain) {
+                if (!current.equals(version)) rebuildLockedFiling(version, patient, lockedReports.get(reportNumber(version)));
+            }
+            archive(current, patient, replaced);
+            store(projection.measurements());
+            filingQueue.complete(reportNumber(current), patient);
+        }
+    }
+
+    private boolean liveRouteMatches(int report, int patient) {
+        return matchesPatient(patientRoutings.findByLabNoAndLabTypeForUpdate(report, PatientLabRoutingDao.HL7), patient);
     }
 
     private LabMeasurementFilingDto rebuildLockedFiling(String lab, Integer patient, Hl7TextInfo metadata) {

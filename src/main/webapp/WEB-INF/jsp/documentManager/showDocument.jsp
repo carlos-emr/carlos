@@ -729,6 +729,7 @@
                                     <details id="changeFiledPatient<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
                                     <% } } else { %>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="false">
+                                    <input type="hidden" name="filedPatient" value="0">
                                     <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>"
                                            id="demofind<%=docId%>">
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"

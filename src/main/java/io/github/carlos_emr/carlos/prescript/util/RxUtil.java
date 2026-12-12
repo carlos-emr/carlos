@@ -170,21 +170,20 @@ public class RxUtil {
      * "daily" it ends with: "3 times daily", "2x a day", "4 times per day", "3x/day", "once a day",
      * "twice a day". Matched before the plain "daily" patterns.
      */
-    private static final String[] TIMES_A_DAY_PHRASES = {
-            "(?:^|\\s)(?i)(?:once\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:1|one)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:twice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:2|two)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:thrice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:3|three)" + TIMES_A_DAY + ")",
-            "(?:^|\\s)(?i)(?:4|four)" + TIMES_A_DAY};
+    private static final String DAILY_COUNT = "(?:once|twice|thrice)\\h*+(?:(?:/|per|a)\\h*+)?(?:daily|day)(?![a-z])"
+            + "|(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)" + TIMES_A_DAY;
     /** The unambiguous schedules. OD is resolved separately because it can also name the eye. */
-    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)" + String.join("|", TIMES_A_DAY_PHRASES)
+    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s)(?:" + DAILY_COUNT + ")"
             + "|(?:^|\\s)(?:BID|TID|QID|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
             + "|weekly|monthly|(?:once |twice |[34]x )?daily|[34]x day)(?=$|[\\s,.;:])");
     /** A separate monitoring or supply instruction can have its own frequency, e.g. "; check pressure daily". */
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
-            "(?i)[,;.\\r\\n]\\h*+(?:check|monitor|measure|record|dispense|disp|qty|quantity|supply|mitte)\\b");
+            "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
+            + "(?:recheck|check|monitor|measure|record|dispense|disp|qty|quantity|supply|mitte)\\b");
     /** The count word or figure that opens a written daily count, with the day word it ends with. */
     private static final Pattern DAILY_COUNT_PHRASE = Pattern.compile(
-            "^(once|one|twice|two|thrice|three|four|[1-4])(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
+            "^(once|twice|thrice|zero|one|two|three|four|five|six|seven|eight|nine|ten|[0-9]++(?:\\.[0-9]++)?)"
+            + "(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
             Pattern.CASE_INSENSITIVE);
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
@@ -215,6 +214,8 @@ public class RxUtil {
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
+    private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
+    private static final String CLARIFY_TAPER = "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
     private static final Pattern INSTILL_METHOD = Pattern.compile("(?i)\\binstill(?![a-z])");
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
     private static final String[] METHOD_PATTERNS = {"(?i)\\btake(?![a-z])", "(?i)\\b" + METHOD_APPLY + "(?![a-z])",
@@ -1141,13 +1142,14 @@ public class RxUtil {
                 case "once", "one", "1" -> "OD";
                 case "twice", "two", "2" -> "BID";
                 case "thrice", "three", "3" -> "TID";
-                default -> "QID";
+                case "four", "4" -> "QID";
+                default -> "";
             };
         }
         return changeToStandardFrequencyCode(phrase);
     }
 
-    private record DirectionSchedule(String route, MatchResult frequency, boolean clarifyOd) {}
+    private record DirectionSchedule(String route, MatchResult frequency, String clarification) {}
 
     private static String readRoute(String routeText) {
         for (String pattern : ROUTE_PATTERNS) {
@@ -1185,24 +1187,28 @@ public class RxUtil {
         String route = readRoute(routeText);
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
-        if (!hasOd) return new DirectionSchedule(route, frequency, false);
-
-        MatchResult odToken = od.toMatchResult();
-        if (od.find()) return new DirectionSchedule(route, null, true);
-        boolean canMeanRightEye = eyeContext && (route.isEmpty() || "OD".equals(route));
-        if (frequency == null) return new DirectionSchedule(route, canMeanRightEye ? null : odToken, canMeanRightEye);
-        String code = frequencyCodeForPhrase(frequency.group().trim());
-        while (schedule.find()) {
-            if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
-                return new DirectionSchedule(route, null, true);
+        String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
+        if ("".equals(code)) return new DirectionSchedule(route, null, CLARIFY_FREQUENCY);
+        if (code != null && (hasOd || eyeContext || isEyeSite(route))) {
+            while (schedule.find()) {
+                if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
+                    return new DirectionSchedule(route, null, hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY);
+                }
             }
         }
+        if (!hasOd) return new DirectionSchedule(route, frequency, null);
+
+        MatchResult odToken = od.toMatchResult();
+        if (od.find()) return new DirectionSchedule(route, null, CLARIFY_OD);
+        boolean canMeanRightEye = eyeContext && (route.isEmpty() || "OD".equals(route));
+        if (frequency == null) return new DirectionSchedule(route, canMeanRightEye ? null : odToken,
+                canMeanRightEye ? CLARIFY_OD : null);
         boolean namedEye = WRITTEN_EYE.matcher(dosing).find() || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
         if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
-            return new DirectionSchedule(route, frequency, false);
+            return new DirectionSchedule(route, frequency, null);
         }
-        if (canMeanRightEye) return new DirectionSchedule("OD", frequency, false);
-        return new DirectionSchedule(route, null, true);
+        if (canMeanRightEye) return new DirectionSchedule("OD", frequency, null);
+        return new DirectionSchedule(route, null, CLARIFY_OD);
     }
 
     private static boolean isEyeDirection(String instructions, String drugForm) {
@@ -1242,13 +1248,40 @@ public class RxUtil {
      * @return a clarification request when OD cannot be resolved, otherwise null
      */
     public static String eyeDirectionClarification(String instructions, String drugForm) {
-        if (instructions != null && OD_ABBREVIATION.matcher(instructions).find()) {
-            boolean eyeContext = isEyeDirection(instructions, drugForm);
-            for (String step : TAPER_SEPARATOR.split(instructions)) {
-                if (readSchedule(step, eyeContext).clarifyOd()) return CLARIFY_OD;
-            }
+        if (instructions == null) return null;
+        boolean eyeContext = isEyeDirection(instructions, drugForm);
+        String clarification = scheduleClarification(instructions, eyeContext);
+        if (clarification != null) return clarification;
+        if (eyeContext && hasMultipleDosingSteps(instructions)) {
+            var preview = new RxPrescriptionData.Prescription(0, "", 0);
+            preview.setDrugForm(drugForm);
+            if (!sumTaperSegments(preview, instructions, true)) return CLARIFY_TAPER;
         }
         return null;
+    }
+
+    private static String scheduleClarification(String instructions, boolean eyeContext) {
+        for (String step : TAPER_SEPARATOR.split(instructions, -1)) {
+            String clarification = readSchedule(step, eyeContext).clarification();
+            if (clarification != null) return clarification;
+        }
+        return null;
+    }
+
+    private static boolean hasMultipleDosingSteps(String instructions) {
+        String[] steps = TAPER_SEPARATOR.split(instructions, -1);
+        return steps.length > 2 || (steps.length == 2 && !isTaperEndMarker(steps[1]));
+    }
+
+    private static DirectionAmounts refuseCalculation(RxPrescriptionData.Prescription rx, String instructions,
+                                                      String clarification) {
+        setEmptyValues(rx);
+        rx.setDurationSpecifiedByUser(false);
+        rx.setSpecial(instructions);
+        List<String> problems = RxInstructionPolicy.checkInstructions(instructions.trim());
+        problems.add(clarification);
+        rx.setPolicyViolations(problems);
+        return DirectionAmounts.UNAVAILABLE;
     }
 
     /**
@@ -1309,16 +1342,12 @@ public class RxUtil {
         // A tapering course joins segments with "then"; each states its own dose, frequency and
         // duration, and the course dispenses their sum over their total days.
         if (TAPER_SEPARATOR.matcher(instructions).find()) {
-            if (eyeDirectionClarification(instructions, rx.getDrugForm()) != null) {
-                setEmptyValues(rx);
-                rx.setDurationSpecifiedByUser(false);
-                rx.setSpecial(instructions);
-                List<String> problems = RxInstructionPolicy.checkInstructions(instructions.trim());
-                problems.add(CLARIFY_OD);
-                rx.setPolicyViolations(problems);
-                return DirectionAmounts.UNAVAILABLE;
-            }
+            String clarification = scheduleClarification(instructions, eyeContext);
+            if (clarification != null) return refuseCalculation(rx, instructions, clarification);
             if (sumTaperSegments(rx, instructions, eyeContext)) return DirectionAmounts.UNAVAILABLE;
+            if (!hasQuantityUnit(rx) && hasMultipleDosingSteps(instructions)) {
+                return refuseCalculation(rx, instructions, CLARIFY_TAPER);
+            }
         }
 
         // All values should be reset before each iteration as it is unknown if any previously entered
@@ -1375,7 +1404,7 @@ public class RxUtil {
 
         DirectionSchedule schedule = readSchedule(instructions, eyeContext);
         String route = schedule.route();
-        if (schedule.clarifyOd()) policyViolations.add(CLARIFY_OD);
+        if (schedule.clarification() != null) policyViolations.add(schedule.clarification());
         String matchedFrequencyPhrase = "";
         MatchResult matcher = schedule.frequency();
         if (matcher != null) {
@@ -1759,7 +1788,7 @@ public class RxUtil {
         if (hasQuantityUnit(rx)) {
             return false;
         }
-        String[] segments = TAPER_SEPARATOR.split(instructions);
+        String[] segments = TAPER_SEPARATOR.split(instructions, -1);
         int segmentCount = segments.length;
         // A closing "then stop" states no dose; with only one dosing segment left, the ordinary
         // parse reads the directions (and keeps a duration unit other than days).

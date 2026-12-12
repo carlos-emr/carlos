@@ -360,7 +360,8 @@ public class ManageDocument2Action extends ActionSupport {
         String sourceId = documentId;
         String requestedPatient = destination;
         String filedPatient = singleMetadataParameter("filedPatient");
-        if (filedPatient != null && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
+        if (filedPatient != null && !"0".equals(filedPatient)
+                && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
             throw new SecurityException("Invalid source chart");
         }
         return metadataTransaction(() -> {
@@ -370,7 +371,8 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
             CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
             if (filedPatient != null) {
-                String current = primary != null && primary.isDemographicDocument() ? String.valueOf(primary.getId().getModuleId()) : "";
+                String current = primary != null && primary.isDemographicDocument()
+                        ? String.valueOf(primary.getId().getModuleId()) : "0";
                 if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
                     throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
                 }

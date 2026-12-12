@@ -1213,6 +1213,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public void tmpSave(String providerNo, String demographicNo, String programId, String noteId, String note) {
+        persistDraft(providerNo, demographicNo, programId, noteId, note);
+    }
+
+    private Integer persistDraft(String providerNo, String demographicNo, String programId, String noteId, String note) {
         CaseManagementTmpSave tmp = new CaseManagementTmpSave();
         tmp.setProviderNo(providerNo);
         tmp.setDemographicNo(Integer.valueOf(demographicNo).intValue());
@@ -1224,36 +1228,39 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         tmp.setNote(note);
         tmp.setUpdateDate(new Date());
         caseManagementTmpSaveDao.persist(tmp);
+        return tmp.getId();
     }
 
     @Override
     public void replaceTmpSave(String providerNo, String demographicNo, String programId, String noteId, String note) {
+        replaceDraft(providerNo, demographicNo, programId, noteId, note);
+    }
+
+    private Integer replaceDraft(String providerNo, String demographicNo, String programId, String noteId, String note) {
         // The public manager transaction owns both operations. Calling the delete and insert
         // separately from an action committed the deletion even when the replacement failed.
         if (usesClinicDraft(programId)) {
             int patient = Integer.parseInt(demographicNo);
             int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
             CaseManagementTmpSave previous = caseManagementTmpSaveDao.findClinicDraft(providerNo, patient, null);
-            if (previous != null && (Integer.valueOf(0).equals(previous.getProgramId())
-                    || Objects.equals(previous.getNoteId(), reference))) {
+            if (previous != null && Objects.equals(previous.getNoteId(), reference)) {
                 caseManagementTmpSaveDao.removeCaptured(previous.getId());
             }
         } else {
             deleteTmpSave(providerNo, demographicNo, programId);
         }
-        tmpSave(providerNo, demographicNo, programId, noteId, note);
+        return persistDraft(providerNo, demographicNo, programId, noteId, note);
     }
 
     @Override
-    public boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
+    public Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
         String provider = observed.getProviderNo();
         Integer patient = observed.getDemographicNo();
         if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), provider, patient,
                 observed.getNoteId(), observed.getSessionId())) {
-            return false;
+            return null;
         }
-        replaceTmpSave(provider, patient.toString(), programId, noteId, note);
-        return true;
+        return replaceDraft(provider, patient.toString(), programId, noteId, note);
     }
 
     @Override
@@ -1275,13 +1282,15 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void deleteTmpSave(String providerNo, String demographicNo, String programId) {
         Integer intDemoNo = ConversionUtils.fromIntString(demographicNo);
-        if (usesClinicDraft(programId)) {
-            CaseManagementTmpSave draft = caseManagementTmpSaveDao.findClinicDraft(providerNo, intDemoNo, null);
-            if (draft != null) caseManagementTmpSaveDao.removeCaptured(draft.getId());
-            return;
-        }
+        if (usesClinicDraft(programId)) return;
         Integer intProgramId = ConversionUtils.fromIntString(programId);
         caseManagementTmpSaveDao.remove(providerNo, intDemoNo, intProgramId);
+    }
+
+    @Override
+    public void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId) {
+        caseManagementTmpSaveDao.removeOwnedDraft(draftId, providerNo, Integer.parseInt(demographicNo),
+                usesClinicDraft(programId) ? null : Integer.valueOf(programId));
     }
 
     private static boolean usesClinicDraft(String programId) {
@@ -1954,7 +1963,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
         String roleName = issue.getIssue() == null ? null : issue.getIssue().getRole();
         return !StringUtils.isBlank(roleName) && clinicIssueRoles(actor.getLoggedInProviderNo(), false)
-                .stream().anyMatch(role -> role.getName().equalsIgnoreCase(roleName));
+                .stream().anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), roleName));
     }
 
     private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
@@ -1962,10 +1971,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         List<Secrole> roles = roleManager.getRoles();
         List<Secrole> actorRoles = roles.stream()
                 .filter(role -> assignments.stream().anyMatch(assignment ->
-                        role.getName().equalsIgnoreCase(assignment.getRoleName())))
+                        assignment.getRoleName() != null
+                        && com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), assignment.getRoleName())))
                 .toList();
         return roles.stream().filter(role -> {
-            String target = role.getName().toLowerCase(java.util.Locale.ROOT) + " issues";
+            String target = com.google.common.base.Ascii.toLowerCase(role.getName()) + " issues";
             return actorRoles.contains(role) || actorRoles.stream().anyMatch(actor ->
                     roleProgramAccessDAO.hasAccess("write " + target, actor.getId())
                     || (includeRead && roleProgramAccessDAO.hasAccess("read " + target, actor.getId())));
@@ -2701,14 +2711,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // Gets some of the note data, no relationships, not the note/history..just
         // enough
         List<Map<String, Object>> notes = caseManagementNoteDAO.getUnsignedRawNoteInfoMapByDemographic(demono);
-        Map<String, Object> filteredNotes = new LinkedHashMap<String, Object>();
+        Set<String> seenRevisions = new HashSet<>();
 
         // This gets rid of old revisions (better than left join on a computed subset of
         // itself
         for (Map<String, Object> note : notes) {
-            if (filteredNotes.get(note.get("uuid")) != null)
-                continue;
-            filteredNotes.put((String) note.get("uuid"), true);
+            String uuid = (String) note.get("uuid");
+            if (StringUtils.isNotBlank(uuid) && !seenRevisions.add(uuid)) continue;
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(note.get("id"));
             e.setDate((Date) note.get("observation_date"));

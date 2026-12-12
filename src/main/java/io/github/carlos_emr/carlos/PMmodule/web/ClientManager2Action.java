@@ -116,8 +116,16 @@ public class ClientManager2Action extends ActionSupport {
         this.cdsClientFormDao = cdsClientFormDao;
     }
 
+    private static LoggedInInfo requireLogin(HttpServletRequest request) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null) {
+            throw new SecurityException("A signed-in provider is required");
+        }
+        return login;
+    }
+
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pmm_management", "w", null)) {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
@@ -225,7 +233,7 @@ public class ClientManager2Action extends ActionSupport {
         ClientReferral referral = this.getReferral();
 
         int clientId = Integer.parseInt(request.getParameter("id"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program p1 = this.getProgram();
 
@@ -279,7 +287,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     private void referToLocalAgencyProgram(HttpServletRequest request, ClientReferral referral, Program p) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program program = programManager.getProgram(p.getId());
 
@@ -316,7 +324,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String refer_select_program() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         Program p = this.getProgram();
         ClientReferral r = getReferral();
         String id = request.getParameter("id");
@@ -369,7 +377,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String service_restrict() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         ProgramClientRestriction restriction = this.getServiceRestriction();
         Integer days = this.getServiceRestrictionLength();
@@ -420,7 +428,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String restrict_select_program() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         Program p = this.getProgram();
         String id = request.getParameter("id");
@@ -439,7 +447,7 @@ public class ClientManager2Action extends ActionSupport {
     public String terminate_early() {
 
         int programClientRestrictionId = Integer.parseInt(request.getParameter("restrictionId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         clientRestrictionManager.terminateEarly(programClientRestrictionId, loggedInInfo.getLoggedInProviderNo());
 
         return edit();
@@ -447,7 +455,7 @@ public class ClientManager2Action extends ActionSupport {
 
     public String override_restriction() {
         ProgramClientRestriction restriction = this.getServiceRestriction();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
 
         ClientReferral referral = this.getReferral();
 
@@ -528,7 +536,7 @@ public class ClientManager2Action extends ActionSupport {
 
     /** As {@link #setEditAttributes(HttpServletRequest, String)}, with the client already loaded. */
     private void setEditAttributes(HttpServletRequest request, String demographicNo, Demographic client) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         Integer facilityId = loggedInInfo.getCurrentFacility().getId();
@@ -564,7 +572,7 @@ public class ClientManager2Action extends ActionSupport {
 
 
             // CDS
-            populateCdsData(request, Integer.parseInt(demographicNo), facilityId);
+            populateCdsData(request, demographicId, facilityId, providerNo);
         }
 
         /* history */
@@ -727,7 +735,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
 
-    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId) {
+    private void populateCdsData(HttpServletRequest request, Integer demographicNo, Integer facilityId, String providerNo) {
         List<Admission> admissions = admissionDao.getAdmissions(demographicNo);
         List<Program> domain = null;
 
@@ -736,7 +744,7 @@ public class ClientManager2Action extends ActionSupport {
 
         boolean restrict = "true".equals(CarlosProperties.getInstance().getProperty("caisi.cds.restrict_by_program_domain", "false"));
         if (restrict) {
-            domain = programManager.getProgramDomain(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+            domain = programManager.getProgramDomain(providerNo);
         }
 
         for (Admission admission : admissions) {

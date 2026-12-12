@@ -248,10 +248,16 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("errors.invalidDate");
         String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123");
         request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        request.setParameter("note", "Unsaved chart draft");
         request.removeParameter("date-0");
         submitAgain();
         assertThat(response.getContentAsString()).contains("errors.invalidDate");
-        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
+        String replacement = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(response.getContentAsString()).path("replacementSubmission").asText();
+        assertThat(replacement).isNotBlank().isNotEqualTo(token);
+        var previous = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
+        assertThat(previous.verdict()).isEqualTo(FormSubmissionGuard.Verdict.STALE);
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), replacement, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
         assertThat(attempt.verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
         attempt.claim().close();
         org.mockito.Mockito.verifyNoInteractions(readings);

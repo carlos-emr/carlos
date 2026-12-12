@@ -82,6 +82,8 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  */
 public class GDMLHandler implements MessageHandler {
 
+    private static final java.util.regex.Pattern DISPLAY_TIMESTAMP = java.util.regex.Pattern.compile(
+            "([0-9]{8}(?:[0-9]{2}){0,3})(?:\\.[0-9]{1,4})?(?:[+-][0-9]{4})?");
     Logger logger = MiscUtils.getLogger();
     ORU_R01 msg = null;
     ArrayList<String> headers = null;
@@ -206,15 +208,37 @@ public class GDMLHandler implements MessageHandler {
     // and observation times are independent. Repeated observations in one message all survive.
     private record ObservationKey(String placer, String filler, String panel, String collected,
                                   String identifier, String codingSystem, String subId, String observed) {
+        private static final java.util.regex.Pattern FULL_TIMESTAMP = java.util.regex.Pattern.compile(
+                "([0-9]{14})(?:\\.([0-9]{1,4}))?([+-][0-9]{4})?");
+        private static final java.time.format.DateTimeFormatter HL7_SECONDS = java.time.format.DateTimeFormatter
+                .ofPattern("uuuuMMddHHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT);
+
         static ObservationKey of(OBR order, OBX result) throws HL7Exception {
             String identifier = result.getObservationIdentifier().getIdentifier().getValue();
             if (identifier == null || identifier.isBlank()) return null;
             return new ObservationKey(order.getPlacerOrderNumber(0).encode(), order.getFillerOrderNumber().encode(),
                     order.getUniversalServiceIdentifier().getIdentifier().getValue(),
-                    order.getObservationDateTime().getTimeOfAnEvent().getValue(),
+                    canonicalTime(order.getObservationDateTime().getTimeOfAnEvent().getValue()),
                     identifier, result.getObservationIdentifier().getNameOfCodingSystem().getValue(),
                     result.getObx4_ObservationSubID().getValue(),
-                    result.getDateTimeOfTheObservation().getTimeOfAnEvent().getValue());
+                    canonicalTime(result.getDateTimeOfTheObservation().getTimeOfAnEvent().getValue()));
+        }
+
+        private static String canonicalTime(String value) {
+            if (value == null) return null;
+            var match = FULL_TIMESTAMP.matcher(value);
+            if (!match.matches()) return value;
+            try {
+                var time = java.time.LocalDateTime.parse(match.group(1), HL7_SECONDS);
+                if (match.group(2) != null) {
+                    time = time.withNano(Integer.parseInt((match.group(2) + "000000000").substring(0, 9)));
+                }
+                // A local time is kept separate from zoned times and less precise source values.
+                return match.group(3) == null ? time.toString()
+                        : time.toInstant(java.time.ZoneOffset.of(match.group(3))).toString();
+            } catch (java.time.DateTimeException malformed) {
+                return value;
+            }
         }
     }
 
@@ -239,9 +263,13 @@ public class GDMLHandler implements MessageHandler {
 
     public String getTimeStamp(int i, int j) {
         try {
-            String ret = (obrSegKeySet.get(i)).getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue();
-            if (ret == null)
+            String ret = observation(i, j).getOBX().getDateTimeOfTheObservation().getTimeOfAnEvent().getValue();
+            if (!hasIdentityValue(ret)) {
                 ret = (obrSegKeySet.get(i)).getObservationDateTime().getTimeOfAnEvent().getValue();
+            }
+            if (!hasIdentityValue(ret)) {
+                ret = (obrSegKeySet.get(i)).getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue();
+            }
             return (formatDateTime(getString(ret)));
         } catch (Exception e) {
             logger.error("Exception retrieving timestamp", e);
@@ -961,13 +989,16 @@ public class GDMLHandler implements MessageHandler {
 
     private String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        var timestamp = DISPLAY_TIMESTAMP.matcher(plain.trim());
+        if (!timestamp.matches()) return "";
+        String displayed = timestamp.group(1);
 
         String dateFormat = "yyyyMMddHHmmss";
-        dateFormat = dateFormat.substring(0, plain.length());
+        dateFormat = dateFormat.substring(0, displayed.length());
         String stringFormat = "yyyy-MM-dd HH:mm:ss";
         stringFormat = stringFormat.substring(0, stringFormat.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);
 
-        Date date = UtilDateUtilities.StringToDate(plain, dateFormat);
+        Date date = UtilDateUtilities.StringToDate(displayed, dateFormat);
         return UtilDateUtilities.DateToString(date, stringFormat);
     }
 

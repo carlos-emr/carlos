@@ -190,6 +190,12 @@ public class MrpRoutingService {
             var review = SpringUtils.getBean(LabAssignmentReviewService.class);
             var locks = SpringUtils.getBean(ProviderLabRoutingDao.class);
             boolean initialGroup = expectedRevision != null && expectedRevision.startsWith("versions-");
+            var stored = "HL7".equals(labType) ? SpringUtils
+                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(report) : null;
+            boolean dynacare = stored != null && "GDML".equals(stored.getType());
+            var filing = dynacare ? SpringUtils.getBean(LabMeasurementFilingService.class) : null;
+            var lockedDynacare = dynacare ? filing.lockDynacareMove(SpringUtils
+                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class).findLabId(report)) : null;
             // Keep the source's clinical order for filing. Always acquire report locks in numeric order.
             var versions = initialGroup || "HL7".equals(labType) ? matchingLabIds(labNo, labType) : List.of(report);
             versions.stream().sorted().forEach(locks::lockRoutingReport);
@@ -202,12 +208,19 @@ public class MrpRoutingService {
                     || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
                 throw new IllegalArgumentException("The selected patient chart is no longer available");
             }
-            saveLockedMatch(sources.stream().map(LabAssignmentReviewService.Report::number).toList(), labType,
-                    destination, actor.getLoggedInProviderNo());
-            if ("HL7".equals(labType) && versions.size() > 1 && sources.getFirst().charts().equals(List.of(destination))) {
+            var selected = sources.stream().map(LabAssignmentReviewService.Report::number).toList();
+            saveLockedMatch(selected, labType, destination, actor.getLoggedInProviderNo(), !dynacare);
+            if (dynacare) {
+                var priorPatients = new java.util.LinkedHashSet<Integer>();
+                for (var source : sources) {
+                    priorPatients.addAll(source.charts());
+                    source.readings().forEach(reading -> { if (reading.chart() != null) priorPatients.add(reading.chart()); });
+                }
+                filing.rebuildDynacareMove(lockedDynacare, report, versions, priorPatients, destination);
+            } else if ("HL7".equals(labType) && versions.size() > 1 && sources.getFirst().charts().equals(List.of(destination))) {
                 filePendingCorrectionOnSameChart(versions, labNo, destination);
             }
-            for (var source : sources) auditCorrection(source, labType, destination, actor);
+            for (var source : sources) auditCorrection(source, labType, destination, actor, dynacare);
             return null;
         });
     }
@@ -227,20 +240,22 @@ public class MrpRoutingService {
         }
     }
 
-    private static void auditCorrection(LabAssignmentReviewService.Report source, String type, int destination, LoggedInInfo actor) {
+    private static void auditCorrection(LabAssignmentReviewService.Report source, String type, int destination,
+                                        LoggedInInfo actor, boolean rebuilt) {
         String identity = type + ":" + source.number();
         for (int chart : source.charts()) {
             if (chart != destination) LogAction.addLogStrict(actor, "reassign patient", "labPatientRouting",
                     identity, Integer.toString(chart), "report moved to chart " + destination);
         }
-        for (var reading : source.readings()) {
+        if (!rebuilt) for (var reading : source.readings()) {
             if (!Integer.valueOf(destination).equals(reading.chart())) {
                 LogAction.addLogStrict(actor, "reassign patient", "measurement", Integer.toString(reading.id()),
                         Integer.toString(destination), "report " + identity + " moved from chart " + reading.chart());
             }
         }
         LogAction.addLogStrict(actor, "match patient", "labPatientRouting", identity,
-                Integer.toString(destination), "previous chart assignments " + source.charts());
+                Integer.toString(destination), "previous chart assignments " + source.charts()
+                        + (rebuilt ? "; affected chart measurements rebuilt from the current report routes" : ""));
     }
 
     private void executeMatch(String labType, TransactionCallback<Void> match) {
@@ -261,13 +276,17 @@ public class MrpRoutingService {
         List<Integer> versions = matchingLabIds(labNo, labType);
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         versions.stream().sorted().forEach(dao::lockRoutingReport);
-        saveLockedMatch(versions, labType, demographicNo, actorProviderNo);
+        saveLockedMatch(versions, labType, demographicNo, actorProviderNo, true);
         CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
                 labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
     }
 
-    private void saveLockedMatch(List<Integer> versions, String labType, Integer demographicNo, String actorProviderNo) {
-        if (!CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType)) {
+    private void saveLockedMatch(List<Integer> versions, String labType, Integer demographicNo,
+                                 String actorProviderNo, boolean reconcileMeasurements) {
+        boolean saved = reconcileMeasurements
+                ? CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType)
+                : CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType, false);
+        if (!saved) {
             throw new IllegalStateException("Patient match could not be saved");
         }
         reconcileLabVersions(versions, labType, demographicNo, actorProviderNo);

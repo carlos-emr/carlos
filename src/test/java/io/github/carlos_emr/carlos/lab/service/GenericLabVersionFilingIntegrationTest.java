@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -447,6 +448,42 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         });
         assertThat(filed()).containsExactly("145");
         assertThat(infos.findLabId(latest).getResultStatus()).isNull();
+    }
+
+    @Test
+    void shouldRebuildBothCharts_whenAFullyFiledDynacarePartMoves() {
+        secondPatient = tx.execute(status -> createPatient("Destination"));
+        int glucose = ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "12")
+                .replace("|3-8|N|", "|3-8|H|"), patient);
+        int sodium = ingestDynacare(dynacareReading("NEXT", "QASOD^Sodium", "145"), patient);
+        assertThat(filed()).containsExactly("12", "145");
+        assertThat(infos.findLabId(sodium).getResultStatus()).isEqualTo("A");
+
+        tx.executeWithoutResult(status -> {
+            var locked = filing.lockDynacareMove(infos.findLabId(sodium));
+            patients.findByLabNoAndLabTypeForUpdate(sodium, "HL7").getFirst().setDemographicNo(secondPatient);
+            filing.rebuildDynacareMove(locked, sodium, List.of(glucose, sodium), Set.of(patient), secondPatient);
+        });
+
+        assertThat(filed()).containsExactly("12");
+        assertThat(filedFor(secondPatient)).containsExactly("145");
+        assertThat(infos.findLabId(glucose).getResultStatus()).isEqualTo("A");
+        assertThat(infos.findLabId(sodium).getResultStatus()).isNull();
+    }
+
+    @Test
+    void shouldShowSeparateCollectionTimes_whenOneDynacareProjectionHasTwoReadingsOfATest() {
+        ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "5"), patient);
+        ingestDynacare(dynacareReading("NEXT", "QAGLU^Glucose", "12")
+                .replace("|||20260310080000", "|||20260311080000").replace("|3-8|N|", "|3-8|H|"), patient);
+
+        var detail = tx.execute(status -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues
+                .findValuesForTest("HL7", patient, "Glucose", "QAGLU"));
+        assertThat(detail).hasSize(2);
+        assertThat(detail.get(0)).containsEntry("result", "12").containsEntry("measurementFlag", "A")
+                .containsEntry("collDate", "2026-03-11 08:00:00");
+        assertThat(detail.get(1)).containsEntry("result", "5").containsEntry("measurementFlag", "N")
+                .containsEntry("collDate", "2026-03-10 08:00:00");
     }
 
     @Test

@@ -30,8 +30,6 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import java.io.Serializable;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 import org.apache.logging.log4j.Logger;
@@ -54,6 +52,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -471,16 +470,18 @@ public class CommonLabTestValues {
                 String lab_no = String.valueOf(lNo);
 
                 MessageHandler handler = Factory.getHandler(lab_no);
-                HashMap<String, Serializable> h = new HashMap<String, Serializable>();
+                boolean includeAll = handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
+                boolean found = false;
                 int i = 0;
-                while (i < handler.getOBRCount() && h.get("testName") == null) {
+                while (i < handler.getOBRCount() && (!found || includeAll)) {
                     for (int j = 0; j < handler.getOBXCount(i); j++) {
                         if (handler.getOBXIdentifier(i, j).equals(identCode) && MessageHandler.isCurrentMeasurement(handler, i, j)) {
 
                             String result = handler.getOBXResult(i, j);
 
                             // only add measurements with actual results
-                            if (!result.equals("")) {
+                            if (result != null && !result.isEmpty()) {
+                                Map<String, Serializable> h = new HashMap<>();
                                 h.put("testName", testName);
                                 String flag = handler.getOBXAbnormalFlag(i, j);
                                 h.put("abn", flag);
@@ -490,13 +491,14 @@ public class CommonLabTestValues {
                                 h.put("units", handler.getOBXUnits(i, j));
                                 h.put("lab_no", lab_no);
 
-                                String collDate = handler.getServiceDate();
+                                String collDate = includeAll ? handler.getTimeStamp(i, j) : handler.getServiceDate();
                                 if (collDate == null || collDate.isEmpty()) {
-                                    collDate = handler.getTimeStamp(i, j);
+                                    collDate = includeAll ? handler.getServiceDate() : handler.getTimeStamp(i, j);
                                 }
                                 h.put("collDate", collDate);
                                 labList.add(h);
-                                break;
+                                found = true;
+                                if (!includeAll) break;
                             }
 
                         }
@@ -507,23 +509,9 @@ public class CommonLabTestValues {
 
 
         }
-        // sort the lab list
-        Collections.sort(labList, new Comparator<Map<String, Serializable>>() {
-            @Override
-            public int compare(Map o1, Map o2) {
-                SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm");
-                Date dateOne = new Date();
-                Date dateTwo = new Date();
-                try {
-                    dateOne = simpleDateFormat.parse((String) o1.get("collDate"));
-                    dateTwo = simpleDateFormat.parse((String) o2.get("collDate"));
-                } catch (ParseException e) {
-                    logger.error("Issue while parsing date for commons test values. Using current date.");
-                } finally {
-                    return dateOne.before(dateTwo) ? 1 : dateOne.equals(dateTwo) ? 0 : -1;
-                }
-            }
-        });
+        labList.sort(Comparator.comparing(
+                row -> ObservationTime.parse((String) row.get("collDate")),
+                Comparator.nullsLast(Comparator.reverseOrder())));
 
         return labList;
     }

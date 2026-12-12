@@ -756,6 +756,12 @@ public class CommonLabResultData {
      * @return false on failure; the caller must roll back its surrounding transaction
      */
     public static boolean updatePatientLabRouting(List<Integer> versions, String demographicNo, String labType) {
+        return updatePatientLabRouting(versions, demographicNo, labType, true);
+    }
+
+    /** Dynacare chart moves rebuild both charts after updating the selected report routes. */
+    public static boolean updatePatientLabRouting(List<Integer> versions, String demographicNo, String labType,
+                                                  boolean reconcileMeasurements) {
         try {
             if (versions == null || versions.isEmpty() || versions.stream().anyMatch(id -> id == null || id <= 0)) {
                 return false;
@@ -818,7 +824,7 @@ public class CommonLabResultData {
 
             }
 
-            reconcileMatchedLabMeasurements(labArray, demographicNo, labType);
+            if (reconcileMeasurements) reconcileMatchedLabMeasurements(labArray, demographicNo, labType);
 
             // Every version is now routed to the patient; callers act on the match only on true.
             return true;

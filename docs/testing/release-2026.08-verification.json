@@ -3490,6 +3490,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldAllowANewProviderToReadAnUnscopedNoteDespiteARetainedAdmission",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldMatchTheActiveReadersRoleName_preservingSpacesAndIgnoringAccessType",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -3744,6 +3749,11 @@
         "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicArchiveMariaDbIntegrationTest": {
           "check": "java-cds-transfer-export",
           "cases": [
+            {
+              "name": "shouldKeepTheExportReceiptCompatible_whenPatientHasLocalProgramIndex",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
             {
               "name": "shouldVerifyRawChunkReadsPreserveUtf8BoundariesAndRejectForeignPatientRowsOrUndeclaredColumns_forDemographicArchiveContract",
               "container": "",
@@ -8615,7 +8625,7 @@
         "CdsExportDemographicAddressReconcilerUnitTest": 14,
         "CdsExportDemographicAdjunctAssemblyUnitTest": 5,
         "CdsExportDemographicAncillaryReconcilerUnitTest": 14,
-        "CdsExportDemographicArchiveMariaDbIntegrationTest": 8,
+        "CdsExportDemographicArchiveMariaDbIntegrationTest": 9,
         "CdsExportDemographicAssemblerUnitTest": 12,
         "CdsExportDemographicAssociationEvidenceUnitTest": 20,
         "CdsExportDemographicBirthDateReconcilerUnitTest": 12,
@@ -8688,7 +8698,7 @@
         "CdsExportNativeFieldAssessmentValidatorUnitTest": 12,
         "CdsExportNativePreventionDateMapperUnitTest": 6,
         "CdsExportNewCategoryOccurrenceServiceUnitTest": 13,
-        "CdsExportNoteAccessDaoMariaDbIntegrationTest": 15,
+        "CdsExportNoteAccessDaoMariaDbIntegrationTest": 16,
         "CdsExportNoteIssueLinkReceiptUnitTest": 8,
         "CdsExportNoteRevisionInventoryServiceUnitTest": 6,
         "CdsExportNoteRevisionPlannerUnitTest": 10,

@@ -102,12 +102,22 @@ class ClientManager2ActionDateHistoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnGoneWithoutLoadingAnAdmissionWhenAnOldUrlIsRequested() {
-        when(securityInfoManager.hasPrivilege(null, "_pmm_management", "w", (String) null)).thenReturn(true);
+        var login = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        when(securityInfoManager.hasPrivilege(login, "_pmm_management", "w", (String) null)).thenReturn(true);
         request.setParameter("method", "view_admission");
         request.setParameter("admissionId", "43");
 
         assertThat(new ClientManager2Action().execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(410);
+        verifyNoInteractions(admissionManager, oscarLogDao);
+    }
+
+    @Test
+    void shouldRequireASessionBeforeHandlingARetiredAdmissionRoute() {
+        request.setParameter("method", "view_admission");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ClientManager2Action().execute())
+                .isInstanceOf(SecurityException.class);
         verifyNoInteractions(admissionManager, oscarLogDao);
     }
 }

@@ -131,6 +131,17 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
                             assertThat(client.getFirstName()).isEqualTo("Anonymous");assertThat(client.getYearOfBirth()).isEqualTo("1800");
                             assertThat(entityManager.createQuery("from Admission where clientId=:patient", Admission.class).setParameter("patient", id).getResultList()).isEmpty();
                         }
+                        when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(created);
+                        request.setMethod("GET");
+                        assertThat(new GroupNoteSelect2Action().execute()).isEqualTo("success");
+                        assertThat((List<?>) request.getAttribute("groupNoteMembers")).isEmpty();
+                        assertThat((List<?>) request.getAttribute("groupNoteCurrentMembers")).hasSize(2);
+                        request.setMethod("POST");
+                        request.setParameter("group_client_id", created.getFirst().toString());
+                        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+                        assertThat(response.getStatus()).isEqualTo(403);
+                        assertThat(groups.findLinksByNoteId(source.getId().intValue())).allMatch(GroupNoteLink::isAnonymous);
+                        request.removeParameter("group_client_id");
                         request.setParameter("num_anonymous","0");assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");
                         assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
                         for(int id:created) {assertThat(entityManager.find(Demographic.class,id).getPatientStatus()).isEqualTo("DL");

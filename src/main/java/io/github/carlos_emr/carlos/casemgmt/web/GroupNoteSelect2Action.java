@@ -160,7 +160,8 @@ public class GroupNoteSelect2Action extends ActionSupport {
                     }
                     if (form.getGroupNoteClientIds() != null) for (String patient : form.getGroupNoteClientIds()) {
                         int target = Integer.parseInt(patient);
-                        if (!eligible.contains(target) || !canRead(login, target) || !canWriteRecipient(login, target)) {
+                        if (!eligible.contains(target) || !canRead(login, target) || !canWriteRecipient(login, target)
+                                || !isNamedRecipient(demographics.getDemographic(patient))) {
                             throw new SecurityException("Group recipient is not writable");
                         }
                     }
@@ -226,9 +227,13 @@ public class GroupNoteSelect2Action extends ActionSupport {
             if (patient == null || demographicNo.equals(patient.toString())
                     || !canRead(selection.login(), patient) || !canWriteRecipient(selection.login(), patient)) continue;
             Demographic client = demographics.getDemographic(patient.toString());
-            if (client != null) result.add(new Member(patient.toString(), client.getFormattedName(), false));
+            if (isNamedRecipient(client)) result.add(new Member(patient.toString(), client.getFormattedName(), false));
         }
         return result;
+    }
+
+    private static boolean isNamedRecipient(Demographic client) {
+        return client != null && !"one-time-anonymous".equals(client.getAnonymous());
     }
 
     private Set<Integer> roster(LoggedInInfo login, List<GroupNoteLink> existing) {

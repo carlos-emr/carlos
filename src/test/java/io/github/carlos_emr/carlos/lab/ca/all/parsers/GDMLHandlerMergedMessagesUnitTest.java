@@ -162,7 +162,8 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(abnormal)));
         handler.init(abnormal);
         assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
-        handler.init(FIRST.replace("|N|||F", "|N|||C"));
+        handler.init(FIRST.replace("|N|||F", "|N|||C")
+                .replace("|||20261001100000\r", "|||20261001100000.000\r"));
         assertThat(handler.isOBXAbnormal(0, 0)).isTrue(); // Original still appears in report history.
         assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isFalse();
     }

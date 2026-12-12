@@ -150,16 +150,16 @@ class CaseManagementTmpSaveTransactionIntegrationTest {
             em.persist(lock);
             return lock;
         });
-        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Original editor draft")).isTrue();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Original editor draft")).isPositive();
         var takeover = write(em -> {
             var lock = em.find(CasemgmtNoteLock.class, observed.getId());
             lock.setSessionId(takeoverSession);
             return lock;
         });
-        assertThat(manager.replaceTmpSaveWithOwnedLock(takeover, "11", "501", "Newer editor draft")).isTrue();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(takeover, "11", "501", "Newer editor draft")).isPositive();
         var committed = rows();
 
-        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Stale editor draft")).isFalse();
+        assertThat(manager.replaceTmpSaveWithOwnedLock(observed, "11", "501", "Stale editor draft")).isNull();
         assertThat(rows()).containsExactlyElementsOf(committed);
         assertThat(committed).filteredOn(row -> row.provider().equals("999998")
                 && row.patient() == 101 && row.program() == 11).singleElement()

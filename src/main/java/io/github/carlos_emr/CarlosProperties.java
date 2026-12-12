@@ -498,7 +498,7 @@ public class CarlosProperties extends Properties {
     }
 
     public static boolean clinicalSwitch(String key, String value) {
-        return switch (value.strip().toLowerCase(java.util.Locale.ROOT)) {
+        return switch (com.google.common.base.Ascii.toLowerCase(value.strip())) {
             case "on", "true", "yes" -> true;
             case "off", "false", "no" -> false;
             default -> throw new IllegalStateException("Invalid setting: " + key);

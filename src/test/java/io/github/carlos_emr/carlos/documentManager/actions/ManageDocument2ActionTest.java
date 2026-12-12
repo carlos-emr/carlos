@@ -327,14 +327,23 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(metadataTransactions.commits).isEqualTo(2);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
-    void staleFiledPatientDoesNotMoveTheDocumentAgain(String entry) {
+    @ParameterizedTest @CsvSource({"ajax,30", "legacy,30", "ajax,0", "legacy,0"})
+    void staleFiledPatientDoesNotMoveTheDocumentAgain(String entry, String originalPatient) {
         prepareMetadata();
-        request.setParameter("filedPatient", "30");
+        request.setParameter("filedPatient", originalPatient);
         request.setParameter("demog", "20");
         metadata(entry);
         assertThat(response.getStatus()).isEqualTo(409);
         assertNoMetadataWrites();
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void originalUnassignedViewerCanRetryTheSameDestination(String entry) {
+        prepareMetadata();
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "10");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})

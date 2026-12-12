@@ -17,23 +17,8 @@ async function workflow(s) {
   const destinationFixture = createRecoverablePatientFixture({sql, marker: destinationMarker, provider});
   s.cleanup(() => destinationFixture.cleanup({browserClosed: true}));
   const destination = destinationFixture.create();
-  const program = sql.value(`SELECT pp.program_id FROM program_provider pp JOIN program p ON p.id=pp.program_id
-    WHERE pp.provider_no=? ORDER BY (p.name='OSCAR') DESC,pp.program_id LIMIT 1`, [provider]);
-  h.assert(/^[1-9]\d*$/.test(program), 'The viewer provider needs a program for the in-domain patient search');
-  function admitForSearch(owner, surname) {
-    const identity = [owner, program, provider, surname];
-    const owned = 'client_id=? AND program_id=? AND provider_no=? AND admission_notes=?';
-    const remove = () => {
-      sql.execute('DELETE FROM admission WHERE ' + owned, identity);
-      h.assert(sql.value('SELECT COUNT(*) FROM admission WHERE ' + owned, identity) === '0', 'The test admission survived cleanup');
-    };
-    s.cleanup(remove);
-    sql.execute(`INSERT INTO admission(client_id,program_id,provider_no,admission_notes,admission_date,
-      admission_from_transfer,discharge_from_transfer,admission_status,lastUpdateDate)
-      VALUES (?,?,?,?,NOW(),0,0,'current',NOW())`, identity);
-    return remove;
-  }
-  admitForSearch(destination, destinationMarker);
+  h.assert(sql.value('SELECT COUNT(*) FROM admission WHERE client_id=?', [destination]) === '0',
+    'The destination must be selectable without a legacy admission');
   const {docs, openViewer} = viewerDocuments(s, ['move', 'control']);
   const doc = docs.move;
   s.cleanup(() => {
@@ -77,7 +62,7 @@ async function workflow(s) {
     ]);
     const suggestions = await response.json();
     h.assert(response.ok() && Array.isArray(suggestions) && suggestions.some(item => String(item.value) === id),
-      'The patient search did not offer the owned in-domain chart');
+      'The patient search did not offer the owned chart');
     await viewer.locator(`#autocomplete_choices${doc.id} .ac-item`).filter({hasText: surname}).click();
     h.assert(await viewer.locator(`#forms_${doc.id} input[name="demog"]`).inputValue() === id, 'The selected chart differs from the destination');
     h.assert(await viewer.locator(`#save${doc.id}`).isEnabled(), 'Selecting the destination did not enable the document save');
@@ -99,10 +84,8 @@ async function workflow(s) {
     let removed = false;
     s.cleanup(() => { if (!removed) withdrawnFixture.cleanup({browserClosed: true}); });
     const withdrawn = withdrawnFixture.create();
-    const endAdmission = admitForSearch(withdrawn, withdrawnMarker);
     const viewer = await openViewer(doc);
     await selectPatient(viewer, withdrawnMarker, withdrawn);
-    endAdmission();
     removeOwnedPatient(sql, withdrawn, withdrawnMarker);
     removed = true;
     const state = () => JSON.stringify([

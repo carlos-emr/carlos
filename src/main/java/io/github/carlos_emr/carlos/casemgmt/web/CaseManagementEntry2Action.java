@@ -724,6 +724,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             if (original != null && !authorizeEditorNoteReference(loggedInInfo, demono, programIdString, original)) return NONE;
             note = restoreDraftNote(original, tmpsavenote.getNote(), providerNo, demono);
             restoredDraft = note.getNote();
+            if (tmpsavenote.getId() != null) {
+                request.setAttribute("encounterDraftId", tmpsavenote.getId());
+                response.setHeader("X-Carlos-Encounter-Draft-Id", tmpsavenote.getId().toString());
+            }
             if (original == null) {
                 // Keep the draft text even if its original note no longer exists. Render it
                 // as a new note so the save and lock paths do not reuse the orphaned ID.
@@ -2940,10 +2944,22 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String programNo = ChartProgramContext.resolve(request);
 
         String demo = this.getDemographicNo();
+        String draftId = request.getParameter("encounterDraftId");
 
         try {
             logger.debug("CANCEL P:" + providerNo + " D:" + demo + " PROG:" + programNo);
-            this.caseManagementMgr.deleteTmpSave(providerNo, demo, programNo);
+            if (StringUtils.isNotBlank(draftId)) {
+                if (!requireNoteWriteAccess()) return NONE;
+                int requestedDraft = Integer.parseInt(draftId);
+                if (requestedDraft <= 0) throw new NumberFormatException("Invalid draft identifier");
+                this.caseManagementMgr.discardTmpSave(providerNo, (String) request.getAttribute("casemgmt_DemoNo"),
+                        (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM), requestedDraft);
+            } else {
+                this.caseManagementMgr.deleteTmpSave(providerNo, demo, programNo);
+            }
+        } catch (NumberFormatException invalidDraft) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         } catch (Exception e) {
             logger.warn("Warning ({})", e.getClass().getSimpleName());
         }
@@ -3840,7 +3856,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (lock == null) return null;
 
         return text -> {
-            if (caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)) return true;
+            Integer savedDraft = caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text);
+            if (savedDraft != null) {
+                response.setHeader("X-Carlos-Encounter-Draft-Id", savedDraft.toString());
+                return true;
+            }
             if (matchesAutosaveSelection(demographicNo, reference, null)) {
                 response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             }

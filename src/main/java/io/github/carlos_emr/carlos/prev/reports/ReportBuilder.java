@@ -93,9 +93,9 @@ public class ReportBuilder {
         List<ReportItem> items = new ArrayList<ReportItem>();
         //Circle through the denominator to see if they match the criteria
         for (Integer demographicNo : demographicList) {
-            ReportItem item = processForNumerator(loggedInInfo, searchConfig, providerNo, demographicNo, report);
-
-            populateDemographicInfo(loggedInInfo, item, searchConfig.getAgeAsOf());
+            Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
+            ReportItem item = processForNumerator(loggedInInfo, searchConfig, demographicNo, demographic, report);
+            populateDemographicInfo(loggedInInfo, item, demographic, searchConfig.getAgeAsOf());
             items.add(item);
         }
 
@@ -104,8 +104,7 @@ public class ReportBuilder {
         return report;
     }
 
-    private void populateDemographicInfo(LoggedInInfo loggedInInfo, ReportItem item, Date asofDate) {
-        Demographic demographic = demographicManager.getDemographic(loggedInInfo, item.getDemographicNo());
+    private void populateDemographicInfo(LoggedInInfo loggedInInfo, ReportItem item, Demographic demographic, Date asofDate) {
         item.setDob(demographic.getBirthDay().getTime());
         item.setSex(demographic.getSex());
         item.setLastname(demographic.getLastName());
@@ -158,6 +157,21 @@ public class ReportBuilder {
                 && event.getPreventionDate().before(nextDay)).toList();
     }
 
+    private static Date ageDeadline(Demographic demographic, PreventionSearchConfigTo1 rule) {
+        Calendar deadline = demographic.getBirthDay();
+        if (deadline == null || rule.getByAge() < 0) return null;
+        int unit = switch (java.util.Objects.toString(rule.getByAgeTimeType(), "")) {
+            case "D" -> Calendar.DAY_OF_MONTH;
+            case "W" -> Calendar.WEEK_OF_YEAR;
+            case "M" -> Calendar.MONTH;
+            case "Y" -> Calendar.YEAR;
+            default -> -1;
+        };
+        if (unit < 0) return null;
+        deadline.add(unit, rule.getByAge());
+        return deadline.getTime();
+    }
+
 
     private void setNoInfo(ReportItem item) {
         item.setRank(1);
@@ -191,7 +205,8 @@ public class ReportBuilder {
     }
 
 
-    private ReportItem processForNumerator(LoggedInInfo loggedInInfo, PreventionSearchTo1 searchConfig, String providerNo, Integer demographicNo, Report report) {
+    private ReportItem processForNumerator(LoggedInInfo loggedInInfo, PreventionSearchTo1 searchConfig,
+                                          Integer demographicNo, Demographic demographic, Report report) {
         ReportItem item = new ReportItem();
         item.setDemographicNo(demographicNo);
         report.incrementTotalPatients();
@@ -242,7 +257,10 @@ public class ReportBuilder {
                         lastPreventionDate = event.getPreventionDate();
                     }
                 }
-                if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {
+            }
+            if (preventionSearchConfig.getHowManyPreventions() > 0) {
+                int dateCalc = preventionSearchConfig.getDateCalcType();
+                if (dateCalc == PreventionSearchConfigTo1.ASOFDATE) {
                     //PAP prevention within 42 Months prior to March 31st
                     //name: PAP  asOfDate:Mar 31st cutoffTimefromAsOfDate: 42
                     int requirementMet = 0;
@@ -259,8 +277,17 @@ public class ReportBuilder {
                     if (requirementMet < preventionSearchConfig.getHowManyPreventions()) {
                         requirementsMet = false;
                     }
-                } else if (noFutureItem.stream().noneMatch(Prevention::isComplete)) {
-                    requirementsMet = false;
+                } else if (dateCalc == PreventionSearchConfigTo1.BYAGE) {
+                    Date deadline = ageDeadline(demographic, preventionSearchConfig);
+                    if (deadline == null) {
+                        eligibilityReview = true;
+                    } else {
+                        long doses = removeFutureItems(noFutureItem, deadline).stream().filter(Prevention::isComplete).count();
+                        requirementsMet &= doses >= preventionSearchConfig.getHowManyPreventions();
+                    }
+                } else {
+                    requirementsMet &= noFutureItem.stream().filter(Prevention::isComplete).count()
+                            >= preventionSearchConfig.getHowManyPreventions();
                 }
             }
         }
