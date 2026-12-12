@@ -102,6 +102,17 @@ class NumericLinkNumberJspRegressionTest {
                 .contains("<% if (officeNoLinked) { %></a><% } %>");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"billing/CA/BC/genTAS00.jsp", "billing/CA/BC/genTAS01.jsp"})
+    @DisplayName("should keep a moved payee's numeric folio out of local claim links")
+    void shouldLeaveTransferredFolioUnlinked_whenListingRemittanceDetails(String page) throws IOException {
+        String jsp = read(page);
+        int start = jsp.indexOf("boolean officeNoLinked = ");
+        assertThat(start).isNotNegative();
+        String condition = jsp.substring(start, jsp.indexOf(';', start));
+        assertThat(condition).contains("&& !\"S00\".equals(result.getS00Type())");
+    }
+
     private static void assertNumbersOnly(Pattern numbers) {
         assertThat("123").matches(numbers);
         assertThat("0042").matches(numbers);

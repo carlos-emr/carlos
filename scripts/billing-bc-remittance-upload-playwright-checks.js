@@ -11,13 +11,14 @@
  * (ViewGenTAS00) and Summary (ViewGenTAS22). Then Administration ▸ Billing ▸ MSP Reconciliation
  * Reports (ProcessRemittance), which every BC install offers.
  * The FAKE remittance: an S21 header for the owned physician's payee number, an S01 paid line for the
- * first owned claim, an S03 refusal (explanation AA) for the second, and an S22 practitioner summary,
+ * first owned claim, an S03 refusal (explanation AA) for the second, a transferred S00 with
+ * the same folio as the refusal and an S22 practitioner summary,
  * each fixed width as ProcessRemittance reads it; the file name carries the run marker.
  * Asserted: Submit opens the reconciliation list, which lists the remittance; the list shows its payee and its
- * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, both claim
+ * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, all three detail
  * lines and the summary are stored once, even after a duplicate and a renamed retry. The paid claim
- * is settled (S). Detail lists the refused claim's
- * line with its explanation and nothing paid; Summary lists the practitioner's billed and paid totals;
+ * is settled (S). Both reports link only the local refusal and show the transferred folio as text.
+ * Detail shows the explanation and nothing paid. Summary lists the practitioner's billed and paid totals.
  * the refused claim is marked refused (F); MSP Reconciliation Reports opens from the menu; LAST, that list's
  * Billed PDF names the owned claims (patient number and both fee codes) and its Summary PDF the payee and
  * practitioner numbers; both CSV links download flat tables containing the same identifiers.
@@ -67,8 +68,7 @@ const digits = (value, width) => String(value).padStart(width, '0').slice(-width
 const cents = (amount, width) => digits(amount.replace('.', ''), width);
 
 /**
- * The FAKE remittance's four records, fixed width as ProcessRemittance reads them (S21, S01 and S22 are
- * 165 characters, S03 267).
+ * Use both accepted lengths. The S00 includes all 268 characters. The other records omit one filler space.
  */
 function remittanceLines({ marker, payee, practitioner, phn, paid, refused, today }) {
   const head = (type, seq) => type + text('T9999', 5) + digits(seq, 7) + today + '1' + text(payee, 5) + digits(999999, 6);
@@ -81,12 +81,19 @@ function remittanceLines({ marker, payee, practitioner, phn, paid, refused, toda
     + '001' + '00' + text(refused.code, 5) + cents(refused.amount, 7) + '000' + '00' + text(refused.code, 5) + digits(0, 7)
     + digits(refused.master, 7) + 'AA' + '  '.repeat(6) + '  0000000'.repeat(7) + digits(0, 10) + ' ' + digits(0, 8) + '  '
     + digits(0, 8) + text('', 30);
-  const s22 = head('S22', 4) + text(practitioner, 5) + text(marker, 25) + cents(billed.toFixed(2), 9) + cents(paid.amount, 9)
+  // The prior centre's zero-dollar refusal shares the local folio. It must stay visible
+  // without pointing to the local correction form. Neither summary total changes.
+  const moved = 'S00A1234' + digits(4, 7) + today + 'R' + text(payee, 5) + digits(999998, 6)
+    + text(practitioner, 5) + today + 'A ' + text('TRANSFERRED', 18) + '901237217300' + today + '00'
+    + '001' + '00' + text(refused.code, 5) + digits(0, 7) + '000' + '00' + text(refused.code, 5) + digits(0, 7)
+    + digits(refused.master, 7) + 'HS' + '  '.repeat(6)
+    + '  0000000'.repeat(7) + digits(0, 10) + 'O' + digits(0, 8) + '  ' + digits(0, 8) + text('', 31);
+  const s22 = head('S22', 5) + text(practitioner, 5) + text(marker, 25) + cents(billed.toFixed(2), 9) + cents(paid.amount, 9)
     + text('', 82);
-  for (const [name, line, width] of [['S21', s21, 165], ['S01', s01, 165], ['S03', s03, 267], ['S22', s22, 165]]) {
+  for (const [name, line, width] of [['S21', s21, 165], ['S01', s01, 165], ['S03', s03, 267], ['S00', moved, 268], ['S22', s22, 165]]) {
     h.assert(line.length === width, `The FAKE ${name} record is ${line.length} characters, not ${width}`);
   }
-  return [s21, s01, s03, s22];
+  return [s21, s01, s03, moved, s22];
 }
 
 function documentDir() {
@@ -237,22 +244,31 @@ async function workflow(s) {
         (SELECT COUNT(*) FROM teleplanS21 WHERE filename LIKE ${like}),
         (SELECT GROUP_CONCAT(t_s00type ORDER BY t_s00type) FROM teleplanS00 WHERE filename LIKE ${like} AND s21_id=${raNo}),
         (SELECT COUNT(*) FROM teleplanS22 WHERE filename LIKE ${like} AND s21_id=${raNo}))`);
-    h.assert(stored === '1|S01,S03|1', `The stored remittance is ${stored}, not 1|S01,S03|1`);
+    h.assert(stored === '1|S00,S01,S03|1', `The stored remittance is ${stored}, not 1|S00,S01,S03|1`);
     h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${paid.master}`) === 'S',
       `After the upload the paid claim is ${statuses()}, not settled (S)`);
   });
 
   await s.step(STEP.detail, async () => {
     const detail = await s.context.newPage();
-    await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/ViewGenTAS00?rano=${raNo}&proNo=`);
-    await h.assertNotErrorPage(detail, 'the remittance Detail');
-    // Detail lists a remittance's lines other than the S01 paid ones (TeleplanS00Dao.search_taS00), so the
-    // refusal. The report sits in layout tables, so the line's row is its link's nearest row.
-    const link = detail.locator(`a[href*="billingmaster_no=${refused.master.padStart(7, '0')}"]`);
-    h.assert(await link.count() === 1, `Detail lists the refused claim ${refused.master} ${await link.count()} times, not once`);
-    const rowText = await link.locator('xpath=ancestor::tr[1]').innerText();
-    h.assert(rowText.includes('0.00') && rowText.includes('AA') && rowText.includes('S03'),
-      `Detail's line for the refused claim does not show S03, nothing paid and explanation AA: ${JSON.stringify(rowText)}`);
+    const folio = refused.master.padStart(7, '0');
+    for (const report of ['ViewGenTAS00', 'ViewGenTAS01']) {
+      await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/${report}?rano=${raNo}&proNo=`);
+      await h.assertNotErrorPage(detail, report);
+      const row = type => detail.locator(`xpath=//tr[not(.//tr)][contains(., "${type}")][contains(., "${folio}")]`);
+      const moved = row('S00');
+      h.assert(await moved.count() === 1, `${report} must retain the transferred folio for review`);
+      h.assert(await moved.locator('a[href*="reprocessBill"]').count() === 0,
+        `${report} links a transferred folio to the local bill`);
+      const local = row('S03');
+      h.assert(await local.count() === 1 && await local.locator(`a[href*="billingmaster_no=${folio}"]`).count() === 1,
+        `${report} must link the local refusal to its bill once`);
+      if (report === 'ViewGenTAS00') {
+        const rowText = await local.innerText();
+        h.assert(rowText.includes('0.00') && rowText.includes('AA'),
+          `Detail must show nothing paid and explanation AA for the refusal: ${JSON.stringify(rowText)}`);
+      }
+    }
     await detail.close();
   });
 
@@ -328,6 +344,10 @@ async function workflow(s) {
       const grid = parseCsv(csv);
       h.assert(grid.length > 1 && grid.every(row => row.length === grid[0].length), `${type} CSV has inconsistent rows`);
       h.assert(wanted.every(value => csv.includes(value)), `${type} CSV lost claim/payee/practitioner fields`);
+      if (type === 'REP_MSPREM') {
+        const types = grid.slice(1).map(row => row[1]).sort().join(',');
+        h.assert(types === 'S01,S03', `Billed CSV must contain only the two local claims, got ${types}`);
+      }
       if (type === 'REP_MSPREMSUM') h.assert(grid[0][0] === 'Record Type', 'Summary CSV is missing its flat record-type column');
     }
   });

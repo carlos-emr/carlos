@@ -11184,6 +11184,36 @@
         "T16"
       ]
     },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00.jsp": {
+      "reason": "Keep transferred S00 folios visible without opening an unrelated local bill. Verify the local refusal with the same number still links to the correction form.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/web/NumericLinkNumberJspRegressionTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS01.jsp": {
+      "reason": "Keep transferred S00 folios visible without opening an unrelated local bill. Verify the local refusal with the same number still links to the correction form.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/web/NumericLinkNumberJspRegressionTest.java",
+        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportService.java": {
       "reason": "Physical MariaDB covers complete files/logs/status commit, prior-year claim/report collisions and capacity exhaustion, the real WCB form save and claim-side link used by both exporters, additional WCB fees, simulation diagnostics, rollback, retry idempotence and the shared generation lock.",
       "tests": [

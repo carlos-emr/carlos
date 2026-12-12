@@ -92,6 +92,15 @@ for correction. The file carries its own sequence in P04.
 
 ![BC Teleplan simulation with two fictional claims totalling $54.50](../images/issue-6937/bc-teleplan-preview.png)
 
+## Checking a transferred payee
+
+Run `node scripts/billing-bc-remittance-upload-playwright-checks.js` with
+the legacy Teleplan profile. The S00 from the previous data centre shares
+a numeric office folio with a local S03 refusal. Both remittance pages
+must display the transferred folio as plain text. Only the local refusal
+should link to the bill correction form. The local claim keeps its refusal
+status and the billed export excludes the transferred detail.
+
 ## Checking returned refusals
 
 The BC Flyway tests also import synthetic C12 replies. A refusal belongs to a
