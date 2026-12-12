@@ -348,6 +348,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+            "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days",
+            "Instill 2 drops left eye and 1 drop right eye BID x 7 days",
+            "1 drop OS and 1 drop OD x 7 days",
             "Instill 3 drops in total (1 in each eye) BID x 7 days",
             "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
             "Instill 3 drops: 1 in each eye BID x 7 days",
@@ -367,6 +370,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"Take 1 tablet PO OD once daily x 7 days | 7",
+            "Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days | 28",
             "Instill 2 drops (1 drop into each eye) BID x 7 days | 28",
             "Instill 1 drop OD twice weekly x 4 weeks | 8",
             "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | 8",

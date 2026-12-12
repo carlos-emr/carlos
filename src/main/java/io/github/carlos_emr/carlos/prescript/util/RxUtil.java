@@ -219,6 +219,13 @@ public class RxUtil {
             "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
             + "(?:each|per)\\s++eye[\\s,(:;–—-]*+(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
             + "|(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:in\\s++)?total\\b)");
+    private static final Pattern NAMED_EYE_DOSE = Pattern.compile(
+            "(?i)(?:instill\\s++)?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:(?:in|into|to)\\s++)?"
+            + "(?:the\\s++)?(right|left)\\s++eye\\b");
+    private static final Pattern EYE_DOSE_JOIN = Pattern.compile("(?i)\\s*+(?:and\\b|,|&)\\s*+");
+    private static final Pattern DROP_UNIT = Pattern.compile("(?i)(?<![a-z])(?:drops?|gtts?)\\b");
+    private static final String CLARIFY_SEPARATE_EYES =
+            "Write an equal dose as drops per eye, or enter separate directions for different right and left eye doses.";
     private static final String CLARIFY_ALLOCATION = "Check that the total drop count equals the sum of the doses for both eyes.";
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
     private static final String CLARIFY_TAPER = "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
@@ -1168,7 +1175,12 @@ public class RxUtil {
         // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
         String route = readRoute(routeText);
-        if (eyeContext && dispensingSites(instructions) == 0) return new DirectionSchedule(route, null, CLARIFY_ALLOCATION);
+        if (eyeContext) {
+            EyePair pair = separateEyeDoses(dosingClause(instructions));
+            if (pair == EyePair.UNSUPPORTED) return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
+            if (pair == EyePair.EQUAL) route = "OU";
+            else if (dispensingSites(instructions) == 0) return new DirectionSchedule(route, null, CLARIFY_ALLOCATION);
+        }
         if (FREQUENCY_RANGE.matcher(dosing).find()) return new DirectionSchedule(route, null, CLARIFY_FREQUENCY);
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
@@ -1211,6 +1223,35 @@ public class RxUtil {
         return otherInstruction.find(start) ? instructions.substring(0, otherInstruction.start()) : instructions;
     }
 
+    private enum EyePair { NONE, EQUAL, UNSUPPORTED }
+
+    /** The card has one dose and one schedule. Only combine two named sites when both can share them. */
+    private static EyePair separateEyeDoses(String dosing) {
+        Matcher sites = WRITTEN_EYE.matcher(dosing);
+        boolean named = sites.find();
+        if (!named || !sites.find()) {
+            // "1 drop OS OD" has one dose and one frequency. Don't infer two sites from that alone.
+            boolean od = OD_ABBREVIATION.matcher(dosing).find();
+            boolean other = OTHER_EYE_ABBREVIATION.matcher(dosing).find();
+            boolean twoSites = named ? od || other : od && other;
+            Matcher drops = DROP_UNIT.matcher(dosing);
+            return twoSites && drops.find() && drops.find() ? EyePair.UNSUPPORTED : EyePair.NONE;
+        }
+        String direction = dosing.stripLeading();
+        Matcher dose = NAMED_EYE_DOSE.matcher(direction);
+        if (!dose.lookingAt()) return EyePair.UNSUPPORTED;
+        String first = dose.group(1);
+        String side = dose.group(2);
+        Matcher join = EYE_DOSE_JOIN.matcher(direction).region(dose.end(), direction.length());
+        if (!join.lookingAt() || !dose.region(join.end(), direction.length()).lookingAt()) return EyePair.UNSUPPORTED;
+        if (side.equalsIgnoreCase(dose.group(2)) || sites.find() || DROP_UNIT.matcher(direction).find(dose.end())) {
+            return EyePair.UNSUPPORTED;
+        }
+        ExactAmount firstDose = ExactAmount.parse(convertWordToNumerical(first));
+        ExactAmount other = ExactAmount.parse(convertWordToNumerical(dose.group(1)));
+        return firstDose.compareValueTo(other) == 0 ? EyePair.EQUAL : EyePair.UNSUPPORTED;
+    }
+
     /**
      * Use a per-eye dose twice and an allocated total once. Zero flags contradictory amounts
      * so neither a quantity nor a duration can be inferred.
@@ -1220,6 +1261,9 @@ public class RxUtil {
         if (directions == null) return 1;
         Matcher nextStep = TAPER_SEPARATOR.matcher(directions);
         String dosing = dosingClause(nextStep.find() ? directions.substring(0, nextStep.start()) : directions);
+        EyePair pair = separateEyeDoses(dosing);
+        if (pair == EyePair.EQUAL) return 2;
+        if (pair == EyePair.UNSUPPORTED) return 0;
         Matcher perEye = PER_EYE.matcher(dosing);
         if (!perEye.find()) return 1;
         Matcher allocation = ALLOCATED_DROPS.matcher(dosing).region(0, perEye.end());

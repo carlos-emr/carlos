@@ -226,6 +226,18 @@ async function workflow(s) {
     h.assert(await rx.locator(`#instructions_${card}`).inputValue() === conflict, 'The disputed allocation changed');
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'The disputed allocation retained a quantity');
 
+    const paired = 'Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days';
+    await enterInstructions(rx, card, paired);
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'Two equal named doses lost the bilateral site');
+    const split = paired.replace('1 drop in the left', '2 drops in the left');
+    const separate = await enterInstructions(rx, card, split);
+    h.assert(separate.clearCalculatedQuantity === true && separate.calQuantity === '',
+      'A single card cannot represent unequal doses for the two eyes');
+    await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /separate directions/ }).waitFor();
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'Unequal doses retained the bilateral quantity');
+    h.assert(await rx.locator(`#instructions_${card}`).inputValue() === split, 'The unequal eye doses changed');
+
     const weekly = await enterInstructions(rx, card, 'Instill 1 drop OD twice weekly x 4 weeks; review in 7 days');
     h.assert(weekly.frequency === 'twice weekly' && String(weekly.duration) === '4'
       && weekly.durationUnit === 'W' && String(weekly.calQuantity) === '8',

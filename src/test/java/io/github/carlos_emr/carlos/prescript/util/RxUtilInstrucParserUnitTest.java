@@ -857,6 +857,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
                 "2 drops (one per eye) BID x 7 days | OU | BID | 28",
                 "2 drops (1 into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days | OU | BID | 28",
+                "Instill 2 drops left eye and 2 drops right eye BID x 7 days | OU | BID | 56",
+                "one drop into the left eye & 1 drop into the right eye BID x 7 days | OU | BID | 28",
                 "Instill 2 drops (1 drop into each eye) BID x 7 days | OU | BID | 28",
                 "Instill 2 drops, one drop to each eye BID x 7 days | OU | BID | 28",
                 "Instill 2 drops, 1 in each eye BID x 7 days | OU | BID | 28",
@@ -979,6 +982,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
                 "3 drops (1 into each eye) BID x 7 days",
                 "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+                "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days",
+                "Instill 2 drops left eye and 1 drop right eye BID x 7 days",
+                "1 drop OS and 1 drop OD x 7 days",
                 "Instill 3 drops in total (1 in each eye) BID x 7 days",
                 "Instill 1 drop in each eye (a total of 3 drops) BID x 7 days",
                 "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
@@ -995,6 +1001,31 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(clarification).isNotBlank();
             assertThat(rx.getPolicyViolations()).contains(clarification);
             assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop right eye BID and 1 drop left eye QID x 7 days",
+                "1 drop right eye and 1 drop right eye BID x 7 days",
+                "1 drop right eye and left eye BID x 7 days",
+                "1 drop right eye and 2 drops OS BID x 7 days",
+                "1 drop OD and 2 drops OS BID x 7 days",
+                "1 drop right eye and 1 drop left eye and 1 drop right eye BID x 7 days",
+                "1 drop right eye and 1 drop left eye (3 drops total) BID x 7 days",
+                "Right eye 1 drop and left eye 2 drops BID x 7 days"})
+        void shouldRequestClarification_whenNamedEyeDosesCannotShareOneSchedule(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.eyeDirectionClarification(directions, null)).contains("separate directions");
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isNull();
+        }
+
+        @Test
+        void shouldCountBothWrittenSites_whenDerivingDurationFromQuantity() {
+            var rx = prescriptionWithSpecial("1 drop in the left eye, 1 drop in the right eye BID");
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isEqualTo("7");
         }
 
         @Test
