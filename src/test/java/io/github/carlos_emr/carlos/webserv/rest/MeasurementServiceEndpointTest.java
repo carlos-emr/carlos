@@ -308,11 +308,31 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     class AddMeasurement {
 
         private void allowMeasurementWrite() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(true);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("w"), eq("123")))
                 .thenReturn(true);
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(true);
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("123456");
+        }
+
+        private static final long FIXED_SECOND = 1_780_000_000_000L;
+
+        private void pinOrdinaryClock() {
+            measurementService.currentTimeMillis = () -> FIXED_SECOND + 678;
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(java.util.TimeZone.getTimeZone("UTC"));
+        }
+
+        @Test
+        @DisplayName("should refuse dated writes before looking up an existing reading without chart read privilege")
+        void shouldRefuseDatedRetry_whenOnlyWritePrivilegeGranted() {
+            allowWriteToExistingPatient();
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(false);
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\",\"dateObserved\":1770000000000}");
+            assertThat(response.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockMeasurementManager, mockMeasurementTypeDao);
         }
 
         /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
@@ -685,7 +705,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should accept a dateObserved slightly ahead of the server clock, within the skew allowance")
         void shouldRecordMeasurement_whenDateObservedIsWithinClockSkew() {
-            long dateObserved = System.currentTimeMillis() + 60_000L;
+            pinOrdinaryClock();
+            long dateObserved = measurementService.currentTimeMillis.getAsLong() + 60_000L;
             allowWriteToExistingPatient();
             allowConfiguredBloodPressure();
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
@@ -742,24 +763,19 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             configureType("HT", "", null);
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-            java.util.TimeZone zone = java.util.TimeZone.getDefault();
-            long before = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
-                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
+            pinOrdinaryClock();
 
             Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\","
                 + "\"comments\":null,\"measuringInstruction\":null,\"dateObserved\":null}");
 
-            long after = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
-                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
             assertThat(response.getStatus()).isEqualTo(200);
             var body = responseJson(response);
-            assertThat(body.at("/dateObserved").longValue()).isBetween(before, after);
+            assertThat(body.at("/dateObserved").longValue()).isEqualTo(FIXED_SECOND);
             assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
                     && measurement.getMeasuringInstruction().isEmpty()
-                    && measurement.getDateObserved().getTime() >= before
-                    && measurement.getDateObserved().getTime() <= after
+                    && measurement.getDateObserved().getTime() == FIXED_SECOND
                     && measurement.getDateObserved().getTime() % 1000 == 0
                     && measurement.getCreateDate().getTime() % 1000 == 0));
             // A null dateObserved is a new reading at "now", not a retry of a stored one.
@@ -773,25 +789,20 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             configureType("HT", "", null);
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-            java.util.TimeZone zone = java.util.TimeZone.getDefault();
-            long before = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
-                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
+            pinOrdinaryClock();
 
             Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\"}");
 
-            long after = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
-                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
             assertThat(response.getStatus()).isEqualTo(200);
             var body = responseJson(response);
-            assertThat(body.at("/dateObserved").longValue()).isBetween(before, after);
+            assertThat(body.at("/dateObserved").longValue()).isEqualTo(FIXED_SECOND);
             assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
             // Without a date the reading would sort below every dated one and never become current.
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
                     && measurement.getMeasuringInstruction().isEmpty()
                     && measurement.getDateObserved() != null
-                    && measurement.getDateObserved().getTime() >= before
-                    && measurement.getDateObserved().getTime() <= after
+                    && measurement.getDateObserved().getTime() == FIXED_SECOND
                     && measurement.getDateObserved().getTime() % 1000 == 0
                     && measurement.getCreateDate().getTime() % 1000 == 0));
             verify(mockMeasurementManager, never()).addMeasurementUnlessStored(any(), any());
@@ -1282,6 +1293,19 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should check patient and body even when the Java caller supplies the parsed request")
+        void shouldRejectMissingArguments_whenTheParsedEndpointIsCalledDirectly() {
+            for (Integer id : new Integer[] {null, 0, -1, 123}) {
+                assertThatThrownBy(() -> measurementService.addMeasurement((com.fasterxml.jackson.databind.JsonNode) null, id))
+                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getEntity())
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .containsEntry("code", Integer.valueOf(123).equals(id) ? "INVALID_REQUEST" : "INVALID_PATIENT"));
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+        }
+
+        @Test
         @DisplayName("should refuse missing or interrupted request streams before looking up the patient")
         void shouldReturnBadRequest_whenRequestStreamIsMissingOrFails() {
             java.io.InputStream interrupted = new java.io.InputStream() {
@@ -1326,6 +1350,10 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             String exactCapBody = prefix + " ".repeat(524_288 - prefix.length());
             assertThat(exactCapBody).hasSize(524_288);
             assertThat(postNew(exactCapBody).getStatus()).isEqualTo(200);
+            Response oneOver = postNew(exactCapBody + " ");
+            assertThat(oneOver.getStatus()).isEqualTo(400);
+            assertThat(responseJson(oneOver).at("/code").textValue()).isEqualTo("INVALID_REQUEST");
+            verify(mockMeasurementManager).addMeasurement(any(), any());
         }
 
         @Test
@@ -1532,13 +1560,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             try (io.github.carlos_emr.carlos.test.logging.LogCapture ectCapture =
                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation.class);
-                 io.github.carlos_emr.carlos.test.logging.LogCapture miscCapture =
+                 io.github.carlos_emr.carlos.test.logging.LogCapture serviceCapture =
                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
-                        io.github.carlos_emr.carlos.utility.MiscUtils.class)) {
+                        MeasurementService.class)) {
                 Response ok = postNew("{\"type\":\"BP\",\"dataField\":\"148/94\",\"measuringInstruction\":\"sitting position\"}");
                 assertThat(ok.getStatus()).isEqualTo(200);
                 assertThat(ectCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
-                assertThat(miscCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
+                assertThat(serviceCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
 
                 for (String rejectedBp : List.of(
                         "120/",
@@ -1555,7 +1583,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     assertThat(responseJson(bad).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
                 }
                 assertThat(ectCapture.messages()).isEmpty();
-                assertThat(miscCapture.messages()).isEmpty();
+                assertThat(serviceCapture.messages()).isEmpty();
             }
         }
 
@@ -1590,9 +1618,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(undatedOverlapJson.at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
             assertThat(undatedOverlapJson.at("/createDate").longValue()).isEqualTo(firstOccurrenceWholeSec);
 
-            // Dated request at firstOccurrenceWholeSec canonicalizes to secondOccurrenceWholeSec (+1h > now + 5m) -> 400.
-            Response foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+            // The earlier instant is representable. The later occurrence is still an hour in the future.
+            Response datedOverlap = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + firstOccurrenceWholeSec + "}");
+            assertThat(datedOverlap.getStatus()).isEqualTo(200);
+            assertThat(responseJson(datedOverlap).at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
+            Response foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + secondOccurrenceWholeSec + "}");
             assertThat(foldedFuture.getStatus()).isEqualTo(400);
             assertThat(responseJson(foldedFuture).at("/code").textValue()).isEqualTo("DATE_OBSERVED_IN_FUTURE");
 

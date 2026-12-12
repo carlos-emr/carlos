@@ -137,6 +137,8 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
         // Create manager instance
         measurementManager = new MeasurementManagerImpl();
+        injectDependency(measurementManager, "measurementsExtDao",
+                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class));
 
         // Inject @Autowired dependencies
         injectDependency(measurementManager, "measurementDao", mockMeasurementDao);
@@ -889,6 +891,11 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 stored.setMeasuringInstruction("");
                 stored.setDateObserved(new Date(winterHydrated));
 
+                org.mockito.Mockito.doAnswer(invocation -> {
+                    org.springframework.test.util.ReflectionTestUtils.setField(invocation.getArgument(0, Measurement.class), "id", 72);
+                    return null;
+                }).when(mockMeasurementDao).persist(any(Measurement.class));
+
                 Measurement candidate = createTestMeasurement();
                 candidate.setDemographicId(4321);
                 candidate.setProviderNo(null);
@@ -900,10 +907,10 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                         .thenReturn(List.of(stored));
 
                 Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate);
-                assertThat(result).isSameAs(stored);
+                assertThat(result).isSameAs(candidate);
                 assertThat(candidate.getProviderNo()).isEmpty();
                 assertThat(candidate.getMeasuringInstruction()).isEmpty();
-                assertThat(candidate.getDateObserved().getTime()).isEqualTo(winterHydrated);
+                assertThat(candidate.getDateObserved().getTime()).isEqualTo(summerOverlap);
 
                 // Non-deduplicating addMeasurement truncates milliseconds without shifting earlier-offset overlap hours:
                 Measurement direct = createTestMeasurement();
@@ -1401,6 +1408,21 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             assertThat(measurement.getDateObserved()).isNull();
             assertThat(measurement.getCreateDate()).isNull();
             assertThat(measurement.getProviderNo()).isEqualTo(TEST_PROVIDER);
+        }
+
+        @Test
+        @DisplayName("should count provider characters in the shared write path using the six-character database limit")
+        void shouldAcceptSixUnicodeCharacters_whenRecordingAProviderIdentifier() {
+            Measurement reading = createTestMeasurement();
+            String provider = "\uD801\uDC00".repeat(6);
+            reading.setProviderNo(provider);
+            measurementManager.addMeasurement(mockLoggedInInfo, reading);
+            verify(mockMeasurementDao).persist(reading);
+            assertThat(reading.getProviderNo()).isEqualTo(provider);
+            Measurement oversized = createTestMeasurement();
+            oversized.setProviderNo(provider + "7");
+            assertThatThrownBy(() -> measurementManager.addMeasurement(mockLoggedInInfo, oversized))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test

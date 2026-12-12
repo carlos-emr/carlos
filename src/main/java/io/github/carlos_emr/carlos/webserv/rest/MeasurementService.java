@@ -393,6 +393,11 @@ public class MeasurementService extends AbstractServiceImpl {
         Long observedEpochMillis = optionalDateObservedEpochMillis(body, nowMillis);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         String providerNo = requireWriteAccess(loggedInInfo, demoId);
+        // A dated retry may return another provider's existing reading, including its metadata.
+        if (observedEpochMillis != null
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", demoId.toString())) {
+            throw new ForbiddenException("Dated writes require access to read the matching measurement");
+        }
         projections.requireRestSupported(demoId, Set.of("CareElements"));
         String value = body.get(FIELD_DATA).textValue();
         MeasurementType configured = resolveType(body.get(FIELD_TYPE).textValue(), instruction);
@@ -400,7 +405,7 @@ public class MeasurementService extends AbstractServiceImpl {
 
         Long canonicalObservedMillis = observedEpochMillis == null
                 ? null
-                : Long.valueOf(canonicalizeDateObserved(observedEpochMillis, nowMillis));
+                : Long.valueOf(canonicalizeDateObserved(observedEpochMillis));
 
         Measurement measurement = new Measurement();
         measurement.setType(configured.getType());
@@ -411,9 +416,7 @@ public class MeasurementService extends AbstractServiceImpl {
         measurement.setMeasuringInstruction(configured.getMeasuringInstruction() == null
                 ? "" : configured.getMeasuringInstruction());
         // measurements.dateObserved is DATETIME, which keeps whole seconds in the persistence wall clock.
-        // Dated requests canonicalize through canonicalDatabaseEpochMillis (and verify the 5-minute future
-        // bound on the canonical value) so stored, echoed, and retry-lookup values agree; undated requests
-        // preserve the exact whole-second server instant so autumn DST overlaps never shift defaults forward an hour.
+        // The manager stores the offset of ambiguous local times alongside the wall clock.
         MeasurementManagerImpl.populateWriteTimestamps(
                 measurement, canonicalObservedMillis, nowMillis, measurementManager);
         // A retry of a request whose response was lost repeats its dateObserved, so only a dated
@@ -542,18 +545,15 @@ public class MeasurementService extends AbstractServiceImpl {
         return Long.valueOf(timestamp);
     }
 
-    /** Canonicalizes a validated {@code dateObserved} in the persistence timezone, rejecting out-of-range or future-folded dates. */
-    private long canonicalizeDateObserved(long timestamp, long nowMillis) {
-        final long canonicalMillis;
+    /** Canonicalizes a validated {@code dateObserved} in the persistence timezone, rejecting out-of-range dates. */
+    private long canonicalizeDateObserved(long timestamp) {
+        // optionalDateObservedEpochMillis already checked the exact instant against the clock.
+        // Whole-second truncation can only leave it unchanged or move it earlier.
         try {
-            canonicalMillis = MeasurementManagerImpl.canonicalDatabaseEpochMillis(timestamp, measurementManager);
+            return MeasurementManagerImpl.canonicalDatabaseEpochMillis(timestamp, measurementManager);
         } catch (IllegalArgumentException _) {
             throw badRequest(INVALID_DATE_OBSERVED, "dateObserved is outside the supported database DATETIME range");
         }
-        if (canonicalMillis > nowMillis + MAX_FUTURE_SKEW_MILLIS) {
-            throw badRequest("DATE_OBSERVED_IN_FUTURE", "dateObserved is in the future");
-        }
-        return canonicalMillis;
     }
 
     /**
@@ -572,7 +572,7 @@ public class MeasurementService extends AbstractServiceImpl {
             throw new ForbiddenException("A provider identity is required to record a measurement");
         }
         String trimmedProviderNo = providerNo.trim();
-        if (trimmedProviderNo.length() > PROVIDER_NO_MAX_LENGTH
+        if (trimmedProviderNo.codePointCount(0, trimmedProviderNo.length()) > PROVIDER_NO_MAX_LENGTH
                 || MeasurementManager.containsDisallowedTextCharacters(trimmedProviderNo, false)) {
             throw new ForbiddenException("A valid provider identity is required to record a measurement");
         }
@@ -754,13 +754,11 @@ public class MeasurementService extends AbstractServiceImpl {
         } catch (NumberFormatException _) {
             return false;
         }
-        return diastolic >= 0 && systolic >= diastolic && systolic <= 300;
+        return systolic >= diastolic && systolic <= 300;
     }
 
     private static boolean isUnsignedAsciiDigits(String text) {
-        if (text.isEmpty()) {
-            return false;
-        }
+        // The caller has already required one or more characters on both sides of the slash.
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
             if (ch < '0' || ch > '9') {

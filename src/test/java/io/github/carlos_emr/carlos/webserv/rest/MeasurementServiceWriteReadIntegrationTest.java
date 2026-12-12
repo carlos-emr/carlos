@@ -68,6 +68,9 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     @Autowired
     private MeasurementDao measurementDao;
     @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao measurementsExtDao;
+    private MeasurementManagerImpl targetManager;
+    @Autowired
     private MeasurementTypeDao measurementTypeDao;
     @Autowired
     private ValidationsDao validationsDao;
@@ -122,7 +125,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
 
-        MeasurementManagerImpl targetManager = new MeasurementManagerImpl();
+        targetManager = org.mockito.Mockito.spy(new MeasurementManagerImpl());
+        ReflectionTestUtils.setField(targetManager, "measurementsExtDao", measurementsExtDao);
         ReflectionTestUtils.setField(targetManager, "measurementDao", measurementDao);
         targetManager.setDemographicDao(demographicDao);
         org.springframework.aop.framework.ProxyFactory proxyFactory =
@@ -158,6 +162,59 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.api.AfterEach
     void restoreOscarLogDao() {
         ReflectionTestUtils.setField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao", priorOscarLogDao);
+    }
+
+    @Test
+    @DisplayName("should keep both Toronto fall-back instants distinct across a flush, retries and a fresh read")
+    void shouldKeepExactInstants_whenTheSameWallClockHourOccursTwice() throws Exception {
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        long first = java.time.Instant.parse("2026-11-01T05:30:00Z").toEpochMilli();
+        long second = first + 3_600_000L;
+        service.currentTimeMillis = () -> first + 765L;
+        var undated = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"118/76"}"""), patient);
+        var enteredOnly = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"119/78","dateObserved":1770000000000}"""), patient);
+        long ordinary = second + 7_200_000L;
+        service.currentTimeMillis = () -> ordinary + 765L;
+        var neither = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"115/75"}"""), patient);
+        var request = mapper.createObjectNode().put("type", "BP").put("dataField", "122/80");
+        var earlier = service.addMeasurement(request.put("dateObserved", first + 456L), patient);
+        entityManager.flush();
+        entityManager.clear();
+        var later = service.addMeasurement(request.put("dateObserved", second), patient);
+        assertThat(later.getId()).isNotEqualTo(earlier.getId());
+        entityManager.flush();
+        entityManager.clear();
+        // The migrated schemas limit extension keys to 20 characters. Check the actual persisted
+        // keys and offsets, even if this JDBC driver happens to hydrate the intended instant.
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForList("SELECT keyval FROM measurementsExt WHERE measurement_id = ?", String.class,
+                undated.getId())).containsExactlyInAnyOrder("carlos.obsOffset", "carlos.entryOffset");
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, earlier.getId(), "carlos.obsOffset")).isEqualTo("-04:00");
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, later.getId(), "carlos.obsOffset")).isEqualTo("-05:00");
+        var entryRetry = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"119/78","dateObserved":1770000000000}"""), patient);
+        assertThat(entryRetry.getId()).isEqualTo(enteredOnly.getId());
+        assertThat(entryRetry.getCreateDate().getTime()).isEqualTo(first);
+        assertThat(service.addMeasurement(request.put("dateObserved", first), patient).getId()).isEqualTo(earlier.getId());
+        assertThat(service.addMeasurement(request.put("dateObserved", second), patient).getId()).isEqualTo(later.getId());
+        entityManager.clear();
+        var readings = service.getMeasurements((ObjectNode) mapper.readTree("{\"types\":[\"BP\"]}"), patient)
+                .getMeasurementSnapshots().get("BP");
+        assertThat(readings).extracting(row -> row.getDateObserved().getTime())
+                .containsExactly(ordinary, second, first, first, 1_770_000_000_000L);
+        var expected = Map.of(undated.getId(), first, earlier.getId(), first, later.getId(), second,
+                enteredOnly.getId(), 1_770_000_000_000L, neither.getId(), ordinary);
+        for (var row : readings) {
+            assertThat(row.getDateObserved().getTime()).isEqualTo(expected.get(row.getId()));
+            boolean earlyEntry = row.getId().equals(undated.getId()) || row.getId().equals(enteredOnly.getId());
+            assertThat(row.getCreateDate().getTime()).isEqualTo(earlyEntry ? first : ordinary);
+        }
     }
 
     @Test

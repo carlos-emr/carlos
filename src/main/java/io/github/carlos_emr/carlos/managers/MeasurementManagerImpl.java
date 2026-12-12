@@ -54,6 +54,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.Map;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import java.util.Objects;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -67,6 +73,12 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Autowired
     private MeasurementMapDao measurementMapDao;
+
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
+
+    private static final String OBSERVED_OFFSET = "carlos.obsOffset";
+    private static final String ENTERED_OFFSET = "carlos.entryOffset";
 
     private DemographicDao demographicDao;
 
@@ -125,6 +137,13 @@ public class MeasurementManagerImpl implements MeasurementManager {
     public List<Measurement> getMeasurementByType(LoggedInInfo loggedInInfo, Integer id, List<String> types) {
         List<Measurement> results = measurementDao.findByType(id, types);
         if (results.size() > 0) {
+            List<Measurement> restored = restoreOverlapOffsets(results, getDatabaseTimeZone().toZoneId());
+            if (restored != results) {
+                // Only rows in the repeated hour can differ from the database's wall-clock ordering.
+                restored.sort(java.util.Comparator.comparing(Measurement::getDateObserved,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+            }
+            results = restored;
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByType", "id=" + id);
         }
         return results;
@@ -206,7 +225,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (normalizedCreated != null) {
             measurement.setCreateDate(normalizedCreated);
         }
-        return persistAndAudit(loggedInInfo, measurement);
+        return persistAndAudit(loggedInInfo, measurement, zone.toZoneId());
     }
 
     @Override
@@ -222,7 +241,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         measurementDao.assertDeduplicationTransactionIsolation();
         java.util.TimeZone zone = getDatabaseTimeZone();
         Date normalizedObserved = measurement.getDateObserved() == null
-                ? null : toDatabaseDateTime(measurement.getDateObserved().getTime(), zone);
+                ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
         Date normalizedCreated = measurement.getCreateDate() == null
                 ? truncateToDatabaseSecond(System.currentTimeMillis(), zone)
                 : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
@@ -238,7 +257,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         applyCanonicalDefaults(measurement, providerNo, instruction, normalizedObserved, normalizedCreated);
 
         Measurement existing = findExistingIdenticalMeasurement(loggedInInfo, measurement, zone);
-        return existing != null ? existing : persistAndAudit(loggedInInfo, measurement);
+        return existing != null ? existing : persistAndAudit(loggedInInfo, measurement, zone.toZoneId());
     }
 
     private static Integer validateTransientMeasurementFields(Measurement measurement) {
@@ -305,8 +324,8 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (stored == null) {
             return null;
         }
-        for (Measurement existing : stored) {
-            if (matchesReadingIdentity(existing, measurement, zone)) {
+        for (Measurement existing : restoreOverlapOffsets(stored, zone.toZoneId())) {
+            if (matchesReadingIdentity(existing, measurement)) {
                 LogAction.addLogStrict(
                         loggedInInfo,
                         "MeasurementManager.addMeasurementUnlessStored.existing",
@@ -320,13 +339,78 @@ public class MeasurementManagerImpl implements MeasurementManager {
         return null;
     }
 
-    private Measurement persistAndAudit(LoggedInInfo loggedInInfo, Measurement measurement) {
+    private Measurement persistAndAudit(LoggedInInfo loggedInInfo, Measurement measurement, ZoneId zone) {
         measurementDao.persist(measurement);
+        storeOverlapOffset(measurement, measurement.getDateObserved(), OBSERVED_OFFSET, zone);
+        storeOverlapOffset(measurement, measurement.getCreateDate(), ENTERED_OFFSET, zone);
         // Filed under the patient in the same transaction, so an audit failure rolls back the clinical write.
         LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", LogConst.CON_MEASUREMENT,
                 String.valueOf(measurement.getId()), java.util.Objects.toString(measurement.getDemographicId(), null),
                 "id=" + measurement.getId());
         return measurement;
+    }
+
+    // DATETIME stores a wall clock. Only a repeated local time needs an offset to round-trip
+    // the exact instant. Both values are written with the immutable reading in the same transaction.
+    private static boolean isOverlap(Date date, ZoneId zone) {
+        return date != null && zone.getRules().getValidOffsets(date.toInstant().atZone(zone).toLocalDateTime()).size() == 2;
+    }
+
+    private void storeOverlapOffset(Measurement reading, Date date, String key, ZoneId zone) {
+        if (isOverlap(date, zone)) {
+            MeasurementsExt extension = new MeasurementsExt(reading.getId());
+            extension.setKeyVal(key);
+            extension.setVal(date.toInstant().atZone(zone).getOffset().getId());
+            measurementsExtDao.persist(extension);
+        }
+    }
+
+    private Map<Integer, ZoneOffset> overlapOffsets(List<Measurement> rows, ZoneId zone, String key,
+            java.util.function.Function<Measurement, Date> timestamp) {
+        List<Integer> ids = rows.stream().filter(Objects::nonNull)
+                .filter(row -> isOverlap(timestamp.apply(row), zone)).map(Measurement::getId).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return measurementsExtDao.findByMeasurementIdsAndKey(ids, key).stream().collect(
+                java.util.stream.Collectors.toMap(MeasurementsExt::getMeasurementId, e -> ZoneOffset.of(e.getVal())));
+    }
+
+    private static Date restoreOffset(Date date, ZoneOffset offset, ZoneId zone) {
+        if (offset == null) {
+            return date;
+        }
+        // An invalid extension must never silently shift a reading to a different wall clock.
+        return Date.from(ZonedDateTime.ofStrict(date.toInstant().atZone(zone).toLocalDateTime(), offset, zone).toInstant());
+    }
+
+    private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone) {
+        Map<Integer, ZoneOffset> observed = overlapOffsets(rows, zone, OBSERVED_OFFSET, Measurement::getDateObserved);
+        Map<Integer, ZoneOffset> entered = overlapOffsets(rows, zone, ENTERED_OFFSET, Measurement::getCreateDate);
+        if (observed.isEmpty() && entered.isEmpty()) {
+            return rows;
+        }
+        // Do not dirty a managed, immutable entity when correcting a JDBC overlap choice.
+        List<Measurement> result = new java.util.ArrayList<>(rows.size());
+        for (Measurement row : rows) {
+            Integer id = row.getId();
+            if (!observed.containsKey(id) && !entered.containsKey(id)) {
+                result.add(row);
+                continue;
+            }
+            Measurement copy = new Measurement(id);
+            copy.setDemographicId(row.getDemographicId());
+            copy.setType(row.getType());
+            copy.setProviderNo(row.getProviderNo());
+            copy.setMeasuringInstruction(row.getMeasuringInstruction());
+            copy.setDataField(row.getDataField());
+            copy.setComments(row.getComments());
+            copy.setAppointmentNo(row.getAppointmentNo());
+            copy.setDateObserved(restoreOffset(row.getDateObserved(), observed.get(id), zone));
+            copy.setCreateDate(restoreOffset(row.getCreateDate(), entered.get(id), zone));
+            result.add(copy);
+        }
+        return result;
     }
 
     private static void validateEpochEnvelope(long epochMillis) {
@@ -461,7 +545,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     /**
      * Canonicalizes {@code epochMillis} to the whole-second instant that MariaDB {@code DATETIME}
-     * stores and hydrates in the active persistence timezone of {@code manager}.
+     * stores in the persistence timezone, retaining the offset for repeated local times.
      *
      * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
      * @param manager MeasurementManager optional manager providing {@link MeasurementManager#getDatabaseTimeZone()}
@@ -470,7 +554,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
      * @since 2026-11-28
      */
     public static long canonicalDatabaseEpochMillis(long epochMillis, MeasurementManager manager) {
-        return toDatabaseDateTime(epochMillis, effectiveDatabaseTimeZone(manager)).getTime();
+        return truncateToDatabaseSecond(epochMillis, effectiveDatabaseTimeZone(manager)).getTime();
     }
 
     /**
@@ -525,7 +609,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (providerNo == null) {
             return "";
         }
-        if (providerNo.length() > PROVIDER_NO_MAX_LENGTH
+        if (providerNo.codePointCount(0, providerNo.length()) > PROVIDER_NO_MAX_LENGTH
                 || MeasurementManager.containsDisallowedTextCharacters(providerNo, false)) {
             throw new IllegalArgumentException("Invalid measurement providerNo");
         }
@@ -538,24 +622,21 @@ public class MeasurementManagerImpl implements MeasurementManager {
      * readings whose text differs only by letter case or trailing spaces.
      */
     private static boolean matchesReadingIdentity(
-            Measurement existing, Measurement candidate, java.util.TimeZone zone) {
+            Measurement existing, Measurement candidate) {
         return existing != null
                 && Objects.equals(existing.getDemographicId(), candidate.getDemographicId())
                 && Objects.equals(existing.getType(), candidate.getType())
                 && Objects.equals(existing.getDataField(), candidate.getDataField())
                 && Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
                 && Objects.equals(existing.getComments(), candidate.getComments())
-                && sameTimestamp(existing.getDateObserved(), candidate.getDateObserved(), zone);
+                && sameTimestamp(existing.getDateObserved(), candidate.getDateObserved());
     }
 
-    private static boolean sameTimestamp(Date existing, Date candidate, java.util.TimeZone zone) {
+    private static boolean sameTimestamp(Date existing, Date candidate) {
         if (existing == null || candidate == null) {
             return existing == candidate;
         }
-        // Compare canonical whole-second DATETIME instants in the persistence timezone so
-        // java.sql.Timestamp, java.util.Date, and autumn DST overlap values agree identically.
-        return toDatabaseDateTime(existing.getTime(), zone).getTime()
-                == toDatabaseDateTime(candidate.getTime(), zone).getTime();
+        return Math.floorDiv(existing.getTime(), 1000L) == Math.floorDiv(candidate.getTime(), 1000L);
     }
 
     /**
