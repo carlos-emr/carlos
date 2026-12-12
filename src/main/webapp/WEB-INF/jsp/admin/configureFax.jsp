@@ -502,12 +502,12 @@
                     </tr></thead>
                     <tbody>
                     <% for (var blocked : blockedAccounts) { %>
-                        <tr data-account-id="<carlos:encode value='<%= blocked.accountId() %>' context="htmlAttribute"/>">
-                            <th scope="row"><carlos:encode value='<%= blocked.accountId() %>' context="html"/></th>
-                            <td><carlos:encode value='<%= blocked.work().waiting() %>' context="html"/></td>
-                            <td><carlos:encode value='<%= blocked.work().unconfirmed() %>' context="html"/></td>
-                            <td><carlos:encode value='<%= blocked.work().errors() %>' context="html"/></td>
-                            <td><% if (blocked.pendingFiles() == null) { %><fmt:message key="admin.configureFax.migration.unavailable"/><% } else { %><carlos:encode value='<%= blocked.pendingFiles() %>' context="html"/><% } %></td>
+                        <tr data-account-id="<carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="htmlAttribute"/>">
+                            <th scope="row"><carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="html"/></th>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unconfirmed()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().errors()) %>' context="html"/></td>
+                            <td><% if (blocked.pendingFiles() == null) { %><fmt:message key="admin.configureFax.migration.unavailable"/><% } else { %><carlos:encode value='<%= String.valueOf(blocked.pendingFiles()) %>' context="html"/><% } %></td>
                         </tr>
                     <% } %>
                     </tbody>
