@@ -389,9 +389,9 @@ jobs:
   mariadb-dao-tests:
     name: MariaDB DAO integration tests
     runs-on: ubuntu-24.04
-    # The four MariaDB suites run sequentially. On busy runners the first three
-    # can take an hour, before the legacy URL suite and report verification.
-    timeout-minutes: 90
+    # Rebuilding isolated Ontario and BC schemas with the phone conversion can take
+    # over an hour on hosted runners. Leave time for the legacy JDBC tests and evidence.
+    timeout-minutes: 100
     permissions:
       contents: read
       packages: read
