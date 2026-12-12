@@ -498,6 +498,7 @@
                         <th scope="col"><fmt:message key="admin.configureFax.migration.waiting"/></th>
                         <th scope="col"><fmt:message key="admin.configureFax.migration.unconfirmed"/></th>
                         <th scope="col"><fmt:message key="admin.configureFax.migration.errors"/></th>
+                        <th scope="col"><fmt:message key="admin.configureFax.migration.unknownDirection"/></th>
                         <th scope="col"><fmt:message key="admin.configureFax.migration.files"/></th>
                     </tr></thead>
                     <tbody>
@@ -507,6 +508,7 @@
                             <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>
                             <td><carlos:encode value='<%= String.valueOf(blocked.work().unconfirmed()) %>' context="html"/></td>
                             <td><carlos:encode value='<%= String.valueOf(blocked.work().errors()) %>' context="html"/></td>
+                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unknownDirectionErrors()) %>' context="html"/></td>
                             <td><% if (blocked.pendingFiles() == null) { %><fmt:message key="admin.configureFax.migration.unavailable"/><% } else { %><carlos:encode value='<%= String.valueOf(blocked.pendingFiles()) %>' context="html"/><% } %></td>
                         </tr>
                     <% } %>

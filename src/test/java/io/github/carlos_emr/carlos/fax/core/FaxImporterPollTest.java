@@ -635,7 +635,7 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
         verify(faxProviderClientFactory, never()).getClient(retired);
         org.mockito.Mockito.verifyNoInteractions(faxJobDao, queueDocumentLinkDao);
         assertThat(java.nio.file.Files.readString(pending)).isEqualTo("owned test file");
-        var counts = new FaxJobDao.BlockedWork(1, 2, 3);
+        var counts = new FaxJobDao.BlockedWork(1, 2, 3, 0);
         when(faxJobDao.countBlockedWork(retired.getFaxNumber())).thenReturn(counts);
         assertThat(faxImporter.blockedAccounts(accounts))
                 .containsExactly(new FaxImporter.BlockedAccount(31, counts, 1L));

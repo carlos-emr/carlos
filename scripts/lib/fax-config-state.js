@@ -200,7 +200,7 @@ function activeFaxLines(sql) {
   return sql.rows(`SELECT a.faxNumber FROM fax_config a
     WHERE a.active=1 AND a.providerType='SRFAX' AND a.faxNumber REGEXP '^[0-9]{10}$'
     AND NOT EXISTS (SELECT 1 FROM fax_config old WHERE old.faxNumber=a.faxNumber
-      AND (old.providerType IS NULL OR old.providerType<>'SRFAX')) ORDER BY a.id`).map(([line]) => line);
+      AND old.id<>a.id) ORDER BY a.id`).map(([line]) => line);
 }
 
 module.exports = {

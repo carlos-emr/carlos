@@ -139,4 +139,24 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
         assertThat(faxConfigDao.getConfigByNumber("4165550103").getId()).isEqualTo(retired.getId());
         assertThat(retired.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
     }
+
+    @Test
+    void shouldRejectLineAlreadyAssigned_whenSavingAfterStaleValidation() {
+        FaxConfig existing = persistFaxConfig("4165550182", true);
+        FaxConfig duplicate = new FaxConfig();
+        duplicate.setFaxNumber(existing.getFaxNumber());
+        duplicate.setProviderType(FaxConfig.ProviderType.SRFAX);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(duplicate))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already assigned");
+        assertThat(duplicate.getId()).isNull();
+    }
+
+    @Test
+    void shouldReserveBothDomesticForms_whenLegacyAccountUsesCountryCode() {
+        FaxConfig retired = persistFaxConfig("14165550181", false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        persistFaxConfig("4165550181", true);
+        assertThat(faxConfigDao.getActiveConfigByNumber("4165550181")).isNull();
+        assertThat(faxConfigDao.getConfigByNumber("14165550181").getId()).isEqualTo(retired.getId());
+    }
 }

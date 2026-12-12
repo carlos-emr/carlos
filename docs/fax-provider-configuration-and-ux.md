@@ -12,7 +12,7 @@ in place. There is no relay setting or opt-in.
    continued receipt of incoming faxes and check the remote inbox for late arrivals.
 2. Open **Administration > Faxes > Configure Fax**. The manual migration table
    identifies blocked account IDs and shows queued work, unconfirmed deliveries,
-   failed jobs and pending local PDFs. Check **Manage Faxes** and the original
+   outbound errors, older errors with unknown direction and pending local PDFs. Check **Manage Faxes** and the original
    service before resending anything. A missing status is never proof of non-delivery.
 3. Reconcile local PDFs and remote messages through the clinic's normal document
    review workflow. An unavailable count requires checking storage access. Zero
@@ -20,7 +20,7 @@ in place. There is no relay setting or opt-in.
 4. Configure and test a separate SRFax account on an available line. Never change
    the provider on an old record to release its jobs. Old jobs identify the account
    by line, so an SRFax account sharing a retired line is also blocked, even when
-   the old row is inactive. Counts for a shared line repeat for each account and
+   the old row is inactive. Duplicate SRFax lines are also blocked. Counts for a shared line repeat for each account and
    must not be added together. Resolve line reuse with the migration administrator
    after all jobs and files are accounted for.
 

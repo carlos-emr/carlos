@@ -48,7 +48,7 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
                                                                         String status, String team, Date beginDate, Date endDate);
 
     /** Counts only. No patient, destination or document data is needed for manual migration. */
-    record BlockedWork(long waiting, long unconfirmed, long errors) {}
+    record BlockedWork(long waiting, long unconfirmed, long errors, long unknownDirectionErrors) {}
 
     BlockedWork countBlockedWork(String line);
 

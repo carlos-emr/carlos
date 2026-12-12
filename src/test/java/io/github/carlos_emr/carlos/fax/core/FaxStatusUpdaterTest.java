@@ -483,4 +483,16 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
         org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
+
+    @Test
+    void shouldKeepDeliveryUnconfirmed_whenLineBecomesAmbiguousAfterSweep() {
+        var job = createFaxJob(42, "14165550100", FaxJob.STATUS.SENT, 63L);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(
+                createActiveFaxConfig(1, "4165550100"), createActiveFaxConfig(2, "14165550100")));
+        faxStatusUpdater.updateStatus();
+        org.mockito.Mockito.verifyNoInteractions(faxProviderClientFactory);
+        org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
+        org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+    }
 }

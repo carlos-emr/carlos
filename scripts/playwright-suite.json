@@ -6478,7 +6478,7 @@
       "timeoutSec": 900,
       "env": [],
       "notes": "Check the disabled-account report in Configure Fax. Observe a full scheduler cycle and prove that it leaves queued, sent and error rows unchanged.",
-      "fixtures": "A retired account without credentials or endpoint and three owned synthetic jobs without documents. Requires a disposable installation with no other active accounts. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "fixtures": "A retired account without credentials or endpoint and four owned synthetic jobs without documents. Requires a disposable installation with no other active accounts. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "fax_config",
         "faxes"

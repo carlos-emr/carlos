@@ -1484,7 +1484,12 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         for (String key : new String[]{"id", "faxUser", "faxPassword", "inboxQueue", "activeState",
                 "faxNumber", "senderEmail", "accountName", "downloadState", "providerType"}) {
             String first = request.getParameter(key);
-            request.setParameter(key, new String[]{first, key.equals("id") ? "2" : first});
+            String second = switch (key) {
+                case "id" -> "2";
+                case "faxNumber" -> "4165550101";
+                default -> first;
+            };
+            request.setParameter(key, new String[]{first, second});
         }
     }
 
@@ -1557,6 +1562,21 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
+            verify(faxConfigDao, never()).saveEntity(any());
+        }
+    }
+
+    @Test
+    void shouldRejectDuplicateLines_beforeSavingAnyAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        submitTwoSrfaxAccounts();
+        request.setParameter("faxNumber", new String[]{"4165550100", "1-416-555-0100"});
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
             verify(faxConfigDao, never()).saveEntity(any());
         }
     }

@@ -162,7 +162,8 @@ public class ConfigureFax2Action extends ActionSupport {
             List<Integer> failedBackoffResets = new ArrayList<>();
 
             requireSrfaxRequest();
-            var retiredLines = FaxRouting.retiredLines(savedFaxConfigList);
+            var blockedLines = FaxRouting.blockedLines(savedFaxConfigList);
+            var submittedLines = new java.util.HashSet<String>();
             String[] faxConfigIds = request.getParameterValues("id");
             String[] faxUsers = request.getParameterValues("faxUser");
             String[] faxPasswds = request.getParameterValues("faxPassword");
@@ -231,8 +232,13 @@ public class ConfigureFax2Action extends ActionSupport {
                     boolean unchangedLine = !bindingChanged && entered.equals(stored.getFaxNumber())
                             && entered.matches("[0-9]{10}");
                     String line = unchangedLine ? entered : normalizeFaxNumber(entered);
-                    if (retiredLines.contains(line)) {
+                    if (blockedLines.contains(line)) {
                         throw new ConfigurationValidationException("This line has a disabled fax account. Reconcile its queue and inbox before reuse.");
+                    }
+                    FaxConfig existing = stored;
+                    if (!submittedLines.add(line) || savedFaxConfigList.stream().anyMatch(owner ->
+                            owner != existing && FaxRouting.ownsLine(owner, line))) {
+                        throw new ConfigurationValidationException("Fax line already assigned to another account.");
                     }
                     edits.add(new AccountEdit(idx, stored, line));
                 }

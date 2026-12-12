@@ -43,12 +43,13 @@ async function workflow(s) {
   const sender = ownedSenders(s, { labels: [['Retired', 1]], retired: true }).Retired;
   const jobs = ownedJobs(s, [patient]);
   sql.execute('UPDATE fax_config SET download=1 WHERE id=? AND accountName=?', [Number(sender.id), sender.name]);
-  for (const [status, remote] of [['WAITING', null], ['SENT', 7100012], ['ERROR', null]]) {
+  for (const [status, remote, direction] of [['WAITING', null, 'OUT'], ['SENT', 7100012, 'OUT'],
+    ['ERROR', null, 'OUT'], ['ERROR', null, null]]) {
     sql.execute('INSERT INTO faxes (faxline, user, status, jobId, direction, demographicNo, stamp) VALUES (?, ?, ?, ?, ?, ?, NOW())',
-      [sender.number, sender.faxUser, status, remote, 'OUT', Number(patient)]);
+      [sender.number, sender.faxUser, status, remote, direction, Number(patient)]);
   }
   const original = jobs.rows();
-  h.assert(original.length === 3, 'Could not seed the migration queue');
+  h.assert(original.length === 4, 'Could not seed the migration queue');
   const page = await s.context.newPage();
   const schedulerStatus = () => page.waitForResponse(response => response.request().method() === 'POST'
     && new URL(response.url()).pathname.endsWith('/admin/ManageFax')
@@ -62,7 +63,7 @@ async function workflow(s) {
       const row = page.locator(`#faxMigration tr[data-account-id="${sender.id}"]`);
       await row.waitFor({ state: 'visible' });
       const counts = await row.locator('td').allTextContents();
-      h.assert(counts.join(',') === '1,1,1,0', 'Incorrect blocked queue, unresolved delivery, error or local inbox counts');
+      h.assert(counts.join(',') === '1,1,1,1,0', 'Incorrect blocked queue, unresolved delivery, outbound error, legacy error or local inbox counts');
       h.assert(await page.locator('#middlewareFields, #faxUrl, #faxServiceUser, #faxServicePasswd, select[name="providerType"]').count() === 0,
         'A retired relay control was rendered');
       h.assert(await page.locator('input[name="id"]').inputValue() !== String(sender.id),

@@ -57,6 +57,9 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private FaxJobDao faxJobDao;
 
+    @Autowired
+    private FaxConfigDao faxConfigDao;
+
     @Test
     @Tag("query")
     @DisplayName("should return only WAITING jobs without a job id when getting ready-to-send faxes")
@@ -156,11 +159,36 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
         persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 51L);
         persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 52L);
-        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 53L);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 53L).setDirection(FaxJob.Direction.OUT);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 56L);
         persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 54L).setDirection(FaxJob.Direction.IN);
         persistFaxJob(FaxJob.STATUS.COMPLETE, FAX_LINE, 55L);
         persistFaxJob(FaxJob.STATUS.WAITING, "9055550112", null);
-        assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(1, 2, 1));
-        assertThat(faxJobDao.countBlockedWork(" ")).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0));
+        assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(1, 2, 1, 1));
+        assertThat(faxJobDao.countBlockedWork("1" + FAX_LINE)).isEqualTo(faxJobDao.countBlockedWork(FAX_LINE));
+        assertThat(faxJobDao.countBlockedWork(" ")).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0, 0));
+    }
+
+    @Test
+    void shouldOmitBlockedLinesFromStatusSweep_withoutChangingJobsOrHidingOrphans() {
+        String shared = "4165550121";
+        String eligible = "4165550122";
+        for (String line : List.of(FAX_LINE, shared, shared, eligible)) {
+            var account = new io.github.carlos_emr.carlos.commn.model.FaxConfig();
+            account.setFaxNumber(line);
+            account.setActive(true);
+            account.setProviderType(FAX_LINE.equals(line)
+                    ? io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.MIDDLEWARE
+                    : io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(account);
+        }
+        var retired = persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 71L);
+        var ambiguous = persistFaxJob(FaxJob.STATUS.WAITING, shared, 72L);
+        var supported = persistFaxJob(FaxJob.STATUS.SENT, eligible, 73L);
+        var orphan = persistFaxJob(FaxJob.STATUS.WAITING, "4165550123", 74L);
+        assertThat(faxJobDao.getInprogressFaxesByJobId()).extracting(FaxJob::getId)
+                .containsExactlyInAnyOrder(supported.getId(), orphan.getId());
+        assertThat(faxJobDao.find(retired.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.SENT);
+        assertThat(faxJobDao.find(ambiguous.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.WAITING);
     }
 }
