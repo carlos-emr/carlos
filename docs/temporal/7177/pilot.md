@@ -51,6 +51,13 @@ The storage probe takes separate execution counter deltas for Hibernate and the 
 | --- | --- |
 | `MeasurementDaoIntegrationTest.shouldSeparateClinicalOrderFromArrival_whenRepeatedResultsAreFiledLate` | Re-read after clearing the persistence context. A late copy of yesterday’s reading appears in a created-after query but cannot displace today's observation. The history query excludes both endpoints, orders ties by entry time and excludes another patient. |
 | `scripts/measurement-whtr-browser-check.js` | Chromium executes the measurement entry script from the JSP. Three date fields retain the local day in both Toronto occurrences of 01:30 and on the Vancouver evening after the spring transition. This check covers manual entry defaults only. |
+| `EpsilonReaderBaselineUnitTest` | The legacy PDF contains three readings. Two show the same local 01:30 and one has no observation date. History and graph input expose the first result on the earlier service day. The comparison view preserves 05:30Z and 06:30Z and counts the missing clock. Graph access needs permission to read labs. |
+| `CategoryDataDateSearchTypeIntegrationTest` | Repeated provider routes must preserve patient counts and one-report page IDs across a local day boundary. Service and receipt searches have different populations. |
+| `MeasurementServiceEndpointTest`, `MeasurementWsEndpointTest`, `DemographicServiceEndpointTest` | CXF exercises REST, SOAP and chart summaries with synthetic DAO inputs. REST keeps observation order. A one-row SOAP page preserves ties at the entry second and omits a denied chart. The summary appends only the selected weight. |
+| `MeasurementDecisionHistoryUnitTest`, `RenalDosingObservationJspIntegrationTest` | The rendered renal panel refuses a selected undated weight or creatinine. A one-row DAO response cannot show whether an unselected undated competitor exists. The comparison with a partial day leaves recency unresolved. |
+| `CdsLaboratoryImportServiceUnitTest`, `CdsLaboratoryReadServiceUnitTest`, `CdsExportLaboratoryOccurrenceServiceUnitTest`, `CdsExportNativeLaboratoryMultiPatientUnitTest` | Compare structured collection and requisition precision with the generated mirror, enforce patient visibility and compare schema-checked export XML for repeated local times, missing source dates and restricted patient groups. |
+
+These are characterization tests. The PDF and history differences above still require a clinical decision. The graph test inspects the data passed to the renderer. The offline browser checks exercise synthetic markup. Repeat the checks on deployed pages, images and printed results before changing those readers.
 
 ### Measurement API on the release branch
 

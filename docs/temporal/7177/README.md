@@ -94,7 +94,7 @@ The native report must include both JDBC URL forms for each of these cases. The 
 
 ## Committed results and remaining end-to-end checks
 
-The native JDBC matrix now includes `shouldRehearseEpsilonOnBothProvincialSchemas` for Ontario and BC. It migrates an empty database, writes complete synthetic files through the evidence DAO and checks fresh SQL results with the standalone Java checker. The [procedure](rehearsal.md) distinguishes this test from authenticated entry through the application.
+The native JDBC matrix now includes `shouldRehearseEpsilonOnBothProvincialSchemas` for Ontario and BC. It migrates an empty database, writes complete synthetic files through the evidence DAO and checks fresh SQL results with the standalone Java checker. A second check in that matrix exercises concurrent disk intake, Spring filing and committed SQL reads. The [procedure](rehearsal.md) describes which tests supply a synthetic session, which use mocked storage and where deployed authentication still needs verification.
 
 For release qualification repeat the sixteen cases through authenticated upload, filing or explicit hold, commit and fresh read. Use the actual adapters and an independent SQL read. Generate a synthetic `actual.tsv` from persisted results, including unresolved dispositions. Do not construct it from the expected answers or copy the input columns without checking the retained evidence and bindings.
 
