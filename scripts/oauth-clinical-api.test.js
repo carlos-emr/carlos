@@ -336,7 +336,11 @@ test('Rx list checks distinguish active and archived medication IDs and fail emp
   }
   ctx.signedRequest = async () => ({ status: () => 200, json: async () => ({ drug: [] }) });
   await checkRxReads(ctx, '12', false);
-  assert.equal(failures.length, 4);
+  // An active medication must be absent from the archived view.
+  assert.deepEqual(failures, [
+    '/ws/services/rx/drugs', '/ws/services/rx/drugs/all/42',
+    '/ws/services/rx/drugs/current/42', '/ws/services/rx/drugs/longterm/42',
+  ]);
   failures.length = 0;
   ctx.signedRequest = async (_method, path) => ({
     status: () => 200,

@@ -22,6 +22,10 @@ together.
 - Free-text reports of exactly 4,000 characters must survive creation, retry, history,
   correction and archival. Two reports that differ only in case must stay distinct.
   The browser checks the complete report in history and its shortened eChart preview.
+  It pages forward and back through 52 readings and verifies each tied timestamp
+  is ordered by measurement ID without losing or duplicating a report. History shows
+  up to 50 readings per page. Print Page prints the displayed page, including its
+  page number when the history spans multiple pages.
   Both views must display embedded markup as text. A 4,001-character submission must
   return HTTP 400 with `INVALID_VALUE` and leave the stored rows unchanged.
 - eForm template listing, create, load, update, and persisted read-after-write.
@@ -128,6 +132,17 @@ missing or closed schedules and overlapping bookings block availability.
 Cancelled appointments (`C`, `CS`, `CV`) and no-shows (`N`, `NS`, `NV`) release
 the slot. The lowercase custom status `c` still blocks it. An interval spanning
 a missing local time during the spring clock change is unavailable. The check does not reserve time.
+
+On the autumn clock change, a repeated local time is offered once, at its later
+offset. The appointment table stores a local date and time without an offset and
+cannot distinguish two bookings for the repeated time. The later occurrence
+keeps consecutive slots through the end of the repeated hour.
+
+SOAP reservations recheck the offered start code, working hours and occupancy
+inside the provider lock. Direct appointment entries from the UI, REST and
+ScheduleWs take the same lock on insert. Staff can still intentionally enter
+overlapping appointments. The reservation check cannot prevent a subsequent
+override or an import that writes directly to the database.
 
 ### Lab upload verification
 

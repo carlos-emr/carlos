@@ -1221,6 +1221,26 @@ async function checkFreeTextMeasurement({
         `Measurement history did not display the exact 4,000-char free-text report for the uncached type (rows=${dataCells.length}, lengths=${dataCells.map((t) => t.trim().length).join(',')})`);
       assert(await page.locator('#pw-meas-xss').count() === 0,
         'Markup inside the free-text measurement became a DOM element on DisplayHistory');
+      const older = Array.from({ length: 50 }, (_, index) => 'FAKE ECG history ' + index);
+      sql.execute(`INSERT INTO measurements
+          (type,demographicNo,providerNo,dataField,measuringInstruction,comments,dateObserved,dateEntered)
+        VALUES ${older.map(() => "(?,?,?,?,'','',DATE_SUB(NOW(),INTERVAL 1 DAY),NOW())").join(',')}`,
+      older.flatMap((text) => [freeTextType, patientNo, providerNo, text]));
+      await page.reload();
+      const history = page.locator('tr.data td[title="data"]');
+      const first = (await history.allTextContents()).map((text) => text.trim());
+      assert(first.length === 50 && first[0] === freeTextCaseVariant && first[1] === freeTextReport,
+        'History did not start with the two most recent reports in deterministic order');
+      await page.locator('a[rel="next"]').click();
+      await page.waitForURL((url) => url.searchParams.get('historyPage') === '1');
+      const second = (await history.allTextContents()).map((text) => text.trim());
+      assert(second.length === 2 && await page.locator('a[rel="next"]').count() === 0
+        && first.slice(2).concat(second).every((text, index) => text === older[49 - index]),
+      'Paging lost, duplicated or reordered a report with matching timestamps');
+      await page.locator('a[rel="prev"]').click();
+      await page.waitForURL((url) => url.searchParams.get('historyPage') === '0');
+      assert(await history.count() === 50 && (await history.first().textContent()).trim() === freeTextCaseVariant,
+        'Returning to the first history page did not restore the latest report');
       recordEndpoint('WEB', '/encounter/oscarMeasurements/SetupDisplayHistory', response,
         'uncached blank-validation type renders full 4,000-char encoded report in history');
     } finally {
