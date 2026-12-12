@@ -66,8 +66,9 @@ import java.util.regex.Pattern;
  * <p>Clinical notation that reads as Markdown shows as typed, in both forms: a {@code *} or
  * {@code **} between two digits ({@code 2*5*7 mm}, {@code 2*5mg*bid}, {@code 10**9/L}) is not
  * emphasis, and a value in brackets after a word that is no address ({@code [INR](2.4)},
- * {@code [K](>5)}) is not a link. A bullet list started with {@code +} or {@code -} shows its
- * sign, so a finding noted as present reads differently from one noted as absent.</p>
+ * {@code [K](>5)}, {@code [ratio](PT:INR)}, {@code ![x](2.4)}) is not a link or an image. A
+ * bullet list started with {@code +} or {@code -} shows its sign, so a finding noted as present
+ * reads differently from one noted as absent.</p>
  *
  * <p>{@link #toHtml} is safe to write into a page as it is. {@link #toPlainText} is the note
  * without its marks, for text-only uses such as search snippets.</p>
@@ -122,9 +123,12 @@ public final class NoteMarkdown {
     private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
-    // The start of a link target that is an address: a scheme ("https:", and "javascript:", which
-    // safeUrl drops) or a path, query or fragment. Anything else in "[label](...)" is a value.
-    private static final Pattern ADDRESS = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*+:|[/?#]");
+    // The start of a link or image target that is an address: a scheme browsers act on ("https:",
+    // and "javascript:", "data:" or "vbscript:", which safeUrl drops), any scheme followed by "//",
+    // or a path, query or fragment. Anything else in "[label](...)" is a value, "PT:INR" included.
+    private static final Pattern ADDRESS = Pattern.compile(
+            "(?i)(?:https?|mailto|tel|sms|ftp|file|data|javascript|vbscript|blob|about):"
+                    + "|[a-z][a-z0-9+.-]*+://|[/?#]");
     // A line (or list item, nested ones included: "- - [dose]: 5mg") starting "[label]:", which
     // Markdown reads as a link reference definition and then shows nothing of: "[dose]: 5mg" would
     // vanish from the note. The label is matched as CommonMark reads one: escaped characters
@@ -202,13 +206,20 @@ public final class NoteMarkdown {
             @Override
             public void visit(Link link) {
                 super.visit(link);
-                String value = link.getDestination();
-                if (!value.isEmpty() && !ADDRESS.matcher(value).lookingAt()) {
+                if (isValue(link.getDestination())) {
                     // "[INR](2.4)", "[K](>5)", "[Tylenol](q4h)": a value, not an address. As a link
                     // only the label would show (safeUrl empties the href) and the value would be
                     // lost, so the brackets and the value stay as typed and nothing is clickable.
-                    String title = link.getTitle();
-                    showMarksAsText(link, "[", "](" + value + (title == null ? "" : " \"" + title + "\"") + ")");
+                    showMarksAsText(link, "[", target(link.getDestination(), link.getTitle()));
+                }
+            }
+
+            @Override
+            public void visit(Image image) {
+                super.visit(image);
+                if (isValue(image.getDestination())) {
+                    // "![x](2.4)": shown as its description alone, the value would be lost.
+                    showMarksAsText(image, "![", target(image.getDestination(), image.getTitle()));
                 }
             }
 
@@ -251,6 +262,16 @@ public final class NoteMarkdown {
         }
         node.insertBefore(new Text(closing));
         node.unlink();
+    }
+
+    /** Whether a link or image target is a value typed in brackets rather than an address. */
+    private static boolean isValue(String destination) {
+        return destination != null && !destination.isEmpty() && !ADDRESS.matcher(destination).lookingAt();
+    }
+
+    /** The closing marks of a link or image as typed: "](value)", with its title when it had one. */
+    private static String target(String destination, String title) {
+        return "](" + destination + (title == null ? "" : " \"" + title + "\"") + ")";
     }
 
     private static boolean startsWithDigit(Node node) {

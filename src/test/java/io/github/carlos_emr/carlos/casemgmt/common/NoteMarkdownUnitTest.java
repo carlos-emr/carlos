@@ -153,7 +153,7 @@ class NoteMarkdownUnitTest {
     @DisplayName("should keep inline code in a link's words and an image's description")
     void shouldKeepInlineCode_inLinkAndImageText() {
         assertThat(NoteMarkdown.toPlainText("[take `5 mg`](https://example.org)")).isEqualTo("take 5 mg (https://example.org)");
-        assertThat(NoteMarkdown.toHtml("![dose `5 mg`](x)")).contains("dose 5 mg").doesNotContain("<img");
+        assertThat(NoteMarkdown.toHtml("![dose `5 mg`](https://example.org/x.png)")).contains("dose 5 mg").doesNotContain("<img");
     }
 
     @Test
@@ -201,6 +201,11 @@ class NoteMarkdownUnitTest {
                 .contains("[guide](www.example.org)", "[<strong>INR</strong>](2.4)").doesNotContain("<a ");
         assertThat(NoteMarkdown.toHtml("[guide](https://example.org) [top](#plan)")).as("an address still links")
                 .contains("href=\"https://example.org\"", "href=\"\"");
+
+        String schemeLike = "[ratio](PT:INR) ![x](2.4) ![scan](https://example.org/x.png)";
+        assertThat(NoteMarkdown.toHtml(schemeLike)).as("a value that looks like a scheme, and an image's value")
+                .contains("[ratio](PT:INR)", "![x](2.4)", "scan").doesNotContain("<a ", "<img", "![scan]");
+        assertThat(NoteMarkdown.toPlainText(schemeLike)).isEqualTo("[ratio](PT:INR) ![x](2.4) scan");
     }
 
     @Test
