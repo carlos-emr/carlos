@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 65.21739130434783,
+    "sourceBlob": "62b81dfdbe6296702596e4e86a3e92719294bfd1"
+  },
+  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+}

@@ -158,7 +158,7 @@ async function checkViewport(browser, config, viewport) {
     const { page: chart } = await ui.clickOpensPopupOrNavigates(masterPage, chartLink, {
       context, recorder, label: 'bc-chart', timeout: TIMEOUT,
     });
-    await chart.locator('#header #patient-label').waitFor({ state: 'visible', timeout: TIMEOUT });
+    await chart.locator('#header #header-top-row').waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert(requests === 2, 'Navigating away must not trigger eligibility');
     h.assertStrictPage(recorder);
   } finally {

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DecisionSupportBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 95.15151515151516,
+    "branches": 81.81818181818181,
+    "sourceBlob": "bac21953d59bee3dd3e30f4a391cdb6873e3bb4c"
+  },
+  "evidenceSha256": "abf3cee3d16712884b668edbaf63365dc065efaa690c9789e8914a4975d4f065"
+}
