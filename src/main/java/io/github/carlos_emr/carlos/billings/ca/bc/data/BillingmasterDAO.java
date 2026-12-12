@@ -579,7 +579,8 @@ public class BillingmasterDAO {
                        teleplanS00.t_aja3, teleplanS00.t_aja4, teleplanS00.t_aja5,
                        teleplanS00.t_aja6, teleplanS00.t_aja7, bm.billingmaster_no,
                        teleplanS00.t_practitionerno
-                FROM teleplanS00 LEFT JOIN billingmaster AS bm ON teleplanS00.t_officeno = bm.billingmaster_no,
+                FROM teleplanS00 LEFT JOIN billingmaster AS bm ON teleplanS00.t_officeno = bm.billingmaster_no
+                     AND (teleplanS00.t_s00type IS NULL OR teleplanS00.t_s00type <> 'S00'),
                      billing AS b
                 WHERE b.billing_no = bm.billing_no
                 """ + criteriaQry + " and bm.billingstatus != 'D' order by t_payment";
@@ -898,7 +899,8 @@ public class BillingmasterDAO {
      */
     @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
     public List<RemittanceRow> findBcRemittance(String payeeNo, String s21Id) {
-        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no " + " and teleplanS00.s21_id = ?"
+        String qry = "SELECT billing_code, provider.first_name, provider.last_name, t_practitionerno, t_s00type, billingmaster.service_date as 't_servicedate', t_payment," + "t_datacenter, billing.demographic_name, billing.demographic_no, teleplanS00.t_paidamt, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_dataseq " + " from teleplanS00, billing, billingmaster, provider " + " where teleplanS00.t_officeno = billingmaster.billingmaster_no "
+                + " and (teleplanS00.t_s00type IS NULL or teleplanS00.t_s00type <> 'S00') and teleplanS00.s21_id = ?"
                 + " and billingmaster.billing_no = billing.billing_no " + " and provider.ohip_no= teleplanS00.t_practitionerno " + " and teleplanS00.t_practitionerno NOT LIKE '' and teleplanS00.t_payeeno LIKE ? order by provider.first_name, t_servicedate, billing.demographic_name";
         return readBcRows(qry, new Object[]{s21Id, payeeNo}, rs -> new RemittanceRow(
                 rs.getString("billing_code"),

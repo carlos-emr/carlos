@@ -492,6 +492,7 @@ public class MSPReconcile {
         HashMap<String, String> map = new HashMap<String, String>();
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
         for (TeleplanS00 s : sDao.findAll()) {
+            if ("S00".equals(s.getS00Type())) continue; // §3.2.5, not a local folio
             String value = s.getDataSeq() != null ? s.getDataSeq() : "";
             String key = s.getOfficeNo();
             map.put(key, value);

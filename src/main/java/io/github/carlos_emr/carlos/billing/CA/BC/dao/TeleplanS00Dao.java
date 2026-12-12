@@ -41,6 +41,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
 
+    // §3.2.5. A moved payee's S00 folio belongs to another data centre. Keep it for
+    // manual review, but never match it to a local claim. Older local rows may lack a type.
+    private static final String LOCAL_FOLIO = "(t.s00Type IS NULL OR t.s00Type <> 'S00')";
+
     public TeleplanS00Dao() {
         super(TeleplanS00.class);
     }
@@ -53,7 +57,7 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
 
     @SuppressWarnings("unchecked")
     public List<TeleplanS00> findByBillingNo(String mspCtlNo) {
-        Query q = createQuery("t", "t.mspCtlNo = :no");
+        Query q = createQuery("t", LOCAL_FOLIO + " AND t.mspCtlNo = :no");
         q.setParameter("no", mspCtlNo);
         return q.getResultList();
     }
@@ -70,14 +74,14 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
             return new ArrayList<TeleplanS00>();
         }
 
-        Query q = createQuery("t", "t.officeNo IN (:no)");
+        Query q = createQuery("t", LOCAL_FOLIO + " AND t.officeNo IN (:no)");
         q.setParameter("no", officeNumbers);
         return q.getResultList();
     }
 
     @SuppressWarnings("unchecked")
     public List<TeleplanS00> findBgs() {
-        Query q = createQuery("t", "t.exp1 = :s OR t.exp2 = :s OR t.exp3 = :s OR t.exp4 = :s OR t.exp5 = :s OR t.exp6 = :s OR t.exp7 = :s");
+        Query q = createQuery("t", LOCAL_FOLIO + " AND (t.exp1 = :s OR t.exp2 = :s OR t.exp3 = :s OR t.exp4 = :s OR t.exp5 = :s OR t.exp6 = :s OR t.exp7 = :s)");
         q.setParameter("s", "BG");
         return q.getResultList();
     }
