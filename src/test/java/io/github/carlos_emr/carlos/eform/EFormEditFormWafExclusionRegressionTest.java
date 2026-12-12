@@ -61,7 +61,7 @@ class EFormEditFormWafExclusionRegressionTest {
         assertThat(links).hasSize(2);
         assertThat(links.get(0).variables()).isEqualTo("REQUEST_URI");
         assertThat(links.get(0).operator()).isEqualTo("@rx ^/carlos/eform/editForm(?:[;?]|$)");
-        assertThat(links.get(0).actions()).contains("id:1050", "phase:1", "pass", "nolog", "chain");
+        assertThat(links.get(0).actions()).containsExactlyInAnyOrder("id:1050", "phase:1", "pass", "nolog", "chain");
         assertThat(links.get(0).ctlActions()).isEmpty();
 
         assertThat(links.get(1).variables()).isEqualTo("REQUEST_METHOD");

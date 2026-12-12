@@ -658,17 +658,12 @@ function extractJaxrsRoutesFromJavaSource(rawSource, buses, relativeFile) {
   assert.ok(unit, `No class declaration found in JAX-RS service file ${relativeFile}`);
   const rawClassPath = extractPathFromAnnotations(unit.classAnnotations);
   const classPath = rawClassPath ? rawClassPath.replace(/^\/+|\/+$/g, '') : '';
-  const methodPaths = new Set();
-  let hasClassRootMethod = false;
   for (const annotations of extractAnnotatedPublicMethods(unit.classBodyFromOpenBrace)) {
-    const hasHttpVerb = annotations.some((a) => /^(?:jakarta\.ws\.rs\.)?(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)$/.test(a.name));
-    if (!hasHttpVerb) continue;
-    const mPath = extractPathFromAnnotations(annotations);
-    if (mPath !== null) methodPaths.add(mPath);
-    else if (rawClassPath !== null) hasClassRootMethod = true;
-  }
-  if (hasClassRootMethod) methodPaths.add('');
-  for (const methodPath of methodPaths) {
+    const verb = annotations.find((a) => /^(?:jakarta\.ws\.rs\.)?(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)$/.test(a.name));
+    if (!verb) continue;
+    const methodPath = extractPathFromAnnotations(annotations) ?? '';
+    if (!methodPath && rawClassPath === null) continue;
+    const method = verb.name.split('.').at(-1);
     const cleanMethod = methodPath.replace(/^\/+|\/+$/g, '');
     const joined = [classPath, cleanMethod].filter(Boolean).join('/');
     const templateRegex = jaxrsTemplateToRegex(joined);
@@ -686,7 +681,7 @@ function extractJaxrsRoutesFromJavaSource(rawSource, buses, relativeFile) {
       routes.push({
         // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository JAX-RS @Path literals with literal metacharacters escaped in jaxrsTemplateToRegex
         pattern: new RegExp(`^${bus}${templateRegex ? `/${templateRegex}` : ''}$`),
-        prefixPatterns,
+        method, prefixPatterns,
         via: `${fullRoute} (${relativeFile})`,
       });
     }
@@ -708,11 +703,11 @@ function jaxrsRoutes(busesByFqcn = registeredCxfTopology().busesByFqcn) {
 }
 
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
-function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
+function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
-    const endpoint = jaxrs.find((entry) => entry.pattern.test(candidate));
+    const endpoint = jaxrs.find((entry) => (!method || entry.method === method) && entry.pattern.test(candidate));
     if (endpoint) return { kind: 'jax-rs endpoint', via: endpoint.via };
-    if (jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (spring_ws.xml)` };
+    if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (spring_ws.xml)` };
     return null;
   }
   const action = actions.find((entry) => wildcardMatches(entry.path, candidate));
@@ -752,7 +747,8 @@ function unresolvedRoutes(rules, routes) {
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
-      if (!resolveRoute(`/${candidate.text}`, routes)) {
+      const method = ({ 1069: 'POST', 1070: 'PUT' })[rule.id];
+      if (!resolveRoute(`/${candidate.text}`, routes, method)) {
         problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
           + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
@@ -985,4 +981,17 @@ test('shouldIgnoreCommentedActions_whenReadingStrutsConfiguration', () => {
   assert.ok(wildcardMatches('/a/*', '/a/b'));
   assert.ok(!wildcardMatches('/a/*', '/a/b/c'));
   assert.ok(wildcardMatches('/a/**', '/a/b/c'));
+});
+
+test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
+  const jaxrs = extractJaxrsRoutesFromJavaSource(
+    '@Path("/eform") public class Template { @PATCH @Path("/json") public void update() {} }',
+    ['/ws/rs', '/ws/services'], 'Template.java',
+  );
+  for (const bus of ['/ws/rs', '/ws/services']) {
+    const route = bus + '/eform/json';
+    assert.ok(resolveRoute(route, { jaxrs }));
+    assert.ok(resolveRoute(route, { jaxrs }, 'PATCH'));
+    assert.equal(resolveRoute(route, { jaxrs }, 'POST'), null);
+  }
 });

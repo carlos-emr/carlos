@@ -157,7 +157,7 @@ function exemptArguments(file) {
     }
     readRemovals(rule);
   }
-  for (const entry of byId.values()) delete entry.hasMethodLink;
+  // A chain with contradictory method links has an empty set but matches no method.
   return byId;
 }
 

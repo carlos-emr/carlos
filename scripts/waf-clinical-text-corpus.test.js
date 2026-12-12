@@ -359,7 +359,7 @@ function familiesUnhooked(route, sample, { rules = before, exemptions = afterCrs
   for (const rule of rules.values()) {
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rule.route comes from this repository's own WAF exclusion rule files, never request data
     if (!new RegExp(`^${rule.route}$`).test(route)) continue;
-    if (rule.methods.size && !rule.methods.has(method)) continue;
+    if (rule.hasMethodLink && !rule.methods.has(method)) continue;
     for (const [arg, tags] of rule.removals) {
       if (!argumentNames(arg, sample)) continue;
       for (const tag of tags) {
