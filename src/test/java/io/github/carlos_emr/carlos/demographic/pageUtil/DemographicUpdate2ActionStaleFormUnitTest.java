@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -40,6 +41,8 @@ import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
+import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -299,6 +302,63 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
         assertThat(transactions.commits).isEqualTo(1);
         verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldKeepListConfirmationInsteadOfReopening_whenAWaitingListWasSelected() throws Exception {
+        databaseAfterAnotherSave();
+        var available = mock(WaitingListAvailabilityService.class);
+        registerMock(WaitingListAvailabilityService.class, available);
+        when(available.isSelectable(null, 12)).thenReturn(true);
+        request.setParameter("list_id", "12");
+        request.setParameter("waiting_list_note", "Follow up");
+        request.setParameter("waiting_list_referral_date", "2026-01-02");
+
+        try (var lists = mockStatic(WLWaitingListUtil.class)) {
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+            lists.verify(() -> WLWaitingListUtil.updateWaitingListRecord("12", "Follow up",
+                    Integer.toString(PATIENT), "2026-01-02"));
+        }
+        assertThat(request.getAttribute("addToWl")).isEqualTo(true);
+        assertThat(request.getAttribute("wlNote")).isEqualTo("Follow up");
+        assertThat(request.getAttribute("wlReferralDate")).isEqualTo("2026-01-02");
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(merges, never()).findHead(anyInt());
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRetainConsentProcessing_whenReopeningIsUnavailableAfterCommit() throws Exception {
+        databaseAfterAnotherSave();
+        var types = new ArrayList<ConsentType>();
+        for (int id = 1; id <= 5; id++) {
+            var type = new ConsentType();
+            type.setId(id);
+            type.setType("fixture" + id);
+            types.add(type);
+        }
+        when(consents.getActiveConsentTypes()).thenReturn(types);
+        when(merges.findHead(PATIENT)).thenReturn(null);
+        request.setParameter("usSignedOrig", "0");
+        request.setParameter("fixture1", "0");
+        request.setParameter("fixture2", "1");
+        request.setParameter("deleteConsent_fixture3", "1");
+        request.setParameter("deleteConsent_fixture4", "invalid");
+        request.setParameter("fixture5", "invalid");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+        }
+        verify(consents).addEditConsentRecord(info, PATIENT, 1, true, false);
+        verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
+        verify(consents).deleteConsent(info, PATIENT, 3);
+        verify(consents, never()).deleteConsent(info, PATIENT, 4);
+        // Characterize the existing parser fallback separately from the result routing.
+        verify(consents).addEditConsentRecord(info, PATIENT, 5, true, false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(transactions.commits).isEqualTo(1);
     }
 
     @Test

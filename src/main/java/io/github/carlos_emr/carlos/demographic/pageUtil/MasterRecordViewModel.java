@@ -37,12 +37,14 @@ import java.util.List;
  * @param appointmentUnavailable boolean indicating a failed appointment lookup
  * @param head boolean indicating the actual primary chart, independent of link visibility
  * @param documentBrowser boolean indicating whether to offer the optional browser link
+ * @param programConsent boolean indicating whether the provider can see the program-specific fields
  * @param charts List of visible charts in navigation order
  * @since 2026-12-12
  */
 public record MasterRecordViewModel(String lastName, String firstName, String sexLabel, String age,
                                     String birthDate, String hin, String version, String nextAppointment,
-                                    boolean appointmentUnavailable, boolean head, boolean documentBrowser, List<Chart> charts) {
+                                    boolean appointmentUnavailable, boolean head, boolean documentBrowser,
+                                    boolean programConsent, List<Chart> charts) {
     /** Snapshots the authorized links so subsequent list changes cannot alter the page. */
     public MasterRecordViewModel {
         charts = List.copyOf(charts);

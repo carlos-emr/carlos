@@ -56,7 +56,6 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -136,8 +135,6 @@
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
     
@@ -888,11 +885,11 @@
                                                                 <table role="presentation" id="privacyConsentTable">
                                                                     <tr id="privacyConsentHeading"
                                                                         class="category_table_heading"
-                                                                        style="display:none;">
+                                                                        <c:if test="${not masterRecord.programConsent and empty consentTypes}">hidden</c:if>>
                                                                         <th class="alignLeft" colspan="4"><h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="web.record.details.privacyConsent"/></h3></th>
                                                                     </tr>
 
-                                                                    <% if (showConsentsThisTime) { %>
+                                                                    <c:if test="${masterRecord.programConsent}">
                                                                     <tr>
                                                                         <td width="30%">
                                                                             <input type="hidden" name="usSignedOrig"
@@ -933,19 +930,19 @@
                                                                                        id="usSignedYes"
                                                                                        value="signed" <%=usSigned.equals("signed") ? "checked" : ""%>>
                                                                                 <label style="font-weight:bold;"
-                                                                                       for="usSigned">U.S. Resident
+                                                                                       for="usSignedYes">U.S. Resident
                                                                                     Consent Form Signed </label>
 
                                                                                 <input type="radio" name="usSigned"
                                                                                        id="usSignedNo"
                                                                                        value="unsigned" <%=usSigned.equals("unsigned") ? "checked" : ""%>>
                                                                                 <label style="font-weight:bold;"
-                                                                                       for="usSigned">U.S. Resident
+                                                                                       for="usSignedNo">U.S. Resident
                                                                                     Consent Form NOT Signed</label>
                                                                             </div>
                                                                         </td>
                                                                     </tr>
-                                                                    <% } %>
+                                                                    </c:if>
 
                                                                         <%-- This block of code was designed to eventually manage all of the patient consents. --%>
                                                                     <oscar:oscarPropertiesCheck
@@ -966,7 +963,7 @@
                                                                                 id="${ count.index }">
                                                                                 <td class="alignRight"
                                                                                     style="width:16%;vertical-align:top;">
-                                                                                    <div style="font-weight:bold;white-space:nowrap;">
+                                                                                    <div id="consentName_${count.index}" style="font-weight:bold;">
                                                                                         ${carlos:forHtml(consentType.name)}
                                                                                     </div>
 
@@ -993,7 +990,7 @@
                                                                                     ${carlos:forHtml(consentType.description)}
                                                                                 </td>
 
-                                                                                <td id="consentStatusDate"
+                                                                                <td role="group" aria-labelledby="consentName_${count.index}"
                                                                                     style="width:31%;vertical-align:top;">
                                                                                     <input type="radio"
                                                                                            name="${ consentType.type }"

@@ -55,7 +55,6 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -64,7 +63,6 @@
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
@@ -130,8 +128,6 @@
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
     
@@ -598,19 +594,7 @@
 
                                                                     <ul>
 
-                                                                        <%
-                                                                            String[] privateConsentPrograms = oscarProps.getProperty("privateConsentPrograms", "").split(",");
-                                                                            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-
-                                                                            if (pp != null) {
-                                                                                for (int x = 0; x < privateConsentPrograms.length; x++) {
-                                                                                    if (privateConsentPrograms[x].equals(pp.getProgramId().toString())) {
-                                                                                        showConsentsThisTime = true;
-                                                                                    }
-                                                                                }
-                                                                            }
-
-                                                                            if (showConsentsThisTime) { %>
+                                                                        <c:if test="${masterRecord.programConsent}">
 
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.privacyConsent"/>:</span>
                                                                             <span class="info"><carlos:encode value='<%= privacyConsent %>' context="html"/></span>
@@ -623,7 +607,7 @@
                                                                         </li>
 
 
-                                                                        <% } %>
+                                                                        </c:if>
 
                                                                             <%-- ENABLE THE NEW PATIENT CONSENT MODULE --%>
                                                                         <oscar:oscarPropertiesCheck

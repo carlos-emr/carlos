@@ -576,12 +576,12 @@
                                      <c:set var="stableConsentKey" value="consent_${consentType.id}"/>
                                     <div class="row mb-2 align-items-start privacyConsentRow" id="privacyConsentRow_${count.index}">
                                         <div class="col-sm-2 text-end">
-                                            <span class="fw-bold">${carlos:forHtml(consentType.name)}</span>
+                                            <span class="fw-bold" id="consentName_${count.index}">${carlos:forHtml(consentType.name)}</span>
                                         </div>
                                         <div class="col-sm-6">
                                             ${carlos:forHtml(consentType.description)}
                                         </div>
-                                        <div class="col-sm-4" id="consentStatusDate">
+                                        <div class="col-sm-4" role="group" aria-labelledby="consentName_${count.index}">
                                             <div class="form-check form-check-inline">
                                                  <input type="radio" name="${carlos:forHtmlAttribute(consentType.type)}" id="optin_${stableConsentKey}" value="0" class="form-check-input"/>
                                                  <label class="form-check-label" for="optin_${stableConsentKey}"><fmt:message key="demographic.demographicaddrecordhtm.optIn"/></label>

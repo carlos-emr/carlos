@@ -516,7 +516,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         @DisplayName("should refuse a chart with cyclic merge links without rendering the form")
         void shouldReturnConflict_whenThereIsNoPrimaryChart() throws Exception {
             var pages = mock(MasterRecordViewModelAssembler.class);
-            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15")))
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
                     .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
             action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
             assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
@@ -529,7 +529,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
             var pages = mock(MasterRecordViewModelAssembler.class);
             var model = mock(MasterRecordViewModel.class);
-            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"))).thenReturn(model);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
             replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
             action = new DemographicEdit2Action(mockSecurityInfoManager, null);
             executeAction(action);

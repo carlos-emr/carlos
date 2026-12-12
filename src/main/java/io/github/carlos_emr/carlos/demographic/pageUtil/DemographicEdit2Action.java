@@ -445,7 +445,8 @@ public class DemographicEdit2Action extends ActionSupport {
         }
         try {
             request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
-                    String.join("-", birthYear, birthMonth, birthDate)));
+                    String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
+                    oscarProps.getProperty("privateConsentPrograms", "")));
         } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
             return refuse(HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
         }
@@ -477,7 +478,6 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("admissionManager", admissionManager);
         request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("providerDao", providerDao);
-        request.setAttribute("programManager2", SpringUtils.getBean(ProgramManager2.class));
 
         return SUCCESS;
     }

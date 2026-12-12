@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 
@@ -34,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -49,6 +51,7 @@ public class MasterRecordViewModelAssembler {
     private final SecurityInfoManager access;
     private final AppointmentManager appointments;
     private final UserPropertyDAO preferences;
+    private final ProgramManager2 programs;
 
     /**
      * Creates a stateless reader for the Master Record.
@@ -56,14 +59,17 @@ public class MasterRecordViewModelAssembler {
      * @param merges DemographicMergeResolver for active chart links
      * @param access SecurityInfoManager for linked chart permission checks
      * @param appointments AppointmentManager for the patient's next appointment
+     * @param programs ProgramManager2 for the provider's current program
      * @param preferences UserPropertyDAO for the logged-in provider's browser preference
      */
     public MasterRecordViewModelAssembler(DemographicMergeResolver merges, SecurityInfoManager access,
-                                          AppointmentManager appointments, UserPropertyDAO preferences) {
+                                          AppointmentManager appointments, ProgramManager2 programs,
+                                          UserPropertyDAO preferences) {
         this.merges = merges;
         this.access = access;
         this.appointments = appointments;
         this.preferences = preferences;
+        this.programs = programs;
     }
 
     /** No canonical record can be identified in the active merge graph. */
@@ -82,10 +88,13 @@ public class MasterRecordViewModelAssembler {
      * @param patient Demographic already authorized by the action for this identity
      * @param locale Locale for the age and sex labels
      * @param birthDate String formatted date derived from the patient's stored date parts
+     * @param consentEnabled boolean indicating whether the clinic uses the privacy section
+     * @param consentPrograms String comma-separated program IDs configured by the clinic
      * @return MasterRecordViewModel immutable banner and authorized navigation
      * @throws UnresolvedChartException if no unique primary chart can be identified
      */
-    public MasterRecordViewModel assemble(LoggedInInfo login, Demographic patient, Locale locale, String birthDate) {
+    public MasterRecordViewModel assemble(LoggedInInfo login, Demographic patient, Locale locale, String birthDate,
+                                          boolean consentEnabled, String consentPrograms) {
         int current = patient.getDemographicNo();
         Integer head = merges.findHead(current);
         if (head == null) {
@@ -113,7 +122,17 @@ public class MasterRecordViewModelAssembler {
         return new MasterRecordViewModel(patient.getLastName(), patient.getFirstName(),
                 DemographicEditHelper.getGenderDisplayText(locale, patient.getSex()),
                 patient.getAgeAsOf(new Date(), locale), birthDate, patient.getHin(), patient.getVer(),
-                appointment, unavailable, current == head, showDocumentBrowser(login), charts);
+                appointment, unavailable, current == head, showDocumentBrowser(login),
+                consentEnabled && inConsentProgram(login, consentPrograms), charts);
+    }
+
+    private boolean inConsentProgram(LoggedInInfo login, String configuredPrograms) {
+        if (configuredPrograms.isBlank()) {
+            return false;
+        }
+        var current = programs.getCurrentProgramInDomain(login, login.getLoggedInProviderNo());
+        return current != null && current.getProgramId() != null
+                && Arrays.asList(configuredPrograms.split(",")).contains(current.getProgramId().toString());
     }
 
     private boolean canReadLinkedChart(LoggedInInfo login, int number) {

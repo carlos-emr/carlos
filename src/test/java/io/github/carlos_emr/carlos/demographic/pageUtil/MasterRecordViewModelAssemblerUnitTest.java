@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -53,11 +55,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final AppointmentManager appointments = mock(AppointmentManager.class);
+    private final ProgramManager2 programs = mock(ProgramManager2.class);
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private final DemographicMergedDao merges = mock(DemographicMergedDao.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final MasterRecordViewModelAssembler assembler = new MasterRecordViewModelAssembler(
-            new DemographicMergeResolver(merges), security, appointments, properties);
+            new DemographicMergeResolver(merges), security, appointments, programs, properties);
 
     private static DemographicMerged source(int id, int head) {
         var row = new DemographicMerged();
@@ -67,6 +70,10 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     }
 
     private MasterRecordViewModel render(int id) {
+        return render(id, false, "");
+    }
+
+    private MasterRecordViewModel render(int id, boolean enabled, String allowed) {
         var patient = new Demographic();
         patient.setDemographicNo(id);
         patient.setFirstName("Synthetic");
@@ -76,7 +83,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         patient.setMonthOfBirth("03");
         patient.setDateOfBirth("21");
         when(login.getLoggedInProviderNo()).thenReturn("99");
-        return assembler.assemble(login, patient, Locale.CANADA, "1980-03-21");
+        return assembler.assemble(login, patient, Locale.CANADA, "1980-03-21", enabled, allowed);
     }
 
     @Test
@@ -84,6 +91,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         try (var beans = new AnnotationConfigApplicationContext()) {
             beans.registerBean(SecurityInfoManager.class, () -> security);
             beans.registerBean(AppointmentManager.class, () -> appointments);
+            beans.registerBean(ProgramManager2.class, () -> programs);
             beans.registerBean(UserPropertyDAO.class, () -> properties);
             beans.registerBean(DemographicMergedDao.class, () -> merges);
             beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEdit2Action.class);
@@ -165,6 +173,21 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> render(1)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
         assertThatThrownBy(() -> render(4)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
         verifyNoInteractions(appointments);
+    }
+
+    @Test
+    void shouldOnlyOfferProgramFields_whenEnabledForTheCurrentProgram() {
+        assertThat(render(1, false, "42").programConsent()).isFalse();
+        assertThat(render(1, true, "").programConsent()).isFalse();
+        verifyNoInteractions(programs);
+        assertThat(render(1, true, "42").programConsent()).isFalse();
+
+        var current = new ProgramProvider();
+        when(programs.getCurrentProgramInDomain(login, "99")).thenReturn(current);
+        assertThat(render(1, true, "42").programConsent()).isFalse();
+        current.setProgramId(42L);
+        assertThat(render(1, true, "142").programConsent()).isFalse();
+        assertThat(render(1, true, "1,42").programConsent()).isTrue();
     }
 
     @Test
