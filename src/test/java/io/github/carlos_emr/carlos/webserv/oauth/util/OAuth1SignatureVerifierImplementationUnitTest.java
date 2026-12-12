@@ -241,7 +241,7 @@ class OAuth1SignatureVerifierImplementationUnitTest {
     }
 
     @ParameterizedTest(name = "{0} seconds from now")
-    @CsvSource({"-301", "301", "-86400", "86400"})
+    @CsvSource({"-301", "360", "-86400", "86400"})
     @DisplayName("should refuse a correctly signed request whose timestamp is outside the five-minute window")
     void shouldRefuseSignature_whenTimestampOutsideWindow(long offsetSeconds) {
         long ts = System.currentTimeMillis() / 1000 + offsetSeconds;

@@ -307,7 +307,7 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         return java.security.MessageDigest.isEqual(a.getBytes(UTF8), b.getBytes(UTF8));
     }
 
-    // Raw non-OAuth query parameters require strict UTF-8 decoding and retain literal +.
+    // RFC 5849 section 3.4.1.3.1 uses form decoding for query names and values.
     // Parsed OAuth protocol fields bypass this helper because they are already decoded.
     private static String pctDecode(String s) {
         if (s == null || s.isEmpty()) return s;
@@ -316,7 +316,8 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             if (s.charAt(i) != '%' || i + 2 >= s.length()
                     || Character.digit(s.charAt(i + 1), 16) < 0
                     || Character.digit(s.charAt(i + 2), 16) < 0) {
-                out.append(s.charAt(i++));
+                char raw = s.charAt(i++);
+                out.append(raw == '+' ? ' ' : raw);
                 continue;
             }
             // Decode the full escaped byte sequence together; a UTF-8 character may span

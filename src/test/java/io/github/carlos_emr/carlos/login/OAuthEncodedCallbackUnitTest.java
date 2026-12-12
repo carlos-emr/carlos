@@ -149,10 +149,11 @@ class OAuthEncodedCallbackUnitTest {
         request.setServerName("clinic.example");
         request.setServerPort(443);
         request.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
-        request.setQueryString("scope=demographic.read&a+b=1");
+        request.setQueryString("scope=demographic.read&a+b=1&a%2Bb=a+b%2Bc");
         // Servlet getParameterMap() merges query parameters first (decoding '+' as space) followed by form body parameters.
         request.addParameter("scope", "demographic.read");
         request.addParameter("a b", "1");
+        request.addParameter("a+b", "a b+c");
         request.addParameter("body_only", "val");
 
         var signedParams = new TreeMap<String, String>(Map.of(
@@ -162,7 +163,8 @@ class OAuthEncodedCallbackUnitTest {
                 "oauth_nonce", "nonce-combined-qf",
                 "oauth_timestamp", Long.toString(System.currentTimeMillis() / 1000),
                 "scope", "demographic.read",
-                "a+b", "1",
+                "a b", "1",
+                "a+b", "a b+c",
                 "body_only", "val"));
         String normalized = signedParams.entrySet().stream()
                 .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))

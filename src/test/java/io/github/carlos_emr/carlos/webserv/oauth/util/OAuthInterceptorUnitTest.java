@@ -139,7 +139,8 @@ class OAuthInterceptorUnitTest {
 
         assertThat(fault).isNotNull();
         assertThat(fault.getStatusCode()).isEqualTo(401);
-        verify(dataProvider, never()).findUnexpiredAccessToken(anyString(), anyString());
+        assertThat(fault.getCause()).hasMessage("invalid_signature");
+        verify(dataProvider, never()).findUnexpiredAccessToken(any(), any());
     }
 
     @Test

@@ -48,11 +48,11 @@ function hexDigit(code) {
 }
 
 /**
- * Decodes percent-escaped UTF-8 byte runs while retaining literal '+' and non-hex '%' characters,
+ * Decodes percent-escaped UTF-8 byte runs with form-style spaces and retains non-hex '%' characters,
  * matching OAuth1SignatureVerifierImplementation.pctDecode (throwing TypeError on invalid UTF-8).
  */
 function strictPctDecode(input) {
-  const s = String(input);
+  const s = String(input).replaceAll('+', ' ');
   if (!s.includes('%')) return s;
   let out = '';
   for (let i = 0; i < s.length;) {
@@ -77,7 +77,7 @@ function strictPctDecode(input) {
 /**
  * Parses the raw URL query string per RFC 5849 section 3.4.1.3.1, matching
  * OAuth1SignatureVerifierImplementation.pctDecode: percent-escapes are decoded as UTF-8 while a
- * literal '+' stays '+' (encoded as %2B in the signature base string, unlike URLSearchParams).
+ * raw '+' denotes space. The escape %2B denotes a literal plus.
  * Any query parameter starting with 'oauth_' is ignored, matching server verification.
  */
 function rawQueryParamEntries(url) {
