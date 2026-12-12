@@ -112,14 +112,17 @@ async function workflow(s) {
     ({ frame } = await submitInFrame(admin, frame.locator('input[type=submit]'), 'lab/labUpload'));
     const resultText = await frame.locator('body').innerText();
     h.assert(resultText.includes('Lab File Successfully Uploaded'), `${kind}: upload failed: ${resultText.slice(-700)}`);
-    const row = sql.rows(`SELECT p.pid_id,p.message_id,l.demographic_no,r.demographic_no,x.observation_results,l.status
-      FROM hl7_pid p JOIN hl7_link l ON l.pid_id=p.pid_id JOIN hl7_orc c ON c.pid_id=p.pid_id
+    const row = sql.rows(`SELECT p.pid_id,p.message_id,l.demographic_no,r.demographic_no,x.observation_results,l.status,
+        m.seperator,m.encoding_characters
+      FROM hl7_pid p JOIN hl7_msh m ON m.message_id=p.message_id JOIN hl7_link l ON l.pid_id=p.pid_id
+      JOIN hl7_orc c ON c.pid_id=p.pid_id
       JOIN hl7_obr o ON o.pid_id=p.pid_id JOIN hl7_obx x ON x.obr_id=o.obr_id
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
       WHERE p.patient_name=${h.sqlString(name)}`);
     h.assert(row.length === 1 && row[0][2] === expected && row[0][3] === expected && row[0][4] === '5.2',
       `${kind}: segment chain or patient linkage is wrong`);
     h.assert(row[0][5] === (expected === '0' ? 'P' : 'N'), `${kind}: legacy link status is wrong`);
+    h.assert(row[0][6] === '|' && row[0][7] === '^~\\&', kind + ': HL7 header delimiters changed during upload');
     return row[0][0];
   };
   await s.step('upload links a unique PHN and date-only birth date', () => upload('match', '19800102', patient));

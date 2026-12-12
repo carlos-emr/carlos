@@ -22,8 +22,10 @@
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Msh;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -32,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.MSH;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
@@ -91,6 +94,20 @@ class MessageUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, providers);
         registerMock(DemographicDao.class, demographics);
         registerMock(Hl7LinkDao.class, mock(Hl7LinkDao.class));
+    }
+
+    @Test
+    void shouldPersistLiteralHeaderFields_whenPathnetUsesStandardEncodingCharacters() throws Exception {
+        Hl7MshDao headers = createAndRegisterMock(Hl7MshDao.class);
+        MSH header = new MSH();
+        header.Parse("MSH|^~\\&|FAKE|O'Brien|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3");
+        header.ToDatabase(42);
+
+        ArgumentCaptor<Hl7Msh> stored = ArgumentCaptor.forClass(Hl7Msh.class);
+        verify(headers).persist(stored.capture());
+        assertThat(stored.getValue().getEncoding()).isEqualTo("^~\\&");
+        assertThat(stored.getValue().getSeperator()).isEqualTo("|");
+        assertThat(stored.getValue().getSendingFacility()).isEqualTo("O'Brien");
     }
 
     private static Hl7Obr obr(String orderingProvider, String resultCopiesTo) {
