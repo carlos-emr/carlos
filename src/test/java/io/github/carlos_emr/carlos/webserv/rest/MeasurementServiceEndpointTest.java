@@ -968,8 +968,50 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockMeasurementManager);
         }
 
+        static Stream<Arguments> decimalsOutsideBounds() {
+            return Stream.of(
+                Arguments.of(0.0, 100.0, "-0." + "0".repeat(324) + "1"),
+                Arguments.of(0.0, 100.0, "100.000000000000001"),
+                Arguments.of(1.5, 10.0, "1.49999999999999999"),
+                Arguments.of(-1.5, 0.0, "-1.50000000000000001"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("decimalsOutsideBounds")
+        void shouldReturn400_whenRoundingToDoubleWouldHideARangeViolation(double min, double max, String value) {
+            allowWriteToExistingPatient();
+            configureType("BMI", "BMI", "4");
+            var rule = new Validations();
+            rule.setNumeric(true);
+            rule.setMinValue(min);
+            rule.setMaxValue(max);
+            when(mockValidationsDao.find(4)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"BMI\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldEnforceConfiguredBounds_whenNumericFlagIsAbsent() {
+            allowWriteToExistingPatient();
+            configureType("SC", "", "80");
+            var rule = new Validations();
+            rule.setMinValue(1.0);
+            rule.setMaxValue(5.0);
+            when(mockValidationsDao.find(80)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"SC\",\"dataField\":\"5.0000000000000001\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"0", "300", "82.5"})
+        @ValueSource(strings = {"0", "300", "82.5", "299.99999999999999999", "300.00000000000000000"})
         @DisplayName("should accept a value at either end of the seeded 0 to 300 rule")
         void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
             allowWriteToExistingPatient();

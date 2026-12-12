@@ -34,9 +34,11 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.BitSet;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -63,9 +65,20 @@ public interface ScheduleManager {
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
 
-    /** Check and insert under the selected provider lock. Refuse unsupported bookings explicitly. */
+    /** Reserve a visit for which only the offered schedule code is eligible. */
     default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment, char offeredCode) {
+        return bookIfUnoccupied(caller, security, appointment, offeredCode, Set.of(offeredCode));
+    }
+
+    /** Recheck the offered start and every required slot under the selected provider lock. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                     char offeredCode, Set<Character> allowedCodes) {
         throw new UnsupportedOperationException("This manager cannot reserve appointments");
+    }
+
+    /** Clinic-local minutes blocked for appointment search, without disclosing patient records. */
+    default BitSet getOccupiedMinutes(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This manager cannot check occupied minutes");
     }
 
     /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */

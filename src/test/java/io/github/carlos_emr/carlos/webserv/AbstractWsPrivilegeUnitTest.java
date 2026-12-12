@@ -32,11 +32,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
+import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.managers.AppointmentSearchManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.FacilityManager;
@@ -56,6 +60,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -453,46 +459,63 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(prescriptionManager);
     }
 
+    private static class BookingOffer {
+        final LoggedInInfo caller = loggedInInfo("101");
+        final ScheduleManager schedule = mock(ScheduleManager.class);
+        final SearchConfig config = mock(SearchConfig.class);
+        final TestBookingWs service;
+        final TimeSlot slot = new TimeSlot("222", "Clinic", new java.util.GregorianCalendar(2026, 7, 12, 9, 0), 'A');
+
+        BookingOffer() throws Exception {
+            var security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilege(caller, "_appointment", "w", (String) null)).thenReturn(true);
+            when(security.hasPrivilege(caller, "_appointment", "w", "7")).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(caller, 7)).thenReturn(true);
+            service = new TestBookingWs(caller, security);
+            var search = mock(AppointmentSearchManager.class);
+            var demographics = mock(DemographicManager.class);
+            ReflectionTestUtils.setField(service, "scheduleManager", schedule);
+            ReflectionTestUtils.setField(service, "appointmentSearchManager", search);
+            ReflectionTestUtils.setField(service, "demographicManager", demographics);
+            var patient = new Demographic();
+            patient.setProviderNo("333");
+            when(demographics.getDemographic(caller, 7)).thenReturn(patient);
+            slot.setAppointmentType(1L);
+            slot.setDemographicNo(7);
+            when(search.getProviderSearchConfig("101")).thenReturn(config);
+            when(config.decryptTimeSlot("slot")).thenReturn(slot);
+        }
+
+        void assertStale() {
+            assertThat(service.bookAppointment("slot", "").getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
+            verifyNoInteractions(schedule);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"30,true", "30,false", "0,false", "1441,false"})
     void shouldReportTheReservationOutcome_whenSoapBooksTheSelectedProvider(int duration, boolean reserved) throws Exception {
-        var caller = loggedInInfo("101");
-        var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(caller, "_appointment", "w", (String) null)).thenReturn(true);
-        when(security.hasPrivilege(caller, "_appointment", "w", "7")).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(caller, 7)).thenReturn(true);
-        var service = new TestBookingWs(caller, security);
-        var schedule = mock(ScheduleManager.class);
-        var search = mock(io.github.carlos_emr.carlos.managers.AppointmentSearchManager.class);
-        var demographics = mock(DemographicManager.class);
-        ReflectionTestUtils.setField(service, "scheduleManager", schedule);
-        ReflectionTestUtils.setField(service, "appointmentSearchManager", search);
-        ReflectionTestUtils.setField(service, "demographicManager", demographics);
-        var config = mock(io.github.carlos_emr.carlos.appointment.search.SearchConfig.class);
-        var start = new java.util.GregorianCalendar(2026, 7, 12, 9, 0);
-        var slot = new io.github.carlos_emr.carlos.appointment.search.TimeSlot("222", "Clinic", start, 'A');
-        slot.setAppointmentType(1L);
-        slot.setDemographicNo(7);
-        when(search.getProviderSearchConfig("101")).thenReturn(config);
-        when(config.decryptTimeSlot("slot")).thenReturn(slot);
-        when(config.getAppointmentType(1L)).thenReturn(new io.github.carlos_emr.carlos.appointment.search.AppointmentType());
-        when(config.getAppointmentDuration("222", 1L, 'A')).thenReturn(duration);
-        when(demographics.getDemographic(caller, 7)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+        var offer = new BookingOffer();
+        when(offer.config.getAppointmentType(1L)).thenReturn(new io.github.carlos_emr.carlos.appointment.search.AppointmentType());
+        var member = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+        when(offer.config.getProvider("333", "222")).thenReturn(member);
+        when(member.getAppointmentTypes()).thenReturn(Map.of("1", new Character[]{'A', 'B'}));
+        when(offer.config.getAppointmentDuration("333", "222", 1L, 'A')).thenReturn(duration);
 
         if (duration != 30) {
-            var result = service.bookAppointment("slot", "notes");
+            var result = offer.service.bookAppointment("slot", "notes");
             assertThat(result.getBookingError().getCode()).isEqualTo("ERROR");
-            verifyNoInteractions(schedule);
+            verifyNoInteractions(offer.schedule);
             return;
         }
 
-        when(schedule.bookIfUnoccupied(eq(caller), any(), any(), eq('A'))).thenReturn(reserved);
+        when(offer.schedule.bookIfUnoccupied(eq(offer.caller), any(), any(), eq('A'), eq(Set.of('A', 'B')))).thenReturn(reserved);
         try (var labels = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
             labels.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getProviderName("222"))
                     .thenReturn("FAKE Provider");
-            var result = service.bookAppointment("slot", "notes");
+            var result = offer.service.bookAppointment("slot", "notes");
             var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
-            verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture(), eq('A'));
+            verify(offer.schedule).bookIfUnoccupied(eq(offer.caller), any(), saved.capture(), eq('A'), eq(Set.of('A', 'B')));
             assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
             assertThat(saved.getValue().getEndTime())
                     .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
@@ -505,6 +528,24 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
                 assertThat(result.getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
             }
         }
+    }
+
+    @Test
+    void shouldRefuseStaleOffers_whenTeamOrAppointmentTypeEligibilityChanges() throws Exception {
+        var offer = new BookingOffer();
+        offer.assertStale(); // selected provider no longer on the team
+        var member = mock(io.github.carlos_emr.carlos.appointment.search.Provider.class);
+        when(offer.config.getProvider("333", "222")).thenReturn(member);
+        when(member.getAppointmentTypes()).thenReturn(Map.of("2", new Character[]{'A'}));
+        offer.assertStale(); // appointment type removed from this provider
+        when(member.getAppointmentTypes()).thenReturn(Map.of("1", new Character[]{'B'}));
+        offer.assertStale(); // original code no longer eligible
+        when(member.getAppointmentTypes()).thenReturn(Map.of("1", new Character[]{'A'}));
+        offer.assertStale(); // type no longer defined at the clinic
+        offer.slot.setCode(null);
+        offer.assertStale();
+        offer.slot.setAppointmentType(null);
+        offer.assertStale();
     }
 
     @Test

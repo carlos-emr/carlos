@@ -84,7 +84,9 @@ Reload the patient's measurement history before acting. Validation failures retu
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,
-hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`.
+hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. Numeric limits are
+inclusive. The API compares the submitted decimal with each configured limit
+before any rounding, so `100.000000000000001` exceeds a maximum of `100`.
 
 ### Correct a measurement
 
@@ -138,8 +140,13 @@ offset. The appointment table stores a local date and time without an offset and
 cannot distinguish two bookings for the repeated time. The later occurrence
 keeps consecutive slots through the end of the repeated hour.
 
-SOAP reservations recheck the offered start code, working hours and occupancy
-inside the provider lock. Direct appointment entries from the UI, REST and
+SOAP search and reservation apply the same cancellation and no-show rules.
+Reservations use the duration configured for the selected provider on the
+patient's care team. Under the provider lock, the start code must still match
+the offer and every slot must be working, free and eligible for that appointment
+type. A visit can span different codes when the type allows both.
+
+Direct appointment entries from the UI, REST and
 ScheduleWs take the same lock on insert. Staff can still intentionally enter
 overlapping appointments. The reservation check cannot prevent a subsequent
 override or an import that writes directly to the database.

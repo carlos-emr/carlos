@@ -29,6 +29,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -553,24 +554,17 @@ public class MeasurementService extends AbstractServiceImpl {
             throw new InternalServerErrorException("Measurement validation rule not found");
         }
 
-        Double maxValue = rule.getMaxValue() == null ? 0.0 : rule.getMaxValue();
-        Double minValue = rule.getMinValue() == null ? 0.0 : rule.getMinValue();
         Integer maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
         Integer minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
         String regex = rule.getRegularExp();
-        Boolean numeric = rule.isNumeric();
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
 
         try {
-            if (!ectValidation.isInRange(maxValue, minValue, value)
+            if (!meetsNumericRule(rule, value)
                     || !ectValidation.maxLength(maxLength, value)
                     || !ectValidation.minLength(minLength, value)
                     || !ectValidation.matchRegExp(regex, value)
                     || (isBloodPressureRule(configured, rule) && !ectValidation.isValidBloodPressure(regex, value))
-                    || !ectValidation.isNumeric(numeric, value)
-                    // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
-                    // type suffixes ("5d"). An API value must be a plain decimal number.
-                    || (Boolean.TRUE.equals(numeric) && !isValidDecimal(rule, value))
                     // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
                     // checked too: "2026-01-01x" must not pass as a date.
                     || (dateOnly && !(DATE_ONLY.matcher(value).matches() && ectValidation.isDate(value)))) {
@@ -592,14 +586,24 @@ public class MeasurementService extends AbstractServiceImpl {
                 || (rule.getName() != null && "Blood Pressure".equalsIgnoreCase(rule.getName().strip()));
     }
 
-    private static boolean isValidDecimal(Validations rule, String value) {
+    private static boolean meetsNumericRule(Validations rule, String value) {
+        double min = rule.getMinValue() == null ? 0.0 : rule.getMinValue();
+        double max = rule.getMaxValue() == null ? 0.0 : rule.getMaxValue();
+        // A 0/0 pair disables the legacy range check. Some bounded rules omit the numeric flag.
+        boolean bounded = min != 0.0 || max != 0.0;
+        if (!bounded && !Boolean.TRUE.equals(rule.isNumeric())) return true;
+
         String trimmed = value.strip();
         if (!PLAIN_DECIMAL.matcher(trimmed).matches() || !Double.isFinite(Double.parseDouble(trimmed))) {
             return false;
         }
-        // The seeded nonnegative rule stores 0/0 bounds, which the legacy range check
-        // treats as unbounded. Use exact decimal sign even for values below double precision.
-        return !"Numeric Value greater than or equal to 0".equals(rule.getName())
-                || new java.math.BigDecimal(trimmed).signum() >= 0;
+        // Compare the submitted decimal itself. A double can round an out-of-range
+        // value to a boundary, including a tiny negative value to negative zero.
+        BigDecimal decimal = new BigDecimal(trimmed);
+        if ("Numeric Value greater than or equal to 0".equals(rule.getName()) && decimal.signum() < 0) {
+            return false;
+        }
+        return !bounded || (decimal.compareTo(BigDecimal.valueOf(min)) >= 0
+                && decimal.compareTo(BigDecimal.valueOf(max)) <= 0);
     }
 }
