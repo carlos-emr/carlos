@@ -1781,4 +1781,16 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         appt.setName("Test Patient");
         return appt;
     }
+
+    @Test
+    void shouldRetrieveUncappedStatusCatalogue_whenCurrentAndHistoricalLegendsDiffer() {
+        assertThatThrownBy(() -> scheduleManager.getStatusCatalogue(mockLoggedInInfo, true))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockAppointmentStatusDao.findActive()).thenReturn(java.util.List.of(new AppointmentStatus()));
+        when(mockAppointmentStatusDao.findAll()).thenReturn(java.util.Collections.nCopies(120, new AppointmentStatus()));
+        assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, false)).hasSize(1);
+        assertThat(scheduleManager.getStatusCatalogue(mockLoggedInInfo, true)).hasSize(120);
+    }
 }

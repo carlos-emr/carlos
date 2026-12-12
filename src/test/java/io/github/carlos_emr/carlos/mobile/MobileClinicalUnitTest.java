@@ -130,4 +130,20 @@ class MobileClinicalUnitTest {
         row.setEndTime(Time.valueOf("00:00:00"));
         assertThat(MobileVisits.project(row, ZONE, "booked").duration()).isEqualTo(15);
     }
+
+    @Test
+    void shouldFailExplicitly_whenAnAlternativeManagerOrDaoDoesNotImplementFilteredReads() {
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+        var schedule = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.ScheduleManager.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+        var appointments = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThrows(UnsupportedOperationException.class, () -> schedule.getStatusCatalogue(null, true));
+        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistory(null, 1, null, null, 0, 100));
+        assertThrows(UnsupportedOperationException.class, () -> dao.getProviderHistory(1, "1", 1, null, null, 0, 100));
+        var standard = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
+        assertThrows(IllegalArgumentException.class,
+                () -> standard.getProviderHistory(1, "1", 1, null, null, 0, 251));
+    }
 }

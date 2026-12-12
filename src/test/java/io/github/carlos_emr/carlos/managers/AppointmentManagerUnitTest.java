@@ -1387,4 +1387,25 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
             assertThat(result).matches("\\d{4}-\\d{2}-\\d{2}");
         }
     }
+
+    @Test
+    void shouldFilterOwnHistoryInDao_whenAllAppointmentChecksPass() {
+        var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("7217");
+        actor.setLoggedInProvider(provider);
+        var facility = new io.github.carlos_emr.carlos.commn.model.Facility();
+        facility.setId(3);
+        actor.setCurrentFacility(facility);
+        var start = java.sql.Date.valueOf("2026-01-01");
+        var end = java.sql.Date.valueOf("2026-01-31");
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r",
+                Integer.toString(TEST_DEMO_NO))).thenReturn(true);
+        when(mockAppointmentDao.getProviderHistory(TEST_DEMO_NO, "7217", 3, start, end, 0, 100))
+                .thenReturn(java.util.List.of(new Appointment()));
+        assertThat(appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100)).hasSize(1);
+    }
 }
