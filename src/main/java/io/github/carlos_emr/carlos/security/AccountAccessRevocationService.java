@@ -82,10 +82,16 @@ public class AccountAccessRevocationService {
     private final SecurityArchiveDao securityArchives;
     private final CasemgmtNoteLockDao noteLocks;
 
-    /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
-    @Autowired
     private MobileAdministration mobile;
 
+    // Preserve the published constructor for legacy callers. The Spring-managed
+    // service always requires the mobile revocation participant, even when disabled.
+    @Autowired
+    void setMobileAdministration(MobileAdministration mobile) {
+        this.mobile = Objects.requireNonNull(mobile);
+    }
+
+    /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
     private final AtomicLong revocationSequence = new AtomicLong(0L);
     private final ConcurrentHashMap<Integer, Long> loginRevocationEpoch = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> providerRevocationEpoch = new ConcurrentHashMap<>();

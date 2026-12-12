@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.mobile;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.web.util.WebUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +30,7 @@ public final class MobileBrowser {
 
     static String stage(HttpServletRequest request, String id) {
         HttpSession session = request.getSession();
-        synchronized (session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
             var ids = new ArrayList<>(pending(session));
             if (ids.size() >= 8) ids.removeFirst();
             ids.add(id);
@@ -47,7 +48,7 @@ public final class MobileBrowser {
     }
 
     static void consume(HttpSession session, String id) {
-        synchronized (session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
             var ids = new ArrayList<>(pending(session));
             ids.remove(id);
             session.removeAttribute(PENDING);

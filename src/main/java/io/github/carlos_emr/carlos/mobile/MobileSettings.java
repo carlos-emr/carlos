@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.LogManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -26,6 +27,7 @@ public class MobileSettings {
     private final Properties properties;
     private volatile boolean initialized;
 
+    @Autowired
     public MobileSettings() {
         this(CarlosProperties.getInstance());
     }

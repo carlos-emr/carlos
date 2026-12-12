@@ -164,7 +164,7 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
         Integer other = persistLogin("txseconduser", "FAKE-second-secret");
         persistGrants();
         MobileAdministration mobile = mock(MobileAdministration.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "mobile", mobile);
+        service.setMobileAdministration(mobile);
         org.mockito.Mockito.doThrow(new IllegalStateException("synthetic mobile storage failure"))
                 .when(mobile).withdrawLogin(loginId);
         Security verified = requiresNew().execute(status -> securityDao.find(loginId));
