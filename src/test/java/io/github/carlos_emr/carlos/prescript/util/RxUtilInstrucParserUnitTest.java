@@ -1349,6 +1349,13 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Monitor BP weekly; 1 strip to test glucose BID for 30 days | BID | 60",
             "1 drop OD, use twice daily x 7 days | BID | 14",
             "1 drop OD, twice daily x 7 days | BID | 14",
+            "1 drop OD twice daily x 7 days | BID | 14",
+            "Take 1 tablet OD x 7 days with BP monitoring twice weekly | OD | 7",
+            "Take 1 tablet daily x 7 days with glucose checks 4 times daily | OD | 7",
+            "Take 1 tablet weekly for 4 weeks with blood tests twice weekly | Q1Week | 4",
+            "Take 1 tablet BID with glucose checks 4 times daily for 2 weeks | BID | 0",
+            "Take 1 tablet QHS with BP monitoring twice weekly for 4 weeks | QHS | 0",
+            "Take 1 tablet BID to be dispensed twice weekly for 4 weeks | BID | 56",
             "Take 1 tab BID x1.5w | BID | 21",
             "Take 1 tab 3x day x 2 days | TID | 6",
             "Take 1 tab 4x day for .5 weeks | QID | 14",
@@ -1371,6 +1378,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {
+            "Take 1 tablet BID x 7 days with BP monitoring twice weekly",
+            "Take 1 tablet BID x 7 days with glucose checks 4 times daily",
+            "Take 1 tablet BID x 7 days with INR testing twice weekly",
+            "Take 1 tablet BID for 7 days to be dispensed twice weekly",
+            "Take 1 tablet BID x 7 days - blood work twice weekly",
+            "Take 1 tablet BID x 7 days - take your temperature three times daily",
             "Take 1 tablet BID x 7 days (check pressure twice weekly)",
             "Take 1 tablet BID (check BP before each dose) x 7 days",
             "Take 1 tablet (check BP first) BID for 7 days",
@@ -1398,6 +1411,24 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getDuration()).isEqualTo("7");
             assertThat(rx.getDurationUnit()).isEqualTo("D");
             assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "1 test strip, check glucose BID x 7 days",
+            "1 test strip, check glucose twice daily x 7 days",
+            "1 strip - check glucose BID x 7 days",
+            "1 lancet to test blood glucose BID x 7 days",
+            "1 test strip to check glucose BID x 7 days. Monitor results weekly"
+        })
+        void shouldKeepTheTestingSchedule_whenItDescribesHowToUseTheSupply(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertDoseAndQuantity(rx, 1f, 1f, "14");
         }
 
         @ParameterizedTest
