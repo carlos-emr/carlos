@@ -36,8 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -204,17 +202,29 @@ class EFormSelectValueRestoreUnitTest extends CarlosUnitTestBase {
         assertThat(selectedTexts(save(html, "m", "b"), "m")).containsExactly("b");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldUseTheScalarValue_whenRepeatedValuesAreNullOrEmpty(boolean suppliedEmptyList) {
+    @Test
+    void shouldUseTheScalarValue_whenNoRepeatedValuesAreSupplied() {
         EForm form = formOf("<input name=untouched value=keep>"
                 + "<select name=m multiple><option selected>a</option><option>b</option></select>");
-        Map<String, List<String>> submitted = suppliedEmptyList ? Map.of("m", List.of()) : null;
 
-        form.setValues(list("m"), list("b"), submitted);
+        form.setValues(list("m"), list("b"), null);
 
         Document saved = Jsoup.parse(form.getFormHtml());
         assertThat(selectedTexts(saved, "m")).containsExactly("b");
+        assertThat(saved.selectFirst("input[name=untouched]").val()).isEqualTo("keep");
+    }
+
+    @Test
+    void shouldClearAMultipleSelect_whenItsRepeatedValuesAreEmpty() {
+        // An empty list is how the instance API clears every choice (#6284), so it is not read as
+        // "nothing sent" and the scalar value is not restored.
+        EForm form = formOf("<input name=untouched value=keep>"
+                + "<select name=m multiple><option selected>a</option><option>b</option></select>");
+
+        form.setValues(list("m"), list("b"), Map.of("m", List.of()));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(selectedTexts(saved, "m")).isEmpty();
         assertThat(saved.selectFirst("input[name=untouched]").val()).isEqualTo("keep");
     }
 
