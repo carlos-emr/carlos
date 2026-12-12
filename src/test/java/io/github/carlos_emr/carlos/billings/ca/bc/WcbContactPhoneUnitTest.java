@@ -2,8 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.WcbSb;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
@@ -60,17 +58,9 @@ class WcbContactPhoneUnitTest {
     }
 
     @Test
-    void shouldKeepWorkerAndEmployerFields_inBothTeleplanNoteLayouts() {
+    void shouldKeepWorkerAndEmployerFields_inTheTeleplanNote() {
         var worker = WcbContactPhone.home("604-555-0123 ext. 001");
         var employer = WcbContactPhone.read("+12505550199;ext=002");
-        Wcb form = new Wcb();
-        form.setBillAmount("12.34");
-        form.setReportType("F");
-        form.setArea(worker.area());
-        form.setPhone(worker.number());
-        form.setEmpArea(employer.area());
-        form.setEmpPhone(employer.number());
-
         WCB correction = new WCB();
         correction.setW_reporttype("F");
         correction.setW_estimatedate(new java.util.Date(0));
@@ -80,13 +70,10 @@ class WcbContactPhoneUnitTest {
         correction.setW_emparea(employer.area());
         correction.setW_empphone(employer.number());
 
-        String original = new WcbSb(form, "1").Line2("1");
-        String revised = new WCBTeleplanSubmission().Line2("1", new Billingmaster(), correction);
-        for (String note : java.util.List.of(original, revised)) {
-            assertThat(note).hasSize(426);
-            assertThat(note.substring(208, 218)).isEqualTo("6045550123");
-            assertThat(note.substring(269, 279)).isEqualTo("2505550199");
-        }
+        String note = new WCBTeleplanSubmission().Line2("1", new Billingmaster(), correction);
+        assertThat(note).hasSize(426);
+        assertThat(note.substring(208, 218)).isEqualTo("6045550123");
+        assertThat(note.substring(269, 279)).isEqualTo("2505550199");
     }
 
     @Test

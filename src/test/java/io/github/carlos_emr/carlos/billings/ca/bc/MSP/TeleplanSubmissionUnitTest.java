@@ -32,14 +32,12 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,9 +55,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Tag("unit")
 @Tag("billing")
 class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
+    private TeleplanBatchPublisher publisher;
+
     @BeforeEach
     void setUp() {
-        registerMock(BillingDao.class, org.mockito.Mockito.mock(BillingDao.class));
+        publisher = createAndRegisterMock(TeleplanBatchPublisher.class);
     }
 
     @Test
@@ -121,14 +121,17 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanLogDAO> logs = mockConstruction(TeleplanLogDAO.class);
              MockedConstruction<TeleplanSubmissionLinkDAO> links = mockConstruction(TeleplanSubmissionLinkDAO.class);
              MockedConstruction<TeleplanSequenceDAO> sequence = mockConstruction(TeleplanSequenceDAO.class)) {
+            org.mockito.Mockito.doAnswer(invocation -> {
+                invocation.<java.util.function.IntSupplier>getArgument(4).getAsInt();
+                return null;
+            }).when(publisher).publish(eq(home), eq("HL0001"), eq("msp"), eq("html"), any());
             submission.commit("HL0001", home.toString(), "L", "1", "100001");
 
             verify(activity.constructed().getFirst()).saveBillactivity(eq("L"), eq("1"), eq("HL0001.html"),
                     eq("HL0001"), eq("100001"), eq(java.util.Set.of("22222")), eq(java.util.Set.of("11111", "22222")),
                     eq("html"), eq("msp"), any(java.util.Date.class), anyInt(), anyString());
         }
-        assertThat(java.nio.file.Files.readString(home.resolve("HL0001"))).isEqualTo("msp" + System.lineSeparator());
-        assertThat(java.nio.file.Files.readString(home.resolve("HL0001.html"))).isEqualTo("html" + System.lineSeparator());
+        verify(publisher).publish(eq(home), eq("HL0001"), eq("msp"), eq("html"), any());
     }
 
     private TeleplanSubmission submission(ArrayList<String> ids, ArrayList<?> masterIds) {
@@ -146,28 +149,15 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(home.resolve("HL0001.html")).hasContent("html");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"directory", "HL0001", "HL0001.html"})
-    void shouldStopBeforeMarkingBillsOrAdvancingSequence_whenEitherOutputCannotBeWritten(
-            String blocked, @TempDir java.nio.file.Path home) throws Exception {
+    @Test
+    void shouldStopBeforeMarkingBills_whenThePublisherRejectsACollision(@TempDir java.nio.file.Path home) throws Exception {
         BillingmasterDAO masters = createAndRegisterMock(BillingmasterDAO.class);
         var batch = submission(new ArrayList<>(List.of("41")), new ArrayList<>(List.of("123")));
-        // File/directory collisions also fail under the root user in CI.
-        boolean invalidDirectory = blocked.equals("directory");
-        String destination = invalidDirectory ? java.nio.file.Files.createFile(home.resolve(blocked)).toString()
-                : home.toString();
-        if (!invalidDirectory) java.nio.file.Files.createDirectory(home.resolve(blocked));
-        try (var activity = mockConstruction(BillActivityDAO.class);
-             var logs = mockConstruction(TeleplanLogDAO.class);
-             var sequence = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThatThrownBy(() -> batch.commit("HL0001", destination, "L", "1", "100001"))
-                    .hasMessageStartingWith(invalidDirectory ? "Could not open file" : "Could not write to file")
-                    .hasCauseInstanceOf(Exception.class);
-            assertThat(activity.constructed()).isEmpty();
-            assertThat(logs.constructed()).isEmpty();
-            assertThat(sequence.constructed()).isEmpty();
-            verifyNoInteractions(masters);
-        }
+        doThrow(new IOException("Teleplan output filename is already in use")).when(publisher)
+                .publish(eq(home), eq("HL0001"), anyString(), anyString(), any());
+        assertThatThrownBy(() -> batch.commit("HL0001", home.toString(), "L", "1", "100001"))
+                .isInstanceOf(IOException.class).hasMessageContaining("already in use");
+        verifyNoInteractions(masters);
     }
 
     @Test

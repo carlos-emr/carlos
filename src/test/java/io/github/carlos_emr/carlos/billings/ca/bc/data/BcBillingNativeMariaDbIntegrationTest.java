@@ -843,21 +843,11 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRetainExtractOhipAndStatusRestriction_withBoundDates() {
-        assertThat(dao.findBcExtractBills("91234", "and billing_date >= ? and visitdate <= ?",
-                new String[]{"2026-10-15", "2026-10-15"})).hasSize(1);
-        assertThat(dao.findBcExtractBills("BC54", "", new String[0])).isEmpty();
-        jdbc.update("update billingmaster set demographic_no=NULL, appointment_no=NULL where billingmaster_no=?", MASTER);
-        assertThat(dao.findBcExtractClaims(BILL)).singleElement().satisfies(row -> {
-            assertThat(row.billingmasterNo()).isEqualTo(MASTER);
-            assertThat(row.billAmount()).isEqualTo("10.00");
-        });
+    void shouldRefuseToMarkAnAlreadyBilledClaim_whenPublishingTwice() {
         dao.markBcMasterBilled(MASTER);
         dao.markBcBillBilled(BILL);
-        assertThat(dao.findBcExtractClaims(BILL)).isEmpty();
-        assertThat(dao.findBcExtractBills("91234", "", new String[0])).isEmpty();
-        assertThatThrownBy(() -> dao.findBcExtractBills("91234", "or 1=1", new String[0]))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.markBcMasterBilled(MASTER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Claim changed");
     }
 
     @Test

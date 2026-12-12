@@ -7,7 +7,7 @@ import javax.sql.DataSource;
 import org.springframework.stereotype.Service;
 
 /**
- * Serializes claim generation across both Teleplan entry points and application instances.
+ * Serializes claim generation across application instances.
  * The dedicated connection owns the database advisory lock until the entire operation completes.
  * @since 2026-11-09
  */

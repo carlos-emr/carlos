@@ -10,9 +10,9 @@ import static org.assertj.core.api.Assertions.*;
 class TeleplanExportErrorsUnitTest {
     @Test
     void shouldRecognizeBusinessRefusals_whenWrappedByATransaction() {
-        var failure = new IllegalStateException("transaction wrapper", new IllegalArgumentException("A provider has an invalid billing group"));
+        var failure = new IllegalStateException("transaction wrapper", new IllegalArgumentException("WCB form and claim fee codes do not match"));
         assertThat(TeleplanExportErrors.describe(failure)).isEqualTo(
-                new TeleplanExportErrors.Failure(400,"A provider has an invalid billing group"));
+                new TeleplanExportErrors.Failure(400,"WCB form and claim fee codes do not match"));
         assertThat(TeleplanExportErrors.describe(new IllegalStateException("Another Teleplan export is running; retry when it finishes")).status()).isEqualTo(409);
         assertThat(TeleplanExportErrors.describe(new java.io.IOException("Teleplan artifact changed; operator review is required")).status()).isEqualTo(503);
     }

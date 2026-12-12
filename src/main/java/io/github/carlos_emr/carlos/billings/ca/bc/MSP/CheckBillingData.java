@@ -174,7 +174,7 @@ public class CheckBillingData {
 
     public String checkSrvUnits(String m) {
         try {
-            ExtractBean.roundedClaimUnits(m);
+            TeleplanClaimFields.roundedClaimUnits(m);
             return "";
         } catch (IllegalArgumentException invalid) {
             return "C02:P20 Billed Srv Units Wrong! ";
@@ -193,7 +193,7 @@ public class CheckBillingData {
 
     public String checkBilledAmount(String m) {
         try {
-            ExtractBean.claimAmount(m);
+            TeleplanClaimFields.claimAmount(m);
             return "";
         } catch (IllegalArgumentException invalid) {
             return "C02:P27 Billed Amount Wrong! ";

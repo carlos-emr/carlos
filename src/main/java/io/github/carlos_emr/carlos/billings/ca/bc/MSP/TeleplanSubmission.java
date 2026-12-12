@@ -39,9 +39,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -55,8 +53,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
  * @author jay
  */
 public class TeleplanSubmission {
-
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
 
     private String mspFileStr = null;
     private String mspHtmlStr = null;
@@ -162,42 +158,15 @@ public class TeleplanSubmission {
     }
 
 
-    // -commit log
-    // +commit billing
-    // +commit billingmaster
-    // +Save the File
-    // +Save the HTML
-    // -It would be nice to know what claims went on what submission!
-    //
-    //Create the file objects, two for the file and the html file
-    //If would be nice 
+    /** Called under the generation lock after the practitioner scope check. */
     public void commit(String fileName, String dirToSaveFiles, String monthCode, String batchCount, String providerNo) throws Exception {
-        File htmlFile = null;
-        File mspFile = null;
-        try {
-            File directory = PathValidationUtils.validateConfiguredDirectory(dirToSaveFiles, "Teleplan output directory");
-            String safeFileName = PathValidationUtils.validateGeneratedFileName(fileName);
-            fileName = safeFileName;
+        File directory = PathValidationUtils.validateConfiguredDirectory(dirToSaveFiles, "Teleplan output directory");
+        String name = PathValidationUtils.validateGeneratedFileName(fileName);
+        SpringUtils.getBean(TeleplanBatchPublisher.class).publish(directory.toPath(), name, mspFileStr, mspHtmlStr,
+                () -> recordBatch(name, monthCode, batchCount, providerNo));
+    }
 
-            htmlFile = PathValidationUtils.validateGeneratedChildPath(safeFileName + ".html", directory);
-            mspFile = PathValidationUtils.validateGeneratedChildPath(safeFileName, directory);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            throw new Exception("Could not open file " + dirToSaveFiles + fileName + " does " + dirToSaveFiles + " exist ?", e);
-        }
-
-        try {
-            writeFile(mspFile);
-        } catch (Exception e) {
-            throw new Exception("Could not write to file " + mspFile.getAbsolutePath() + " are permissions set correctly to " + dirToSaveFiles + "  ?", e);
-        }
-
-        try {
-            writeHtml(htmlFile);
-        } catch (Exception e) {
-            throw new Exception("Could not write to file " + htmlFile.getAbsolutePath() + " are permissions set correctly to " + dirToSaveFiles + "  ?", e);
-        }
-
+    private int recordBatch(String fileName, String monthCode, String batchCount, String providerNo) {
         BillActivityDAO bActDao = new BillActivityDAO();
 
         int bActId = bActDao.saveBillactivity(monthCode, batchCount,
@@ -214,9 +183,12 @@ public class TeleplanSubmission {
 
 
         BillingmasterDAO billingmaster = SpringUtils.getBean(BillingmasterDAO.class);
-        billingmaster.markListAsBilled(billingmasterToBeMarkedAsBilled);
-
-        markListAsBilled(billingToBeMarkedAsBilled);
+        for (Object id : billingmasterToBeMarkedAsBilled) {
+            billingmaster.markBcMasterBilled(Integer.parseInt((String) id));
+        }
+        for (String id : billingToBeMarkedAsBilled) {
+            billingmaster.markBcBillBilled(Integer.parseInt(id));
+        }
 
         TeleplanLogDAO logDAO = new TeleplanLogDAO();
         logDAO.save(logList);
@@ -226,21 +198,13 @@ public class TeleplanSubmission {
 
         TeleplanSequenceDAO sequenceDAO = new TeleplanSequenceDAO();
         sequenceDAO.saveUpdateSequence(sequenceNum);
+        return bActId;
     }
 
     public void commitLog() {
         TeleplanLogDAO logDAO = new TeleplanLogDAO();
         logDAO.save(logList);
 
-    }
-
-
-    //NEEDS TO BE MOVED OUT OF HERE    
-    private void markListAsBilled(List<String> list) {
-        for (Billing b : billingDao.findSet(list)) {
-            b.setStatus("B");
-            billingDao.merge(b);
-        }
     }
 
 

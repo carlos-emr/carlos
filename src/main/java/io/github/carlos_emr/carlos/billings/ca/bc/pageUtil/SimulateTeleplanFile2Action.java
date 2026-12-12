@@ -30,29 +30,21 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.providers.data.ProviderData;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.List;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
-/**
- * Action Simulates a MSP teleplan file but doesn't commit any of the data.
- *
- * @author jay
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+/** Previews a Teleplan batch without changing billing or sequence state. */
 public class SimulateTeleplanFile2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -60,57 +52,38 @@ public class SimulateTeleplanFile2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    /**
-     * Creates a new instance of GenerateTeleplanFile2Action
-     */
-    public SimulateTeleplanFile2Action() {
-    }
-
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)
+                || !(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null))) {
+            throw new SecurityException("Missing billing simulation privilege");
         }
-
-
-        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
 
         String provider = request.getParameter("providers");
-        String providerBillingNo = request.getParameter("providers");
-        if (provider != null && provider.equals("all")) {
-            providerBillingNo = "%";
-        }
-        @SuppressWarnings("deprecation")
-        ProviderData pd = new ProviderData();
-
-        @SuppressWarnings("deprecation")
-        List<String> list = pd.getProviderListWithInsuranceNo(providerBillingNo);
-
-        @SuppressWarnings("deprecation")
-        ProviderData[] pdArr = new ProviderData[list.size()];
-
-        for (int i = 0; i < list.size(); i++) {
-            String provNo = list.get(i);
-            pdArr[i] = new ProviderData(provNo);
-        }
-        //This needs to be replaced for sim
-        boolean testRun = true;
-        //To prevent multiple submissions being generated at the same time
-        synchronized (this) {
-            try {
-                BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
-                DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-
-                TeleplanFileWriter teleplanWr = new TeleplanFileWriter();
-                teleplanWr.setBillingmasterDAO(billingmasterDAO);
-                teleplanWr.setDemographicManager(demographicManager);
-                TeleplanSubmission submission = teleplanWr.getSubmission(LoggedInInfo.getLoggedInInfoFromSession(request), testRun, pdArr, dataCenterId);
-                request.setAttribute("TeleplanHtmlFile", submission.getHtmlFile());
-
-            } catch (Exception e) {
-                MiscUtils.getLogger().debug("Error: Teleplan Html File", e);
+        if (provider == null || provider.isBlank()) return SUCCESS;
+        LocalDate from;
+        LocalDate through;
+        try {
+            from = optionalDate(request.getParameter("xml_vdate"));
+            through = optionalDate(request.getParameter("xml_appointment_date"));
+            if (through == null) through = optionalDate(request.getParameter("curDate"));
+            if (from != null && through != null && through.isBefore(from)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "The billing end date precedes the start date.");
+                return NONE;
             }
+        } catch (DateTimeParseException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid billing date.");
+            return NONE;
         }
+        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
+        TeleplanSubmission submission = GenerateTeleplanFile2Action.newWriter().preview(loggedInInfo,
+                GenerateTeleplanFile2Action.selectedProviders(provider), dataCenterId, from, through);
+        request.setAttribute("TeleplanHtmlFile", submission.getHtmlFile());
         return SUCCESS;
+    }
+
+    private static LocalDate optionalDate(String value) {
+        return value == null || value.isBlank() ? null : LocalDate.parse(value);
     }
 }

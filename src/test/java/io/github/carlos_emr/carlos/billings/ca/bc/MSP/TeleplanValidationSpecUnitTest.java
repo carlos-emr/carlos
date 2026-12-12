@@ -81,14 +81,14 @@ class TeleplanValidationSpecUnitTest {
     @ParameterizedTest
     @CsvSource({"0.00,0000000", "0.01,0000001", "234.67,0023467", "99999.99,9999999"})
     void shouldEncodeSevenUnsignedDigits_forP27(String dollars, String expected) {
-        assertThat(ExtractBean.wireClaimAmount(dollars)).isEqualTo(expected);
+        assertThat(TeleplanClaimFields.wireClaimAmount(dollars)).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"-0.01", "0.001", "100000.00", "1e3", "12,34"})
     void shouldRejectUnrepresentableAmounts_beforeP27CanBeTruncated(String dollars) {
-        assertThatThrownBy(() -> ExtractBean.wireClaimAmount(dollars)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TeleplanClaimFields.wireClaimAmount(dollars)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

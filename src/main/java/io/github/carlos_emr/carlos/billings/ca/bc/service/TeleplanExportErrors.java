@@ -13,15 +13,10 @@ import java.util.Map;
 public final class TeleplanExportErrors {
     public record Failure(int status, String message) { }
     private static final String GENERIC = "Teleplan export failed. Review the activity list before retrying.";
+    static final String SEQUENCE_REQUIRED = "Previous claims exist. Use Get Teleplan Sequence # in Manage Teleplan before generating a batch.";
     private static final Map<String, Failure> MESSAGES = Map.ofEntries(
-            entry("A valid billing month is required", 400),
-            entry("Select a provider", 400),
-            entry("Select a billing provider", 400),
+            entry(SEQUENCE_REQUIRED, 409),
             entry("No eligible claims in the selected Teleplan batch", 400),
-            entry("No billing providers matched the selection", 400),
-            entry("A provider has an invalid practitioner number", 400),
-            entry("Providers share a practitioner number; correct the billing setup", 400),
-            entry("A provider has an invalid billing group", 400),
             entry("A valid Teleplan claim amount is required", 400),
             entry("A valid Teleplan billing unit is required", 400),
             entry("Teleplan billing units must be between 1 and 999", 400),
@@ -38,7 +33,8 @@ public final class TeleplanExportErrors {
             entry("WCB form and claim fee codes do not match", 400),
             entry("WCB form and billing amounts differ", 400),
             entry("Another Teleplan export is running; retry when it finishes", 409),
-            entry("Monthly Teleplan batch capacity is exhausted", 409),
+            entry("Claim changed during Teleplan generation", 409),
+            entry("Invoice changed during Teleplan generation", 409),
             entry("Teleplan output filename is already in use", 409),
             entry("Teleplan output directory is unavailable", 503),
             entry("Invalid Teleplan staging directory", 503),

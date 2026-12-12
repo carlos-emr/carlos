@@ -22,12 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
-import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
@@ -46,7 +44,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * BC Teleplan 4.8 (June 2022), §§2.2 and 2.4–2.6. Positions are one-based, summed from
- * the published field widths. Each formatter is checked against the same external layout.
+ * the published field widths. The writer is checked against the same external layout.
  * All data is fictional or from the Ministry's worked examples.
  *
  * @see <a href="https://www2.gov.bc.ca/assets/gov/health/practitioner-pro/medical-services-plan/teleplan_specifications_version_48_-_full_manual.pdf">BC Teleplan record specifications</a>
@@ -55,7 +53,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("billing")
 @DisplayName("Teleplan 4.8 inbound records to MSP")
 class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
-    private enum Writer { LEGACY, FILE_WRITER }
 
     private BillingmasterDAO masters;
     private PropertyDao properties;
@@ -64,7 +61,6 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     void registerDaos() {
         masters = createAndRegisterMock(BillingmasterDAO.class);
         properties = createAndRegisterMock(PropertyDao.class);
-        createAndRegisterMock(LogTeleplanTxDao.class);
     }
 
     private static Billingmaster claim() {
@@ -105,11 +101,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         return bill;
     }
 
-    private static String format(Writer writer, Billingmaster bill) {
-        return switch (writer) {
-            case LEGACY -> new ExtractBean().getClaimDetailRecord(bill, "42");
-            case FILE_WRITER -> new TeleplanFileWriter().getClaimDetailRecord(bill, "42");
-        };
+    private static String format(Billingmaster bill) {
+        return new TeleplanFileWriter().getClaimDetailRecord(bill, "42");
     }
 
     private static void field(String record, String id, int start, String expected) {
@@ -118,9 +111,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
                 .as("%s, positions %d–%d", id, start, end).isEqualTo(expected);
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldPlaceEachBasicField_atTheSpecifiedC02Positions(Writer writer) {
+    @Test
+    void shouldPlaceEachBasicField_atTheSpecifiedC02Positions() {
         Billingmaster bill = claim();
         bill.setClaimComment("FOLLOW UP");
         bill.setMvaClaimCode("Y");
@@ -129,7 +121,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         bill.setFacilityNo("15243");
         bill.setFacilitySubNo("96182");
 
-        String line = format(writer, bill);
+        String line = format(bill);
 
         assertThat(US_ASCII.newEncoder().canEncode(line)).isTrue();
         assertThat(line.length()).isIn(264, 424);
@@ -152,19 +144,17 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         field(line, "P80", 207, " ".repeat(58));
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldOmitOrBlankFillTheExtension_forRegularMspClaims(Writer writer) {
+    @Test
+    void shouldOmitOrBlankFillTheExtension_forRegularMspClaims() {
         // §2.4.1, p. 61 permits stopping after P80 or blank-filling all of P100–P122.
         Billingmaster bill = claim();
         bill.setOinSurname("STALE"); // A previous insurer's details must not leak into an MSP claim.
-        String line = format(writer, bill);
+        String line = format(bill);
         assertThat(line.substring(264)).as("unused C02 P100–P122").isIn("", " ".repeat(160));
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldWriteTheCompleteInsurerExtension_forReciprocalClaims(Writer writer) {
+    @Test
+    void shouldWriteTheCompleteInsurerExtension_forReciprocalClaims() {
         Billingmaster bill = claim();
         bill.setPhn("");
         bill.setNameVerify("0000");
@@ -181,7 +171,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         bill.setOinAddress4("ALBERTA");
         bill.setOinPostalcode("T2T2T2");
 
-        String line = format(writer, bill);
+        String line = format(bill);
 
         assertThat(line).hasSize(424);
         field(line, "P14–P18", 26, "0".repeat(16));
@@ -194,73 +184,69 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         field(line, "P122", 419, "T2T2T2");
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers(Writer writer) {
+    @Test
+    void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers() {
         // §2.4.1 P14, P16 and P18 override the patient's local identifiers for other insurers.
         for (String insurer : List.of("NU", "IN")) {
             Billingmaster bill = claim();
             bill.setDependentNum("66");
             bill.setOinInsurerCode(insurer);
             bill.setOinRegistrationNo("12345678");
-            String line = format(writer, bill);
+            String line = format(bill);
             field(line, "P14–P18 " + insurer, 26, "0".repeat(16));
             field(line, "P100–P102", 265, insurer + "000012345678");
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldUseTheBcPhnAndSuffix_whenFormattingPayPatientOrWorkSafe(Writer writer) {
+    @Test
+    void shouldUseTheBcPhnAndSuffix_whenFormattingPayPatientOrWorkSafe() {
         // §2.4.1 P102. A BC resident's reprocessed claim can have a blank registration.
         for (String insurer : List.of("PP", "WC")) {
             Billingmaster bill = claim();
             bill.setOinInsurerCode(insurer);
             for (String registration : List.of("", "9012372173", "901237217300")) {
                 bill.setOinRegistrationNo(registration);
-                String line = format(writer, bill);
+                String line = format(bill);
                 field(line, "P14–P18", 26, "0".repeat(16));
                 field(line, "P100–P102", 265, insurer + "901237217300");
             }
             bill.setPhn("");
             bill.setDependentNum("");
             bill.setOinRegistrationNo("9012372173");
-            field(format(writer, bill), "P102", 267, "901237217300");
+            field(format(bill), "P102", 267, "901237217300");
         }
         Billingmaster newborn = claim();
         newborn.setOinInsurerCode("PP");
         newborn.setDependentNum("66");
         for (String registration : List.of("", "9012372173", "901237217366")) {
             newborn.setOinRegistrationNo(registration);
-            field(format(writer, newborn), "P102", 267, "901237217366");
+            field(format(newborn), "P102", 267, "901237217366");
         }
         newborn.setDependentNum("");
-        field(format(writer, newborn), "P102", 267, "901237217366");
+        field(format(newborn), "P102", 267, "901237217366");
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldRejectConflictingPhns_whenBothSourcesIdentifyABcResident(Writer writer) {
+    @Test
+    void shouldRejectConflictingPhns_whenBothSourcesIdentifyABcResident() {
         for (String insurer : List.of("PP", "WC")) {
             Billingmaster bill = claim();
             bill.setOinInsurerCode(insurer);
             for (String registration : List.of("9012372198", "901237219800")) {
                 bill.setOinRegistrationNo(registration);
-                assertThatThrownBy(() -> format(writer, bill))
+                assertThatThrownBy(() -> format(bill))
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessage("Teleplan P102 conflicts with the claim PHN");
             }
             // The original form uses ten zeros, the reprocessing form can save nine.
             for (String placeholder : List.of("", "000000000", "0000000000")) {
                 bill.setPhn(placeholder);
-                field(format(writer, bill), "P102", 267, "901237219800");
+                field(format(bill), "P102", 267, "901237219800");
             }
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldRefuseInvalidOrAmbiguousBcIdentities_beforeEmittingP102(Writer writer) {
+    @Test
+    void shouldRefuseInvalidOrAmbiguousBcIdentities_beforeEmittingP102() {
         for (String insurer : List.of("WC", "PP")) {
             Billingmaster bill = claim();
             bill.setOinInsurerCode(insurer);
@@ -268,57 +254,54 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             for (String invalid : List.of("", "12345678", "009012372173", "9012372174",
                     "901237217311", "9012372173000", "901237217366")) {
                 bill.setOinRegistrationNo(invalid);
-                assertThatThrownBy(() -> format(writer, bill)).as("%s %s", insurer, invalid)
+                assertThatThrownBy(() -> format(bill)).as("%s %s", insurer, invalid)
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("P102");
             }
             bill.setOinRegistrationNo("9012372173");
             bill.setDependentNum("99");
-            assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
+            assertThatThrownBy(() -> format(bill)).hasMessageContaining("P102");
         }
         Billingmaster bill = claim();
         bill.setOinInsurerCode("WC");
         bill.setDependentNum("66");
-        assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
+        assertThatThrownBy(() -> format(bill)).hasMessageContaining("P102");
         bill.setOinRegistrationNo("901237217366");
-        assertThatThrownBy(() -> format(writer, bill)).hasMessageContaining("P102");
+        assertThatThrownBy(() -> format(bill)).hasMessageContaining("P102");
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldKeepMothersPhnAndDependentCode_forAnUnregisteredNewborn(Writer writer) {
+    @Test
+    void shouldKeepMothersPhnAndDependentCode_forAnUnregisteredNewborn() {
         Billingmaster bill = claim();
         bill.setDependentNum("66");
         bill.setBirthDate("20260401");
-        String line = format(writer, bill);
+        String line = format(bill);
         field(line, "P14–P18", 26, "9012372173ABTE66");
         field(line, "P52", 132, "20260401");
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldNeverTruncateTheFolioIntoAnotherClaimsIdentifier_whenFormattingP54(Writer writer) {
+    @Test
+    void shouldNeverTruncateTheFolioIntoAnotherClaimsIdentifier_whenFormattingP54() {
         Billingmaster bill = claim();
         bill.setBillingmasterNo(9999999);
-        field(format(writer, bill), "P54", 140, "9999999");
+        field(format(bill), "P54", 140, "9999999");
         for (int invalid : List.of(-1, 10000123)) {
             bill.setBillingmasterNo(invalid);
-            assertThatThrownBy(() -> format(writer, bill)).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> format(bill)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("folio");
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldRejectSimultaneousP58AndN01Text_whenBothAreRequested(Writer writer) {
+    @Test
+    void shouldRejectSimultaneousP58AndN01Text_whenBothAreRequested() {
         Billingmaster bill = claim();
         bill.setClaimComment("SHORT COMMENT");
         for (String code : List.of("N", "B")) {
             bill.setCorrespondenceCode(code);
-            assertThatThrownBy(() -> format(writer, bill)).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> format(bill)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("comment");
         }
         bill.setCorrespondenceCode("C");
-        field(format(writer, bill), "P58", 148, "SHORT COMMENT       ");
+        field(format(bill), "P58", 148, "SHORT COMMENT       ");
     }
 
     @ParameterizedTest
@@ -358,26 +341,24 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldRejectInvalidUnits_beforeFormattingP20(Writer writer) {
+    @Test
+    void shouldRejectInvalidUnits_beforeFormattingP20() {
         // §1.13.2 VE/VF and §2.4.1 P20. A four-digit quantity must never wrap to three.
         for (String units : List.of("0", "-1", "999.1", "1001", "invalid")) {
             Billingmaster bill = claim();
             bill.setBillingUnit(units);
-            assertThatThrownBy(() -> format(writer, bill)).as("P20 units %s", units)
+            assertThatThrownBy(() -> format(bill)).as("P20 units %s", units)
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(Writer.class)
-    void shouldAllowTheP20Limits_afterRoundingUp(Writer writer) {
+    @Test
+    void shouldAllowTheP20Limits_afterRoundingUp() {
         Billingmaster bill = claim();
         bill.setBillingUnit("1");
-        field(format(writer, bill), "P20", 42, "001");
+        field(format(bill), "P20", 42, "001");
         bill.setBillingUnit("998.1");
-        field(format(writer, bill), "P20", 42, "999");
+        field(format(bill), "P20", 42, "999");
     }
 
     @Test
@@ -560,6 +541,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         row.setBillingUnit(units);
         row.setBillingmasterNo(folio);
         WCB form = new WCB();
+        form.setStatus("O");
+        form.setW_feeitem(fee);
         form.setW_servicedate(java.sql.Date.valueOf("2026-04-21"));
         form.setW_doi(java.sql.Date.valueOf("2026-04-20"));
         form.setW_estimatedate(java.sql.Date.valueOf("2026-04-27"));
@@ -605,7 +588,10 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             String note = records[start + 2 * i + 1];
             assertThat(claim).hasSize(424).startsWith("C02");
             assertThat(claim.substring(51, 56)).isEqualTo(fees[i]);
-            if (i > 0) assertThat(claim.substring(56, 63)).isEqualTo("0000000");
+            if (i > 0) {
+                assertThat(claim.substring(41, 44)).isEqualTo("001");
+                assertThat(claim.substring(56, 63)).isEqualTo("0000000");
+            }
             assertThat(claim.substring(139, 147)).isEqualTo(folio + "N");
             assertThat(claim.substring(264, 266)).isEqualTo("WC");
             assertThat(note).hasSize(426).startsWith("N01");
@@ -635,7 +621,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         var preview = compensation(fee, "1", 123, true, "12.345");
         assertThat(preview.getNumClaims()).isZero();
         assertThat(preview.getBigTotal()).isZero();
-        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "whole cents");
+        assertThat(preview.getHtmlFile()).contains("billing_no=0000123", "whole cents");
         assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
         assertThatThrownBy(() -> compensation(fee, "1", 123, false, "12.345"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole cents");
@@ -646,7 +632,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         var preview = compensation("19937", "1000", 123, true);
         assertThat(preview.getNumClaims()).isZero();
         assertThat(preview.getBigTotal()).isZero();
-        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "between 1 and 999");
+        assertThat(preview.getHtmlFile()).contains("billing_no=0000123", "between 1 and 999");
         assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
     }
 
@@ -658,5 +644,43 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThat(records[1]).hasSize(424);
         field(records[1], "P20", 42, "999");
         field(records[1], "P54/P56", 140, "99999990");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"19937", "19950"})
+    void shouldUseTheRoundedQuantity_whenExportingWorkSafeClaimsWithOrWithoutNotes(String fee) throws Exception {
+        var submission = compensation(fee, "2.1", 123, false);
+        String[] lines = (submission.getMspFile() + "\n").split("\r\n");
+        field(lines[1], "P20", 42, "003");
+        if ("19937".equals(fee)) assertWorkSafePairs(lines, 1, fee, "0000123");
+        else assertThat(lines).hasSize(2);
+        assertThat(submission.getHtmlFile()).contains("billingTeleplanCorrectionWCB?billing_no=0000123");
+    }
+
+    @Test
+    void shouldFilterOnlySimulations_whenTheBillingDateRangeIsInclusive() throws Exception {
+        var date = java.time.LocalDate.of(2026, 11, 1);
+        Billing invoice = mock(Billing.class);
+        when(invoice.getId()).thenReturn(41);
+        when(invoice.getBillingDate()).thenReturn(java.sql.Date.valueOf(date));
+        when(invoice.getBillingtype()).thenReturn("MSP");
+        when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
+        when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
+                .thenReturn(List.of(invoice));
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(claim()));
+        ProviderData provider = new ProviderData();
+        provider.setOhip_no("91234");
+        ProviderData[] selection = {provider};
+        var writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(masters);
+        assertThat(writer.preview(null, selection, "A1234", date.plusDays(1), null).getNumClaims()).isZero();
+        org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).getBillingMasterByBillingNo("41");
+        writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(masters);
+        assertThat(writer.preview(null, selection, "A1234", date, date).getNumClaims()).isOne();
+        assertThat(TeleplanFileWriter.inPeriod(invoice.getBillingDate(), null, date.minusDays(1))).isFalse();
+        assertThat(TeleplanFileWriter.inPeriod(null, date, null)).isFalse();
+        assertThat(TeleplanFileWriter.inPeriod(null, null, null)).isTrue();
     }
 }

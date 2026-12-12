@@ -293,6 +293,14 @@ public class BillingmasterDAO {
         return loadWcbForms(Integer.parseInt(demographic));
     }
 
+    /** Before wcb_id was recorded on the claim, forms were linked from the invoice. */
+    public WCB findSingleOpenWcbForm(int invoice) {
+        List<WCB> forms = entityManager.createQuery(
+                "select w from WCB w where w.billing_no = :invoice and w.status in ('O','W')", WCB.class)
+                .setParameter("invoice", invoice).setMaxResults(2).getResultList();
+        return forms.size() == 1 ? forms.getFirst() : null;
+    }
+
     public WCB getWCBForm(String formID) {
         if (formID == null) {
             return null;
@@ -777,103 +785,6 @@ public class BillingmasterDAO {
         });
     }
 
-
-    /**
-     * Reads eligible O/W invoices by provider_ohip_no without hydrating nullable legacy entity columns.
-     *
-     * @param providerOhipNo String billing physician OHIP number matched exactly
-     * @param dateRange String non-null optional AND clauses over billing_date/visitdate with comparison placeholders
-     * @param dates String array of positional values, one per placeholder; values retain JDBC null semantics
-     * @return {@code List<ExtractBillRow>} values in the native query order
-     * @throws IllegalArgumentException if dateRange contains unsupported SQL syntax
-     * @since 2026-11-02
-     */
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractBillRow> findBcExtractBills(String providerOhipNo, String dateRange, String[] dates) {
-        if (!dateRange.isEmpty() && !dateRange.matches("(?i)^\\s*(?:and\\s+(?:billing_date|visitdate)\\s*(?:=|>=|<=|>|<)\\s*\\?\\s*)+$")) {
-            throw new IllegalArgumentException("Unsupported billing date range filter");
-        }
-        Object[] params = new Object[dates.length + 1];
-        params[0] = providerOhipNo;
-        System.arraycopy(dates, 0, params, 1, dates.length);
-        // Only allowlisted syntax enters the query; provider/date values are JDBC parameters.
-        String sql = "select billing_no, demographic_name, billingtype from billing where provider_ohip_no=? and (status='O' or status='W') " + dateRange;
-        return readBcRows(sql, params, rs -> new ExtractBillRow(rs.getObject("billing_no", Integer.class), rs.getString("demographic_name"), rs.getString("billingtype")));
-    }
-
-    /**
-     * Reads open claim columns without hydrating unrelated nullable legacy primitive fields.
-     *
-     * @param billingNo int invoice primary key
-     * @return {@code List<ExtractClaimRow>} values with raw fixed-width formatter inputs; empty when no open claims match
-     * @since 2026-11-02
-     */
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractClaimRow> findBcExtractClaims(int billingNo) { return readExtractClaims(billingNo, false); }
-
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public List<ExtractClaimRow> findBcPendingExtractClaims(int billingNo) { return readExtractClaims(billingNo, true); }
-
-    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
-    public boolean hasBcExtractInvoices() {
-        return !readBcRows("SELECT 1 FROM billing WHERE status IN ('O','W') LIMIT 1", new Object[0], row -> row.getInt(1)).isEmpty();
-    }
-
-    private List<ExtractClaimRow> readExtractClaims(int billingNo, boolean includeWcb) {
-        String sql = "select bill_amount, billingmaster_no, phn, service_date, billing_code, dx_code1, dx_code2, dx_code3, claimcode, datacenter, payee_no, practitioner_no, name_verify, dependent_num, billing_unit, clarification_code, anatomical_area, after_hour, new_program, payment_mode, service_to_day, submission_code, service_location, referral_flag1, referral_no1, referral_flag2, referral_no2, time_call, service_start_time, service_end_time, birth_date, correspondence_code, claim_comment, mva_claim_code, icbc_claim_no, original_claim, facility_no, facility_sub_no, oin_insurer_code, oin_registration_no, oin_birthdate, oin_first_name, oin_second_name, oin_surname, oin_sex_code, oin_address, oin_address2, oin_address3, oin_address4, oin_postalcode from billingmaster where billing_no=? and "
-                + (includeWcb ? "billingstatus IN ('O','W')" : "billingstatus='O'");
-        return readBcRows(sql, new Object[]{billingNo}, rs -> new ExtractClaimRow(
-                rs.getString("bill_amount"),
-                rs.getObject("billingmaster_no", Integer.class),
-                rs.getString("phn"),
-                rs.getString("service_date"),
-                rs.getString("billing_code"),
-                rs.getString("dx_code1"),
-                rs.getString("dx_code2"),
-                rs.getString("dx_code3"),
-                rs.getString("claimcode"),
-                rs.getString("datacenter"),
-                rs.getString("payee_no"),
-                rs.getString("practitioner_no"),
-                rs.getString("name_verify"),
-                rs.getString("dependent_num"),
-                rs.getString("billing_unit"),
-                rs.getString("clarification_code"),
-                rs.getString("anatomical_area"),
-                rs.getString("after_hour"),
-                rs.getString("new_program"),
-                rs.getString("payment_mode"),
-                rs.getString("service_to_day"),
-                rs.getString("submission_code"),
-                rs.getString("service_location"),
-                rs.getString("referral_flag1"),
-                rs.getString("referral_no1"),
-                rs.getString("referral_flag2"),
-                rs.getString("referral_no2"),
-                rs.getString("time_call"),
-                rs.getString("service_start_time"),
-                rs.getString("service_end_time"),
-                rs.getString("birth_date"),
-                rs.getString("correspondence_code"),
-                rs.getString("claim_comment"),
-                rs.getString("mva_claim_code"),
-                rs.getString("icbc_claim_no"),
-                rs.getString("original_claim"),
-                rs.getString("facility_no"),
-                rs.getString("facility_sub_no"),
-                rs.getString("oin_insurer_code"),
-                rs.getString("oin_registration_no"),
-                rs.getString("oin_birthdate"),
-                rs.getString("oin_first_name"),
-                rs.getString("oin_second_name"),
-                rs.getString("oin_surname"),
-                rs.getString("oin_sex_code"),
-                rs.getString("oin_address"),
-                rs.getString("oin_address2"),
-                rs.getString("oin_address3"),
-                rs.getString("oin_address4"),
-                rs.getString("oin_postalcode")));
-    }
 
     /**
      * Marks a claim B within the active service transaction; does not create an independent commit.

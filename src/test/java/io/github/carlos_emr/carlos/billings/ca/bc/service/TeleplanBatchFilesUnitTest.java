@@ -11,14 +11,26 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Recovery contracts for interrupted legacy exports. @since 2026-11-09 */
 @Tag("unit")
-class LegacyTeleplanFilesUnitTest {
+class TeleplanBatchFilesUnitTest {
     @TempDir Path directory;
     private static final String CLAIM = "HK81234.001";
     private static final String HTML = "HK91234_001.htm";
 
     @Test
+    void shouldFinishTheLastRecordOnce_whenPublishingTheSubmissionAndReport() throws Exception {
+        var files = new TeleplanBatchFiles(directory);
+        String name = "HL261212_120000_001";
+        String report = name + ".html";
+        Path batch = files.stage(Map.of(name, "VS1\r\nC02\r", report, "html"), Map.of(name, 42, report, 42));
+        files.publish(batch);
+        files.recover((id, filename) -> id == 42);
+        assertThat(Files.readString(directory.resolve(name))).isEqualTo("VS1\r\nC02\r\n");
+        assertThat(directory.resolve(report)).hasContent("html" + System.lineSeparator());
+    }
+
+    @Test
     void shouldDiscardOwnedArtifacts_whenDatabaseConfirmsRollback() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim", HTML, "synthetic report"), Map.of(CLAIM, 42, HTML, 42));
         files.publish(journal);
         files.recover((id, filename) -> false);
@@ -29,7 +41,7 @@ class LegacyTeleplanFilesUnitTest {
 
     @Test
     void shouldRestoreCompleteArtifacts_whenCommitSucceededButAcknowledgementWasLost() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim", HTML, "synthetic report"), Map.of(CLAIM, 42, HTML, 42));
         files.publish(journal);
         Files.delete(directory.resolve(HTML));
@@ -42,7 +54,7 @@ class LegacyTeleplanFilesUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {CLAIM, HTML})
     void shouldFinishCommittedCleanup_whenAStagedArtifactHasAlreadyBeenDeleted(String removed) throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim", HTML, "synthetic report"), Map.of(CLAIM, 42, HTML, 42));
         files.publish(journal);
         Files.delete(journal.resolve(removed));
@@ -55,7 +67,7 @@ class LegacyTeleplanFilesUnitTest {
 
     @Test
     void shouldFinishRetiredJournalCleanup_withoutConsultingTheDatabaseAgain() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim"), Map.of(CLAIM, 42));
         files.publish(journal);
         Files.delete(journal.resolve("manifest.properties"));
@@ -66,7 +78,7 @@ class LegacyTeleplanFilesUnitTest {
 
     @Test
     void shouldRetainEvidence_whenCommittedPublishedAndStagedArtifactsAreBothMissing() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim"), Map.of(CLAIM, 42));
         Files.delete(journal.resolve(CLAIM));
         assertThatThrownBy(() -> files.recover((id, filename) -> true)).isInstanceOf(java.io.IOException.class);
@@ -75,7 +87,7 @@ class LegacyTeleplanFilesUnitTest {
 
     @Test
     void shouldPreserveChangedArtifactsAndJournal_whenRecoveryCannotProveOwnership() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim"), Map.of(CLAIM, 42));
         files.publish(journal);
         // Replace, rather than modifying the hard-linked staging copy.
@@ -88,7 +100,7 @@ class LegacyTeleplanFilesUnitTest {
 
     @Test
     void shouldRefuseMixedCommitEvidence_withoutRemovingAnyFile() throws Exception {
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim", HTML, "synthetic report"), Map.of(CLAIM, 42, HTML, 42));
         files.publish(journal);
         assertThatThrownBy(() -> files.recover((id, filename) -> CLAIM.equals(filename))).isInstanceOf(java.io.IOException.class);
@@ -100,7 +112,7 @@ class LegacyTeleplanFilesUnitTest {
     @Test
     void shouldRefuseExistingOrEscapingFilenames_withoutOverwritingThem() throws Exception {
         Files.writeString(directory.resolve(CLAIM), "existing content");
-        var files = new LegacyTeleplanFiles(directory);
+        var files = new TeleplanBatchFiles(directory);
         assertThatThrownBy(() -> files.stage(Map.of(CLAIM, "replacement"), Map.of(CLAIM, 42))).isInstanceOf(java.io.IOException.class);
         assertThatThrownBy(() -> files.stage(Map.of("../escape", "replacement"), Map.of("../escape", 42))).isInstanceOf(java.io.IOException.class);
         files.recover((id, filename) -> false);

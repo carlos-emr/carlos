@@ -17,17 +17,17 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 
 /**
- * Durable, private staging journal for legacy Teleplan files. Recovery consults committed activity
+ * Durable, private staging journal for Teleplan claim files and reports. Recovery consults committed activity
  * before removing any published file, including after a lost database commit acknowledgement.
  * @since 2026-11-09
  */
-final class LegacyTeleplanFiles {
+final class TeleplanBatchFiles {
     private record Artifact(int activityId, String hash) { }
     private static final String MANIFEST = "manifest.properties";
     private final Path home;
     private final Path journal;
 
-    LegacyTeleplanFiles(Path home) throws IOException {
+    TeleplanBatchFiles(Path home) throws IOException {
         this.home = home.toRealPath();
         if (!Files.isDirectory(this.home) || !Files.isWritable(this.home)) throw new IOException("Teleplan output directory is unavailable");
         journal = this.home.resolve(".carlos-bc-teleplan");
@@ -48,7 +48,7 @@ final class LegacyTeleplanFiles {
         for (var artifact : artifacts.entrySet()) {
             Path target = target(artifact.getKey());
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Teleplan output filename is already in use");
-            byte[] bytes = (artifact.getValue() + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = (artifact.getValue() + (artifact.getValue().endsWith("\r") ? "\n" : System.lineSeparator())).getBytes(StandardCharsets.UTF_8);
             Path staged = child(batch, artifact.getKey());
             writeNew(staged, bytes);
             Integer activityId = activityIds.get(artifact.getKey());
@@ -56,7 +56,7 @@ final class LegacyTeleplanFiles {
             manifest.setProperty(artifact.getKey(), activityId + ":" + hash(bytes));
         }
         var serialized = new java.io.ByteArrayOutputStream();
-        manifest.store(serialized, "CARLOS legacy Teleplan recovery journal");
+        manifest.store(serialized, "CARLOS Teleplan recovery journal");
         writeNew(batch.resolve(MANIFEST), serialized.toByteArray());
         forceDirectory(batch);
         forceDirectory(journal);
@@ -150,7 +150,9 @@ final class LegacyTeleplanFiles {
     }
 
     private Path target(String filename) throws IOException {
-        if (!filename.matches("H[A-L][0-9]{4,5}[_\\.][0-9]{3}(?:\\.htm)?")) {
+        // Also recognize older group/report names when recovering an interrupted pre-upgrade batch.
+        if (!filename.matches("H[A-L][0-9]{6}_[0-9]{6}_[0-9]{3}(?:\\.html)?")
+                && !filename.matches("H[A-L][0-9]{4,5}[_.][0-9]{3}(?:\\.htm)?")) {
             throw new IOException("Invalid Teleplan output filename");
         }
         return child(home, filename);

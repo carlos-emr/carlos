@@ -33,9 +33,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -146,6 +145,17 @@ public class TeleplanFileWriter {
     }
 
     public TeleplanSubmission getSubmission(LoggedInInfo loggedInInfo, boolean testRun, ProviderData[] providers, String dataCenterId) throws Exception {
+        return buildSubmission(loggedInInfo, testRun, providers, dataCenterId, null, null);
+    }
+
+    /** Billing-date filters are only available on a preview. Generation always takes all eligible invoices. */
+    public TeleplanSubmission preview(LoggedInInfo login, ProviderData[] providers, String centre,
+                                      LocalDate from, LocalDate through) throws Exception {
+        return buildSubmission(login, true, providers, centre, from, through);
+    }
+
+    private TeleplanSubmission buildSubmission(LoggedInInfo loggedInInfo, boolean testRun, ProviderData[] providers,
+                                               String dataCenterId, LocalDate from, LocalDate through) throws Exception {
         log.debug("Start getSubmission");
 
         String logNo = getNextSequenceNumber();
@@ -173,18 +183,15 @@ public class TeleplanFileWriter {
         for (String providerBillingNumber : providerBillingNumbers) {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
-            List list = getBilling(providerBillingNumber, null, null); // null,null because date range doesn't do anything
-            //Get All The Bills for this providers
-
-            log.debug("Billing List Size? " + list.size());
+            List<Billing> invoices = SpringUtils.getBean(BillingDao.class)
+                    .findByProviderStatusForTeleplanFileWriter(providerBillingNumber);
             int providerClaimsCount = 0;
             BigDecimal providerTotals = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
-            for (int i = 0; i < list.size(); i++) {
-                log.debug("Start loop, Interation " + i);
-                HashMap map = (HashMap) list.get(i);
-                String billType = (String) map.get("billingtype");
-                String billing_no = (String) map.get("billing_no");
-                String demoName = (String) map.get("demographic_name");
+            for (Billing invoice : invoices) {
+                if (!inPeriod(invoice.getBillingDate(), from, through)) continue;
+                String billType = invoice.getBillingtype();
+                String billing_no = invoice.getId().toString();
+                String demoName = invoice.getDemographicName();
                 Claims c = null;
                 if (billType.equals("MSP") || billType.equals("ICBC")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
@@ -245,25 +252,33 @@ public class TeleplanFileWriter {
         if (openLines.isEmpty()) {
             return new Claims();
         }
-        // The two export engines require an unambiguous link between a WCB form and its fee.
-        if (openLines.size() != 1 || openLines.getFirst().getWcbId() == null) {
-            throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
-        }
         Billingmaster bm = openLines.getFirst();
-        WCB wcbForm = billingmasterDAO.getWCBForm(String.valueOf(bm.getWcbId()));
-        if (wcbForm == null) {
-            throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
-        }
-
-        // Check the first C02 before consuming a sequence or appending any of its WSBC notes.
+        WCB wcbForm;
         BigDecimal amount;
         try {
-            ExtractBean.officeFolio(bm.getBillingmasterNo());
-            ExtractBean.roundedClaimUnits(bm.getBillingUnit());
-            amount = ExtractBean.claimAmount(bm.getBillAmount());
+            if (openLines.size() != 1) {
+                throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
+            }
+            // An explicit claim link takes precedence. Never substitute an invoice form for a broken link.
+            Integer formId = bm.getWcbId();
+            wcbForm = formId == null || formId == 0
+                    ? billingmasterDAO.findSingleOpenWcbForm(bm.getBillingNo())
+                    : billingmasterDAO.getWCBForm(formId.toString());
+            if (wcbForm == null || !("O".equals(wcbForm.getStatus()) || "W".equals(wcbForm.getStatus()))
+                    || (wcbForm.getBilling_no() != 0 && wcbForm.getBilling_no() != bm.getBillingNo())) {
+                throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
+            }
+            if (StringUtils.isBlank(bm.getBillingCode()) || (!bm.getBillingCode().equals(wcbForm.getW_feeitem())
+                    && !bm.getBillingCode().equals(wcbForm.getW_extrafeeitem()))) {
+                throw new IllegalArgumentException("WCB form and claim fee codes do not match");
+            }
+            // Validate before consuming a sequence or appending any of the WSBC notes.
+            TeleplanClaimFields.officeFolio(bm.getBillingmasterNo());
+            TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit());
+            amount = TeleplanClaimFields.claimAmount(bm.getBillAmount());
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
-            appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
+            appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
                     TeleplanExportErrors.describe(invalid).message()));
             return new Claims();
         }
@@ -281,7 +296,7 @@ public class TeleplanFileWriter {
 
 
         MiscUtils.getLogger().debug("FORM NEEDED ?" + wcbSub.isFormNeeded(bm));
-        if (wcbSub.isFormNeeded(bm)) {
+        if (bm.getBillingCode().equals(wcbForm.getW_feeitem()) && wcbSub.isFormNeeded(bm)) {
 
             String logNo = getNextSequenceNumber();
             String lines = wcbSub.Line1(loggedInInfo, String.valueOf(logNo), bm, wcbForm);
@@ -371,7 +386,7 @@ public class TeleplanFileWriter {
             }
             claims.addToTotal(bm.getBillingAmountBigDecimal());
             //?this null is supposed to be the demographic name
-            appendToHTML(HtmlTeleplanHelper.htmlLine("" + bm.getBillingmasterNo(), billing_no, demoName, ExtractBean.reportHealthNumber(bm), bm.getServiceDate(), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), bm.getDxCode2(), bm.getDxCode3()));
+            appendToHTML(HtmlTeleplanHelper.htmlLine("" + bm.getBillingmasterNo(), billing_no, demoName, TeleplanClaimFields.reportHealthNumber(bm), bm.getServiceDate(), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), bm.getDxCode2(), bm.getDxCode3()));
             appendToHTML(checkData.checkC02("" + bm.getBillingmasterNo(), bm));
 
             addToMarkBillingmasterList("" + bm.getBillingmasterNo());
@@ -398,23 +413,16 @@ public class TeleplanFileWriter {
         logList.add(new TeleplanLog(logNo, value, "" + billingmaster));
     }
 
-    //Date Range not implemented
-    //This should be moved out of this class
-    private List<Map<String, String>> getBilling(String providerInsNo, Date startDate, Date endDate) throws Exception {
-        ArrayList<Map<String, String>> list = new ArrayList<Map<String, String>>();
-        BillingDao dao = SpringUtils.getBean(BillingDao.class);
-        for (Billing b : dao.findByProviderStatusForTeleplanFileWriter(providerInsNo)) {
-            Map<String, String> map = new HashMap<String, String>();
-            map.put("billing_no", b.getId().toString());
-            map.put("demographic_name", b.getDemographicName());
-            map.put("billingtype", b.getBillingtype());
-            list.add(map);
-        }
-        return list;
+    static boolean inPeriod(Date date, LocalDate from, LocalDate through) {
+        if (from == null && through == null) return true;
+        if (date == null) return false;
+        // Billing.billingDate is a SQL DATE, including on installations using a non-UTC time zone.
+        LocalDate day = new java.sql.Date(date.getTime()).toLocalDate();
+        return (from == null || !day.isBefore(from)) && (through == null || !day.isAfter(through));
     }
 
     public static String roundUp(String str) {
-        return ExtractBean.roundedClaimUnits(str);
+        return TeleplanClaimFields.roundedClaimUnits(str);
     }
 
     public String getClaimDetailRecord(Billingmaster bm, String logNo) {
@@ -424,14 +432,14 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(logNo, 7));                                    //p04   7
         dLine.append(Misc.forwardSpace(bm.getPayeeNo(), 5));                         //p06   5
         dLine.append(Misc.forwardSpace(bm.getPractitionerNo(), 5));                  //p08   5
-        dLine.append(ExtractBean.patientFields(bm));                                 // P14–P18
-        dLine.append(Misc.forwardZero(ExtractBean.roundedClaimUnits(bm.getBillingUnit()), 3)); //p20   3
+        dLine.append(TeleplanClaimFields.patientFields(bm));                                 // P14–P18
+        dLine.append(Misc.forwardZero(TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit()), 3)); //p20   3
         dLine.append(Misc.forwardZero(bm.getClarificationCode(), 2));               //p22   2
         dLine.append(Misc.forwardSpace(bm.getAnatomicalArea(), 2));                 //p23   2
         dLine.append(Misc.forwardSpace(bm.getAfterHour(), 1));                       //p24   1
         dLine.append(Misc.forwardZero(bm.getNewProgram(), 2));                       //p25   2
         dLine.append(Misc.forwardZero(bm.getBillingCode(), 5));                      //p26   5
-        dLine.append(ExtractBean.wireClaimAmount(bm.getBillAmount()));    //p27   7
+        dLine.append(TeleplanClaimFields.wireClaimAmount(bm.getBillAmount()));    //p27   7
         dLine.append(Misc.forwardZero(bm.getPaymentMode(), 1));                     //p28   1
         dLine.append(Misc.forwardSpace(bm.getServiceDate(), 8));                    //p30   8
         dLine.append(Misc.forwardZero(bm.getServiceToDay(), 2));                     //p32   2
@@ -450,16 +458,16 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(bm.getServiceStartTime(), 4));                 //p48   4
         dLine.append(Misc.forwardZero(bm.getServiceEndTime(), 4));                   //p50   4
         dLine.append(Misc.forwardZero(bm.getBirthDate(), 8));                        //p52   8
-        dLine.append(ExtractBean.officeFolio(bm.getBillingmasterNo()));              //p54   7
+        dLine.append(TeleplanClaimFields.officeFolio(bm.getBillingmasterNo()));              //p54   7
         dLine.append(Misc.forwardSpace(bm.getCorrespondenceCode(), 1));             //p56   1
-        dLine.append(ExtractBean.shortComment(bm));        //p58  20
+        dLine.append(TeleplanClaimFields.shortComment(bm));        //p58  20
         dLine.append(Misc.forwardSpace(bm.getMvaClaimCode(), 1));                    //p60   1
         dLine.append(Misc.forwardZero(bm.getIcbcClaimNo(), 8));                     //p62   8
         dLine.append(Misc.forwardZero(bm.getOriginalClaim(), 20));                 //p64  20
         dLine.append(Misc.forwardZero(bm.getFacilityNo(), 5));                      //p70   5
         dLine.append(Misc.forwardZero(bm.getFacilitySubNo(), 5));                   //p72   5
         dLine.append(Misc.space(58));                                               //p80  58
-        dLine.append(ExtractBean.otherInsurerFields(bm));
+        dLine.append(TeleplanClaimFields.otherInsurerFields(bm));
         return dLine.toString();
     }
 

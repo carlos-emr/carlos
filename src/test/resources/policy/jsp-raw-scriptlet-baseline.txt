@@ -125,14 +125,11 @@
 4	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unbilled.jspf
 9	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unsettled.jspf
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp
-10	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSim.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTA.jsp
 32	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
-7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp
 29	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingView.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp
 29	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/formwcb.jsp
-2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp
 5	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00.jsp
 28	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00ByOfficeNo.jsp

@@ -3,8 +3,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBean;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.BcBillingService;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -33,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ContextConfiguration(inheritLocations = false, locations = "classpath:test-bc-billing-context.xml")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
-    @Autowired private BcBillingService service;
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
     @Autowired private LogTeleplanTxDao logDao;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -42,7 +39,6 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
     private int billId;
     private int masterId;
     private Integer logId;
-    private boolean published;
 
     @BeforeEach
     void persistOpenBill() {
@@ -72,83 +68,60 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         });
     }
 
-    private ExtractBean extract(boolean fail) {
-        ExtractBean extract = new ExtractBean() {
-            @Override
-            public void dbQuery() {
-                LogTeleplanTx log = new LogTeleplanTx();
-                log.setClaim(new byte[]{1, 2, 3});
-                logDao.persist(log);
-                logId = log.getId();
-                assertThat(logId).isPositive();
-                service.markBillBilled(billId);
-                service.markMasterBilled(masterId);
-                assertThat(masters.findBcExtractClaims(billId)).isEmpty();
-                assertThat(published).isFalse();
-                entityManager.flush();
-                // A separate physical connection must still see the earlier committed status.
-                assertThat(committedMasterStatus()).isEqualTo("O");
-                if (fail) throw new IllegalStateException("synthetic failure after earlier writes");
-            }
-
-            @Override
-            public void writeHtml(String html) {
-                published = true;
-            }
-        };
-        extract.seteFlag("1");
-        return extract;
+    private void record(boolean fail) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            LogTeleplanTx log = new LogTeleplanTx();
+            log.setClaim(new byte[]{1, 2, 3});
+            logDao.persist(log);
+            logId = log.getId();
+            masters.markBcBillBilled(billId);
+            masters.markBcMasterBilled(masterId);
+            entityManager.flush();
+            // A separate physical connection must still see the earlier committed status.
+            assertThat(committedMasterStatus()).isEqualTo("O");
+            if (fail) throw new IllegalStateException("synthetic failure after earlier writes");
+        });
     }
 
     @Test
-    void shouldLoadClaimComment_forTheLegacyExtractProjection() {
+    void shouldLoadClaimComment_forTheTeleplanWriter() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
                 entityManager.createQuery("update Billingmaster b set b.claimComment = :comment, b.correspondenceCode = '0' "
                         + "where b.billingmasterNo = :id").setParameter("comment", "FAKE CLAIM COMMENT").setParameter("id", masterId)
                         .executeUpdate());
-
-        // The legacy export writes P58 from this projection; the column used to be missing from its SELECT.
-        assertThat(masters.findBcExtractClaims(billId)).singleElement().satisfies(row -> {
-            assertThat(row.billingmasterNo()).isEqualTo(masterId);
-            assertThat(row.correspondenceCode()).isEqualTo("0");
-            assertThat(row.claimComment()).isEqualTo("FAKE CLAIM COMMENT");
+        assertThat(masters.getBillingMasterByBillingNo(String.valueOf(billId))).singleElement().satisfies(row -> {
+            assertThat(row.getBillingmasterNo()).isEqualTo(masterId);
+            assertThat(row.getCorrespondenceCode()).isEqualTo("0");
+            assertThat(row.getClaimComment()).isEqualTo("FAKE CLAIM COMMENT");
         });
-        assertThat(masters.findBcPendingExtractClaims(billId)).singleElement()
-                .satisfies(row -> assertThat(row.claimComment()).isEqualTo("FAKE CLAIM COMMENT"));
     }
 
     @Test
-    void shouldRejectUnproxiedExtract_beforeAnyLogOrStatusWrite() {
-        var unproxied = new BcBillingService(masters);
-        assertThatThrownBy(() -> unproxied.generateExtract(extract(false)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("A transaction is required to generate a BC billing extract");
-        assertThat(logId).isNull();
+    void shouldRequireAPublicationTransaction_beforeStatusWrites() {
+        assertThatThrownBy(() -> masters.markBcMasterBilled(masterId))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
         assertThat(committedMasterStatus()).isEqualTo("O");
-        assertThat(published).isFalse();
     }
 
     @Test
-    void shouldCommitGeneratedLogAndBothStatuses_withoutPublishingHtml() {
-        service.generateExtract(extract(false));
+    void shouldCommitGeneratedLogAndBothStatuses_whenBatchCompletes() {
+        record(false);
         assertCommittedState("B", 1);
-        assertThat(published).isFalse();
     }
 
     @Test
     void shouldRollbackGeneratedLogAndBothStatuses_whenLaterWorkFails() {
-        assertThatThrownBy(() -> service.generateExtract(extract(true)))
+        assertThatThrownBy(() -> record(true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("synthetic failure after earlier writes");
         assertCommittedState("O", 0);
-        assertThat(published).isFalse();
     }
 
     @Test
     void shouldRetainLegacyRequiresNewReads_whenCallerHasUncommittedStatuses() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            service.markMasterBilled(masterId);
+            masters.markBcMasterBilled(masterId);
             entityManager.flush();
-            assertThat(masters.findBcExtractClaims(billId)).isEmpty();
+            assertThat(entityManager.find(Billingmaster.class, masterId).getBillingstatus()).isEqualTo("B");
             // Legacy public entry points suspend this transaction and see the committed row.
             assertThat(masters.getBillingmaster(masterId).getBillingstatus()).isEqualTo("O");
             assertThat(masters.getBillingmaster(String.valueOf(masterId)).getBillingstatus()).isEqualTo("O");
