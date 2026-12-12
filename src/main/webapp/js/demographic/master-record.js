@@ -8,7 +8,7 @@
         const expanded = searchRow.classList.toggle('show-search');
         search.setAttribute('aria-expanded', String(expanded));
         if (expanded) {
-            searchRow.querySelector('input:not([type=hidden]):not([disabled])')?.focus();
+            searchRow.querySelector('[name=keyword]')?.focus();
         }
     });
 
@@ -25,7 +25,12 @@
     const view = document.getElementById('viewDemographics2');
     for (const item of view.querySelectorAll('.demographicSection li')) {
         const label = item.querySelector(':scope > .label');
-        if (!label || item.querySelector('a, button, input, select, textarea, .popup, img')) continue;
+        if (item.querySelector('a, button, input, select, textarea, .popup, img')) continue;
+        if (!label) {
+            const customValue = item.closest('#special') && item.querySelector(':scope > strong');
+            if (customValue && !customValue.textContent.trim()) item.classList.add('empty-field');
+            continue;
+        }
         const hasValue = Array.from(item.childNodes).some(node => node !== label && node.textContent.trim());
         if (!hasValue) item.classList.add('empty-field');
     }
