@@ -23,6 +23,13 @@ public class SpecialistContactEditPersister {
 
     @Transactional
     public ProfessionalSpecialist update(LoggedInInfo info, ProfessionalContact contact, String expectedVersion) {
+        return update(info, contact, expectedVersion, null);
+    }
+
+    /** Compare posted controls under the same row lock as the editor's optimistic version check. */
+    @Transactional
+    public ProfessionalSpecialist update(LoggedInInfo info, ProfessionalContact contact, String expectedVersion,
+                                         jakarta.servlet.http.HttpServletRequest request) {
         if (!security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -34,8 +41,15 @@ public class SpecialistContactEditPersister {
         // Validate editor-only restrictions before the converter mutates the managed entity.
         // The converter avoids the trimming address setter when the address is unchanged.
         SpecialistContactAddress.update(current.getStreetAddress(), contact);
-        // The converter finds the same managed entity in this transaction, retaining the lock.
-        ProfessionalSpecialist updated = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info, contact);
+        ProfessionalSpecialist updated = current;
+        if (request == null) {
+            // Existing callers supply only an already-bound contact, without an HTTP form.
+            updated = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info, contact);
+        } else {
+            var phones = DemographicContactCreator.specialistPhones(request, current);
+            var checked = phones.requireValid();
+            phones.save(checked, () -> DemographicContactCreator.copySpecialistDetails(info, contact, current), current::getId);
+        }
         updated.setLastUpdated(new Date());
         entityManager.flush();
         return updated;

@@ -118,6 +118,17 @@ class CdsExportContactFieldReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainTheSourcePhone_whenCanonicalProjectionWasStoredAndEmailChanges() throws Exception {
+        oldContact.put("residencePhone", "+16135550101;ext=0012");
+        contact.put("residencePhone", "+16135550101;ext=0012");
+        contact.put("email", "current@example.test");
+        var result = invoke();
+        assertThat(result.representable()).isTrue();
+        assertThat(result.currentPaths()).containsExactly("EmailAddress");
+        assertThat(render(result)).contains("<cdsd:extension>0012</cdsd:extension>");
+    }
+
+    @Test
     void shouldVerifyClearingEmailDoesNotRestoreItsHistoricalValue_forContactFieldReconcilerContract() throws Exception {
         contact.put("email", null);
         var result = invoke();
@@ -197,10 +208,10 @@ class CdsExportContactFieldReconcilerUnitTest {
     @Test
     void shouldWriteTheCurrentNumber_whenAHomePhoneImportedWithAnExtensionIsEdited()
             throws Exception {
-        // The importer folds a home or cell extension into the column ("613-555-0101 ext 0012").
+        // The importer folds a home or cell extension into the column ("+16135550101;ext=0012").
         // Editing that phone held the chart. The column's current value is the PhoneNumber, by
         // the native rule; the source's number and extension are listed as replaced.
-        assertThat(oldContact.get("residencePhone")).isEqualTo("613-555-0101 ext 0012");
+        assertThat(oldContact.get("residencePhone")).isEqualTo("+16135550101;ext=0012");
         contact.put("residencePhone", "613-555-9999");
         var result = invoke();
         assertThat(result.representable()).isTrue();
@@ -237,7 +248,7 @@ class CdsExportContactFieldReconcilerUnitTest {
                 .contains(
                         "<cdsd:extension>0003</cdsd:extension>",
                         "<cdsd:extension>0012</cdsd:extension>")
-                .doesNotContain("<cdsd:extension>AB</cdsd:extension>");
+                .doesNotContain("<cdsd:extension>12</cdsd:extension>");
     }
 
     @Test
@@ -412,7 +423,7 @@ class CdsExportContactFieldReconcilerUnitTest {
                 "<PhoneNumber phoneNumberType=\"C\"><dt:phoneNumber>613-555-0201</dt:phoneNumber></PhoneNumber>"
                         + "<PhoneNumber phoneNumberType=\"C\"><dt:phoneNumber>613-555-0201</dt:phoneNumber></PhoneNumber>";
         fixture("Middle😀", "0012", true);
-        assertThat(oldContact.get("cellPhone")).isEqualTo("613-555-0201");
+        assertThat(oldContact.get("cellPhone")).isEqualTo("+16135550201");
         contact.put("cellPhone", "613-555-0303");
         var result = invoke();
         assertThat(result.representable()).isTrue();
@@ -765,7 +776,7 @@ class CdsExportContactFieldReconcilerUnitTest {
                         + (extension == null
                                 ? ""
                                 : "<dt:extension>" + extension + "</dt:extension>")
-                        + "</PhoneNumber><PhoneNumber phoneNumberType=\"W\"><dt:phoneNumber>613-555-0102</dt:phoneNumber><dt:extension>AB</dt:extension></PhoneNumber>"
+                        + "</PhoneNumber><PhoneNumber phoneNumberType=\"W\"><dt:phoneNumber>613-555-0102</dt:phoneNumber><dt:extension>12</dt:extension></PhoneNumber>"
                         + extraPhones
                         + "<EmailAddress>old@example.test</EmailAddress><Note>Source note</Note></Contact><PersonStatusCode><PersonStatusAsEnum>A</PersonStatusAsEnum></PersonStatusCode></Demographics></PatientRecord></OmdCds>";
         Path folder = Files.createDirectory(directory.resolve(UUID.randomUUID().toString()));
@@ -899,7 +910,7 @@ class CdsExportContactFieldReconcilerUnitTest {
                         "creator",
                         "999998",
                         "note",
-                        source.note(),
+                        source.associationNote(),
                         "role",
                         source.roles().getFirst()));
         oldAssociation.put("ec", Boolean.TRUE.equals(source.emergencyContact()) ? "true" : null);

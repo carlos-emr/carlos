@@ -195,6 +195,14 @@ function createFaxConfigGuard({ sql, own, proc = process, exit = process.exit, r
   return guard;
 }
 
+/** The installed document viewer and eForm toolbar use only unreserved SRFax lines. */
+function activeFaxLines(sql) {
+  return sql.rows(`SELECT a.faxNumber FROM fax_config a
+    WHERE a.active=1 AND a.providerType='SRFAX' AND a.faxNumber REGEXP '^[0-9]{10}$'
+    AND NOT EXISTS (SELECT 1 FROM fax_config other WHERE other.id<>a.id
+      AND other.faxNumber IN (a.faxNumber, CONCAT('1',a.faxNumber))) ORDER BY a.id`).map(([line]) => line);
+}
+
 module.exports = {
-  createFaxConfigGuard, decodeFaxRows, pollingRowCount, restoreFaxConfig, snapshotFaxConfig,
+  activeFaxLines, createFaxConfigGuard, decodeFaxRows, pollingRowCount, restoreFaxConfig, snapshotFaxConfig,
 };

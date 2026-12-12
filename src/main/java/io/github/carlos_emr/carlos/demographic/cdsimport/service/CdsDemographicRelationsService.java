@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsPhoneChangeDto;
+
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -39,7 +45,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsDemographicRelat
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsHealthCardAuthority;
-import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsPhoneComponents;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Set;
@@ -56,6 +62,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** Prepares fixed source relations outside the unit and writes only new patient-scoped associations. */
 @Service
 public class CdsDemographicRelationsService {
+    private PhoneOriginalDao originals;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void usePhoneOriginals(PhoneOriginalDao dao) {
+        this.originals = dao;
+    }
+
     private static final Map<String, Integer> SCALARS =
             Map.ofEntries(
                     Map.entry("FamilyPhysician/FirstName", 50),
@@ -71,16 +84,16 @@ public class CdsDemographicRelationsService {
                     Map.entry("PreferredPharmacy/Address/Structured/CountrySubdivisionCode", 255),
                     Map.entry("PreferredPharmacy/Address/Structured/PostalZipCode/PostalCode", 20),
                     Map.entry("PreferredPharmacy/Address/Structured/PostalZipCode/ZipCode", 20),
-                    Map.entry("PreferredPharmacy/PhoneNumber/phoneNumber", 25),
-                    Map.entry("PreferredPharmacy/PhoneNumber/areaCode", 30),
-                    Map.entry("PreferredPharmacy/PhoneNumber/exchange", 30),
-                    Map.entry("PreferredPharmacy/PhoneNumber/number", 30),
-                    Map.entry("PreferredPharmacy/PhoneNumber/extension", 5),
-                    Map.entry("PreferredPharmacy/FaxNumber/phoneNumber", 25),
-                    Map.entry("PreferredPharmacy/FaxNumber/areaCode", 30),
-                    Map.entry("PreferredPharmacy/FaxNumber/exchange", 30),
-                    Map.entry("PreferredPharmacy/FaxNumber/number", 30),
-                    Map.entry("PreferredPharmacy/FaxNumber/extension", 5),
+                    Map.entry("PreferredPharmacy/PhoneNumber/phoneNumber", CdsPhoneComposer.MAX_TEXT),
+                    Map.entry("PreferredPharmacy/PhoneNumber/areaCode", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/PhoneNumber/exchange", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/PhoneNumber/number", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/PhoneNumber/extension", CdsPhoneComposer.MAX_EXTENSION),
+                    Map.entry("PreferredPharmacy/FaxNumber/phoneNumber", CdsPhoneComposer.MAX_TEXT),
+                    Map.entry("PreferredPharmacy/FaxNumber/areaCode", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/FaxNumber/exchange", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/FaxNumber/number", CdsPhoneProjection.MAX_COMPONENT),
+                    Map.entry("PreferredPharmacy/FaxNumber/extension", CdsPhoneComposer.MAX_EXTENSION),
                     Map.entry("PreferredPharmacy/EmailAddress", 100));
 
     private record Projection(Map<String, String> values, Set<String> unavailable) {}
@@ -116,6 +129,8 @@ public class CdsDemographicRelationsService {
         String scope = "PreferredPharmacy";
         String name = values.get(scope + "/Name");
         Pharmacy pharmacy = null;
+        var changes = new ArrayList<CdsPhoneChangeDto>();
+        var linesToAppend = new ArrayList<CdsPhoneProjection.Note>();
         if (name != null && !name.isBlank()) {
             String formatted = values.get(scope + "/Address/Formatted");
             List<String> lines = new ArrayList<>();
@@ -145,24 +160,28 @@ public class CdsDemographicRelationsService {
                             values.get(scope + "/Address/Structured/City"),
                             province,
                             postal,
-                            phone(
-                                    values,
-                                    projection.unavailable(),
-                                    scope + "/PhoneNumber",
-                                    notices),
-                            phone(values, projection.unavailable(), scope + "/FaxNumber", notices),
+                            phone(projection, scope + "/PhoneNumber", "phone1", changes, linesToAppend, notices),
+                            phone(projection, scope + "/FaxNumber", "fax", changes, linesToAppend, notices),
                             values.get(scope + "/EmailAddress"));
             notice(notices, "CDS_PHARMACY_CONSENT_NOT_ASSERTED", scope);
         } else if (name != null) notice(notices, "CDS_CONTEXT_PHARMACY_SOURCE_ONLY", scope);
         Map<String, String> carried =
                 pharmacy == null ? Map.of() : carriedPharmacy(record, projection, notices);
+        if (!linesToAppend.isEmpty()) {
+            carried = new java.util.TreeMap<>(carried);
+            String before = carried.get("notes");
+            String notes = before;
+            for (var line : linesToAppend) notes = line.appendTo(notes);
+            carried.put("notes", notes);
+            CdsPhoneProjection.noteChange(changes, "notes", before, notes);
+        }
         return new CdsDemographicRelationsDto(
                 family,
                 referring,
                 pharmacy,
                 command.facilityId() == null ? 0 : command.facilityId(),
                 List.copyOf(notices.values()),
-                carried);
+                carried, changes);
     }
 
     /** Reported once when a carried preferred-pharmacy value was restored. */
@@ -245,8 +264,8 @@ public class CdsDemographicRelationsService {
                             yield element == null
                                     || value != null && element.equals(postalElement(value));
                         }
-                        case "phone1" -> written(values.get(scope + "/PhoneNumber/phoneNumber"), value);
-                        case "fax" -> written(values.get(scope + "/FaxNumber/phoneNumber"), value);
+                        case "phone1" -> writtenPhone(values, scope + "/PhoneNumber", value);
+                        case "fax" -> writtenPhone(values, scope + "/FaxNumber", value);
                         case "email" -> written(values.get(scope + "/EmailAddress"), value);
                         // No PreferredPharmacy element holds these.
                         case "phone2", "notes", "serviceLocationIdentifier", "status" -> true;
@@ -265,6 +284,17 @@ public class CdsDemographicRelationsService {
         }
         if (!restored.isEmpty()) notice(notices, PHARMACY_RESTORED, scope);
         return restored;
+    }
+
+    /** A carried inline extension is restored only against the exact wire projection. */
+    private static boolean writtenPhone(Map<String, String> values, String path, String value) {
+        if (values.containsKey(path + "/number") || values.containsKey(path + "/areaCode")) return false;
+        String wire = values.get(path + "/phoneNumber");
+        if (written(wire, value)) return true;
+        var stored = PhoneColumn.number(value);
+        return stored.isNumber() && stored.extension().length() > CdsPhoneComposer.MAX_EXTENSION
+                && CdsPhoneComposer.phoneNumberText(stored).equals(wire)
+                && values.get(path + "/extension") == null;
     }
 
     /** An element the exporter left out, or wrote as the value's xs:token form. */
@@ -300,35 +330,23 @@ public class CdsDemographicRelationsService {
         return new Person(first, last);
     }
 
-    private String phone(
-            Map<String, String> values,
-            Set<String> unavailable,
-            String path,
-            Map<String, CdsClinicalDiagnosticDto> notices) {
-        if (unavailable.stream().anyMatch(field -> field.startsWith(path + "/"))) {
+    private static String phone(Projection input, String path, String column, List<CdsPhoneChangeDto> changes,
+                                List<CdsPhoneProjection.Note> lines, Map<String, CdsClinicalDiagnosticDto> notices) {
+        if (input.unavailable().stream().anyMatch(field -> field.startsWith(path + "/"))) {
             notice(notices, "CDS_CONTEXT_PHONE_SOURCE_ONLY", path);
             return null;
         }
-        String number = values.get(path + "/phoneNumber");
-        String area = values.get(path + "/areaCode"), exchange = values.get(path + "/exchange");
-        String local = values.get(path + "/number"), extension = values.get(path + "/extension");
-        if (number == null && (area != null || exchange != null || local != null)) {
-            number = CdsPhoneComponents.combine(area, exchange, local);
-            notice(
-                    notices,
-                    number == null
-                            ? "CDS_CONTEXT_PHONE_SOURCE_ONLY"
-                            : "CDS_PHONE_COMPONENTS_COMBINED",
-                    path);
-        }
-        if (number == null) return null;
-        String combined =
-                number + (extension == null || extension.isEmpty() ? "" : " ext " + extension);
-        if (combined.codePointCount(0, combined.length()) > 20) {
-            notice(notices, "CDS_CONTEXT_PHONE_SOURCE_ONLY", path);
-            return null;
-        }
-        return combined;
+        var parts = new LinkedHashMap<String, String>();
+        input.values().forEach((name, value) -> {
+            if (name.startsWith(path + "/")) parts.put(name.substring(path.length() + 1), value);
+        });
+        boolean fax = column.equals("fax");
+        var phone = CdsPhoneProjection.read(parts, fax ? PhoneFieldKind.FAX : PhoneFieldKind.PHONE, false, null);
+        if (parts.containsKey("areaCode")) notice(notices, phone.number() != null
+                ? "CDS_PHONE_COMPONENTS_COMBINED" : "CDS_CONTEXT_PHONE_SOURCE_ONLY", path);
+        phone.record(column, path, false, changes, event -> notice(notices, event.code(), event.field()));
+        if (phone.moved() != null) lines.add(new CdsPhoneProjection.Note(fax ? "Fax" : "Phone 1", phone.moved()));
+        return phone.number();
     }
 
     /** One metadata traversal and at most24 bounded values, independent of source child count. */
@@ -411,6 +429,8 @@ public class CdsDemographicRelationsService {
             pharmacies.persist(row);
             pharmacies.flush();
             int pharmacyId = requiredId(row.getId());
+            CdsPhoneProjection.archive(originals, value.phoneChanges(), "pharmacyInfo",
+                    Integer.toString(pharmacyId), Map.of());
             DemographicPharmacy association = new DemographicPharmacy();
             association.setPharmacyId(pharmacyId);
             association.setDemographicNo(patient);

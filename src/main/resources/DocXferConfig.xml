@@ -10,8 +10,8 @@
             <fld name="City" sql="demographic.city"/>
             <fld name="Province" sql="demographic.province"/>
             <fld name="Postal" sql="demographic.postal"/>
-            <fld name="Phone" sql="demographic.phone"/>
-            <fld name="Phone2" sql="demographic.phone2"/>
+            <fld name="Phone" sql="demographic.phone" phone="true"/>
+            <fld name="Phone2" sql="demographic.phone2" phone="true"/>
             <fld name="DOB" sql="CONCAT(demographic.year_of_birth, '-', demographic.month_of_birth, '-', demographic.date_of_birth)"/>
             <fld name="HIN" sql="demographic.hin"/>
             <fld name="Provider" sql="CONCAT(provider.last_name, ', ', provider.first_name)"/>

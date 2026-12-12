@@ -442,6 +442,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('partial_date', 'reportable', NULL, NULL),
 ('patientLabRouting', 'reportable', NULL, NULL),
 ('pharmacyInfo', 'reportable', NULL, NULL),
+('phone_number_original', 'restricted', NULL, 'Copies of phone and fax values, including values from restricted tables (professionalSpecialists, property)'),
 ('pmm_log', 'reportable', NULL, NULL),
 ('prescribe', 'reportable', NULL, NULL),
 ('prescription', 'reportable', NULL, NULL),

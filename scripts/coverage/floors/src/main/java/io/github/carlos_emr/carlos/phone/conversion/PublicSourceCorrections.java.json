@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PublicSourceCorrections.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.3529411764706,
+    "instructions": 85.42713567839196,
+    "branches": 83.33333333333333,
+    "sourceBlob": "7605d62951b97e50afd587dcff040f2afb64546a"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

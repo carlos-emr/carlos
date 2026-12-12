@@ -798,4 +798,25 @@ class CdsExportDemographicMapperUnitTest {
     private static String text(Document document, String namespace, String name) {
         return document.getElementsByTagNameNS(namespace, name).item(0).getTextContent();
     }
+
+    @Test
+    void shouldExportCanonicalPhones_withTheirExtensionSeparateFromTheBase() throws Exception {
+        var fields = baseline();
+        fields.put("phone", "+14165550100;ext=22");
+        fields.put("phone2", "+14165550101;ext=1234567890");
+        var result = mapper.map(row(fields));
+
+        assertThat(result.phones()).containsExactly(
+                new CdsExportDemographicMappingDto.Phone("R", "416-555-0100", "22"),
+                new CdsExportDemographicMappingDto.Phone("W", "416-555-0101", null));
+        Document document = parse(xml(result));
+        var numbers = document.getElementsByTagNameNS("cds_dt", "phoneNumber");
+        assertThat(numbers.getLength()).isEqualTo(2);
+        assertThat(numbers.item(0).getTextContent()).isEqualTo("416-555-0100");
+        assertThat(numbers.item(1).getTextContent()).isEqualTo("416-555-0101");
+        var extensions = document.getElementsByTagNameNS("cds_dt", "extension");
+        assertThat(extensions.getLength()).isEqualTo(1);
+        assertThat(extensions.item(0).getTextContent()).isEqualTo("22");
+        assertCarried(result, "phone2");
+    }
 }

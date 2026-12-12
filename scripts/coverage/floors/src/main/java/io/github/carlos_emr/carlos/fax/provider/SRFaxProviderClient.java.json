@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 76.47058823529412,
+    "instructions": 77.08333333333333,
+    "branches": 100.0,
+    "sourceBlob": "cce40098d2d309adc261e5c5c43161ea41df1420"
+  },
+  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+}

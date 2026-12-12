@@ -365,6 +365,7 @@ public final class CdsReleaseUpgradeProof {
         for (String location : locations.split(",")) {
             String folder = location.substring("classpath:".length());
             count += resolver.getResources("classpath*:" + folder + "/V*.sql").length;
+            count += resolver.getResources("classpath*:" + folder + "/V*__*.class").length;
         }
         require(count > 0, "HEAD_MIGRATIONS_UNRESOLVED");
         return count;

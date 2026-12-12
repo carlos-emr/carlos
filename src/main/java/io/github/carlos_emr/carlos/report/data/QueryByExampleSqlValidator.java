@@ -130,6 +130,7 @@ public final class QueryByExampleSqlValidator {
             "oscarjob",
             "oscarkeys",
             "pagemonitor",
+            "phone_number_original",
             "professionalspecialists",
             "property",
             "publickeys",

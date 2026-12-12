@@ -280,6 +280,7 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
             assertThat(result).isEmpty();
         }
     }
+
     @Nested
     @DisplayName("getProviderPropertiesByNames")
     class GetProviderPropertiesByNames {
@@ -342,5 +343,20 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
             assertThat(userPropertyDAO.getProviderPropertiesByNames(uniqueProviderNo(), null)).isEmpty();
             assertThat(userPropertyDAO.getProviderPropertiesByNames(null, List.of("x"))).isEmpty();
         }
+    }
+
+    @Test
+    void shouldShowAndSelectTheLowestId_whenContactPropertiesAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        UserProperty unrelated = createProperty(provider, "RXPHONE", "other setting");
+        userPropertyDAO.flush();
+        assertThat(userPropertyDAO.getProp(provider, "rxPhone")).isNull();
+        UserProperty first = createProperty(provider, "rxPhone", "legacy desk");
+        UserProperty second = createProperty(provider, "rxPhone", "6045550123");
+        userPropertyDAO.flush();
+        assertThat(userPropertyDAO.getProp(provider, "rxPhone").getId()).isEqualTo(first.getId());
+        assertThat(userPropertyDAO.getProviderPropertiesAsMap(provider)).containsEntry("rxPhone", "legacy desk");
+        assertThat(UserProperty.displayedValues(List.of(second, first, unrelated)))
+                .containsEntry("rxPhone", "legacy desk").containsEntry("RXPHONE", "other setting");
     }
 }

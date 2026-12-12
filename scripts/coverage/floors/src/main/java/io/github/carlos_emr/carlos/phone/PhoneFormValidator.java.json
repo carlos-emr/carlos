@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.50746268656717,
+    "instructions": 98.69451697127937,
+    "branches": 91.40625,
+    "sourceBlob": "2ab323be95f99c46a8b4ed6b3aadb09b743f6969"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

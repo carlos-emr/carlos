@@ -48,19 +48,15 @@ import org.junit.jupiter.api.Test;
 class FaxProviderClientFactoryTest extends CarlosUnitTestBase {
 
     @Test
-    @DisplayName("should return middleware client when config defaults to MIDDLEWARE")
-    void shouldReturnMiddlewareClient_whenConfigDefaultsToMiddleware() throws FaxProviderException {
+    @DisplayName("should reject legacy accounts even when a retired client is registered")
+    void shouldRejectRetiredProvider_whenConfigurationIsLegacy() {
         // Given
         FaxProviderClient middlewareClient = new TestClient(FaxConfig.ProviderType.MIDDLEWARE);
         FaxProviderClientFactory factory = new FaxProviderClientFactory(Collections.singletonList(middlewareClient));
         FaxConfig faxConfig = new FaxConfig();
-
-        // When
-        FaxProviderClient result = factory.getClient(faxConfig);
-
-        // Then
         assertThat(faxConfig.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
-        assertThat(result).isSameAs(middlewareClient);
+        assertThatThrownBy(() -> factory.getClient(faxConfig))
+                .isInstanceOf(FaxProviderException.class).hasMessageContaining("disabled");
     }
 
     @Test
@@ -147,7 +143,7 @@ class FaxProviderClientFactoryTest extends CarlosUnitTestBase {
         }
 
         @Override
-        public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) {
+        public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, io.github.carlos_emr.carlos.phone.PhoneNumber destination) {
             return faxJob;
         }
 
@@ -164,11 +160,6 @@ class FaxProviderClientFactoryTest extends CarlosUnitTestBase {
         @Override
         public FaxJob downloadFax(FaxConfig faxConfig, FaxJob fax) {
             return fax;
-        }
-
-        @Override
-        public void deleteFax(FaxConfig faxConfig, FaxJob fax) {
-            // Intentionally left blank: deletion side effects are not needed in this test stub.
         }
 
         @Override

@@ -40,6 +40,7 @@ import java.util.Map;
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -196,11 +197,12 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
         @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
-        if (list != null && list.size() > 0) {
-            UserProperty prop = list.get(0);
-            return prop;
-        } else
-            return null;
+        // Database collation can also return non-contact settings such as RXPHONE.
+        // Use the same exact key and oldest id as the bulk preferences display.
+        if (list == null || list.isEmpty()) return null;
+        return PhoneFields.isContactKey("property", name)
+                ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+                : list.getFirst();
     }
 
     public UserProperty getProp(String name) {
@@ -227,17 +229,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public Map<String, String> getProviderPropertiesAsMap(String providerNo) {
-        Map<String, String> map = new HashMap<String, String>();
-
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1");
-        query.setParameter(1, providerNo);
-
-        @SuppressWarnings("unchecked")
-        List<UserProperty> list = query.getResultList();
-        for (UserProperty p : list) {
-            map.put(p.getName(), p.getValue());
-        }
-        return map;
+        return UserProperty.displayedValues(getDemographicProperties(providerNo));
     }
 
     @Override

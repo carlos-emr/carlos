@@ -122,9 +122,9 @@ class FaxSenderTest extends CarlosUnitTestBase {
      */
     private FaxConfig createActiveFaxConfig(String faxNumber) {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setActive(true);
         config.setFaxNumber(faxNumber);
-        config.setSiteUser("testuser");
         config.setSenderEmail("test@example.com");
         return config;
     }
@@ -189,6 +189,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         void shouldSkipInactiveAccounts_withoutQueryingFaxJobs() {
             // Given
             FaxConfig inactiveConfig = new FaxConfig();
+            inactiveConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
             inactiveConfig.setActive(false);
             inactiveConfig.setFaxNumber("5550001111");
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(inactiveConfig));
@@ -217,7 +218,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(1)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -272,7 +273,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(3)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(networkException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenThrow(networkException);
 
             // When
             faxSender.send();
@@ -300,7 +301,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(noAnswer);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenThrow(noAnswer);
 
             // When
             faxSender.send();
@@ -329,7 +330,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(notConnected);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenThrow(notConnected);
 
             // When
             faxSender.send();
@@ -354,7 +355,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(4)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(permanentError);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenThrow(permanentError);
 
             // When
             faxSender.send();
@@ -389,7 +390,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(failLog);
             when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(successLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -418,7 +419,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(7)).thenReturn(null); // no audit log entry
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -444,7 +445,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(8)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(nullMessageException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenThrow(nullMessageException);
 
             // When
             faxSender.send();
@@ -460,7 +461,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
     /**
      * Tests for credential decryption failure isolation (IllegalStateException catch).
      *
-     * <p>When FaxConfig.getPasswd() or getFaxPasswd() throws IllegalStateException due to
+     * <p>When FaxConfig.getFaxPasswd() throws IllegalStateException due to
      * encryption key rotation or data corruption, the affected account should be skipped
      * with a clear log message, and remaining accounts should continue processing.</p>
      *
@@ -502,7 +503,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // Second account: normal processing
             when(faxJobDao.getReadyToSendFaxes("5550002222")).thenReturn(Collections.singletonList(goodJob));
             when(faxClientLogDao.findClientLogbyFaxId(20)).thenReturn(goodLog);
-            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class), any(io.github.carlos_emr.carlos.phone.PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -747,5 +748,17 @@ class FaxSenderTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> invokeResolveFilePath(absolutePath, documentDir))
                     .isInstanceOf(SecurityException.class);
         }
+    }
+
+    @Test
+    void shouldLeaveQueueUntouched_whenAnActiveAccountSharesARetiredLine() {
+        FaxConfig retired = createActiveFaxConfig("4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        FaxConfig duplicate = createActiveFaxConfig("4165550100");
+        when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(retired, duplicate));
+
+        faxSender.send();
+
+        org.mockito.Mockito.verifyNoInteractions(faxJobDao, faxProviderClientFactory, faxClientLogDao);
     }
 }

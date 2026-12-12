@@ -107,6 +107,7 @@ public class ProviderAddARecord2Action extends ActionSupport {
             }
         }
 
-        return SUCCESS;
+        String refusal = ProviderRecordPhoneForm.check(request, true).refusal(request, response);
+        return refusal == null ? SUCCESS : refusal;
     }
 }

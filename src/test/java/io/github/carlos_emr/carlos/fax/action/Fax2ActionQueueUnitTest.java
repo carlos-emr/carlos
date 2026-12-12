@@ -138,7 +138,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\",\"fax\":\"\""});
 
@@ -169,7 +169,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\""});
 
@@ -193,7 +193,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setCopyToRecipients(new String[] {"   "});
 
@@ -219,7 +219,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\", NOT-JSON"});
 
@@ -241,9 +241,10 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should accept queue when every copy-to recipient carries a fax number")
-    void shouldAcceptQueue_whenCopyToRecipientFaxNumberPresent() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"6045550101", "(604) 555-0101", "604.555.0101", "1-604-555-0101", "+1 604 555 0101", "604-555-0101 x22", "604=555-0101"})
+    void shouldAcceptQueue_whenCopyToRecipientFaxNumberPresent(String typed) {
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         setUpCommonMocks();
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
@@ -264,7 +265,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber(typed);
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\",\"fax\":\"9876543210\""});
 
@@ -272,7 +273,118 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("preview");
             assertThat(action.getActionErrors()).isEmpty();
-            verify(faxManager).persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any());
+            verify(faxManager).persistAndLogFaxJobs(any(), org.mockito.ArgumentMatchers.argThat(map ->
+                    map.get("recipientFaxNumber") instanceof io.github.carlos_emr.carlos.phone.PhoneNumber number
+                    && "+16045550101".equals(number.e164())
+                    && (typed.endsWith("x22") ? "22" : "").equals(number.extension())), any(), any());
+        }
+        org.mockito.Mockito.verifyNoInteractions(archive);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"555-0101,areaCodeNeeded", "604-555-010,digitCount",
+            "604-555-0101 or 778-555-0102,moreThanOneNumber", "QQQQQQQ,notANumber"})
+    void shouldRefuseWithoutQueuing_forInvalidTypedFax(String typed, String reason) {
+        setUpCommonMocks();
+        String path = APP_TEMP_ROOT + "/fax.pdf";
+        request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(path));
+        EFormData form = new EFormData();
+        form.setDemographicId(42);
+        when(createAndRegisterMock(EFormDataDao.class).find(7)).thenReturn(form);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType("EFORM");
+            action.setTransactionId(7);
+            action.setDemographicNo(42);
+            action.setFaxFilePath(path);
+            action.setRecipientFaxNumber(typed);
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error." + reason);
+            action.setRecipientFaxNumber("604-555-0101");
+            request.setParameter("additionalRecipient_fax", typed);
+            request.removeAttribute("phoneFaxError");
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error." + reason);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+            request.setParameter("additionalRecipient_fax", "604-555-0102");
+            assertThat(action.queue()).isEqualTo("preview");
+            verify(faxManager).persistAndLogFaxJobs(any(), org.mockito.ArgumentMatchers.argThat(map -> {
+                var copies = (io.github.carlos_emr.carlos.fax.core.FaxRecipient[]) map.get("copyToRecipients");
+                return copies.length == 1 && "+16045550102".equals(copies[0].getTypedNumber().e164());
+            }), any(), any());
+        }
+    }
+
+    @Test
+    void shouldKeepClaimAndSender_whenSelectedAccountIsRetired() {
+        setUpCommonMocks();
+        String path = APP_TEMP_ROOT + "/fax.pdf";
+        var claims = boundClaims(path);
+        request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        EFormData form = new EFormData();
+        form.setDemographicId(42);
+        when(createAndRegisterMock(EFormDataDao.class).find(7)).thenReturn(form);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
+        var config = new io.github.carlos_emr.carlos.commn.model.FaxConfig();
+        config.setFaxNumber("6045550104");
+        config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.MIDDLEWARE);
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.FaxConfigDao.class);
+        when(dao.getActiveConfigByNumber(config.getFaxNumber())).thenReturn(null, config);
+        when(faxManager.getFaxGatewayAccounts(any())).thenReturn(java.util.List.of(config));
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType("EFORM");
+            action.setTransactionId(7);
+            action.setDemographicNo(42);
+            action.setFaxFilePath(path);
+            action.setSenderFaxNumber(config.getFaxNumber());
+            action.setRecipientFaxNumber("+44 20 7946 0101");
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("faxCorrection")).asString().contains("cannot dial");
+            assertThat(request.getAttribute("faxFilePath")).isEqualTo(path);
+            assertThat(request.getAttribute("faxAccount")).isEqualTo(config.getFaxNumber());
+            assertThat(claims).containsKey(path);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+            action.setRecipientFaxNumber("604-555-0101");
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(claims).containsKey(path);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+            config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
+            request.setParameter("additionalRecipient_fax", "604-555-0102");
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(claims).isEmpty();
+            verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+        }
+    }
+
+    @Test
+    void shouldCancelAValidNativePost_withoutQueuingOrAuditing() {
+        setUpCommonMocks();
+        String path = APP_TEMP_ROOT + "/fax.pdf";
+        request.setMethod("POST");
+        request.setParameter("method", "cancel");
+        request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(path));
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        when(faxManager.flush(any(), eq(path))).thenReturn(true);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType("EFORM");
+            action.setTransactionId(7);
+            action.setDemographicNo(42);
+            action.setFaxFilePath(path);
+            action.setRecipientFaxNumber("604-555-0101");
+            action.execute();
+            verify(faxManager).flush(any(), eq(path));
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         }
     }
 
@@ -307,7 +419,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stagedFile.toString());
 
             assertThatThrownBy(action::queue)
@@ -359,7 +471,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(firstPreview.toString());
 
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
@@ -411,7 +523,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stagedFile.toString());
 
             String result = action.queue();
@@ -462,7 +574,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
             if (!claimed) {
                 assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
@@ -516,7 +628,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(unrelatedFile.toString());
 
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
@@ -555,7 +667,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
             String result = action.queue();
@@ -595,7 +707,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(source.toString());
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
             verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
@@ -620,7 +732,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             Fax2Action action = new Fax2Action();
             action.setTransactionType(type);
             action.setTransactionId(7);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class).hasMessageContaining("DOCUMENT".equals(type) ? "Unclaimed fax file path" : "does not accept");
             verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
@@ -648,7 +760,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             assertThat(action.queue()).isEqualTo("faxUncertain");
             assertThat(response.getStatus()).isEqualTo(503);
@@ -690,7 +802,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
                 action.setTransactionType("EFORM");
                 action.setTransactionId(7);
                 action.setDemographicNo(42);
-                action.setRecipientFaxNumber("1234567890");
+                action.setRecipientFaxNumber("6045550101");
                 action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
                 action.queue();

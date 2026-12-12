@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumnForm.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.1830985915493,
+    "instructions": 96.15004935834156,
+    "branches": 84.52380952380952,
+    "sourceBlob": "3c4ad45151ecf21c8250ce8aba1b9be87e30e3ff"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

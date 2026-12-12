@@ -215,7 +215,7 @@
     boolean dashboardShare = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.DASHBOARD_SHARE, "no"));
 
     // Appointment card preferences: what the card prints, so the older APPT_CARD_* values an
-    // upgraded install may hold show here and the next save carries them over (issue #5134).
+    // upgraded install may hold show here, without copying unchanged values into newer keys.
     String apptCardName = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.NAME);
     String apptCardPhone = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.PHONE);
     String apptCardFax = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.FAX);
@@ -558,6 +558,7 @@
     </style>
 </head>
 <body>
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference" onsubmit="return checkTypeInAll()">
 <input type="hidden" name="color_template" value="deepblue">
 <%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
@@ -785,16 +786,16 @@
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.phoneNumber"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
+                <div class="pref-label"><label for="rxPhone"><fmt:message key="provider.providerpreference.label.phoneNumber"/></label> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="rxPhone" class="pref-input input-md"
+                    <input data-carlos-phone="phone" type="text" name="rxPhone" id="rxPhone" class="pref-input input-md"
                            value="<carlos:encode value='<%= rxPhone %>' context="htmlAttribute"/>">
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.faxNumber"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
+                <div class="pref-label"><label for="faxnumber"><fmt:message key="provider.providerpreference.label.faxNumber"/></label> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="faxnumber" class="pref-input input-md"
+                    <input data-carlos-phone="fax" type="text" name="faxnumber" id="faxnumber" class="pref-input input-md"
                            value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>">
                 </div>
             </div>
@@ -1360,16 +1361,16 @@
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.phoneNumber"/></div>
+                <div class="pref-label"><label for="appointmentCardPhone"><fmt:message key="provider.providerpreference.label.phoneNumber"/></label></div>
                 <div class="pref-value">
-                    <input type="text" name="appointmentCardPhone" class="pref-input input-md"
+                    <input data-carlos-phone="phone" type="text" name="appointmentCardPhone" id="appointmentCardPhone" class="pref-input input-md"
                            value="<carlos:encode value='<%= apptCardPhone %>' context="htmlAttribute"/>">
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.faxNumber"/></div>
+                <div class="pref-label"><label for="appointmentCardFax"><fmt:message key="provider.providerpreference.label.faxNumber"/></label></div>
                 <div class="pref-value">
-                    <input type="text" name="appointmentCardFax" class="pref-input input-md"
+                    <input data-carlos-phone="fax" type="text" name="appointmentCardFax" id="appointmentCardFax" class="pref-input input-md"
                            value="<carlos:encode value='<%= apptCardFax %>' context="htmlAttribute"/>">
                 </div>
             </div>

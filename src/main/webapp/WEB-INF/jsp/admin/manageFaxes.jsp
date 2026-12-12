@@ -79,6 +79,8 @@
 
     <script type="text/javascript">
         <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
+        <fmt:message key="phone.faxExtensionNotDialled" var="manageFaxesExtensionText"/>
+        const manageFaxesExtensionNotice = "${carlos:forJavaScript(manageFaxesExtensionText)}";
         const manageFaxesResendPrompt = "${carlos:forJavaScript(manageFaxesResendPromptText)}";
         <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
         const manageFaxesResendFailed = "${carlos:forJavaScript(manageFaxesResendFailedText)}";
@@ -86,6 +88,8 @@
         const manageFaxesFaxNumbersInvalid = "${carlos:forJavaScript(manageFaxesFaxNumbersInvalidText)}";
         <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
         const manageFaxesCancelConfirm = "${carlos:forJavaScript(manageFaxesCancelConfirmText)}";
+        <fmt:message key="admin.manageFaxes.localCancelConfirm" var="manageFaxesLocalCancelConfirmText"/>
+        const manageFaxesLocalCancelConfirm = "${carlos:forJavaScript(manageFaxesLocalCancelConfirmText)}";
         <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
         const manageFaxesCancelFailed = "${carlos:forJavaScript(manageFaxesCancelFailedText)}";
         <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
@@ -197,20 +201,24 @@
             });
         }
 
-        function resend(id, faxNumber, status) {
+        function resend(id, faxNumber, status, previousAnswer) {
 
-            var answer = prompt(manageFaxesResendPrompt, faxNumber);
-
-            if (answer == null) {
-                return false;
-            }
-
-            answer = answer.trim().replace(/[()\s.-]/g, '');
-            if (/^\+?\d{7,15}$/.test(answer)) {
-
+            let answer = prompt(manageFaxesResendPrompt, previousAnswer == null ? faxNumber : previousAnswer);
+            while (answer !== null) {
+                const reading = window.carlosPhoneInput ? window.carlosPhoneInput.read(answer, 'fax') : null;
+                const unchanged = answer !== '' && answer === faxNumber;
+                // An empty replacement would reuse the stored destination on the server.
+                if (!unchanged && (!answer.trim() || reading?.outcome === 'empty' || reading?.outcome === 'flagged')) {
+                    alert((reading && window.carlosPhoneInput.messageText(reading)) || manageFaxesFaxNumbersInvalid);
+                    answer = prompt(manageFaxesResendPrompt, answer);
+                    continue;
+                }
+                if (reading?.ext) alert(manageFaxesExtensionNotice);
+                // An untouched default reuses the stored queue destination on the server.
+                const replacement = unchanged ? null : (reading?.shown ?? answer);
                 var url = $("#reportForm").attr("action");
                 // Let jQuery encode '+' as %2B; concatenating a form body turns it into a space.
-                var data = { method: 'ResendFax', jobId: id, faxNumber: answer };
+                var data = { method: 'ResendFax', jobId: id, faxNumber: replacement };
 
                 // disable the action buttons
                 $(".btn-link").prop("disabled", true);
@@ -228,14 +236,13 @@
                             $("#complete_" + id).remove();
                             $('#' + status).text(manageFaxesResentStatusLabel);
                         } else {
-                            $("#resend_" + id).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
-                            alert(manageFaxesResendFailed);
+                            $("#resend_" + id).prop("disabled", !data.message).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
+                            alert(data.message || manageFaxesResendFailed);
+                            if (data.messageKey) resend(id, faxNumber, status, answer);
                         }
                     }
                 });
-            } else {
-                alert(manageFaxesFaxNumbersInvalid);
-
+                break;
             }
 
             return false;
@@ -244,7 +251,8 @@
 
         function cancel(jobId, status) {
 
-            var answer = confirm(manageFaxesCancelConfirm);
+            const localOnly = $("#cancel_" + jobId).attr("data-local-only") === "true";
+            var answer = confirm(localOnly ? manageFaxesLocalCancelConfirm : manageFaxesCancelConfirm);
 
             if (answer == null || !answer) {
                 return false;
@@ -254,7 +262,7 @@
             $(".btn-link").prop("disabled", true);
 
             var url = $("#reportForm").attr("action");
-            var data = "method=CancelFax&jobId=" + jobId;
+            var data = "method=CancelFax&jobId=" + jobId + (localOnly ? "&localOnly=true" : "");
 
             $.ajax({
                 url: url,
@@ -265,11 +273,18 @@
                     $(".btn-link").prop("disabled", false);
                     if (data.success) {
                         $("#cancel_" + jobId).remove();
-                        $('#' + status).text(manageFaxesCancelledStatusLabel);
+                        const statusCell = $('#' + status).text(manageFaxesCancelledStatusLabel);
+                        if (localOnly && data.message) {
+                            statusCell.next('td').attr('title', data.message).text(data.message);
+                        }
                     } else {
                         $("#cancel_" + jobId).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
                         alert(manageFaxesCancelFailed);
                     }
+                },
+                error: function () {
+                    $(".btn-link").prop("disabled", false);
+                    alert(manageFaxesCancelFailed);
                 }
             });
 
@@ -320,6 +335,7 @@
 
 </head>
 <body>
+<%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
 

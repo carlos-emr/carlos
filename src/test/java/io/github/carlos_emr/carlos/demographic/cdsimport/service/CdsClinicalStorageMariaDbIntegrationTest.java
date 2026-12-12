@@ -827,7 +827,8 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 session.clear();
                 Contact read = session.find(Contact.class, contact.getId());
                 assertThat(read.getFirstName()).hasSize(101);
-                assertThat(read.getResidencePhone()).isEqualTo("4165551234 ext 12345");
+                assertThat(read.getResidencePhone()).isEqualTo("416-555-1234 ext. 12345");
+                assertThat(read.residencePhoneAsNumber().stored()).isEqualTo("+14165551234;ext=12345");
                 assertThat(read.getUpdateDate()).isNotNull();
                 DemographicContact link = session.find(DemographicContact.class, id);
                 assertThat(link.getConsentToContact()).isNull();

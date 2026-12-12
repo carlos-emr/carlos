@@ -25,6 +25,7 @@
 
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.util.List;
 import jakarta.persistence.PersistenceException;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -100,6 +101,22 @@ public class ProviderPropertyAction {
         return "1".equals(marker) || (marker == null && request.getParameter(FULL_FORM_ONLY_FIELD) != null);
     }
 
+    /** Used by the JSP before the ProviderPreference entity or session settings are changed. */
+    public static ProviderPhoneProperties fullFormPhones(HttpServletRequest request, String provider) {
+        String attribute = ProviderPhoneProperties.class.getName() + ".fullForm";
+        var alreadyChecked = (ProviderPhoneProperties) request.getAttribute(attribute);
+        if (alreadyChecked != null) return alreadyChecked;
+        UserPropertyDAO dao = SpringUtils.getBean(UserPropertyDAO.class);
+        var phones = new ProviderPhoneProperties(dao, provider);
+        if (isFullPreferenceForm(request)) {
+            for (String key : List.of("rxPhone", "faxnumber", "appointmentCardPhone", "appointmentCardFax")) {
+                phones.add(key, key, request.getParameter(key), null);
+            }
+        }
+        request.setAttribute(attribute, phones);
+        return phones;
+    }
+
     /**
      * Saves all UserProperty-based preferences submitted from {@code providerpreference.jsp}.
      * Called from {@code providerupdatepreference.jsp} after the main
@@ -145,6 +162,15 @@ public class ProviderPropertyAction {
 
         io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.validate(
                 request.getParameter("consultation_time_period_warning"));
+
+        var phones = fullFormPhones(request, providerNo);
+        var checkedPhones = phones.check();
+        if (checkedPhones.refused()) {
+            request.setAttribute("phoneFormErrors", checkedPhones.errors());
+            return;
+        }
+
+        phones.save(checkedPhones);
 
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
@@ -204,8 +230,6 @@ public class ProviderPropertyAction {
         saveAllowEmpty(request, propertyDAO, providerNo, "rxCity", "rxCity");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxProvince", "rxProvince");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxPostal", "rxPostal");
-        saveAllowEmpty(request, propertyDAO, providerNo, "rxPhone", "rxPhone");
-        saveAllowEmpty(request, propertyDAO, providerNo, "faxnumber", "faxnumber");
 
         // Provider colour is managed exclusively via setProviderColour / ProviderColourUpdater,
         // which writes to the property table under "ProviderColour" via PropertyDao.
@@ -221,8 +245,6 @@ public class ProviderPropertyAction {
 
         // Appointment card
         saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardName", "appointmentCardName");
-        saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardPhone", "appointmentCardPhone");
-        saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardFax", "appointmentCardFax");
 
         // Prevention
         saveBooleanCheckbox(request, propertyDAO, providerNo, UserProperty.PREVENTION_SSO_WARNING, "prevention_sso_warning");

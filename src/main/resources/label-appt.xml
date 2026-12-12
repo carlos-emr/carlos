@@ -47,7 +47,7 @@
 		</element>
 		<element kind="textField" positionType="Float" mode="Opaque" x="17" y="45" width="330" height="14" key="textField" fontSize="12.0" blankWhenNull="false" evaluationTime="Now" hyperlinkType="None" hyperlinkTarget="Self">
 			<box />
-			<expression><![CDATA["HOME: " + $F{phone} + "   " + "Dr. " + $F{doc_name}]]></expression>
+			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone}) + "   " + "Dr. " + $F{doc_name}]]></expression>
 		</element>
 	</title>
 	<pageHeader height="0">

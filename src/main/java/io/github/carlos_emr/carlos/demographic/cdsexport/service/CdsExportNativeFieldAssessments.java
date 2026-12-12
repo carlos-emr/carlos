@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDemographicMappingDto;
+
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
@@ -51,6 +55,28 @@ final class CdsExportNativeFieldAssessments {
                                                 : Outcome.REQUIRES_REVIEW,
                                         "",
                                         UNDECIDED));
+    }
+
+    /** A canonical phone has a separate extension on the wire. Keep oversized fields verbatim in the carrier. */
+    CdsExportDemographicMappingDto.Phone phone(String column, String path, String kind) {
+        var number = PhoneColumn.number(raw(column));
+        if (!number.isNumber()) {
+            String text = token(column, path, CdsPhoneComposer.MAX_TEXT);
+            return text == null ? null : new CdsExportDemographicMappingDto.Phone(kind, text);
+        }
+        String text = CdsPhoneComposer.phoneNumberText(number);
+        if (text.codePointCount(0, text.length()) > CdsPhoneComposer.MAX_TEXT) {
+            carry(column);
+            return null;
+        }
+        String extension = number.extension();
+        if (extension.length() > CdsPhoneComposer.MAX_EXTENSION) {
+            carry(column);
+            extension = "";
+        } else {
+            set(column, Outcome.MAPPED, path, "NORMALIZED_NATIVE_PHONE");
+        }
+        return new CdsExportDemographicMappingDto.Phone(kind, text, extension.isEmpty() ? null : extension);
     }
 
     String raw(String column) {

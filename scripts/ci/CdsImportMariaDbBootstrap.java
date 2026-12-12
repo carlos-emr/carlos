@@ -67,13 +67,18 @@ public final class CdsImportMariaDbBootstrap {
                         .dataSource(
                                 url, jdbc.getProperty("jdbcUser"), jdbc.getProperty("jdbcPassword"))
                         .locations(
-                                "filesystem:" + Path.of(args[1], "common"),
-                                "filesystem:" + Path.of(args[1], args[2]))
+                                "classpath:db/migration/common",
+                                "classpath:db/migration/" + args[2])
                         .baselineOnMigrate(false)
                         .validateOnMigrate(true)
                         .load();
         var migrated = flyway.migrate();
         flyway.validate();
+        if (java.util.Arrays.stream(flyway.info().applied())
+                .noneMatch(migration -> "1.0.59.72".equals(migration.getVersion().toString())
+                        && "JDBC".equals(migration.getType().name()))) {
+            throw new IllegalStateException("Phone migration missing from the CDS reference");
+        }
         if (flyway.info().pending().length != 0)
             throw new IllegalStateException("Pending migrations remain");
         try (var connection =

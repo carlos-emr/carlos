@@ -259,7 +259,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     @Temporal(TemporalType.DATE)
     @Column(name = "dob", columnDefinition = "date")
     private Date dob;
-    @Column(name = "phone", columnDefinition = "varchar(20)")
+    @Column(name = "phone", columnDefinition = "varchar(40)")
     private String phone;
     @Column(name = "contact", columnDefinition = "varchar(20)")
     private String contact;

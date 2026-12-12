@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "199cf3c8f99217ab9e302a4316b0fa5a02fd478b",
+  "comparisonSha256": "8d99e2a37a25ec7992c4a53db63dcd1384d7ff40dea01063fe1e39e8339eb9c7",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2deb8e3c39125eaebd5b07cf0868adb2b0edd067"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxImporter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "39741809c3b796266bc18792db10be1507fbdb75"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "baselineCommit": "b3f6b0d199d1029561f4ff2a5f27d0e86fcb350d",
+  "baselineSourceTree": "199cf3c8f99217ab9e302a4316b0fa5a02fd478b",
+  "baselineReportSha256": "3c55a752e0c4403ace32425f3bd56622d19f59270a49a4a70cfe65381934b140",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 run covering fax administration, incoming fax handling and JSP output policy. Incremental compilation. Measurements scoped to the listed Java sources.",
+  "baselineTestCounts": {
+    "tests": 263,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "0cf2fdd6d51f87c7e92eb57feff2298076646cdfc11085634627803473c6ef92",
+  "baselineTestReportsHashFormat": "SHA-256 of report filenames mapped to SHA-256 digests as JSON with sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "fax-unit": {
+      "tests": 263,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.fax.admin.ConfigureFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ManageFaxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterCriticalGapsTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterDedupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterPollTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterQueueLinkFailureUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineProductionClassesSha256": "94f967109b2603a8be67ec77a36e66c23ddb6e15ddb3b05fc24e6ce7d83e88c4",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "a461d36e71987e8e5cc69b47eaf5afef384d4c4bf17a63480c1501ff68d6ff44",
+  "baselineLaneArtifacts": {
+    "fax-unit": {
+      "execSha256": "a461d36e71987e8e5cc69b47eaf5afef384d4c4bf17a63480c1501ff68d6ff44",
+      "mavenLogSha256": "e673b6991cf8124c0204218d5bb9d699441dc043298b17b70b85c71ab421fe2e"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "fax-unit": "b3f6b0d199d1029561f4ff2a5f27d0e86fcb350d"
+  }
+}
