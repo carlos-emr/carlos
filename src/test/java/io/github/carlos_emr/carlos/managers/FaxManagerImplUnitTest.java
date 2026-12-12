@@ -116,6 +116,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
 
         FaxConfig faxConfig = new FaxConfig();
+        faxConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
         faxConfig.setFaxNumber("1234567890");
         faxConfig.setFaxUser("fax-user");
         when(faxConfigDao.getActiveConfigByNumber("1234567890")).thenReturn(faxConfig);
@@ -127,6 +128,32 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
 
         eDocUtilMock = Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class);
         eDocUtilMock.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getPDFPageCount(any(String.class))).thenReturn(1);
+    }
+
+    @Test
+    void shouldEnableFaxControls_onlyForAnActiveUnreservedSrfaxLine() {
+        registerMock(FaxConfigDao.class, faxConfigDao);
+        FaxConfig retired = new FaxConfig();
+        retired.setActive(true);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        retired.setFaxNumber("6045550101");
+        FaxConfig sender = new FaxConfig();
+        sender.setProviderType(FaxConfig.ProviderType.SRFAX);
+        sender.setFaxNumber("6045550102");
+        when(faxConfigDao.findAll(0, null)).thenReturn(List.of(retired, sender));
+
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_fax"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(true);
+        assertThat(FaxManager.isEnabled()).isFalse();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).isEmpty();
+        sender.setActive(true);
+        assertThat(FaxManager.isEnabled()).isTrue();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).extracting(FaxConfig::getFaxNumber)
+                .containsExactly(sender.getFaxNumber());
+        sender.setFaxNumber(retired.getFaxNumber());
+        retired.setActive(false);
+        assertThat(FaxManager.isEnabled()).isFalse();
+        assertThat(manager.getFaxGatewayAccounts(loggedInInfo)).isEmpty();
     }
 
     @AfterEach
@@ -276,20 +303,12 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(value = {"13100123,NULL,13100123", "13100123,'',13100123",
-            "13100123,1-310-0123,3100123", "16045550123,NULL,16045550123", "16045550123,1-604-555-0123,6045550123"},
-            nullValues = "NULL")
-    void shouldKeepMiddlewarePrefixUnlessReplacementIsTyped(String queued, String replacement, String expected) {
+    @org.junit.jupiter.params.provider.CsvSource(value = {"13100123,NULL", "13100123,''",
+            "13100123,1-310-0123", "16045550123,NULL", "16045550123,1-604-555-0123"}, nullValues = "NULL")
+    void shouldPreserveOriginalJob_whenRetiredAccountIsResent(String queued, String replacement) {
         var source = stubResendSource(FaxConfig.ProviderType.MIDDLEWARE, queued);
-        doAnswer(call -> {
-            FaxJob job = call.getArgument(1);
-            if (job.getId() == null) job.setId(124);
-            return job;
-        }).when(manager).saveFaxJob(eq(loggedInInfo), any(FaxJob.class));
-
-        assertThat(manager.resendFax(loggedInInfo, "123", replacement)).isTrue();
-        verify(manager).saveFaxJob(eq(loggedInInfo), org.mockito.ArgumentMatchers.<FaxJob>argThat(
-                job -> job != source && expected.equals(job.getDestination())));
+        assertThat(manager.resendFax(loggedInInfo, "123", replacement)).isFalse();
+        verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
         assertThat(source.getDestination()).isEqualTo(queued);
     }
 
@@ -465,7 +484,9 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         primary.setStatus(FaxJob.STATUS.WAITING);
         primary.setFile_name("body.pdf");
         primary.setRecipient("Primary");
-        primary.setDestination(primaryNumber.dialDigits());
+        primary.setFaxAccount(new io.github.carlos_emr.carlos.fax.core.FaxAccount(
+                faxConfigDao.getActiveConfigByNumber("1234567890")));
+        primary.setDestination("14165550100");
         doReturn(primary).when(manager).createFaxJob(eq(loggedInInfo), anyMap());
         var texts = new java.util.ArrayList<String>();
         doAnswer(call -> {
@@ -488,7 +509,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         var saved = manager.createAndSaveFaxJob(loggedInInfo, Map.of("coverpage", "true",
                 "comments", "", "recipientFaxNumber", primaryNumber,
                 "copyToRecipients", new io.github.carlos_emr.carlos.fax.core.FaxRecipient[]{copyTo}));
-        assertThat(saved).extracting(FaxJob::getDestination).containsExactly("4165550100", "4165550101");
+        assertThat(saved).extracting(FaxJob::getDestination).containsExactly("14165550100", "14165550101");
         assertThat(texts).hasSize(2);
         assertThat(texts.get(0)).contains("416-555-0100 ext. 22");
         assertThat(texts.get(1)).contains("416-555-0101 ext. 33");
@@ -605,7 +626,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
             assertThat(faxJob.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
             assertThat(faxJob.getStatusString()).contains("could not be stored");
             assertThat(faxJob.getRecipient()).isEqualTo("Test Recipient");
-            assertThat(faxJob.getDestination()).isEqualTo("1234567890");
+            assertThat(faxJob.getDestination()).isEqualTo("11234567890");
             assertThat(Files.exists(tempPdf)).isTrue();
         } finally {
             System.setProperty("java.io.tmpdir", originalTmpDir);

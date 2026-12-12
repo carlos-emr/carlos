@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8fa484bbf88135af81b7897c32678cadd5a91f97"
+  },
+  "evidenceSha256": "524223e28226f942753ca7c95d14aa6da488d8d08f46b9fdd6736cc3c5ed995b"
+}

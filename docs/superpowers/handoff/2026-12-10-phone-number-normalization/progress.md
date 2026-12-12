@@ -626,3 +626,5 @@ The [integration review](integration-review.md) records the replacement work and
 ## PR #7174 follow-up from 9f64e3ee720
 
 See [the follow-up and packaged upgrade results](integration-review.md#follow-up-on-pr-7174). The CLI imports its archive DAO, the default Maven run includes the review action tests and the release plan runs the conversion and review suites on both provincial databases. An earlier test database that applied the first .71.1 build requires a fresh disposable fixture or a pre-.71.1 backup. The published release checks, owner decisions and external dependencies listed in the integration review remain separate.
+
+2026-12-12 (B16) The owner retired middleware entirely. This supersedes the earlier middleware dialling rulings and pending wire-format question. Only SRFax is supported. See the [migration steps](../../../fax-provider-configuration-and-ux.md) before cutover.

@@ -36,12 +36,19 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.UnaryOperator;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
@@ -50,10 +57,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 
 @Service
@@ -62,7 +71,16 @@ public class MeasurementManagerImpl implements MeasurementManager {
     private MeasurementDao measurementDao;
 
     @Autowired
+    private MeasurementsDeletedDao measurementsDeletedDao;
+
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
+
+    @Autowired
     private MeasurementMapDao measurementMapDao;
+
+    @Autowired
+    private DemographicDao demographicDao;
 
     @Autowired
     private PatientConsentManager patientConsentManager;
@@ -154,10 +172,95 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
         measurementDao.persist(measurement);
-        LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.addMeasurement", "id=" + measurement.getId());
+        // Filed under the patient, so the write appears in that patient's access audit. The
+        // release/2026.08 overload takes the patient as text; a null id leaves the column empty.
+        LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
+                String.valueOf(measurement.getId()), Objects.toString(measurement.getDemographicId(), null),
+                "id=" + measurement.getId());
         return (measurement);
+    }
+
+    @Override
+    @Transactional
+    public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement) {
+        // The patient row is the lock: two identical requests serialize here, and the second finds the
+        // first one's reading below instead of inserting its own. No unique key is needed, so readings
+        // the encounter form or an import stored twice in the past are left as they are.
+        if (demographicDao.findForUpdate(measurement.getDemographicId()) == null) {
+            throw new IllegalArgumentException("The measurement's patient does not exist");
+        }
+        MeasurementDaoImpl.SearchCriteria criteria = new MeasurementDaoImpl.SearchCriteria();
+        criteria.setDemographicNo(measurement.getDemographicId());
+        criteria.setType(measurement.getType());
+        criteria.setDataField(measurement.getDataField());
+        criteria.setMeasuringInstrc(measurement.getMeasuringInstruction());
+        criteria.setComments(measurement.getComments());
+        criteria.setDateObserved(measurement.getDateObserved());
+        ReadingText submitted = new ReadingText(measurement);
+        List<Measurement> stored = measurementDao.find(criteria);
+        if (stored != null) {
+            for (Measurement existing : stored) {
+                if (submitted.equals(new ReadingText(existing))) {
+                    LogAction.addLogStrict(loggedInInfo, LogConst.READ, "measurement", String.valueOf(existing.getId()),
+                            String.valueOf(measurement.getDemographicId()), null);
+                    return existing;
+                }
+            }
+        }
+        // A correction locks the same patient and moves the original out of the active table.
+        // Prefer an active match, but never recreate an archived reading on a delayed retry.
+        for (MeasurementsDeleted archived : measurementDao.findArchivedForRetry(measurement)) {
+            if (submitted.equals(new ReadingText(archived))) {
+                throw new ArchivedReadingConflict();
+            }
+        }
+        return addMeasurement(loggedInInfo, measurement);
+    }
+
+    @Override
+    @Transactional
+    public Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        if (demographicDao.findForUpdate(patient) == null) return null;
+        Measurement original = measurementDao.findForCorrection(patient, id);
+        if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
+        if (original == null) return null;
+        // The native archive has no place for lab provenance or other extension fields.
+        if (!measurementsExtDao.getMeasurementsExtByMeasurementId(id).isEmpty()) throw new CorrectionConflict();
+        MeasurementsDeleted archive = new MeasurementsDeleted(original);
+        Measurement replacement = prepare.apply(original);
+        if (replacement.getId() != null || !Objects.equals(archive.getType(), replacement.getType())
+                || !Objects.equals(patient, replacement.getDemographicId())
+                || !Objects.equals(caller.getLoggedInProviderNo(), replacement.getProviderNo())) {
+            throw new IllegalArgumentException("Invalid measurement replacement");
+        }
+        replacement.setAppointmentNo(original.getAppointmentNo());
+        measurementsDeletedDao.persist(archive);
+        measurementDao.remove(original);
+        // A correction has its own identity, even when the same value occurs in another reading.
+        measurementDao.persist(replacement);
+        LogAction.addLogStrict(caller, "MeasurementManager.correctMeasurement", "measurement",
+                String.valueOf(replacement.getId()), String.valueOf(patient),
+                "originalId=" + id + ", replacementId=" + replacement.getId());
+        return replacement;
+    }
+
+    /**
+     * Exact comparison on the reading's text columns so case-insensitive or pad-space database
+     * collations (such as MariaDB {@code utf8mb4_general_ci}) do not treat readings differing
+     * only in case or trailing whitespace as retries of one another.
+     */
+    private record ReadingText(String provider, String type, String data, String instruction, String comments) {
+        ReadingText(Measurement row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
+        }
+
+        ReadingText(MeasurementsDeleted row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
+        }
     }
 
     /**

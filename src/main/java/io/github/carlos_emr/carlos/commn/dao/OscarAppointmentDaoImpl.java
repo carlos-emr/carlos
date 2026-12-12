@@ -172,6 +172,19 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
     @Override
+    public boolean hasBooking(String providerNo, Date day, Date start, Date end) {
+        // CARLOS stores the last occupied minute, e.g. 09:29 for a 09:00–09:30 booking.
+        // Compare the first character numerically so even a case-insensitive collation
+        // distinguishes C, CS and CV from a custom lowercase c. Missing statuses still block.
+        return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
+                        + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) <> ascii(:cancelled) "
+                        + "and (a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
+                .setParameter("provider", providerNo).setParameter("day", day)
+                .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
+                .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
     public boolean checkForConflict(Appointment appt) {
         String sb = "select a from Appointment a where a.appointmentDate = ?1 and a.startTime >= ?2 and a.endTime <= ?3" +
         "and a.providerNo = ?4 and a.status != 'N' and a.status != 'C'";

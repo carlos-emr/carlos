@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -65,7 +66,7 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li><strong>Multi-Account Support:</strong> Processes faxes from all active FaxConfig accounts</li>
  *   <li><strong>Secure File Handling:</strong> Uses PathValidationUtils for path traversal prevention</li>
- *   <li><strong>Provider Abstraction:</strong> Works with any FaxProviderClient (MIDDLEWARE, SRFAX)</li>
+ *   <li><strong>Provider Abstraction:</strong> Operates on SRFax accounts only</li>
  *   <li><strong>Error Recovery:</strong> Network failures revert to WAITING status for retry</li>
  *   <li><strong>Audit Logging:</strong> Comprehensive FaxClientLog tracking for compliance</li>
  *   <li><strong>Temp File Support:</strong> Allows ephemeral files in approved temp directories</li>
@@ -133,7 +134,7 @@ public class FaxSender {
      */
     public void send() {
 
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         String documentDir = CarlosProperties.getInstance().getDocumentDirectory();
         if (documentDir == null || documentDir.trim().isEmpty()) {
             throw new IllegalStateException(
@@ -149,7 +150,7 @@ public class FaxSender {
 
             try {
                 List<FaxJob> faxJobList = faxJobDao.getReadyToSendFaxes(faxConfig.getFaxNumber());
-                log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getSiteUser());
+                log.info("SENDING {} faxes from fax account {}", faxJobList.size(), faxConfig.getId());
 
                 for (FaxJob faxJob : faxJobList) {
                     FaxClientLog faxClientLog = faxClientLogDao.findClientLogbyFaxId(faxJob.getId());
@@ -211,7 +212,7 @@ public class FaxSender {
             } catch (IllegalStateException e) {
                 log.error("Credential decryption failed for fax account {} ({}) - re-enter password in "
                         + "Administration > Faxes > Configure Fax. Skipping this account.",
-                        faxConfig.getSiteUser(), faxConfig.getProviderType(), e);
+                        faxConfig.getId(), faxConfig.getProviderType(), e);
             } catch (RuntimeException e) {
                 log.error("Unexpected error sending faxes for account {} ({}) - continuing with next account: {}",
                         faxConfig.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));

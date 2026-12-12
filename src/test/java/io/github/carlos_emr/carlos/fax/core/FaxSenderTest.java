@@ -122,9 +122,9 @@ class FaxSenderTest extends CarlosUnitTestBase {
      */
     private FaxConfig createActiveFaxConfig(String faxNumber) {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setActive(true);
         config.setFaxNumber(faxNumber);
-        config.setSiteUser("testuser");
         config.setSenderEmail("test@example.com");
         return config;
     }
@@ -189,6 +189,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
         void shouldSkipInactiveAccounts_withoutQueryingFaxJobs() {
             // Given
             FaxConfig inactiveConfig = new FaxConfig();
+            inactiveConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
             inactiveConfig.setActive(false);
             inactiveConfig.setFaxNumber("5550001111");
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(inactiveConfig));
@@ -460,7 +461,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
     /**
      * Tests for credential decryption failure isolation (IllegalStateException catch).
      *
-     * <p>When FaxConfig.getPasswd() or getFaxPasswd() throws IllegalStateException due to
+     * <p>When FaxConfig.getFaxPasswd() throws IllegalStateException due to
      * encryption key rotation or data corruption, the affected account should be skipped
      * with a clear log message, and remaining accounts should continue processing.</p>
      *
@@ -747,5 +748,17 @@ class FaxSenderTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> invokeResolveFilePath(absolutePath, documentDir))
                     .isInstanceOf(SecurityException.class);
         }
+    }
+
+    @Test
+    void shouldLeaveQueueUntouched_whenAnActiveAccountSharesARetiredLine() {
+        FaxConfig retired = createActiveFaxConfig("4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        FaxConfig duplicate = createActiveFaxConfig("4165550100");
+        when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(retired, duplicate));
+
+        faxSender.send();
+
+        org.mockito.Mockito.verifyNoInteractions(faxJobDao, faxProviderClientFactory, faxClientLogDao);
     }
 }
