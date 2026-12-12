@@ -129,6 +129,19 @@ public class EFormDataDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldExcludeRetiredOrdinaryAndMissingCopies_whenFindingTheLatestFlaggedCopy() {
+        EFormData ordinary = createAndPersist(71802, FORM_ID, true, today);
+        EFormData retired = createAndPersist(71802, FORM_ID, false, nextWeek);
+        retired.setShowLatestFormOnly(true);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(ordinary.getId())).isFalse();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(retired.getId())).isFalse();
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(-1)).isFalse();
+    }
+
+    @Test
     void shouldSortMissingDatesAndTimesFirst_whenFindingTheLatestSavedCopy() {
         EFormData undated = createAndPersist(71801, FORM_ID, true, null);
         EFormData tied = createAndPersist(71801, FORM_ID, true, null);

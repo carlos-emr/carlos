@@ -1447,6 +1447,13 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(cover.documents()).containsExactly("CHEM");
             assertThat(cover.labsNotIncluded()).containsExactly("MDS lab result: Hem/Chem/Other, 2024-03-05 10:22:00");
+
+            request.addPreferredLocale(Locale.ENGLISH);
+            EctConsultationFormRequest2Action.describeFaxCoverAttachments(request, loggedInInfo, "9", "1", consultationManager);
+            assertThat(request.getAttribute("documents")).isEqualTo(cover.documents());
+            assertThat(request.getAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE)).isEqualTo(cover.labsNotIncluded());
+            assertThat(request.getAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE))
+                    .isEqualTo(cover.attachmentsNotIncluded());
         }
     }
 }
