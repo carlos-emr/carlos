@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
 
 /**
@@ -31,9 +33,16 @@ import java.util.List;
  *
  * @param status the block's load status
  * @param items  the rows, empty unless {@code status} is OK
+ * @param incomplete true if available rows must be accompanied by a partial-result warning
  * @since 2026-11-30
  */
-public record RowBlockDto(BlockStatus status, List<Row> items) implements ChartSpaceBlockData {
+public record RowBlockDto(BlockStatus status, List<Row> items,
+                          @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean incomplete) implements ChartSpaceBlockData {
+
+    /** The usual response, with no partial-result warning. */
+    public RowBlockDto(BlockStatus status, List<Row> items) {
+        this(status, items, false);
+    }
 
     public RowBlockDto {
         items = status == BlockStatus.OK && items != null ? List.copyOf(items) : List.of();

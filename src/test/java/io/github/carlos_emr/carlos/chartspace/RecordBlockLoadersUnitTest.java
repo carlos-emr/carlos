@@ -405,8 +405,8 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should list each guideline's warnings, marking strong ones, and skip a guideline that fails")
-        void shouldListWarnings_skippingFailures() throws Exception {
+        @DisplayName("should retain useful warnings and identify an incomplete evaluation")
+        void shouldMarkWarningsIncomplete_whenOneGuidelineFails() throws Exception {
             when(security.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
             DSGuideline diabetes = guideline(7, "Diabetes follow-up");
             when(diabetes.evaluate(info, "2")).thenReturn(List.of(
@@ -418,11 +418,45 @@ class RecordBlockLoadersUnitTest {
 
             RowBlockDto dto = new DecisionSupportBlockLoader(dsService, security).load(info, 2);
 
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.incomplete()).isTrue();
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(dto))
+                    .contains("\"incomplete\":true");
             assertThat(titles(dto)).containsExactly("Diabetes follow-up");
             assertThat(dto.items().get(0).hint()).isEqualTo("A1C overdue");
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.HIGH_PRIORITY);
             assertThat(dto.items().get(0).path()).isEqualTo("/encounter/decisionSupport/guidelineAction?method=detail"
                     + "&guidelineId=7&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+        }
+
+        @Test
+        void shouldShowAnError_whenAFailedEvaluationWouldOtherwiseLookEmpty() throws Exception {
+            when(security.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
+            DSGuideline broken = guideline(7, "FAKE");
+            when(broken.evaluate(info, "2")).thenThrow(new IllegalStateException("bad guideline"));
+            when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(broken));
+
+            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, security).load(info, 2);
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.ERROR);
+            assertThat(dto.items()).isEmpty();
+        }
+
+        @Test
+        void shouldAllowAnEmptyResult_whenTheGuidelineEvaluatesWithoutWarnings() throws Exception {
+            when(security.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
+            DSGuideline clear = guideline(7, "FAKE");
+            when(clear.evaluate(info, "2")).thenReturn(List.of());
+            DSGuideline noMatch = guideline(8, "No match");
+            when(noMatch.evaluate(info, "2")).thenReturn(null);
+            when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(clear, noMatch));
+
+            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, security).load(info, 2);
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.EMPTY);
+            assertThat(dto.incomplete()).isFalse();
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(dto))
+                    .doesNotContain("incomplete");
         }
 
         @Test

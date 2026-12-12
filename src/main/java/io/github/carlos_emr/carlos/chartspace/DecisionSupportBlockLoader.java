@@ -41,8 +41,8 @@ import java.util.List;
  * The ChartSpace Decision Support Alerts box (#4349): the warnings of the decision support
  * guidelines mapped to the signed-in provider, evaluated for the patient, as the legacy box shows
  * them ({@code EctDisplayDecisionSupportAlerts2Action}). A guideline switched off with the property
- * {@code dsa.skip.<title with underscores>} is skipped; one that fails to evaluate is logged and
- * skipped. A row is the guideline's title, marked when the warning is strong; the tooltip is the
+ * {@code dsa.skip.<title with underscores>} is skipped. A failed evaluation is reported alongside
+ * any warnings from other guidelines. A row is the guideline's title. The tooltip is the
  * warning's text, and the row opens the guideline's detail. Requires read of
  * {@code _newCasemgmt.decisionSupportAlerts} for the patient, as on the legacy box.
  *
@@ -79,6 +79,7 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
         }
         String providerNo = info.getLoggedInProviderNo();
         List<RowBlockDto.Row> rows = new ArrayList<>();
+        boolean failed = false;
         for (DSGuideline guideline : dsService.getDsGuidelinesByProvider(providerNo)) {
             String title = guideline.getTitle() == null ? "" : guideline.getTitle();
             if ("true".equals(CarlosProperties.getInstance().getProperty("dsa.skip." + title.replaceAll(" ", "_"), "false"))) {
@@ -89,6 +90,7 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
                 consequences = guideline.evaluate(info, patient);
             } catch (Exception e) {
                 // The guideline, not the patient: its id only.
+                failed = true;
                 logger.error("Unable to evaluate decision support guideline {}", guideline.getId(), e);
                 continue;
             }
@@ -107,6 +109,11 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
                         + "&demographic_no=" + patient + "&parentAjaxId=Guidelines";
                 rows.add(new RowBlockDto.Row(title, "", "", consequence.getText(), path, flags));
             }
+        }
+        if (failed) {
+            // Keep real warnings visible. An unsuccessful evaluation must never read as no alerts.
+            return rows.isEmpty() ? new RowBlockDto(BlockStatus.ERROR, List.of())
+                    : new RowBlockDto(BlockStatus.OK, rows, true);
         }
         return RowBlockDto.of(rows);
     }
