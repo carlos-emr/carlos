@@ -13688,8 +13688,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImpl.java": {
-      "reason": "Pins the packaged Attach Client search reaching the demographic DAO through the client manager: bounded 10-row pages, full traversal without omission or repeat, and sort honoured (#6134).",
+      "reason": "Pins the packaged Attach Client search reaching the demographic DAO through the client manager: bounded 10-row pages, full traversal without omission or repeat, and sort honoured (#6134). Exercise inserts, managed-row refresh, original values and companion updates for client phones.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImplPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
         "scripts/server-table-installed-playwright-checks.js"
@@ -19178,8 +19179,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
-      "reason": "Check the clinic editor through the registered phone writer and its form action.",
+      "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
