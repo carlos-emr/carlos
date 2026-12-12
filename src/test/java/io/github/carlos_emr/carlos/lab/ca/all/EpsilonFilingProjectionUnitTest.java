@@ -38,6 +38,23 @@ class EpsilonFilingProjectionUnitTest {
     }
 
     @Test
+    void shouldKeepFeedFlagsSeparateFromTheRehearsalAttempt() {
+        var values = List.of(value(22, "0-0", "7"));
+        var epsilon = new LabMeasurementFilingDto("123", 22, false, false, "ABC", "F", values, 0L);
+        assertThat(epsilon.withAttempt(9)).isEqualTo(
+                new LabMeasurementFilingDto("123", 22, false, false, false, false, "ABC", "F", values, 9L));
+        assertThat(epsilon.temporalAttempt()).isZero();
+
+        var dynacare = new LabMeasurementFilingDto("123", 22, false, false, true, true, "ABC", "F", values);
+        assertThat(dynacare.temporalAttempt()).isNull();
+        assertThat(dynacare.withAttempt(9)).isEqualTo(
+                new LabMeasurementFilingDto("123", 22, false, false, true, true, "ABC", "F", values, 9L));
+        var split = new LabMeasurementFilingDto("123", 22, false, false, true, "ABC", "F", values);
+        assertThat(split).isEqualTo(
+                new LabMeasurementFilingDto("123", 22, false, false, true, false, "ABC", "F", values, null));
+    }
+
+    @Test
     void shouldHoldTheWholeSetEvenWhenTheAdapterEchoesAMissingCodeOrExplicitNull() throws Exception {
         String time = "20240701110000-0400";
         var group = evidence(time).group();

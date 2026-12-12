@@ -450,6 +450,10 @@ public class LabMeasurementFilingService {
                 revision = filingQueue.rehearsal(dao -> dao.immediate(report, dto.routedPatient()));
             }
         }
+        if (own == null && revision == null) {
+            if (pending) filingQueue.complete(report, dto.patient());
+            return Result.LAB_REMOVED;
+        }
         if (pending && !filingQueue.complete(report, dto.patient())) {
             return Result.NO_PENDING_FILING;
         }

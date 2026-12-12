@@ -45,6 +45,8 @@ import org.junit.jupiter.api.Tag;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -712,9 +714,11 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldSayInfoNotError_whenTheReportWasRemovedBeforeTheCallbackRan() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSayInfoNotError_whenTheReportWasRemovedBeforeTheCallbackRan(boolean queueEntryPresent) {
         when(locks.lockByLabNumber(101)).thenReturn(null);
+        when(filingQueue.complete(101, 7)).thenReturn(queueEntryPresent);
         inTransactionWithSynchronization();
         service("101").fileAfterCommit(filing("101", 7, false));
 
@@ -724,6 +728,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
             assertThat(log.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(org.apache.logging.log4j.Level.ERROR));
             assertThat(log.messages()).anySatisfy(message -> assertThat(message).contains("removed"));
         }
+        verify(filingQueue).complete(101, 7);
         verifyNoInteractions(measurementDao, measurementsExtDao);
     }
 

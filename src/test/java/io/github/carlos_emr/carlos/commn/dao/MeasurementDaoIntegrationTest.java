@@ -128,6 +128,10 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
                 .extracting(Measurement::getId).containsExactly(late.getId(), first.getId());
         assertThat(measurementDao.findByDemographicIdUpdatedAfterDate(DEMO_NO, today))
                 .extracting(Measurement::getId).containsExactly(late.getId());
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, "GLU", 0, 2))
+                .extracting(Measurement::getId).containsExactly(latest.getId(), late.getId());
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, "GLU", 2, 2))
+                .extracting(Measurement::getId).containsExactly(first.getId());
     }
 
     @Test
