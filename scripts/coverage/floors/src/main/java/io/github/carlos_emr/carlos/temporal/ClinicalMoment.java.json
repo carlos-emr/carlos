@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalMoment.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e323ef08c964d488dccb3cfc93cf70235e10f2d2"
+  },
+  "evidenceSha256": "5ec224d200e6123c579ea781ded2a5733ee3e53fa7d9c2c92fbdd2df4df17e3a"
+}

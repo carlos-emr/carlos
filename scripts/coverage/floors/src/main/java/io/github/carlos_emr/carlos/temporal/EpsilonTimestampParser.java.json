@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "78e50f92d0d39d5c04e151c089cbf18880b2b83e"
+  },
+  "evidenceSha256": "5ec224d200e6123c579ea781ded2a5733ee3e53fa7d9c2c92fbdd2df4df17e3a"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "96deea62d3ab094f8610386e3fd2cc05bea69c6d"
+  },
+  "evidenceSha256": "ae41e5c72d1dd7e55e80b8273f72d72131e8bdea964e67e323f8231e94fce7b0"
+}

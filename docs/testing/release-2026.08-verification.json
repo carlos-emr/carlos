@@ -403,6 +403,15 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ScheduledTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/UtcDateTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
+        "scripts/ci/test_temporal_contract.py",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValuesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java",
@@ -1584,6 +1593,17 @@
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_malformed_xml_fails_without_upload_artifacts",
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_no_findings_produces_an_empty_sarif_run_and_zero_metrics",
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_only_locatable_security_findings_are_uploaded_and_counted",
+        "test_temporal_contract.LabAccessTest.test_adding_removing_or_replacing_a_read_requires_review",
+        "test_temporal_contract.LabAccessTest.test_handles_properties_wire_contracts_cds_and_raw_source_reads",
+        "test_temporal_contract.LabAccessTest.test_missing_or_duplicate_access_inventory_fails",
+        "test_temporal_contract.LabAccessTest.test_release_lab_access_matches_review_inventory",
+        "test_temporal_contract.TemporalFieldsTest.test_detects_storage_or_policy_change_at_same_key",
+        "test_temporal_contract.TemporalFieldsTest.test_duplicate_header_and_extra_cells_cannot_be_ignored",
+        "test_temporal_contract.TemporalFieldsTest.test_equal_counts_do_not_mask_a_missing_or_duplicated_field",
+        "test_temporal_contract.TemporalFieldsTest.test_ineligible_pilot_type_cannot_drop_out_of_discovery",
+        "test_temporal_contract.TemporalFieldsTest.test_missing_raw_payload_cannot_vanish_from_both_sides",
+        "test_temporal_contract.TemporalFieldsTest.test_new_temporal_column_or_logical_field_requires_review",
+        "test_temporal_contract.TemporalFieldsTest.test_release_fields_match_both_provinces",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_boolean_string_float_and_missing_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_current_shipped_manifests_match_the_installed_cli_contract",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_nonobject_malformed_and_missing_files_cannot_qualify",
@@ -1775,6 +1795,14 @@
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
+        "ClinicalDateUnitTest": 7,
+        "ClinicZoneUnitTest": 1,
+        "EpsilonTimestampParserUnitTest": 21,
+        "ScheduledTimeUnitTest": 4,
+        "UtcDateTimeUnitTest": 2,
+        "FieldNoteDateRangeUnitTest": 10,
+        "TemporalSessionValidatorUnitTest": 8,
+        "TemporalFieldsContractUnitTest": 3,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
@@ -2512,6 +2540,48 @@
                 },
                 {
                   "name": "shouldPreserveDateAndTimestampValues_withExplicitTimezone(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[2]",
                   "container": ""
                 }
               ]
@@ -5635,14 +5705,14 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2688,
+      "minimumCases": 2692,
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 47,
+        "JdbcConnectorMariaDbIntegrationTest": 53,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -8716,8 +8786,8 @@
         "CdsSourceFieldsViewModelAssemblerUnitTest": 2,
         "CdsSpecificationCrosswalkUnitTest": 6,
         "CdsTargetReceiptMariaDbIntegrationTest": 9,
-        "CdsTemporalReadServiceUnitTest": 9,
-        "CdsTemporalUnitTest": 26,
+        "CdsTemporalReadServiceUnitTest": 11,
+        "CdsTemporalUnitTest": 30,
         "CdsUnwrittenRevisionReviewServiceUnitTest": 4,
         "CdsUploadServiceUnitTest": 22,
         "CdsUploadSubmissionServiceUnitTest": 9,
@@ -11151,6 +11221,129 @@
       "workstreams": [
         "T23",
         "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalDate.java": {
+      "reason": "Keep year and month bounds separate from exact calendar days, including early dates and leap years.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalMoment.java": {
+      "reason": "Only resolved source clocks have instants. Distinguish source date, clinic day, precision, supplied offset and missing or ambiguous outcomes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicZone.java": {
+      "reason": "Require a named site zone and explicit agreement across configured settings. No inferred host fallback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParser.java": {
+      "reason": "Parse the original EPSILON timestamp before formatting, verify the 16 independent cases and keep receipt separate from observation in both fixtures.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java",
+        "docs/temporal/7177/ParserCheck.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ScheduledTime.java": {
+      "reason": "A booking retains its clock and named zone. Gaps and unconfirmed overlaps cannot be silently resolved.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ScheduledTimeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T09"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/UtcDateTime.java": {
+      "reason": "Reject range or precision loss before binding a new UTC DATETIME(6). Compare JDBC and Hibernate writes with keyed UTC SQL reads.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/UtcDateTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRange.java": {
+      "reason": "Compute both day boundaries in the explicit zone while keeping the original server-default overload.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java": {
+      "reason": "Check site revision, rules and original settings on a disposable restore, pooled reborrow, new physical connection and unpooled CDS connection. Detect wrong roles and stale clock rules.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidatorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java": {
+      "reason": "The laboratory registry binds legacy report, observation and archive projections and both structured CDS precision pairs to the Ontario and BC contracts. Inventory and access checks detect changes before any filing decision.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
+        "scripts/ci/test_temporal_contract.py"
+      ],
+      "checks": [
+        "java-all",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T14"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {

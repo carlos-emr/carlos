@@ -24,6 +24,26 @@ public record FieldNoteDateRange(Instant start, Instant endExclusive) {
      * @throws IllegalArgumentException for missing, malformed, impossible, or reversed dates
      */
     public static FieldNoteDateRange parse(String startText, String endText) {
+        return parseRange(startText, endText, ZoneId.systemDefault());
+    }
+
+    /**
+     * Parse both calendar boundaries independently using the clinic's regional rules.
+     *
+     * @param startText first included ISO date
+     * @param endText last included ISO date
+     * @param zone named clinic region with calendar rules
+     * @return half-open query interval, including short and long clinic days
+     * @throws IllegalArgumentException for a fixed offset or invalid date range
+     */
+    public static FieldNoteDateRange parse(String startText, String endText, ZoneId zone) {
+        if (zone.getRules().isFixedOffset()) {
+            throw new IllegalArgumentException("Clinic reports require a regional time zone");
+        }
+        return parseRange(startText, endText, zone);
+    }
+
+    private static FieldNoteDateRange parseRange(String startText, String endText, ZoneId zone) {
         if (startText == null || endText == null) {
             throw new IllegalArgumentException("Missing report dates");
         }
@@ -31,7 +51,6 @@ public record FieldNoteDateRange(Instant start, Instant endExclusive) {
             LocalDate start = LocalDate.parse(startText);
             LocalDate end = LocalDate.parse(endText);
             if (start.isAfter(end)) throw new IllegalArgumentException("Reversed report dates");
-            ZoneId zone = ZoneId.systemDefault();
             return new FieldNoteDateRange(start.atStartOfDay(zone).toInstant(),
                     end.plusDays(1).atStartOfDay(zone).toInstant());
         } catch (DateTimeException ex) {

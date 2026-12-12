@@ -38,8 +38,12 @@ import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Timestamp;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -133,13 +137,14 @@ class CdsExportLedgerIntegrationTest {
     private Audit audit;
     private CommitFault commits;
     private JdbcTemplate sql;
+    private boolean nativeDatabase;
     private String operator;
 
     @BeforeEach
     void initializeOwnedDatabase() throws Exception {
         Properties properties = new Properties();
         String selected = System.getProperty("cds.export.test.properties");
-        boolean nativeDatabase = selected != null && !selected.isBlank();
+        nativeDatabase = selected != null && !selected.isBlank();
         if (nativeDatabase) {
             try (InputStream input = Files.newInputStream(Path.of(selected))) {
                 properties.load(input);
@@ -340,13 +345,46 @@ class CdsExportLedgerIntegrationTest {
                 epoch);
     }
 
+    // MariaDB stores the ledger's UTC wall clocks in DATETIME(6). Hibernate
+    // generates TIMESTAMP WITH TIME ZONE on H2. Bind each as its actual JDBC
+    // type so a driver cannot silently apply the JVM's local offset.
+    private Instant ledgerInstant(ResultSet row, int index) throws SQLException {
+        return nativeDatabase
+                ? row.getObject(1, LocalDateTime.class).toInstant(ZoneOffset.UTC)
+                : row.getObject(1, OffsetDateTime.class).toInstant();
+    }
+
+    private Object utcTimestamp(Instant value) {
+        return nativeDatabase
+                ? LocalDateTime.ofInstant(value, ZoneOffset.UTC)
+                : value.atOffset(ZoneOffset.UTC);
+    }
+
     private Instant attemptExpiry(String run, long epoch) {
         return sql.queryForObject(
-                        "select expires_at from cds_export_attempt where run_id=? and epoch=?",
-                        Timestamp.class,
-                        run,
-                        epoch)
-                .toInstant();
+                "select expires_at from cds_export_attempt where run_id=? and epoch=?",
+                this::ledgerInstant,
+                run,
+                epoch);
+    }
+
+    @Test
+    void shouldPreserveUtcMicroseconds_whenCheckingTheExportDeadline() {
+        var job = ledger.accept(document("recipient"));
+        var lease = ledger.claim(job.id(), COMPATIBLE);
+        ledger.recordCheckpoint(lease, pointer('1', 3), 0);
+        ledger.stop(lease, CdsExportState.FAILED, "CDS_EXPORT_DATABASE_UNAVAILABLE");
+        var deadline = Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                .plusNanos(123_456_000);
+        assertThat(sql.update(
+                        "update cds_export_attempt set expires_at=? where run_id=? and epoch=?",
+                        utcTimestamp(deadline),
+                        job.id(),
+                        lease.epoch()))
+                .isOne();
+        // Compare the JDBC fixture independently with the application's ORM read.
+        assertThat(ledger.status(job.id()).keptUntil()).isEqualTo(deadline);
+        assertThat(attemptExpiry(job.id(), lease.epoch())).isEqualTo(deadline);
     }
 
     private List<String> eventCodes(String run, String type) {
@@ -445,7 +483,7 @@ class CdsExportLedgerIntegrationTest {
         // Seven days later.
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=?",
-                Timestamp.from(Instant.now().minusSeconds(1)),
+                utcTimestamp(Instant.now().minusSeconds(1)),
                 job.id());
         assertThat(ledger.expiredArtifacts(16)).contains(job.id());
         assertThat(ledger.untrimmed(16)).extracting(CdsExportLedgerService.Untrimmed::runId)
@@ -477,7 +515,7 @@ class CdsExportLedgerIntegrationTest {
         // The worker is lost: its lease runs out and nothing records an outcome.
         sql.update(
                 "update cds_export_run set lease_until=? where id=?",
-                Timestamp.from(Instant.now().minusSeconds(1)),
+                utcTimestamp(Instant.now().minusSeconds(1)),
                 job.id());
         var next = ledger.claim(job.id(), COMPATIBLE);
         assertThat(next.epoch()).isEqualTo(orphan.epoch() + 1);
@@ -621,7 +659,7 @@ class CdsExportLedgerIntegrationTest {
         var before =
                 sql.queryForObject(
                         "select lease_until from cds_export_run where id=?",
-                        java.sql.Timestamp.class,
+                        this::ledgerInstant,
                         job.id());
         Thread.sleep(1100);
         ledger.checkpoint(lease);
@@ -631,7 +669,7 @@ class CdsExportLedgerIntegrationTest {
         assertThat(
                         sql.queryForObject(
                                 "select lease_until from cds_export_run where id=?",
-                                java.sql.Timestamp.class,
+                                this::ledgerInstant,
                                 job.id()))
                 .isAfter(before);
         ledger.cancel(job.id(), operatorKey(), observed.revision());
@@ -707,14 +745,14 @@ class CdsExportLedgerIntegrationTest {
         assertThat(ledger.retireExpiredLease(first)).isFalse();
         sql.update(
                 "update cds_export_run set lease_until=? where id=?",
-                Timestamp.from(Instant.EPOCH),
+                utcTimestamp(Instant.EPOCH),
                 job.id());
         var second = ledger.claim(job.id(), COMPATIBLE);
         assertThat(ledger.retireExpiredLease(first)).isFalse();
         assertThat(ledger.status(job.id()).state()).isEqualTo(CdsExportState.DISCOVERING);
         sql.update(
                 "update cds_export_run set lease_until=? where id=?",
-                Timestamp.from(Instant.EPOCH),
+                utcTimestamp(Instant.EPOCH),
                 job.id());
         assertThat(ledger.retireExpiredLease(second)).isTrue();
         assertThat(ledger.status(job.id()).state()).isEqualTo(CdsExportState.REVIEW_REQUIRED);
@@ -730,11 +768,11 @@ class CdsExportLedgerIntegrationTest {
         var second = ledger.accept(document("recipient", "second"));
         sql.update(
                 "update cds_export_run set created_at=? where operator=?",
-                Timestamp.from(Instant.parse("2026-01-02T00:00:00Z")),
+                utcTimestamp(Instant.parse("2026-01-02T00:00:00Z")),
                 operatorKey());
         sql.update(
                 "update cds_export_run set created_at=? where id=?",
-                Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2026-01-01T00:00:00Z")),
                 older.id());
         var tied =
                 java.util.stream.Stream.of(first.id(), second.id())
@@ -804,7 +842,7 @@ class CdsExportLedgerIntegrationTest {
         assertThat(ledger.claim(job.id(), COMPATIBLE)).isNull();
         sql.update(
                 "update cds_export_run set lease_until=? where id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 job.id());
         var second = ledger.claim(job.id(), COMPATIBLE);
         assertThat(second.epoch()).isEqualTo(first.epoch() + 1);
@@ -1180,7 +1218,7 @@ class CdsExportLedgerIntegrationTest {
         ledger.sealSelection(first, fixture.sealed());
         sql.update(
                 "update cds_export_run set lease_until=? where id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 first.runId());
         var successor = ledger.claim(first.runId(), COMPATIBLE);
         assertThatThrownBy(() -> ledger.sealSelection(first, fixture.sealed()))
@@ -1602,7 +1640,7 @@ class CdsExportLedgerIntegrationTest {
         var download = ledger.beginDownload(f.lease().runId(), operatorKey());
         sql.update(
                 "update cds_export_attempt set download_until=? where run_id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 f.lease().runId());
         assertThatThrownBy(() -> ledger.downloadCheckpoint(download))
                 .hasMessage("CDS_EXPORT_DOWNLOAD_FENCED");
@@ -1626,7 +1664,7 @@ class CdsExportLedgerIntegrationTest {
         var download = ledger.beginDownload(f.lease().runId(), operatorKey());
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 f.lease().runId());
         assertThat(ledger.beginCleanup(f.lease().runId(), f.lease().epoch())).isNull();
         ledger.finishDownload(download, false);
@@ -1656,7 +1694,7 @@ class CdsExportLedgerIntegrationTest {
         var lease = boundLease();
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 lease.runId());
         assertThat(ledger.beginCleanup(lease.runId(), lease.epoch())).isNull();
     }
@@ -1666,7 +1704,7 @@ class CdsExportLedgerIntegrationTest {
         var f = readyArtifact();
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 f.lease().runId());
         var first = ledger.beginCleanup(f.lease().runId(), f.lease().epoch());
         ledger.finishCleanup(first, false);
@@ -1685,7 +1723,7 @@ class CdsExportLedgerIntegrationTest {
         assertThat(ledger.beginCleanup(f.lease().runId(), f.lease().epoch())).isNull();
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 f.lease().runId());
         var retry = ledger.beginCleanup(f.lease().runId(), f.lease().epoch());
         assertThat(retry.token()).isNotEqualTo(first.token());
@@ -1730,7 +1768,7 @@ class CdsExportLedgerIntegrationTest {
             ledger.release(lease);
         }
         // More events than one page of the report's read, many sharing one time.
-        var at = java.sql.Timestamp.from(java.time.Instant.parse("2026-11-01T00:00:00Z"));
+        var at = utcTimestamp(Instant.parse("2026-11-01T00:00:00Z"));
         for (int i = 0; i < 1_500; i++)
             sql.update(
                     "insert into cds_export_event (id, run_id, epoch, event_type, operator,"
@@ -1805,7 +1843,7 @@ class CdsExportLedgerIntegrationTest {
         var current = ledger.claim(first.runId(), COMPATIBLE);
         sql.update(
                 "update cds_export_attempt set expires_at=? where run_id=? and epoch=?",
-                Timestamp.from(Instant.parse("2000-01-01T00:00:00Z")),
+                utcTimestamp(Instant.parse("2000-01-01T00:00:00Z")),
                 first.runId(),
                 first.epoch());
         var cleanup = ledger.beginCleanup(first.runId(), first.epoch());
