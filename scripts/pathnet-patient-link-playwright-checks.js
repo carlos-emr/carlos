@@ -48,6 +48,16 @@ function batch(phn, dob, name, accession) {
 
 async function workflow(s) {
   const { sql, patient, marker, cleanup } = s;
+  // An Ontario install has no PathNet tables. Check the menu before
+  // changing the patient or registering cleanup that queries those tables.
+  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule,
+    s.schedule.locator('#admin-panel, #admin2').first(),
+    { context: s.context, recorder: s.recorder, label: 'pathnet-administration' });
+  const uploadLink = admin.locator('a.xlink[rel$="/lab/labUpload"]');
+  const linkingLink = admin.locator('a.xlink[rel$="/lab/CA/BC/ViewIndex"]');
+  if (await uploadLink.count() === 0 || await linkingLink.count() === 0) {
+    throw new h.SkipCheck('Enable OLD_LAB_UPLOAD and PATHNET_LABS on a disposable BC install');
+  }
   const phn = `99${String(Number.parseInt(marker.slice(-8), 16)).padStart(8, '0').slice(-8)}`;
   sql.execute(`UPDATE demographic SET hin=${h.sqlString(phn)},hc_type='BC',province='BC' WHERE demographic_no=${patient}`);
   let duplicate;
@@ -79,14 +89,6 @@ async function workflow(s) {
       }
     }
   });
-  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule,
-    s.schedule.locator('#admin-panel, #admin2').first(),
-    { context: s.context, recorder: s.recorder, label: 'pathnet-administration' });
-  const uploadLink = admin.locator('a.xlink[rel$="/lab/labUpload"]');
-  const linkingLink = admin.locator('a.xlink[rel$="/lab/CA/BC/ViewIndex"]');
-  if (await uploadLink.count() === 0 || await linkingLink.count() === 0) {
-    throw new h.SkipCheck('Enable OLD_LAB_UPLOAD and PATHNET_LABS on a disposable BC install');
-  }
   const openFrame = async (link, route) => {
     await revealAuditLink(admin, link);
     return reopenAdminPage(admin, route);
