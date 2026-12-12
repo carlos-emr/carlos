@@ -1042,6 +1042,20 @@ public class SecProviderDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldMatchExtensionsExactly_evenBeforeConversion() {
+            PhoneStorageStateTestSupport.reset();
+            SecProvider row = createFullProvider(uniquePrefix + "PH", "Phone", "Test", "1", "doctor",
+                    "", null, "M", null, "604-555-0198 x22", "+16045550197;ext=01",
+                    null, null, null, null, null, null);
+            hibernateTemplate.flush();
+            assertThat(secProviderDao.findByPhone("+16045550198")).contains(row);
+            assertThat(secProviderDao.findByPhone("6045550198 ext. 23")).doesNotContain(row);
+            assertThat(secProviderDao.findByWorkPhone("6045550197 x01")).contains(row);
+            assertThat(secProviderDao.findByWorkPhone("6045550197 x1")).doesNotContain(row);
+            assertThat(secProviderDao.findByPhone("%")).isEmpty();
+        }
+
+        @Test
         @Tag("query")
         @DisplayName("should find providers by phone number")
         @SuppressWarnings("unchecked")

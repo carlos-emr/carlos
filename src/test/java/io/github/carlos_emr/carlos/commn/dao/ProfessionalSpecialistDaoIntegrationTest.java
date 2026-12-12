@@ -219,8 +219,12 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
     void shouldFindCanonicalSpecialist_byTheDisplayedPhone() throws Exception {
         var specialist = createSpecialist("Synthetic", "Phone");
         specialist.setPhoneNumber("416-555-0100");
+        specialist.setFaxNumber("416-555-0101");
         dao.merge(specialist);
         dao.flush();
         assertThat(dao.findByPhoneContains("416-555-0100", 10)).contains(specialist);
+        assertThat(dao.findByContactNumber("workPhone", "(416) 555")).contains(specialist);
+        assertThat(dao.findByContactNumber("fax", "1 416 555 0101")).contains(specialist);
+        assertThat(dao.findByContactNumber("fax", "%")).isEmpty();
     }
 }

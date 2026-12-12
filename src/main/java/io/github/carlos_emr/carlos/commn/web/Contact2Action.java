@@ -1051,7 +1051,11 @@ public class Contact2Action extends ActionSupport {
      */
     public static List<Contact> searchAllContacts(String searchMode, String orderBy, String keyword) {
         List<Contact> contacts = new ArrayList<Contact>();
-        List<ProfessionalSpecialist> professionalSpecialistContact = professionalSpecialistDao.search(keyword);
+        List<ProfessionalSpecialist> professionalSpecialistContact = switch (StringUtils.defaultString(searchMode)) {
+            case "workPhone", "residencePhone", "cellPhone", "fax" ->
+                    professionalSpecialistDao.findByContactNumber(searchMode, keyword);
+            default -> professionalSpecialistDao.search(keyword);
+        };
 
         // if there is a future in adding personal contacts.
         // contacts.addAll( contactDao.search(searchMode, orderBy, keyword) );

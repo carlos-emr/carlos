@@ -1161,6 +1161,37 @@ public final class PhoneNumberParser {
     private record Split(String number, String extension, boolean leftover, boolean secondNumber, String tail) {
     }
 
+    /**
+     * Search by the complete base and, only if given, the extension. Reuse rule 4 even
+     * for legacy text that cannot be interpreted as a whole number. Resolve explicit international prefixes as on the search form.
+     */
+    public static SearchTerm searchTerm(String text) {
+        Split parts = split(fold(text == null ? "" : text));
+        String base = parts.number();
+        String digits = base.replaceAll("[^0-9]", "");
+        if (base.startsWith("+") || base.startsWith("011") || base.startsWith("00")) {
+            PhoneNumber number = read(base, PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.FORM)).number();
+            if (number.isNumber()) digits = number.e164().substring(1);
+            else if (base.startsWith("011") && digits.length() > 3) digits = digits.substring(3);
+        }
+        if (digits.length() == 11 && digits.startsWith("1") || digits.length() == 8 && digits.startsWith("1310")) {
+            digits = digits.substring(1);
+        }
+        return new SearchTerm(digits, Objects.toString(parts.extension(), ""));
+    }
+
+    /** A digit-only comparison key, never the printed or dialled value. */
+    public record SearchTerm(String digits, String extension) {
+        public boolean matches(String stored, java.util.function.Supplier<String> separateExtension) {
+            SearchTerm candidate = searchTerm(stored);
+            if (digits.isEmpty() || !digits.equals(candidate.digits())) return false;
+            if (extension.isEmpty()) return true;
+            String actual = candidate.extension();
+            if (actual.isEmpty()) actual = readExtension(separateExtension.get(), PhoneRoute.SETTER).digits();
+            return extension.equals(actual);
+        }
+    }
+
     /** Rule 4. */
     private static Split split(String s) {
         Matcher m = EXTENSION_AT_END.matcher(s);
