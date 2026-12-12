@@ -56,26 +56,45 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
-import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException.Reason;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.InstanceAccessDeniedException;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
-import io.github.carlos_emr.carlos.documentManager.EDoc;
-import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
+import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -242,6 +261,106 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eformDataManager);
         assertThat(source.isCurrent()).isTrue();
         assertThat(persistedValues()).isEmpty();
+    }
+
+    private void useChartTemplate(String actions) {
+        EForm form = template(true, null);
+        form.setFormHtml("<form action='/original'><input name=answer></form><!-- <template>"
+                + actions + "</template> -->");
+        when(eFormDao.findById(FID)).thenReturn(form);
+    }
+
+    @Test
+    void shouldFileTheReferralForTheNewInstance_whenTheConsultationIsAuthorized() {
+        var requests = createAndRegisterMock(ConsultationRequestDao.class);
+        var services = createAndRegisterMock(ConsultationServiceDao.class);
+        var active = new ConsultationServices();
+        active.setActive("1");
+        when(services.find(12)).thenReturn(active);
+        var specialist = new ProfessionalSpecialist();
+        when(createAndRegisterMock(ProfessionalSpecialistDao.class).find(7)).thenReturn(specialist);
+        createAndRegisterMock(ClinicDAO.class);
+        useChartTemplate("<consultRequest><referredToService>12</referredToService>"
+                + "<referredToSpecialist>7</referredToSpecialist><referredBy>$te{eform.provider}</referredBy>"
+                + "<referralDate>2026-08-04</referralDate><reason>$t{answer}</reason></consultRequest>");
+
+        EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                Map.of("answer", "Follow up"), CONTEXT);
+
+        ArgumentCaptor<ConsultationRequest> request = ArgumentCaptor.captor();
+        verify(requests).persist(request.capture());
+        ConsultationRequest referral = request.getValue();
+        verify(requests).merge(referral);
+        assertThat(referral.getFdid()).isEqualTo(saved.getId());
+        assertThat(referral.getServiceId()).isEqualTo(12);
+        assertThat(referral.getProfessionalSpecialist()).isSameAs(specialist);
+        assertThat(referral.getProviderNo()).isEqualTo("999998");
+        assertThat(referral.getDemographicId()).isEqualTo(DEMOGRAPHIC_NO);
+        assertThat(referral.getReasonForReferral()).isEqualTo("Follow up");
+        assertThat(referral.getReferralDate()).isEqualTo("2026-08-04");
+    }
+
+    @Test
+    void shouldKeepThePatientAndAssignee_whenTheTicklerIsAuthorized() {
+        var ticklers = createAndRegisterMock(TicklerDao.class);
+        createAndRegisterMock(ProgramManager2.class);
+        when(createAndRegisterMock(ProviderDao.class).getProvider("222")).thenReturn(new Provider());
+        useChartTemplate("<tickler><taskAssignedTo> 222 </taskAssignedTo><tickMsg>$t{answer}</tickMsg></tickler>");
+
+        service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("answer", "Review results"), CONTEXT);
+
+        ArgumentCaptor<Tickler> tickler = ArgumentCaptor.captor();
+        verify(ticklers).persist(tickler.capture());
+        assertThat(tickler.getValue().getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
+        assertThat(tickler.getValue().getTaskAssignedTo()).isEqualTo("222");
+        assertThat(tickler.getValue().getCreator()).isEqualTo("999998");
+        assertThat(tickler.getValue().getMessage()).isEqualTo("Review results");
+    }
+
+    @Test
+    void shouldFileTheCompletePrevention_whenTheNamedProviderIsAvailable() {
+        var manager = createAndRegisterMock(PreventionManager.class);
+        when(manager.getPreventionTypeList()).thenReturn(new ArrayList<>(List.of("MMR")));
+        when(createAndRegisterMock(ProviderDao.class).getProvider("222")).thenReturn(new Provider());
+        useChartTemplate("<prevention><type>MMR</type><provider>222</provider><date>2026-08-04</date>"
+                + "<name>MMR</name><dose>1</dose><manufacture>Example</manufacture><route>SC</route>"
+                + "<lot>$t{answer}</lot><location>Arm</location><reason>Routine</reason><result>NORMAL</result>"
+                + "</prevention>");
+
+        service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("answer", "LOT-5"), CONTEXT);
+
+        ArgumentCaptor<Prevention> shot = ArgumentCaptor.captor();
+        ArgumentCaptor<HashMap<String, String>> details = ArgumentCaptor.captor();
+        verify(manager).addPreventionWithExts(shot.capture(), details.capture());
+        assertThat(shot.getValue().getDemographicId()).isEqualTo(DEMOGRAPHIC_NO);
+        assertThat(shot.getValue().getProviderNo()).isEqualTo("222");
+        assertThat(shot.getValue().getCreatorProviderNo()).isEqualTo("999998");
+        assertThat(details.getValue()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "name", "MMR", "dose", "1", "manufacture", "Example", "route", "SC",
+                "lot", "LOT-5", "location", "Arm", "reason", "Routine", "result", "normal"));
+    }
+
+    @Test
+    void shouldSendAnEncodedAnswerWithTheSavedLink_whenTheMessageIsAuthorized() {
+        var messages = createAndRegisterMock(MessagingManager.class);
+        var contacts = createAndRegisterMock(MessengerGroupManager.class);
+        when(contacts.getMemberData(eq(loggedInInfo), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        createAndRegisterMock(ProviderDao.class);
+        useChartTemplate("<message><sendto>222, 333</sendto><subject>$te{eform.name} $te{eform.patient}</subject>"
+                + "<content>$te{eform.subject} $t{answer} $te{eform.link}</content></message>");
+
+        service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, "Review <today>", Map.of("answer", "<b>result</b>"), CONTEXT);
+
+        ArgumentCaptor<MessengerSystemMessage> message = ArgumentCaptor.captor();
+        verify(messages).sendSystemMessage(eq(loggedInInfo), message.capture());
+        assertThat(message.getValue().getRecipients()).containsExactly("222", "333");
+        assertThat(message.getValue().getSubject()).isEqualTo("Vitals 42");
+        assertThat(message.getValue().getSentByNo()).isEqualTo("999998");
+        String body = message.getValue().getMessage();
+        assertThat(Jsoup.parse(body).select("b")).isEmpty();
+        assertThat(Jsoup.parse(body).text()).contains("Review <today> <b>result</b>");
+        assertThat(Jsoup.parse(body).select("a").attr("href"))
+                .isEqualTo(CONTEXT + "/eform/efmshowform_data?fdid=" + SAVED_FDID);
     }
 
     private void useDocumentTemplate() {
@@ -886,6 +1005,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldKeepTheSourceCurrent_whenAStoredTextDateCannotFitTheNewDateInput() {
+            EFormData previous = storedChoice("visit", "2026-02-30", "<input name=visit value=2026-02-30>",
+                    "<input type=date name=visit>");
+            for (Map<String, String> values : List.of(NO_VALUES, Map.of("visit", "2026-02-30"))) {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+        }
+
+        @Test
         void shouldRefuseCheckboxEcho_whenTheOnlyCheckedOptionContradictsTheStoredValue() {
             String boxes = "<input type=checkbox name=choice value=A><input type=checkbox name=choice value=B checked>";
             EFormData previous = storedChoice("choice", "A", boxes, boxes);
@@ -1150,11 +1282,12 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should give an omitted field the template default, since values replace the old ones")
         void shouldUseTemplateDefault_whenFieldOmittedFromRevision() {
-            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            storedChoice("note", "Earlier note", "<textarea name=note>Earlier note</textarea>", TEMPLATE_HTML);
 
             EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("bp", "130/85"), CONTEXT);
 
-            assertThat(revision.getFormData()).contains("template default").contains("value=\"kept\"");
+            assertThat(revision.getFormData()).contains("template default", "value=\"kept\"").doesNotContain("Earlier note");
+            assertThat(persistedValues()).extracting(EFormValue::getVarName).containsExactly("bp");
         }
 
         @Test

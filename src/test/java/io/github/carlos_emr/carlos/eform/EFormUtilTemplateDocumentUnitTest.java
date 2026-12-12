@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.eform.data.EForm;
@@ -87,7 +90,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
 
     @Test
     void strictDestinationsMustResolveBeforeFiling() {
-        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        createAndRegisterMock(ProviderDao.class);
         EForm form = new EForm();
         form.setDemographicNo("7");
         form.setProviderNo("111");
@@ -111,6 +114,48 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao.class);
         assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
                 .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+    }
+
+    @Test
+    void shouldStripFormActionsFromEachCopy_whenFilingAnAuthorizedProviderDocument() {
+        EForm form = new EForm();
+        form.setFormName("Vitals");
+        form.setProviderNo("111");
+        form.setFormDate("2026-08-04");
+        form.setFormHtml("<form action='/submit' method='post'><input name=bp value='123/80'></form>"
+                + "<!-- <template><document><docowner>222</docowner>"
+                + "<docdesc>$te{eform.name} $te{eform.html}</docdesc>"
+                + "<content>$te{eform.html} $te{eform.html}</content></document></template> -->");
+        var providers = createAndRegisterMock(ProviderDao.class);
+        try (var documents = mockStatic(EDocUtil.class)) {
+            assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                    .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+            documents.verifyNoInteractions();
+            when(providers.getProvider("222")).thenReturn(new Provider());
+            documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("42");
+            EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos");
+
+            ArgumentCaptor<EDoc> filed = ArgumentCaptor.captor();
+            documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            assertThat(filed.getValue().getModuleId()).isEqualTo("222");
+            assertThat(filed.getValue().getDescription()).isEqualTo("Vitals $te{eform.html}");
+            var copy = Jsoup.parse(filed.getValue().getHtml());
+            assertThat(copy.select("form[action], form[method]")).isEmpty();
+            assertThat(copy.select("form input[name=bp]").eachAttr("value")).containsExactly("123/80", "123/80");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Cost $10", "Missing $t{answer", "Missing $te{eform.name", "Ends with $"})
+    void shouldPreserveLiteralDollars_whenTheDescriptionContainsNoCompleteToken(String description) {
+        assertThat(fileTemplateDocument(description, List.of(), List.of()).getDescription()).isEqualTo(description);
+    }
+
+    @Test
+    void shouldLeaveNoUnresolvedValues_whenTheSubmittedFieldOrMetadataDoesNotExist() {
+        EDoc filed = fileTemplateDocument("Summary $t{missing}$t{extra}$te{unknown}",
+                List.of("answer", "extra"), List.of("first"));
+        assertThat(filed.getDescription()).isEqualTo("Summary");
     }
 
     @Test
@@ -153,7 +198,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         form.setProviderNo("111");
         form.setFormName("FAKE message");
         form.setFormHtml("<!-- <template><message><sendto>222</sendto><content>Summary</content></message></template> -->");
-        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        createAndRegisterMock(ProviderDao.class);
         var contacts = createAndRegisterMock(MessengerGroupManager.class);
         var messages = createAndRegisterMock(MessagingManager.class);
         assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
