@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DecisionSupportBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 91.42857142857143,
-    "instructions": 93.7062937062937,
-    "branches": 72.22222222222223,
-    "sourceBlob": "9b30030688e69fc8a5975476ad4acbfddc0001bb"
+    "lines": 95.0,
+    "instructions": 95.15151515151516,
+    "branches": 81.81818181818181,
+    "sourceBlob": "bac21953d59bee3dd3e30f4a391cdb6873e3bb4c"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "abf3cee3d16712884b668edbaf63365dc065efaa690c9789e8914a4975d4f065"
 }
