@@ -105,6 +105,7 @@ public class GenTa2Action extends ActionSupport {
         MSPReconcile mspReconcile = new MSPReconcile();
 
 
+        var summaries = new TeleplanRemittanceFields.Summaries();
         int recFlag = 0;
         String raNo = "";
         String filename = (String) request.getAttribute("filename"); // documentBean.getFilename();
@@ -128,7 +129,8 @@ public class GenTa2Action extends ActionSupport {
                 for (TeleplanS21 r : rs) {
                     raNo = String.valueOf(r.getId());
                 }
-                if (raNo.equals("") || raNo == null) {
+                recFlag = 0;
+                if (summaries.shouldImport(s21.getT_payment(), s21.getT_payeeno(), rs.size())) {
                     recFlag = 1;
                     //persist here
                     TeleplanS21 t = new TeleplanS21();
@@ -277,12 +279,11 @@ public class GenTa2Action extends ActionSupport {
                     s00Dao.persist(t);
 
 
-                    if (header.equals("S02")) { //header.compareTo("S00") == 0 || header.compareTo("S03") == 0){
+                    // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
+                    if (header.equals("S02")) {
                         mspReconcile.updateStat(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo());
                     } else if (header.equals("S03")) {
                         mspReconcile.updateStat(MSPReconcile.REFUSED, s02.getBillingMasterNo());
-                    } else if (header.equals("S00")) {
-                        mspReconcile.updateStat(MSPReconcile.DATACENTERCHANGED, s02.getBillingMasterNo());
                     }
                 }
             } else if (header.equals("S04")) {

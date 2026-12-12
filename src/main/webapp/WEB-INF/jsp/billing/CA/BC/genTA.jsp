@@ -98,6 +98,7 @@
     String proFirst = "", proLast = "", demoFirst = "", demoLast = "", apptDate = "", apptTime = "", checkAccount = "", strcount = "", strtCount = "";
     String amtbilled = "", amtpaid = "", balancefwd = "", chequeamt = "", newbalance = "";
     int accountno = 0, totalsum = 0, txFlag = 0, recFlag = 0, flag = 0, payFlag = 0, count = 0, tCount = 0, amountPaySum = 0, amountSubmitSum = 0;
+    TeleplanRemittanceFields.Summaries summaries = new TeleplanRemittanceFields.Summaries();
     String raNo = "";
     String t_s22type = "", t_s23type = "", t_s25type = "", t_s00type = "", t_datacenter = "", t_dataseq = "", t_payment = "", t_linecode = "", t_payeeno = "", t_mspctlno = "", t_payeename = "", t_amtbilled = "", t_amtpaid = "", t_balancefwd = "", t_cheque = "", t_newbalance = "", t_filler = "";
     String t_practitionerno = "", t_msprcddate = "", t_initial = "", t_surname = "", t_phn = "", t_phndepno = "", t_servicedate = "", t_today = "", t_billnoservices = "", t_billclafcode = "", t_billfeeschedule = "";
@@ -137,16 +138,14 @@
 
             raNo = "";
 
-            String[] param2 = new String[3];
-            param2[0] = filename;
-            param2[1] = t_payment;
-            param2[2] = t_payeeno;
-
-            for (TeleplanS21 result : teleplanS21Dao.findByFilenamePaymentPayeeNo(filename, t_payment, t_payeeno)) {
+            java.util.List<TeleplanS21> storedSummaries =
+                    teleplanS21Dao.findByFilenamePaymentPayeeNo(filename, t_payment, t_payeeno);
+            for (TeleplanS21 result : storedSummaries) {
                 raNo = result.getId().toString();
             }
 
-            if (raNo.compareTo("") == 0 || raNo == null) {
+            recFlag = 0;
+            if (summaries.shouldImport(t_payment, t_payeeno, storedSummaries.size())) {
                 recFlag = 1;
 
                 TeleplanS21 t = new TeleplanS21();
@@ -382,12 +381,11 @@
                 teleplanS00Dao.persist(t);
                 int rowsAffected02 = 1;
 
-                if (header.equals("S02")) { //header.compareTo("S00") == 0 || header.compareTo("S03") == 0){
+                // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
+                if (header.equals("S02")) {
                     mspReconcile.updateStat(MSPReconcile.PAIDWITHEXP, Integer.toString(Integer.parseInt(t_officeno)));
                 } else if (header.equals("S03")) {
                     mspReconcile.updateStat(MSPReconcile.REFUSED, Integer.toString(Integer.parseInt(t_officeno)));
-                } else if (header.equals("S00")) {
-                    mspReconcile.updateStat(MSPReconcile.DATACENTERCHANGED, Integer.toString(Integer.parseInt(t_officeno)));
                 }
             }
         } else if (header.compareTo("S04") == 0) {

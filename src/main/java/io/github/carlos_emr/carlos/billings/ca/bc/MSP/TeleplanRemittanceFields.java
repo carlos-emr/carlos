@@ -4,9 +4,25 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Fields shared by the upload page and the remittance action. */
 public final class TeleplanRemittanceFields {
     private TeleplanRemittanceFields() {
+    }
+
+    /**
+     * §3.2.4 allows several S21 summaries for one payment and payee when the total overflows.
+     * Count occurrences within one input file so a replay skips each previously stored summary.
+     */
+    public static final class Summaries {
+        private final Map<String, Integer> occurrences = new HashMap<>();
+
+        /** Payment and payee are fixed-width fields of eight and five characters. */
+        public boolean shouldImport(String payment, String payee, int storedCount) {
+            return occurrences.merge(payment + payee, 1, Integer::sum) > storedCount;
+        }
     }
 
     /**
