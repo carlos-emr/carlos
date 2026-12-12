@@ -287,6 +287,24 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
     }
 
     @Override
+    // S2077: The switch maps to four fixed model attributes. The search term is bound.
+    @SuppressWarnings("java:S2077")
+    public List<ProfessionalSpecialist> findByContactNumber(String field, String term) {
+        String column = switch (field) {
+            case "workPhone" -> "x.phoneNumber";
+            case "residencePhone" -> "x.privatePhoneNumber";
+            case "cellPhone" -> "x.cellPhoneNumber";
+            case "fax" -> "x.faxNumber";
+            default -> throw new IllegalArgumentException("Unknown contact field");
+        };
+        String digits = DemographicDaoImpl.phoneSearchDigits(term);
+        if (digits.isEmpty()) return List.of();
+        return entityManager.createQuery("from ProfessionalSpecialist x where x.deleted = false and ("
+                + PhoneSearchPredicate.digits(column) + " like :term or "
+                + PhoneSearchPredicate.withoutNanpPrefix(column) + " like :term)", ProfessionalSpecialist.class)
+                .setParameter("term", digits + "%").getResultList();
+    }
+
     /**
      * Retrieves ProfessionalSpecialist entities whose phone number contains the given fragment.
      * Results are ordered by last name and first name and limited to the specified maximum count.
@@ -295,12 +313,14 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
      * @param maxResults int the maximum number of results to return
      * @return List&lt;ProfessionalSpecialist&gt; list of matching healthcare specialists, empty if none found
      */
+    @Override
     public List<ProfessionalSpecialist> findByPhoneContains(String phone, int maxResults) {
-        if (phone == null || phone.trim().isEmpty()) {
-            return java.util.Collections.emptyList();
-        }
-        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false AND x.phoneNumber LIKE :phone ORDER BY x.lastName, x.firstName");
-        query.setParameter("phone", "%" + phone + "%");
+        String digits = DemographicDaoImpl.phoneSearchDigits(phone);
+        if (digits.isEmpty()) return List.of();
+        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false"
+                + " AND cast(function('regexp_replace', x.phoneNumber, '[^0-9]', '') as String) LIKE :phone"
+                + " ORDER BY x.lastName, x.firstName");
+        query.setParameter("phone", "%" + digits + "%");
         query.setMaxResults(maxResults);
 
         @SuppressWarnings("unchecked")

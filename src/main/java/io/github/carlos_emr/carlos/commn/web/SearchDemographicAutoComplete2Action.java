@@ -140,7 +140,7 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
 
         List<Demographic> list = null;
 
-        if (searchStr.length() == 8 && searchStr.matches("([0-9]*)")) {
+        if (!"phone".equals(searchType) && searchStr.length() == 8 && searchStr.matches("([0-9]*)")) {
             list = demographicDao.searchDemographicByDOB(searchStr.substring(0, 4) + "-" + searchStr.substring(4, 6) + "-" + searchStr.substring(6, 8), 100, 0, providerNo, outOfDomain);
         } else if ("hin".equals(searchType)) {
             if (activeOnly) {

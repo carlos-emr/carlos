@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import java.io.UnsupportedEncodingException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -42,6 +44,8 @@ import java.util.regex.Pattern;
 import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.XtnPhoneComposer;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
@@ -120,13 +124,20 @@ public final class OmpO09Builder {
      * @throws UnsupportedEncodingException if encoding fails
      */
     public static OMP_O09 makeOmpO09(Clinic clinic, Provider provider, Demographic demographic, Prescription prescription, List<Drug> drugs) throws HL7Exception, UnsupportedEncodingException {
+        return makeOmpO09(clinic, provider, demographic, prescription, drugs, Map.of());
+    }
+
+    /** Build the message with the chart's separate phone extensions. */
+    public static OMP_O09 makeOmpO09(Clinic clinic, Provider provider, Demographic demographic,
+                                     Prescription prescription, List<Drug> drugs, Map<String, String> patientExtensions)
+            throws HL7Exception, UnsupportedEncodingException {
         OMP_O09 prescriptionMsg = new OMP_O09();
 
         fillMsh(prescriptionMsg.getMSH(), new Date(), clinic.getClinicName(), "OMP", "O09", "OMP_O09", HL7_VERSION_ID);
         fillSft(prescriptionMsg.getSFT(), CarlosProperties.getBuildTag(), CarlosProperties.getBuildDate());
 
         OMP_O09_PATIENT patient = prescriptionMsg.getPATIENT();
-        fillPid(patient.getPID(), 1, demographic);
+        fillPid(patient.getPID(), 1, demographic, patientExtensions);
 
         String rxComments = prescription.getComments();
         if (rxComments != null)
@@ -354,7 +365,7 @@ public final class OmpO09Builder {
         fillXAD(xad, clinic, null, "O");
 
         XTN xtn = orc.getOrderingFacilityPhoneNumber(0);
-        xtn.getUnformattedTelephoneNumber().setValue(StringUtils.trimToNull(clinic.getClinicPhone()));
+        XtnPhoneComposer.fillUnformatted(xtn, PhoneWire.number(clinic.getClinicPhone()));
     }
 
     // ---- HL7 segment helpers (extracted from DataTypeUtils) ----
@@ -385,7 +396,8 @@ public final class OmpO09Builder {
         sft.getSoftwareBinaryID().setValue(build);
     }
 
-    private static void fillPid(PID pid, int pidNumber, Demographic demographic) throws HL7Exception {
+    private static void fillPid(PID pid, int pidNumber, Demographic demographic, Map<String, String> extensions)
+            throws HL7Exception {
         pid.getSetIDPID().setValue(String.valueOf(pidNumber));
 
         CX cx = pid.getPatientIdentifierList(0);
@@ -424,7 +436,12 @@ public final class OmpO09Builder {
         fillXAD(address, demographic, null, "H");
 
         XTN phone = pid.getPhoneNumberHome(0);
-        phone.getUnformattedTelephoneNumber().setValue(demographic.getPhone());
+        XtnPhoneComposer.fillUnformatted(phone,
+                PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone()), extensions.get("hPhoneExt")));
+        if (!demographic.getPhone2().isEmpty()) {
+            XtnPhoneComposer.fillUnformatted(pid.getPhoneNumberBusiness(0),
+                    PhoneColumn.withPatientExtension(PhoneWire.number(demographic.getPhone2()), extensions.get("wPhoneExt")));
+        }
 
         pid.getPrimaryLanguage().getIdentifier().setValue(demographic.getSpokenLanguage());
         pid.getCitizenship(0).getIdentifier().setValue(demographic.getCitizenship());

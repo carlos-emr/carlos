@@ -28,6 +28,11 @@ package io.github.carlos_emr.carlos.model.security;
 
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
+
 /**
  * Provider entity.
  *
@@ -51,7 +56,15 @@ public class SecProvider implements java.io.Serializable {
     private String sex;
     private Date dob;
     private String address;
+    // The two number columns are mapped by field, through the stored form converter; the class
+    // is otherwise mapped by getter, and getPhone()/getWorkPhone() are @Transient.
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phone;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "work_phone", length = 50)
     private String workPhone;
     private String ohipNo;
     private String rmaNo;
@@ -186,23 +199,55 @@ public class SecProvider implements java.io.Serializable {
     public void setAddress(String address) {
         this.address = address;
     }
-    @jakarta.persistence.Column(name = "phone", length = 20)
-
+    /** @return the phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
     public String getPhone() {
-        return this.phone;
+        return PhoneColumn.shown(phone);
     }
 
+    /**
+     * Sets the phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
+     */
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
     }
-    @jakarta.persistence.Column(name = "work_phone", length = 50)
 
+    /**
+     * The phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+    /** @return the work phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
     public String getWorkPhone() {
-        return this.workPhone;
+        return PhoneColumn.shown(workPhone);
     }
 
+    /**
+     * Sets the work phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param workPhone the typed value
+     */
     public void setWorkPhone(String workPhone) {
-        this.workPhone = workPhone;
+        this.workPhone = PhoneColumn.assign(this.workPhone, workPhone, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The work phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber workPhoneAsNumber() {
+        return PhoneColumn.number(workPhone);
     }
     @jakarta.persistence.Column(name = "ohip_no", length = 20)
 

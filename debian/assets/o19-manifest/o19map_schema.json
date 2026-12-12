@@ -25363,6 +25363,116 @@
    "h"
   ]
  },
+ "PHONE_CONVERSION": {
+  "version": 1,
+  "archive_table": "phone_number_original",
+  "contact_columns": {
+   "demographic": [
+    "phone",
+    "phone2"
+   ],
+   "provider": [
+    "phone",
+    "work_phone"
+   ],
+   "clinic": [
+    "clinic_phone",
+    "clinic_fax"
+   ],
+   "site": [
+    "phone",
+    "fax"
+   ],
+   "Contact": [
+    "residencePhone",
+    "cellPhone",
+    "workPhone",
+    "fax",
+    "workPhoneExtension"
+   ],
+   "professionalSpecialists": [
+    "phone",
+    "fax",
+    "privatePhoneNumber",
+    "cellPhoneNumber",
+    "pagerNumber"
+   ],
+   "pharmacyInfo": [
+    "phone1",
+    "phone2",
+    "fax"
+   ],
+   "billingreferral": [
+    "phone",
+    "fax"
+   ],
+   "billing_on_3rdPartyAddress": [
+    "telephone",
+    "fax"
+   ],
+   "Institution": [
+    "phone",
+    "fax"
+   ],
+   "Facility": [
+    "contactPhone"
+   ],
+   "program": [
+    "phone",
+    "fax"
+   ]
+  },
+  "contact_keys": {
+   "demographicExt": [
+    "demo_cell",
+    "hPhoneExt",
+    "wPhoneExt"
+   ],
+   "property": [
+    "rxPhone",
+    "faxnumber",
+    "appointmentCardPhone",
+    "appointmentCardFax",
+    "pref.fax",
+    "APPT_CARD_PHONE",
+    "APPT_CARD_FAX"
+   ]
+  },
+  "whole_columns": {
+   "provider": [
+    "comments"
+   ],
+   "clinic": [
+    "clinic_delim_phone",
+    "clinic_delim_fax"
+   ]
+  },
+  "notes_columns": {
+   "Contact": [
+    "note"
+   ],
+   "professionalSpecialists": [
+    "annotation"
+   ],
+   "pharmacyInfo": [
+    "notes"
+   ],
+   "Institution": [
+    "annotation"
+   ]
+  },
+  "notes_keys": {
+   "demographicExt": [
+    "phoneComment"
+   ]
+  },
+  "added_row_keys": {
+   "demographicExt": [
+    "phone_preference",
+    "phoneComment"
+   ]
+  }
+ },
  "PROFILES": {
   "bc": {
    "SCHEMA_MAP_VERSION": "o19map-9+27d13409",

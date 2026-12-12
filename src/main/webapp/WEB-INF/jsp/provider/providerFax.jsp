@@ -53,23 +53,10 @@
 
         <title><fmt:message key="provider.editRxFax.title"/></title>
 
-        <script type="text/javascript">
-            function validate() {
-                var msg = "<fmt:message key="provider.editRxFax.msgPhoneFormat"/>";
-                var strnum = document.forms[0].elements[0].value;
-                if (strnum.length > 0) {
-                    if (!strnum.match(/^\d{3}-\d{3}-\d{4}$/)) {
-                        alert(msg);
-                        return false;
-                    }
-                }
-                return true;
-            }
-        </script>
-
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -102,10 +89,10 @@
                 <br/>
 
                 <label for="faxNumber"><fmt:message key="provider.editRxFax.msgProviderFaxNumber"/></label>
-                <input type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
+                <input data-carlos-phone="fax" type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
                 <br>
 
-                <input type="submit" onclick="return validate();"
+                <input type="submit"
                        value="<fmt:message key="provider.editRxFax.btnSubmit"/>"/>
             </form> <%
             } else if (((String) request.getAttribute("status")).equals("complete")) {

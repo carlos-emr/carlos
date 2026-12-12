@@ -2399,6 +2399,8 @@ OAUTH_ACCESS_DEFAULTS
             # provisioning failed: it would only fail again with a worse
             # message.
             if [ "${MIGRATION_OK}" = 1 ] && ! carlos-ctl db-migrate; then
+                echo "carlos-emr: If V1.0.59.72 failed, correct the cause and verify the backup first." >&2
+                echo "carlos-emr: For that failed phone migration, run sudo carlos-ctl db-repair before retrying db-migrate." >&2
                 MIGRATION_OK=0
                 echo "carlos-emr: the schema migration FAILED. The service will not be started:" >&2
                 echo "carlos-emr: the application refuses a schema behind its WAR, and starting it" >&2

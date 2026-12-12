@@ -372,8 +372,7 @@ public final class CdsExportPharmacyMapper {
 
     private static CdsExportDemographicMappingDto.Phone phone(
             CdsExportNativeFieldAssessments state, String column, String path) {
-        String value = state.token(column, path + "/phoneNumber", 25);
-        return value == null ? null : new CdsExportDemographicMappingDto.Phone("W", value);
+        return state.phone(column, path + "/phoneNumber", "W");
     }
 
     private static void requireRow(

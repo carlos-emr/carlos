@@ -51,6 +51,16 @@ class ProfessionalSpecialistsManagerUnitTest {
     }
 
     @Test
+    void shouldKeepTheUnchangedNativePhone_whenMergingASpecialist() {
+        authorize();
+        var row = new ProfessionalSpecialist(123);
+        ReflectionTestUtils.setField(row, "phoneNumber", "604 555 0100");
+        manager.saveProfessionalSpecialist(loggedInInfo, row);
+        verify(professionalSpecialistDao).merge(row);
+        assertThat(ReflectionTestUtils.getField(row, "phoneNumber")).isEqualTo("604 555 0100");
+    }
+
+    @Test
     void shouldPersistServiceAssignment_whenCreatingSpecialistWithSpecialty() {
         authorize();
         activeService();

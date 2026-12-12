@@ -212,17 +212,6 @@ if ( !checkPatientStatus() ) return false;
 return(true);
 }
 
-function formatPhoneNum(el) {
-  if (!el || !el.value) return;
-  if (el.value.substring(0, 1) == "+") return; // do not reformat E.164 and similar + formatted strings
-  const digits = el.value.replace(/\D/g, ''); // strip formatting if any
-  if (digits.length === 10) { // test for Canadian pattern XXX-XXX-XXXX
-    el.value = digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6);
-  } else if (digits.length === 11 && digits.substring(0, 1) == "1") { // test for Canadian pattern 1-XXX-XXX-XXXX
-    el.value = digits.substring(0, 1) + "-" + digits.substring(1, 4) + "-" + digits.substring(4, 7) + "-" + digits.substring(7);
-  }
-}
-
 //
 function rs(n,u,w,h,x) {
 args="width="+w+",height="+h+",resizable=yes,scrollbars=yes,status=0,top=60,left=30";

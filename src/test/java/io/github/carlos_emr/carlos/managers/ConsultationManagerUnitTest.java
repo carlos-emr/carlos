@@ -536,6 +536,17 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class SaveConsultationRequest {
 
         @Test
+        void shouldKeepAnUnchangedSpecialistPhone_whenMergingItsConsultationRequest() {
+            var specialist = new ProfessionalSpecialist(37);
+            org.springframework.test.util.ReflectionTestUtils.setField(specialist, "phoneNumber", "604 555 0100");
+            var request = createRequestWithId(TEST_REQUEST_ID);
+            request.setProfessionalSpecialist(specialist);
+            consultationManager.saveConsultationRequest(mockLoggedInInfo, request);
+            verify(mockConsultRequestDao).merge(request);
+            assertThat(request.getProfessionalSpecialist().phoneNumberAsNumber().stored()).isEqualTo("604 555 0100");
+        }
+
+        @Test
         @DisplayName("should persist new request when ID is null")
         void shouldPersistNewRequest_whenIdIsNull() {
             // Given

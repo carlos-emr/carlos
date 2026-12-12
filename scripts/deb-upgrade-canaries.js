@@ -54,6 +54,14 @@ async function workflow(s) {
     h.assert(Number(s.sql.value(`SELECT COUNT(*) FROM ${family.table} WHERE ${family.where('UPGRADE')}`))>0,
       `The ${family.key} canary was not persisted`);
   });
+  // The workflow owns this synthetic chart on a disposable host. Seed the
+  // published beta 10 predecessor only, so reinstalls keep their current data.
+  const beta10=s.sql.value("SELECT version FROM flyway_schema_history WHERE success=1 ORDER BY installed_rank DESC LIMIT 1")==='1.0.59.62';
+  if (beta10) {
+    const updated=s.sql.value(`UPDATE demographic SET phone='(604) 555-0123',phone2='416.555.0199'
+      WHERE demographic_no=${s.patient} AND last_name=${h.sqlString(s.marker)}; SELECT ROW_COUNT()`);
+    h.assert(updated==='1','Could not seed the owned beta 10 phone fixture');
+  }
   const queries=[
     `SELECT last_name,first_name,patient_status FROM demographic WHERE demographic_no=${s.patient}`,
     `SELECT appointment_no,demographic_no,provider_no,appointment_date,start_time,end_time,reason FROM appointment WHERE ${families[0].where('UPGRADE')} ORDER BY appointment_no`,
@@ -65,6 +73,16 @@ async function workflow(s) {
   await s.step('upgrade the packages and verify the pre/post installation contract',async()=>{
     await s.context.browser().close();
     await installPackages(s);
+    if (beta10) {
+      const verified=s.sql.value(`SELECT COUNT(*) FROM demographic d
+        JOIN phone_number_original a ON a.table_name='demographic' AND a.row_key=CAST(d.demographic_no AS CHAR)
+        JOIN phone_number_original r ON r.id=a.run_id AND r.route='migration' AND r.kind='run'
+        WHERE d.demographic_no=${s.patient} AND d.last_name=${h.sqlString(s.marker)}
+          AND d.phone='+16045550123' AND d.phone2='+14165550199'
+          AND ((a.field_name='phone' AND BINARY a.value_before='(604) 555-0123' AND a.value_after=d.phone)
+            OR (a.field_name='phone2' AND BINARY a.value_before='416.555.0199' AND a.value_after=d.phone2))`);
+      h.assert(verified==='2','Upgrade failed to convert and archive both phone spellings');
+    }
     queries.forEach((query,index)=>h.assert(JSON.stringify(s.sql.rows(query))===before[index],`Upgrade changed retained clinical canary ${index}`));
   });
   await s.step('sign in again and reopen the retained patient, tasks, chart note and prescription',()=>reopenCanaries(s));

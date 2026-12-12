@@ -1985,6 +1985,27 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldOfferOneLine_whenRowsHaveDifferentExtensionsOnTheSameBase() {
+            persistFaxNumber("T001", "+16045550123;ext=12");
+            persistFaxNumber("T001", "604-555-0123 ext. 13");
+            hibernateTemplate.flush();
+            List<Object[]> result = providerDao.searchFaxRecipients("smith", 1);
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0)[1]).isEqualTo("604-555-0123 ext. 12");
+        }
+
+        @Test
+        void shouldRejectAmbiguousProvider_beforeCountingTowardTheResultLimit() {
+            persistFaxNumber("T002", "6045550123");
+            persistFaxNumber("T002", "+16045550123");
+            persistFaxNumber("T002", "+6045550123");
+            persistFaxNumber("T001", "416-555-0100");
+            hibernateTemplate.flush();
+            assertThat(providerDao.searchFaxRecipients("john", 1))
+                    .extracting(row -> ((Provider) row[0]).getProviderNo()).containsExactly("T001");
+        }
+
+        @Test
         @DisplayName("should exclude a provider whose fax rows hold conflicting numbers")
         void shouldExcludeProvider_whenFaxRowsConflict() {
             persistFaxNumber("T001", "416-555-0001");

@@ -276,6 +276,10 @@ public class CdsNativePreparationService {
             } catch (IllegalArgumentException invalid) {
                 throw new CdsImportException("NATIVE_PREPARATION_VERIFICATION_FAILED");
             }
+        if (type == io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsContactDto.class)
+            return JSON.treeToValue(io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparedDemographicDefaults
+                    .contact(JSON.reader().with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                            .readTree(prepared.getPayload())), type);
         return JSON.readValue(prepared.getPayload(), type);
     }
 
