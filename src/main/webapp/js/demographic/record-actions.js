@@ -26,9 +26,6 @@
         });
     });
 
-    bind('click', 'keep-open', function (event) {
-        event.stopPropagation();
-    });
     bind('click', 'referral-search', function (event) {
         event.preventDefault();
         referralScriptAttach2('r_doctor_ohip', 'r_doctor');
@@ -69,9 +66,6 @@
     });
     bind('change', 'update-patient-status-date', function () {
         updatePatientStatusDate();
-    });
-    bind('click', 'appointments', function (event) {
-        if (showAppt(this.dataset.menu, event)) event.preventDefault();
     });
     bind('click', 'back', function (event) {
         event.preventDefault();

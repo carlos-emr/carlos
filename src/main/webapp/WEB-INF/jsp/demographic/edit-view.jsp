@@ -70,6 +70,7 @@
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib prefix="record" tagdir="/WEB-INF/tags" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -825,22 +826,22 @@
                                                                                 // build list of providers associated with this patient
                                                                                 Map<String, Map<String, Map<String, String>>> provMap = new HashMap<String, Map<String, Map<String, String>>>();
                                                                                 if (demographic != null) {
-                                                                                    provMap.put("doctor", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("doctor", new TreeMap<>());
                                                                                     provMap.get("doctor").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("doctor").get("prov_no").put("no", demographic.getProviderNo());
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) {
-                                                                                    provMap.put("prov1", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov1", new TreeMap<>());
                                                                                     provMap.get("prov1").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov1").get("prov_no").put("no", resident);
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) {
-                                                                                    provMap.put("prov2", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov2", new TreeMap<>());
                                                                                     provMap.get("prov2").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov2").get("prov_no").put("no", midwife);
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) {
-                                                                                    provMap.put("prov3", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov3", new TreeMap<>());
                                                                                     provMap.get("prov3").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov3").get("prov_no").put("no", nurse);
                                                                                 }
@@ -932,7 +933,7 @@
                                                                                                         validDay = true;
                                                                                                         sortDateStr = qApptYear + "-" + String.format("%02d", qApptMonth) + "-" + String.format("%02d", qApptDay);
                                                                                                         if (!provMap.get(thisProv).containsKey(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay)) {
-                                                                                                            provMap.get(thisProv).put(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay, new HashMap<String, String>());
+                                                                                                            provMap.get(thisProv).put(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay, new TreeMap<>());
                                                                                                         }
                                                                                                         startHour = i * timecodeInterval / 60;
                                                                                                         startMin = i * timecodeInterval % 60;
@@ -964,204 +965,29 @@
                                                                                 <% } %>:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(demographic.getProviderNo(), ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for doctor =====
-                                                                                    if (provMap.get("doctor") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                boolean firstBar = true;
-                                                                                ArrayList<String> sortedDays = new ArrayList(provMap.get("doctor").keySet());
-                                                                                Collections.sort(sortedDays);
-                                                                                for (String thisDate : sortedDays) {
-                                                                                    if (!thisDate.equals("prov_no")) {
-                                                                                        if (!firstBar) {%>|<%
-                                                                                }
-                                                                                ;
-                                                                                firstBar = false;
-                                                                                String[] thisDateArr = thisDate.split(",");
-                                                                                String thisDispDate = thisDateArr[1];
-                                                                            %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   data-record-click="appointments" data-menu="_doctor_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_doctor_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     data-record-click="keep-open">
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("doctor").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("doctor").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <% }
-                                                                                }
-                                                                                }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="doctor" days='<%= provMap.get("doctor") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) { %>
                                                                             <li>Alt. Provider 1:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(resident, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov1 =====
-                                                                                    if (provMap.get("prov1") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov1").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   data-record-click="appointments" data-menu="_prov1_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov1_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     data-record-click="keep-open">
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov1").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov1").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov1" days='<%= provMap.get("prov1") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) { %>
                                                                             <li>Alt. Provider 2:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(midwife, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov2 =====
-                                                                                    if (provMap.get("prov2") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov2").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   data-record-click="appointments" data-menu="_prov2_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov2_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     data-record-click="keep-open">
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov2").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov2").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov2" days='<%= provMap.get("prov2") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) { %>
                                                                             <li>Alt. Provider 3:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(nurse, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov3 =====
-                                                                                    if (provMap.get("prov3") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov3").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   data-record-click="appointments" data-menu="_prov3_<%=thisDateArr[0]%>"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov3_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     data-record-click="keep-open">
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov3").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                data-popup="page" data-height="400" data-width="780" data-popup-url="<carlos:encode value='<%= provMap.get("prov3").get(thisDate).get(thisTime) %>' context="htmlAttribute"/>"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov3" days='<%= provMap.get("prov3") %>'/>
+                                                                                </li>
                                                                             <% } %>
                                                                         </ul>
                                                                     </div>

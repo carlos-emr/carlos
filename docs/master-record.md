@@ -18,6 +18,7 @@ The examples show a fictional patient in a synthetic Ontario fixture. Chromium r
 ## How the screen works
 
 - Check the patient in the sticky banner. The name, age, date of birth, health number when available and next appointment stay together. A failed appointment query shows an unavailable state, distinct from an empty schedule.
+- When the clinic enables quick booking and a provider has time available, select a date to open the list of times. Press Enter on a time to open the appointment form, or Escape to return to the date.
 - Use the left column for appointments, billing, clinical modules and resources. At phone widths, Shortcuts expands this list. On the right, the Master Record number and authorized source charts sit beside Search Patient, Show all fields and Edit. Search stays collapsed until requested. A merged source stays read-only.
 - A saved patient alert appears in a full-width red bar immediately below the identity strip. The heading and warning icon identify it without relying on color. Long alerts wrap and scroll with the record. A blank alert takes no space. Edit shows the alert field instead of repeating the saved text.
 - Read demographic, contact, roster, paper chart, consent and custom details down the first column. Contact information, insurance, provider schedules, clinic assignments, notes and programs stay in the second. Below 961 CSS pixels they stack in that order. Text wraps. Field visibility changes the summary only. History controls stay reachable when a current value is blank.

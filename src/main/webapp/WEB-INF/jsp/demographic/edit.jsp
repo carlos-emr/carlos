@@ -166,7 +166,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-encounter.js" integrity="sha384-TslAlaatTcLcyxmdq6pZgfDzhTLKNfTw6oRevhkeHgcAg61Rk1pS8jVTB7Sg+qv2"
                 data-context-path="${pageContext.request.contextPath}"></script>
             <%if (oscarProps.getProperty("workflow_enhance")!=null && oscarProps.getProperty("workflow_enhance").equals("true")) {%>
-            <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-afN+BeOBrjupLCAy7LuUiujwzv05xV7P1XJNI/8+Xg3yCUGRVyF7tMit2pqOBxh/"></script>
+            <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-1O5FDZrMfRNa+Y/WkLc8b25t/ZyfuxPkhHp7G/Cn2vYexeWJ9mMVomCYmAsguBbe"></script>
             <% } %>
         </security:oscarSec>
         <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-+pwu6AVF7iwWsdnIuBi+4OUqPv+5EOT6KAEHLnlCTAV1IEK+q/eTSxvsuX/wvLP6"

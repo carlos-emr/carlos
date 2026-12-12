@@ -572,6 +572,38 @@ body#demographiceditdemographic .record-actions :is(input[type="button"], a, sum
 .record-print > div { padding-top: 4px; }
 
 .demo-toolbar-id { font-size: var(--record-subtitle-font, 15px); overflow-wrap: anywhere; }
+body#demographiceditdemographic .demo-toolbar-id a {
+    color: #154e87;
+    text-decoration: underline;
+}
+body#demographiceditdemographic button.record-appointment-day {
+    background: transparent;
+    color: #154e87;
+    text-decoration: underline;
+    padding: 2px 5px;
+    min-height: 26px;
+    border: none;
+    font: inherit;
+}
+.record-appointment-times {
+    color: var(--record-ink);
+    background: var(--record-panel);
+    width: min(25rem, 94vw);
+    max-height: 85dvh;
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--record-title);
+}
+.record-appointment-times::backdrop { background: rgb(18 35 60 / 36%); }
+.record-appointment-times h3 {
+    background: var(--record-heading);
+    color: var(--record-ink);
+    margin: -8px -8px 6px;
+    padding: 6px 8px;
+    font-size: var(--record-subtitle-font, 16px);
+}
+.record-appointment-times ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+.record-appointment-times li a { display: inline-block; min-height: 26px; }
 .demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
 .MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
 body#demographiceditdemographic .category_table_heading h3 { font: inherit; margin: 0; }

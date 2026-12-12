@@ -161,6 +161,73 @@ async function openMasterRecord(context, schedulePage, recorder, options) {
   return { masterPage, searchPage };
 }
 
+/** The workflow-enhanced clinic can have zero, one or several provider schedules. */
+async function checkAvailableAppointments(page, timeout) {
+  const days = page.locator('.record-appointment-day:visible');
+  if (!await days.count()) return;
+  const valid = await days.evaluateAll(buttons => {
+    const ids = new Set();
+    return buttons.every(button => {
+      const id = button.getAttribute('aria-controls');
+      const panel = document.getElementById(id);
+      if (!id || ids.has(id) || !(panel instanceof HTMLDialogElement) || panel.open) return false;
+      ids.add(id);
+      const heading = document.getElementById(panel.getAttribute('aria-labelledby'));
+      const slots = [...panel.querySelectorAll('a[data-popup="page"]')];
+      return button.getAttribute('aria-haspopup') === 'dialog' && button.textContent.trim()
+        && heading?.textContent.includes(button.textContent.trim()) && !heading.textContent.includes('???')
+        && slots.length && slots.every(link => link.textContent.trim() && link.dataset.popupUrl);
+    });
+  });
+  assert(valid, 'Provider dates must open unique, labeled appointment dialogs with booking links');
+  const viewport = page.viewportSize();
+  try {
+    const day = days.first();
+    for (const [width, key] of [[1280, 'Enter'], [320, 'Space']]) {
+      if (viewport) await page.setViewportSize({ width, height: 850 });
+      await day.press(key, { timeout });
+      const panel = page.locator('dialog.record-appointment-times[open]');
+      await panel.waitFor({ state: 'visible', timeout });
+      assert(await panel.evaluate(el => el.contains(document.activeElement)
+        && el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1),
+      'Appointment times must receive focus and fit inside the viewport');
+      if (key === 'Enter') {
+        // Exercise the real JSP, without saving a booking or logging any chart values.
+        const slot = panel.locator('a[data-popup="page"]').first();
+        const target = await slot.evaluate(a => new URL(a.dataset.popupUrl, document.baseURI).href);
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup', { timeout }),
+          slot.press('Enter', { timeout }),
+        ]);
+        try {
+          await popup.waitForURL(url => url.pathname.endsWith('/appointment/addappointment'),
+            { waitUntil: 'domcontentloaded', timeout });
+          const validBooking = await popup.evaluate(href => {
+            const params = new URL(href).searchParams;
+            const fields = ['provider_no', 'demographic_no', 'start_time', 'duration'];
+            const date = ['year', 'month', 'day'].map(k => params.get(k)?.padStart(2, '0')).join('-');
+            return !!document.querySelector('form #reason')
+              && document.getElementById('appointment_date')?.value === date
+              && fields.every(name => params.get(name)
+                && document.querySelector('input[name="' + name + '"]')?.value === params.get(name));
+          }, target);
+          assert(validBooking, 'Quick booking must open the selected patient, provider, date, time and duration');
+        } finally {
+          await popup.close();
+          await page.bringToFront();
+        }
+        await page.keyboard.press('Escape');
+      } else {
+        await panel.getByRole('button').press('Enter', { timeout });
+      }
+      await panel.waitFor({ state: 'hidden', timeout });
+      assert(await day.evaluate(el => el === document.activeElement), 'Closing appointment times lost keyboard focus');
+    }
+  } finally {
+    if (viewport) await page.setViewportSize(viewport);
+  }
+}
+
 /** Assert the layout without copying chart values into test diagnostics. */
 async function checkMasterRecordLayout(page, timeout) {
   const banner = page.locator('.TopStatusBar');
@@ -183,6 +250,7 @@ async function checkMasterRecordLayout(page, timeout) {
   });
   assert(correctPalette, 'The Master Record banner, sidebar, heading or action button has an unexpected colour');
   await checkDemographicLayout(page, '#updatedelete');
+  await checkAvailableAppointments(page, timeout);
   const print = page.locator('.record-print');
   const summary = print.locator('summary');
   const options = print.locator('input[data-popup-url]');
