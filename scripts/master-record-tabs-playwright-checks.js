@@ -184,6 +184,13 @@ async function checkMasterRecordLayout(page, timeout) {
   try {
     for (const width of [1280, 768, 390]) {
       await page.setViewportSize({ width, height: 860 });
+      if (width === 390) {
+        const shortcuts = page.locator('#recordShortcuts');
+        await shortcuts.click({ timeout });
+        assert(await page.locator('#appt_table').isVisible(), 'The shortcuts did not open on a narrow screen');
+        await shortcuts.click({ timeout });
+        assert(await page.locator('#recordLinks').isHidden(), 'The shortcuts did not close on a narrow screen');
+      }
       const layout = await readView.evaluate(view => {
         const left = view.querySelector('.leftSection').getBoundingClientRect();
         const right = view.querySelector('.rightSection').getBoundingClientRect();

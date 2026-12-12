@@ -2,6 +2,12 @@
 (() => {
     'use strict';
 
+    const shortcuts = document.getElementById('recordShortcuts');
+    shortcuts.hidden = false;
+    shortcuts.addEventListener('click', () => {
+        shortcuts.setAttribute('aria-expanded', String(shortcuts.getAttribute('aria-expanded') !== 'true'));
+    });
+
     const search = document.getElementById('masterRecordSearch');
     const searchRow = document.getElementById('searchTable');
     search.addEventListener('click', () => {

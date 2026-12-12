@@ -591,11 +591,20 @@ body#demographiceditdemographic .demo-toolbar .btn-primary { background-color: v
     .demographicWrapper { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .patient-header-appt { margin-left: 0; }
 }
+#recordShortcuts { display: none; }
 @media (max-width: 680px) {
     .MainTableTopRow { position: static; }
     .MainTable colgroup { display: none; }
     .MainTable, .MainTable > tbody, .MainTable > tbody > tr, .MainTable > tbody > tr > td { display: block; width: 100%; }
-    .MainTableLeftColumn { max-height: 8rem; overflow: auto; border-bottom: 1px solid var(--record-rule); }
+    body#demographiceditdemographic #recordShortcuts:not([hidden]) {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border-radius: 0;
+        text-align: left;
+    }
+    #recordShortcuts:not([hidden])[aria-expanded="false"] + #recordLinks { display: none; }
+    .MainTableLeftColumn { border-bottom: 1px solid var(--record-rule); }
     .MainTableLeftColumn table, .MainTableLeftColumn tbody { display: block; }
     .MainTableLeftColumn tbody { display: flex; flex-wrap: wrap; }
     .MainTableLeftColumn tr, .MainTableLeftColumn td { display: block; }

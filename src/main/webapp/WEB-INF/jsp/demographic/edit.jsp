@@ -952,6 +952,11 @@
             </tr>
             <tr>
                 <td class="MainTableLeftColumn" valign="top">
+                    <button type="button" id="recordShortcuts" aria-expanded="false" aria-controls="recordLinks" hidden>
+                        <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                        <fmt:message key="demographic.demographicsearchresults.module"/>
+                    </button>
+                    <div id="recordLinks">
                     <table role="presentation" border=0 cellspacing=0 width="100%" id="appt_table">
                         <tr class="Header">
                             <td><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgAppt"/></td>
@@ -1203,6 +1208,7 @@
                         </tr>
 
                     </table>
+                    </div>
                 </td>
                 <td class="MainTableRightColumn" valign="top">
                     <!-- A list used in the mobile version for users to pick which information they'd like to see -->

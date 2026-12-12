@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -159,11 +158,9 @@ class DemographicMergedUnitTest extends CarlosUnitTestBase {
                 .thenAnswer(call -> row.getDeleted() == 0 ? List.of(row) : List.of());
         assertThat(merged.getHead("2")).isEqualTo("1");
 
-        try (var audit = mockStatic(LogAction.class)) {
-            merged.UnMerge(info, "2", "999998");
-            audit.verify(() -> LogAction.addLogStrict(info, "DemographicMerged.UnMerge", "demographic",
-                    "2", "2", "unmerged_demographic_no=2"));
-        }
+        merged.UnMerge(info, "2", "999998");
+        logActionMock.verify(() -> LogAction.addLogStrict(info, "DemographicMerged.UnMerge", "demographic",
+                "2", "2", "unmerged_demographic_no=2"));
 
         verify(dao).merge(row);
         assertThat(row.getLastUpdateUser()).isEqualTo("999998");
