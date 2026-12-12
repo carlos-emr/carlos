@@ -83,8 +83,9 @@ async function withoutReader(page, fn, target = 'page', recorder = null) {
     await page.reload({waitUntil: 'load'});
     if (target === 'page') h.assert(blocked > 0 && await page.evaluate(() => !window.carlosPhoneInput),
       'The telephone reader was still active in a server-only test');
-    if (recorder) h.assert(refused > 0, 'The Master Record did not reject the empty phone reader');
     await fn();
+    // A pharmacy loads the reader inside its modal, after the parent reload.
+    if (recorder) h.assert(refused > 0, 'The form did not reject the empty phone reader');
     h.assert(blocked > 0, 'The reader was never requested');
   } finally {
     if (recorder) page.off('console', onConsole);
@@ -318,7 +319,7 @@ async function pharmacyEntry(s) {
       consumeExpectedFailure(s.recorder, mark, {status: 400, path: /\/rx\/managePharmacy$/});
       h.assert(sql.rows(owned).length === 1, 'A refused add created a pharmacy');
     });
-  }, 'iframe');
+  }, 'iframe', s.recorder);
   await rx.close();
 }
 
