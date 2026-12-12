@@ -1342,6 +1342,22 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
+        void shouldReturnNoWorkSlots_whenDayIsClosedOrTemplateHasNoValidGrid() {
+            Calendar date = Calendar.getInstance();
+            ScheduleDate schedule = createTestScheduleDate();
+            when(mockScheduleDateDao.findByProviderNoAndDate(TEST_PROVIDER, date.getTime())).thenReturn(schedule);
+            ScheduleTemplate template = createTestScheduleTemplate(TEST_PROVIDER, TEST_TEMPLATE_NAME, "");
+            when(mockScheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(TEST_PROVIDER, TEST_TEMPLATE_NAME)))
+                    .thenReturn(template);
+            assertThat(scheduleManager.getDayWorkSchedule(TEST_PROVIDER, date).getTimeSlots()).isEmpty();
+            template.setTimecode(null);
+            assertThat(scheduleManager.getDayWorkSchedule(TEST_PROVIDER, date).getTimeSlots()).isEmpty();
+            template.setTimecode("AAA_");
+            schedule.setAvailable('0');
+            assertThat(scheduleManager.getDayWorkSchedule(TEST_PROVIDER, date).getTimeSlots()).isEmpty();
+        }
+
+        @Test
         @DisplayName("should mark day as holiday when holiday exists")
         void shouldMarkDayAsHoliday_whenHolidayExists() {
             // Given

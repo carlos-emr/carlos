@@ -156,13 +156,10 @@ public class ScheduleManagerImpl implements ScheduleManager {
             logger.debug("No scheduledate for date requested. providerNo=" + providerNo + ", date=" + date.getTime());
             return (null);
         }
-        String scheduleTemplateName = scheduleDate.getHour();
-
-        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleTemplateName);
-
-        //  if it's still null, then ignore it as there's no schedule for the day.
-        if (scheduleTemplate != null) {
-            // time interval
+        if (!hasWorkingHours(scheduleDate)) return dayWorkSchedule;
+        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleDate.getHour());
+        // An empty or malformed day cannot describe a set of equal minute slots.
+        if (scheduleTemplate != null && isValidGrid(scheduleTemplate.getTimecode())) {
             String timecode = scheduleTemplate.getTimecode();
             int timeSlotDuration = (60 * 24) / timecode.length();
             dayWorkSchedule.setTimeSlotDurationMin(timeSlotDuration);
@@ -189,6 +186,15 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return (dayWorkSchedule);
     }
 
+    private static boolean hasWorkingHours(ScheduleDate schedule) {
+        return schedule != null && (schedule.getAvailable() == '1' || schedule.getAvailable() == 'Y')
+                && schedule.getHour() != null && !schedule.getHour().isBlank();
+    }
+
+    private static boolean isValidGrid(String codes) {
+        return codes != null && !codes.isBlank() && (24 * 60) % codes.length() == 0;
+    }
+
     private ScheduleTemplate resolveTemplate(String providerNo, String name) {
         ScheduleTemplate personal = scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(providerNo, name));
         if (personal != null) return personal;
@@ -204,8 +210,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         Date date = java.sql.Date.valueOf(day);
         if (scheduleHolidayDao.find(date) != null) return false;
         ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
-        if (schedule == null || (schedule.getAvailable() != '1' && schedule.getAvailable() != 'Y')
-                || schedule.getHour() == null || schedule.getHour().isBlank()) return false;
+        if (!hasWorkingHours(schedule)) return false;
         ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
         if (template == null || !coversInterval(template.getTimecode(), start, end)) return false;
 
@@ -226,7 +231,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     private static boolean coversInterval(String codes, LocalTime start, LocalTime end) {
         // Index the local wall-clock grid directly, including on daylight-saving days.
         int minutesPerDay = 24 * 60;
-        if (codes == null || codes.isEmpty() || minutesPerDay % codes.length() != 0) return false;
+        if (!isValidGrid(codes)) return false;
         int minutesPerSlot = minutesPerDay / codes.length();
         int first = start.toSecondOfDay() / 60 / minutesPerSlot;
         int last = (end.toSecondOfDay() - 1) / 60 / minutesPerSlot;

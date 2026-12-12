@@ -79,6 +79,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private MeasurementService service;
+    private SecurityInfoManager security;
     private LoggedInInfo caller;
     private int patient;
 
@@ -109,7 +110,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         patient = demographic.getDemographicNo();
 
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), anyString(), anyString()))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
@@ -166,7 +167,18 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ObjectNode payload = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
                 .put("measuringInstruction", "sitting position");
         int id = service.addMeasurement(payload, patient).getId();
-        assertThat(measurementDao.lockForCorrection(patient + 1, id)).isNull();
+        Demographic other = new Demographic();
+        other.setLastName("FAKE-Other");
+        other.setFirstName("FAKE-Other");
+        other.setSex("U");
+        other.setProviderNo(PROVIDER_NO);
+        entityManager.persist(other);
+        entityManager.flush();
+        int otherId = other.getDemographicNo();
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(otherId))).thenReturn(true);
+        var missing = catchThrowableOfType(() -> service.correctMeasurement(payload, otherId, id),
+                jakarta.ws.rs.NotFoundException.class);
+        assertThat(missing).isNotNull();
         var source = new io.github.carlos_emr.carlos.commn.model.MeasurementsExt(id);
         source.setKeyVal("lab_no");
         source.setVal("99");
@@ -308,6 +320,20 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         caseVariant.put("dateObserved", 1_770_000_000_000L);
         EmbeddedMeasurementTo1 second = service.addMeasurement(caseVariant, patient);
         assertThat(second.getId()).isNotEqualTo(written.getId());
+
+        ObjectNode bp = mapper.createObjectNode().put("type", "BP").put("dataField", "123/80")
+                .put("measuringInstruction", "sitting position");
+        assertThat(catchThrowableOfType(() -> service.correctMeasurement(bp, patient, written.getId()),
+                BadRequestException.class)).isNotNull();
+        String revised = report.replace("sinus", "sinUs");
+        var corrected = service.correctMeasurement(validBody.deepCopy().put("dataField", revised),
+                patient, written.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(measurementDao.find(corrected.measurement().getId()).getDataField()).isEqualTo(revised);
+        assertThat(entityManager.createQuery("select m.dataField from MeasurementsDeleted m "
+                        + "where m.originalId = :id", String.class)
+                .setParameter("id", written.getId()).getResultList()).containsExactly(report);
 
         ObjectNode tooLong = mapper.createObjectNode();
         tooLong.put("type", "ECGT");
