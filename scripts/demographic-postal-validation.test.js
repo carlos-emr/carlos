@@ -25,7 +25,7 @@ function harness(original, value = original, province = 'ON', originalProvince =
     checkName: () => true, checkDob: () => true, checkHin: () => true,
     checkSex: () => true, checkRosterStatus: () => true, checkPatientStatus: () => true,
   };
-  vm.runInNewContext(section('function checkTypeInEdit()', 'function formatPhoneNum(')
+  vm.runInNewContext(section('function checkTypeInEdit()', 'function rs(')
     + section('function isPostalCode(', 'function isPostalCode2(')
     + section('function isCanadian()', 'function updateProvinces('), context);
   return { context, alerts, focused: () => focused };

@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DemographicExtKey;
 import org.springframework.stereotype.Repository;
@@ -86,7 +88,8 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
                 + (latestOnly ? " desc, x.id desc" : ", x.id"), Object[].class)
                 .setParameter("key", key).setParameter("numbers", demographicNumbers);
         if (latestOnly) query.setMaxResults(1);
-        return query.getResultList().stream().map(row -> new ReportValue((Integer) row[0], (Integer) row[1], (String) row[2])).toList();
+        return query.getResultList().stream().map(row -> new ReportValue((Integer) row[0], (Integer) row[1],
+                PhoneColumn.shownKeyValue("demographicExt", key, (String) row[2]))).toList();
     }
 
     @Override
@@ -102,7 +105,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
         }
 
         Query query = entityManager
-                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated");
+                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated, d.id");
         query.setParameter(1, demographicNo);
 
         @SuppressWarnings("unchecked")
@@ -132,7 +135,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
         }
 
         Query query = entityManager.createQuery(
-                "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC");
+                "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, demographicNo);
         query.setParameter(2, key);
 
@@ -159,7 +162,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
     public List<DemographicExt> getDemographicExtByKeyAndValue(String key, String value) {
 
         Query query = entityManager.createQuery(
-                "SELECT d from DemographicExt d where d.key = ?1 and d.value=?2 order by d.dateCreated DESC");
+                "SELECT d from DemographicExt d where d.key = ?1 and d.value=?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, key);
         query.setParameter(2, value);
         return query.getResultList();
@@ -264,7 +267,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
     public Map<String, String> getAllValuesForDemo(Integer demo) {
         Map<String, String> retval = new HashMap<String, String>();
         Query query = entityManager
-                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated");
+                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated, d.id");
         query.setParameter(1, demo);
 
         @SuppressWarnings("unchecked")

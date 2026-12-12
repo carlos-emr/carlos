@@ -103,8 +103,12 @@ public class PharmacyInfoDaoImpl extends AbstractDaoImpl<PharmacyInfo> implement
 
     @Override
     public void updatePharmacy(Integer ID, String name, String address, String city, String province, String postalCode, String phone1, String phone2, String fax, String email, String serviceLocationIdentifier, String notes) {
-        PharmacyInfo pharmacyInfo = new PharmacyInfo();
-        pharmacyInfo.setId(ID);
+        PharmacyInfo pharmacyInfo = find(ID);
+        if (pharmacyInfo == null) {
+            // Retain the legacy merge behavior when the caller names a missing row.
+            pharmacyInfo = new PharmacyInfo();
+            pharmacyInfo.setId(ID);
+        }
         pharmacyInfo.setName(name);
         pharmacyInfo.setAddress(address);
         pharmacyInfo.setCity(city);

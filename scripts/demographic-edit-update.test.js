@@ -25,7 +25,8 @@ test('every value written is obviously synthetic', () => {
   }
   const byInput = Object.fromEntries(ROUND_TRIP_FIELDS.map((field) => [field.input, field.value(marker)]));
   // 555-01xx is the reserved fictional range: this can never be someone's number.
-  assert.match(byInput.phone, /^555-01\d\d$/);
+  assert.match(byInput.phone, /^613-555-01\d\d$/);
+  assert.equal(ROUND_TRIP_FIELDS.find(field => field.input === 'phone').stored, '+1' + byInput.phone.replaceAll('-', ''));
   // .invalid is reserved by RFC 2606 and can never be delivered to.
   assert.match(byInput.email, /@example\.invalid$/);
   // The marker makes a leftover row traceable to the run that wrote it.

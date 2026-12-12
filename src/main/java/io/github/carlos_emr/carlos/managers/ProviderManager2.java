@@ -28,6 +28,10 @@
  */
 
 package io.github.carlos_emr.carlos.managers;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -155,7 +159,10 @@ public class ProviderManager2 {
 
         Map<String, Property> map = new HashMap<String, Property>();
         for (Property prop : propertyDao.findByProvider(providerNo)) {
-            map.put(prop.getName(), prop);
+            if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", prop.getName())) {
+                map.merge(prop.getName(), prop, (a, b) -> a.getId() != null && b.getId() != null
+                        && b.getId() < a.getId() ? b : a);
+            } else map.put(prop.getName(), prop);
         }
 
         if (map.get("recentPatients") != null) {
@@ -460,6 +467,32 @@ public class ProviderManager2 {
         return settings;
     }
 
+    /** Change the lowest-id row and its exact number duplicates, preserving conflicting rows. */
+    private void saveContactSetting(Map<String, Property> map, List<Property> properties,
+                                    String key, String providerNo, String sent) {
+        var first = getMappedOrNewProperty(map, key, providerNo);
+        map.remove(key); // the non-contact merge loop must not insert it again
+        String previous = first.valueAsNumber().stored();
+        var input = MachinePhoneInput.read("property", key, previous, sent);
+        if (!input.changed()) return;
+        var rows = new java.util.ArrayList<Property>();
+        rows.add(first);
+        for (var candidate : properties) {
+            if (candidate != first && key.equals(candidate.getName())
+                    && io.github.carlos_emr.carlos.phone.PhoneColumn.unchanged(previous,
+                    candidate.valueAsNumber().stored(), input.field().kind())) rows.add(candidate);
+        }
+        var originals = new java.util.ArrayList<PhoneOriginalRow>();
+        for (var row : rows) {
+            row.setValue(input.normalized());
+            if (row.getId() == null) propertyDao.persist(row);
+            else propertyDao.merge(row);
+            input.archive(originals, row.getId(), row.getValue() == null ? null : row.valueAsNumber().stored(), false);
+        }
+        if (!originals.isEmpty()) io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PhoneOriginalDao.class)
+                .save(originals, first.getId().toString());
+    }
+
     private Property getMappedOrNewProperty(Map<String, Property> map, String key, String providerNo) {
         if (map.get(key) != null) {
             return map.get(key);
@@ -475,6 +508,7 @@ public class ProviderManager2 {
 
     // Retain the public manager signature used by provider settings clients.
     @SuppressWarnings("java:S1172")
+    @Transactional
     public void updateProviderSettings(LoggedInInfo loggedInInfo, String providerNo, ProviderSettings settings) {
         String warningPeriod = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .normalized(settings.getConsultationTimePeriodWarning());
@@ -528,7 +562,10 @@ public class ProviderManager2 {
 
         Map<String, Property> map = new HashMap<String, Property>();
         for (Property prop : props) {
-            map.put(prop.getName(), prop);
+            if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", prop.getName())) {
+                map.merge(prop.getName(), prop, (a, b) -> a.getId() != null && b.getId() != null
+                        && b.getId() < a.getId() ? b : a);
+            } else map.put(prop.getName(), prop);
         }
 
         Property p = null;
@@ -543,10 +580,8 @@ public class ProviderManager2 {
         p.setValue(settings.getRxProvince());
         p = getMappedOrNewProperty(map, "rxPostal", providerNo);
         p.setValue(settings.getRxPostal());
-        p = getMappedOrNewProperty(map, "rxPhone", providerNo);
-        p.setValue(settings.getRxPhone());
-        p = getMappedOrNewProperty(map, "faxnumber", providerNo);
-        p.setValue(settings.getFaxNumber());
+        saveContactSetting(map, props, "rxPhone", providerNo, settings.getRxPhone());
+        saveContactSetting(map, props, "faxnumber", providerNo, settings.getFaxNumber());
         p = getMappedOrNewProperty(map, "workload_management", providerNo);
         p.setValue(settings.getWorkloadManagement());
         p = getMappedOrNewProperty(map, "provider_for_tickler_warning", providerNo);

@@ -27,6 +27,10 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
@@ -130,6 +134,7 @@ public class PharmacyService extends AbstractServiceImpl {
      */
     @POST
     @Path("/")
+    @Transactional
     public PharmacyInfoTo1 addPharmacy(PharmacyInfoTo1 pharmacyInfo) {
         return savePharmacy(pharmacyInfo);
     }
@@ -142,6 +147,7 @@ public class PharmacyService extends AbstractServiceImpl {
      */
     @PUT
     @Path("/")
+    @Transactional
     public PharmacyInfoTo1 updatePharmacy(PharmacyInfoTo1 pharmacyInfo) {
         return savePharmacy(pharmacyInfo);
     }
@@ -150,7 +156,34 @@ public class PharmacyService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "w", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "w");
         }
-        return converter.getAsTransferObject(getLoggedInInfo(), pharmacyInfoDao.saveEntity(converter.getAsDomainObject(getLoggedInInfo(), pharmacyInfo)));
+        var row = pharmacyInfo.getId() == null ? null : pharmacyInfoDao.find(pharmacyInfo.getId());
+        if (row == null) row = new PharmacyInfo();
+        String notes = pharmacyInfo.getNotes() == null ? row.getNotes() : pharmacyInfo.getNotes();
+        converter.applyNonPhoneFields(row, pharmacyInfo);
+        var inputs = new java.util.ArrayList<MachinePhoneInput>();
+        if (pharmacyInfo.getPhone1() != null) {
+            var input = MachinePhoneInput.read("pharmacyInfo", "phone1", row.phone1AsNumber().stored(), pharmacyInfo.getPhone1());
+            if (input.changed()) row.setPhone1(input.normalized());
+            inputs.add(input);
+        }
+        if (pharmacyInfo.getPhone2() != null) {
+            var input = MachinePhoneInput.read("pharmacyInfo", "phone2", row.phone2AsNumber().stored(), pharmacyInfo.getPhone2());
+            if (input.changed()) row.setPhone2(input.normalized());
+            inputs.add(input);
+        }
+        if (pharmacyInfo.getFax() != null) {
+            var input = MachinePhoneInput.read("pharmacyInfo", "fax", row.faxAsNumber().stored(), pharmacyInfo.getFax());
+            if (input.changed()) row.setFax(input.normalized());
+            inputs.add(input);
+        }
+        row.setNotes(MachinePhoneInput.append(notes, inputs));
+        var saved = pharmacyInfoDao.saveEntity(row);
+        var originals = new java.util.ArrayList<PhoneOriginalRow>();
+        for (var input : inputs) input.archive(originals, saved.getId(), input.normalized(), false);
+        MachinePhoneInput.archiveNote(originals, saved.getId(), notes, saved.getNotes(), inputs);
+        if (!originals.isEmpty()) io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PhoneOriginalDao.class)
+                .save(originals, saved.getId().toString());
+        return converter.getAsTransferObject(getLoggedInInfo(), saved);
     }
 
     /**

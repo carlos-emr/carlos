@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -61,7 +62,13 @@ public interface FaxProviderClient {
      * @throws FaxProviderException when send operation fails
      * @since 2026-02-11
      */
-    FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException;
+    default FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException {
+        requireMatchingProviderType(faxConfig);
+        return sendFax(faxConfig, faxJob, filePath, FaxDestination.fromQueue(faxJob.getDestination()));
+    }
+
+    /** Send the resolved queue number. Only the provider converts it to wire digits. */
+    FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, PhoneNumber destination) throws FaxProviderException;
 
     /**
      * Lists inbound fax headers available for download from the provider.

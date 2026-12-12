@@ -1,0 +1,53 @@
+# B20 · Stored patient phone preference
+
+Worktree `/workspace/work/phone-b20`, branch `local/phone-normalization-b20`, starting at `35ee98ac159`.
+
+## Implementation and scope
+
+- The existing registration claim and the chart update transaction own the number, extra, preference and original writes. The shared writer consumes B11's checked change set and its single preferred line. It replaces a setting in place or removes the actual row. Public service writes take the chart lock. Reads use the latest row. The DAO consistently breaks equal timestamps by physical ID.
+- The add form and Master Record show a localized checkbox for each number. The read-only Master Record labels the chosen line. The rendering action uses the same snapshot as the stale-version hash, and the conflict page labels the preference. The old compatibility JSP already forwards into this action. B13 supplies exclusive manual selection and typed-star synchronization via its companion markers. B12's original submission token, refused-post restoration and action entry points are retained.
+- Missing or partial controls keep the effective setting, unless the posted change explicitly clears its number or an incoming marked number selects a line. Replacing the only legacy-marked number through an older form preserves its preference in a row. A previously stored blank setting suppresses legacy fallback. An unrelated form does not revive a previously cleared mark.
+- Controller ruling: a complete group explicitly displacing or clearing a unique legacy preference strips just its single edge marker from the corresponding native column. The original and all remaining characters are preserved in the chart transaction. The existing `converted` kind carries both `markedPreferred: true` (source) and `markerOnly: true`; no typo fix is recorded. Partial groups, unchanged selections and ambiguous multiple marks leave the physical text alone.
+- Both real REST patient contact readers use the related patient's checked manager lookup for the cell and preference. Populated home then work precede the old cell fallback. Missing/empty cell and SQL NULL retain their distinct observable results. The established clinical-access audit is preserved. No diagnostic printing or logging of phone data or patient identifiers was added.
+- The bundled `preferredPhone` eForm query projects home, work, latest cell and latest setting together and the ordinary AP value reader chooses and formats the number using home, cell, work fallback. An unrelated AP with only the same result alias retains its own value. Other AP rules belong to B19.
+- CDS review input re-reviewed for Demographic and the two REST patient-summary contact reads. The normal crosswalk generator regenerates its tracked output. No workflows, shared release coverage floors or pathBindings are changed.
+
+## TDD and verification
+
+- JSP RED against the original pages: a Python assertion of the four exact named controls in both form sources failed on the first absent home checkbox. The same six checkbox and two control-group assertions pass following the changes.
+- REST RED: `bash /workspace/work/b20-direct-red.sh` from this worktree. The isolated JUnit launcher compiled the real regression class against the frozen production snapshot at 3d74723d848 (the two REST implementations match this worktree's base). One test ran and failed, none skipped. Mockito's strict-stubbing mismatch pinpointed a cell lookup on the source chart instead of the related patient. Initial harness setup lacked the JUnit launcher, then the phone library, and was corrected before capturing this behavioral RED. The original one-method offline Maven command was still queued, so it was replaced with the full worktree suite.
+- Intermediate GREEN: `bash /workspace/work/b20-focus-check.sh` (earlier selection and source snapshot, `/workspace/work/b20-direct-green-2.log`). 54 passed, zero failed or skipped. The earlier standalone attempt had an incomplete classpath and duplicate persistence-unit resources. On the corrected classpath, four fixture errors identified missing demographics sex and missing/unstubbed contact extras. Correcting the fixtures and retaining all requests produced the passing run. Full later runs and the final selection are recorded below.
+- Crosswalk: `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py` and `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check`. All 407 wire fields verified.
+- Reproducible form checks: `python3 /workspace/work/b20-jsp-check.py 35ee98ac159` failed on the first missing checkbox; `python3 /workspace/work/b20-jsp-check.py` passed both forms, the hidden group, conditional checked and disabled attributes, and the three adjacent localized view labels.
+- Expanded direct GREEN: `bash /workspace/work/b20-focus-check.sh`. 94/94 passed, zero skipped, in `/workspace/work/b20-direct-green-3.log`. Includes the real edit rendering action and direct converter, both REST service entry points, actual AP SQL, and H2 service writes. The service/API and entity reads use a single definition of legacy fallback. The frozen classpath was used only for this isolated targeted evidence.
+- First complete Maven lifecycle attempt: `bash /workspace/work/b20-maven.sh` (before adding the direct converter to its selection). Full process-sources Checkstyle identified one missing default in the production enum switch before tests ran. The switch now defaults to rejecting every line other than the two physical patient columns, and the pinned entity was re-reviewed using the normal generator.
+- Postback RED/GREEN: `bash /workspace/work/b20-postback.sh`, compiling the real renderer and its unit class and running the JUnit launcher. Before the renderer change, 4 ran, 3 passed and 1 failed, 0 skipped. The missing group erased the saved checkbox. After the change 4/4 passed, zero skipped. Partial submissions with no choice keep the render-time selection. Complete submissions with no choice restore an explicit clear. A submitted eligible tick is restored even on a partial post. When an older page posted an unchanged native starred value its newly rendered unmarked spelling survives retry, preventing an old mark being mistaken for a new choice. The render action also retains the submitted stale-version token across redisplay.
+- The expanded postback/edit/AP/service/writer/REST JUnit selection passed all 99 tests (zero skips) against the amended source, `/workspace/work/b20-direct-green-final4.log`. Two additional parameterized writer cases subsequently pin unchanged and ambiguous physical legacy marks.
+- The first full worktree regression after addressing Checkstyle passed process-sources, compiled production before the postback fix and compiled the new postback test. This furnished a second behavioral RED: 317 tests, 316 passed, 1 failed (the old checkbox renderer), 0 errors, 0 skipped. `/workspace/work/b20-maven-final.log`.
+- Complete Maven selection and command, from this worktree with `source /workspace/.onboarding/activate.sh` and `MAVEN_OPTS="-Xmx1500m -XX:ActiveProcessorCount=3"`:
+
+  ```sh
+  /workspace/work/phone-heavy mvn -o -B -ntp -Dtest.forkCount=1 -Dmaven.test.failure.ignore=false -Dtest=DemographicContactFewConverterUnitTest,PhonePreferenceServiceIntegrationTest,EFormPreferredPhoneIntegrationTest,DemographicServiceUnitTest,DemographicServiceEndpointTest,DemographicAddRecord2ActionSubmissionUnitTest,DemographicAddRecord2ActionTest,DemographicUpdate2ActionStaleFormUnitTest,DemographicUpdate2ActionTest,DemographicEdit2ActionTest,DemographicEditVersionUnitTest,DemographicPhonePostbackUnitTest,PhoneFormValidatorUnitTest,DemographicExtDaoIntegrationTest test
+  ```
+
+- Jasper command, from the same environment:
+
+  ```sh
+  /workspace/work/phone-heavy mvn -o -B -ntp -Dtest.forkCount=1 -Dmaven.test.failure.ignore=false -Pjspc io.leonard.maven.plugins:jspc-maven-plugin:5.0.0:compile@jspc io.leonard.maven.plugins:jspc-maven-plugin:5.0.0:compile@jspc-dispatched-fragments
+  ```
+- Final offline Maven GREEN from the stable worktree, using the full selection above: **319 passed, 0 failures, 0 errors, 0 skipped**. Complete lifecycle including Checkstyle, production and test compilation; build success in 14:40. `/workspace/work/b20-maven-verified.log`.
+
+## Files and self-review
+
+- Domain and persistence: new `PreferredPhone` and `PhonePreferenceService`, the existing `DemographicExtDaoImpl` latest-row reads, the two narrow entity methods on `Demographic` and `DemographicExt` that only strip a mark, and the production Spring bean.
+- Patient read and write paths: `DemographicPhoneForm`, `DemographicEdit2Action`, `DemographicEditVersion`, `DemographicPhonePostback`, `DemographicUpdate2Action`, and the personal add/edit and read-only JSPs. The existing add action calls the shared writer in its registration transaction; no second write or claim was introduced.
+- Reader paths: `DemographicService`, `DemographicContactFewConverter`, `EFormUtil` and the `preferredPhone` definition in `apconfig.xml`. Shared AP result aliases are read in the checked parameterized query; an unmarked custom AP remains ordinary. A dedicated `EFormPreferredPhoneIntegrationTest` preserves B19's ownership of its broader phone variable suite.
+- Tests: the service and AP integration tests; the direct converter unit test; the real full/basic REST service tests; the existing registration, Master Record save, rendering and refused-post suites.
+- CDS review: `docs/cds-spec-review.json` is the review input; `docs/cds-spec-crosswalk.json` is generator output. All 407 fields verified after the final pinned change.
+- Integration carry-forward: keep B13's companion input attributes and manual-checkbox handler. Retain B19's formatting behavior for every ordinary AP when integrating the B20-specific projection. B21 owns machine writers and other interface semantics, B30 owns shared floors and bindings. These changes create no workflow or external tracker.
+
+## Completion
+
+- Fresh Jasper GREEN: full WAR pass **1,003 JSPs**, dispatched-fragment pass **8**, both with zero errors. The add-personal, edit-personal and read-only JSP class files were present. Build success in 01:28. Log `/workspace/work/b20-jasper.log`.
+- Staged whitespace check, unstaged-difference check and the final 407-field CDS verification all passed immediately before the commit. The worktree was clean after committing.
+- **48c7f5075881f1cc8cc3be036a7589e0d1b639a9** · feat: keep a patient's preferred number as a setting with a check box. Committed from `local/phone-normalization-b20` with `/workspace/work/commit-phone`. No push or tracker action.

@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,8 +133,9 @@ public class SitesManage2Action extends ActionSupport {
             return DETAILS;
         }
 
+        Site stored = null;
         if (s.getSiteId() != null) {
-            Site stored = siteDao.getById(s.getSiteId());
+            stored = siteDao.getById(s.getSiteId());
             if (stored == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "Site not found");
                 return NONE;
@@ -151,7 +153,18 @@ public class SitesManage2Action extends ActionSupport {
             }
         }
 
-        siteDao.save(s);
+        // SiteDao needs the detached name to detect a rename. Keep that contract while restoring
+        // the native contact columns that Struts replaced on its form-bound object.
+        final Site row = s;
+        row.restorePhoneColumns(stored);
+        var phones = new PhoneColumnForm(request, "site", null);
+        phones.add("phone", "site.phone", "admin.sitesAdminDetail.label.telephone", row.getPhone(), row::setPhone,
+                () -> row.phoneAsNumber().stored());
+        phones.add("fax", "site.fax", "admin.sitesAdminDetail.label.fax", row.getFax(), row::setFax,
+                () -> row.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+        phones.save(checked, () -> siteDao.save(row), row::getSiteId);
 
         return view();
     }

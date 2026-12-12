@@ -169,7 +169,8 @@ class SitesManage2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         when(siteDao.getById(7)).thenReturn(stored());
         Site posted = site(7, "FAKE North renamed", "FNORTH", "#C0FFEE");
-        posted.setPhone("555-0199");
+        request.setParameter("site.phone", "604-555-0199");
+        posted.setPhone(request.getParameter("site.phone"));
         action.setSite(posted);
 
         assertThat(action.execute()).isEqualTo("list");
@@ -178,7 +179,7 @@ class SitesManage2ActionUnitTest extends CarlosUnitTestBase {
         verify(siteDao).save(saved.capture());
         assertThat(saved.getValue().getSiteId()).isEqualTo(7);
         assertThat(saved.getValue().getName()).isEqualTo("FAKE North renamed");
-        assertThat(saved.getValue().getPhone()).isEqualTo("555-0199");
+        assertThat(saved.getValue().getPhone()).isEqualTo("604-555-0199");
         assertThat(saved.getValue().getSiteLogoId()).isEqualTo(12);
         assertThat(saved.getValue().getSiteUrl()).isEqualTo("https://fake-site.example");
         assertThat(saved.getValue().getAddress()).isEqualTo("10 FAKE North Street");

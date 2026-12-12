@@ -165,7 +165,7 @@
             <c:forEach items="${ demographicContacts }" var="dContact" varStatus="row">
 
                 <c:set value="internal" var="internal" scope="page"/>
-                <c:set value="${ dContact.details.workPhone }" var="workPhone" scope="page"/>
+                <c:set value="${ dContact.details.workPhoneForDisplay() }" var="workPhone" scope="page"/>
                 <c:set value="even" var="rowclass" scope="page"/>
                 <c:if test="${ row.index mod 2 ne 0 }">
                     <c:set value="odd" var="rowclass" scope="page"/>

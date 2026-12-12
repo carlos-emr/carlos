@@ -4,8 +4,8 @@
 
 The eighteen questionnaire tables (issue #5693) share one header -- ID, demographic_no,
 provider_no, formCreated, formEdited, studyID -- followed by hundreds of answer columns.
-Each entity maps every answer column of its unchanged table from the Flyway baseline,
-together with a static column table the Properties mapper iterates without reflection.
+Each entity maps every answer column of its table from the Flyway baseline, with the
+widenings later migrations made (LATER_WIDENINGS), together with a static column table the Properties mapper iterates without reflection.
 Tables whose answer columns are the same by design (SHARED_ANSWERS) map them once, in a
 generated @MappedSuperclass their entities extend.
 
@@ -74,6 +74,14 @@ HEADER = {
 # formCaregiver gives demographic_no a zero default; the mapping is the same.
 HEADER_ALTERNATIVES = {"demographic_no": {"int(10) NOT NULL DEFAULT 0"}}
 
+# Answer columns a later migration widened, as (table, column) -> physical type. The baseline
+# keeps the original type; RehabStudyEntitySchemaContractUnitTest allows exactly these changes,
+# each from its named migration, and fails on any other later DDL on these tables.
+LATER_WIDENINGS = {
+    # V1.0.59.71 (#7148): the readable form of a contact phone number, at most 36 characters.
+    ("formIntakeInfo", "phone"): "varchar(40)",
+}
+
 # Physical type -> (column kind, Java type). Integer and floating-point answers stay text:
 # the legacy form bound them as strings and the server converts nonblank values.
 TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^int\(\d+\)$|^double$")
@@ -95,8 +103,12 @@ def parse_tables(sql: str) -> dict[str, list[tuple[str, str, str]]]:
             if column is None:
                 raise SystemExit(f"{table}: unreadable column definition {line.strip()!r}")
             name, physical, rest = column.groups()
+            physical = LATER_WIDENINGS.get((table, name), physical)
             columns.append((name, physical.lower(), rest.strip()))
         tables[table] = columns
+    for table, name in LATER_WIDENINGS:
+        if name not in {column[0] for column in tables[table]}:
+            raise SystemExit(f"{table}.{name}: a later widening names a column the baseline lacks")
     return tables
 
 

@@ -77,6 +77,7 @@ class DemographicIdentifierPreservationTransactionIntegrationTest {
         var target = new Resource(records, actor);
         ReflectionTestUtils.setField(target, "securityInfoManager", security);
         ReflectionTestUtils.setField(target, "demographicManager", manager);
+        ReflectionTestUtils.setField(target, "updateExtras", mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
         var factory = new ProxyFactory(target);
         factory.setInterfaces(Writes.class);
         factory.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source),

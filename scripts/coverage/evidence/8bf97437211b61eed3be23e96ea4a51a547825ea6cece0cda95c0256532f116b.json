@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f5f999d757a9129af77af01bd4a39479d6daafa6",
+  "comparisonSha256": "f85cf6d6a9ed30960fc1c1d15a3f58e99d30348b0f5c41a917f488c4d77dc0b7",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 88.32684824902724,
+      "instructions": 86.22417031934877,
+      "branches": 73.64016736401673,
+      "sourceBlob": "ad88b34321f40603d8b2bfb34c81cae9d2bb5fb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "40b60a8c67ba98b82380034cc64b2e181eb5dcf2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e3c6aeb671f8a2731a3daa33856eeceb8e1eaae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecProviderDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 96.875,
+      "branches": 100.0,
+      "sourceBlob": "af89ff8d0a28b9c7379a16f6955a4a4c33eb3d3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6a09064605e8dd1f471ac607f06f1700a37e8300"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumber.java": {
+      "lines": 88.59649122807018,
+      "instructions": 93.61370716510903,
+      "branches": 83.33333333333333,
+      "sourceBlob": "e4452e0d02f486a65daaa9b13085e172b4d5e837"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ClinicSqlScan.java": {
+      "lines": 80.64516129032258,
+      "instructions": 84.4,
+      "branches": 70.83333333333333,
+      "sourceBlob": "58bd511d96c793f1b0a2ca56215ab832411aecb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java": {
+      "lines": 88.65979381443299,
+      "instructions": 90.1646639964397,
+      "branches": 72.63157894736842,
+      "sourceBlob": "b0b2bed3c82e6321b4bf66033fa070ef84e157b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "lines": 89.83050847457628,
+      "instructions": 83.95773294908741,
+      "branches": 66.66666666666667,
+      "sourceBlob": "edfa667b6dbba82a02ae03f30119e12eb79249ef"
+    }
+  },
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java": {
+      "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+      "tests": [
+        "PhoneReview2ActionUnitTest",
+        "PhoneReviewViewModelAssemblerUnitTest"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java": "c76af350e06b9d85ec75f9c55cf85b63d8aa95dc"
+  },
+  "baselineCommit": "91de08a63b912494dbfb9d27c40dde057525780c",
+  "baselineSourceTree": "f5f999d757a9129af77af01bd4a39479d6daafa6",
+  "baselineReportSha256": "a4084fbc3c75b03777b83de64ba4cc086abc0d63ea26c5d57aa84ff9747dd2e8",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 union. Unit and H2 tests, native Flyway MariaDB and standalone CDS import/export on synthetic data. Report scoped to the listed changed Java sources. Existing higher targets retained.",
+  "baselineTestCounts": {
+    "tests": 1604,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "cdeb62f07b4f29504a26c0551e9d34bf5ad3a14111ac4e4e15d6ce6b5782df71",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "unit-H2": {
+      "tests": 705,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "directory-H2": {
+      "tests": 653,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "cds-cli-mariadb": {
+      "tests": 87,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "cds-projection": {
+      "tests": 97,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "cdslookup": {
+      "tests": 35,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native-ON": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.MiscPhoneNumberUnitTest",
+    "io.github.carlos_emr.SxmlMiscPhoneUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.service.ClientManagerImplPhoneUnitTest",
+    "io.github.carlos_emr.carlos.app.SurefireIncludeCoverageUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCBPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingTestNamingArchitectureTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BcThirdPartyAddressEdit2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OnThirdPartyAddressEdit2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.DemographicSearchResultTransformerUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.AppointmentPhoneProjectionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplAfterCommitUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplFluReportUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicImportDaoUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ServerTablePagingIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.model.ClinicDelimitedPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.DemographicExtPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialistProfessionalContactUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.PropertyPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.Demographic2ActionAddressPhoneHistoryUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.SearchDemographicAutoComplete2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.SearchDemographicPatientLockUnitTest",
+    "io.github.carlos_emr.carlos.daos.security.SecProviderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhoneProjectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhonesMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicRetainedPhonesReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMergedChartMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSelectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliProtocolUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsCoreProjectionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostbackUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicWebUnmergeIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.ConsultationFormServiceSelectionJspRegressionTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContactsPhoneUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.FaxRecipientSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCHPRecordPhoneUnitTest",
+    "io.github.carlos_emr.carlos.form.FrmBCINRRecordPhoneUnitTest",
+    "io.github.carlos_emr.carlos.form.PhoneFormPrefillUnitTest",
+    "io.github.carlos_emr.carlos.managers.DemographicUpdateDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManagerUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneBoundaryConversionUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneColumnUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneConversionStateLoaderUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntityBeanShapeUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntityMappingIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntryGeneratedUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFieldsContractUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFixUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFormControlsPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFormValidatorUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneLibraryBoundaryUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneMappingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberCasesUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberParserUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneRawReaderPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneSchemaMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneStorageCheckMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneStorageCheckUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneTakeOutUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneWriterInventoryUnitTest",
+    "io.github.carlos_emr.carlos.phone.StoredPhoneExtensionConverterUnitTest",
+    "io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverterUnitTest",
+    "io.github.carlos_emr.carlos.phone.WholeRecordPhoneWritesUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.CdsPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.ContactPointPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.XtnPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.conversion.PhoneConversionReportUnitTest",
+    "io.github.carlos_emr.carlos.phone.conversion.PhoneMigrationUnitTest",
+    "io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.review.PhoneReview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.phone.review.PhoneReviewDaoMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.AddReferralDoc2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.ClinicManage2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.DirectoryPhoneCreationIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.writers.EctConAddInstitution2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.FacilityManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.PmFacilityManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.ProgramManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.SitesManage2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPharmacyDataComposePhoneUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.test.examples.DemographicDaoModernTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorSpecialistConversionUnitTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestCounterDiagnostics": [],
+  "baselineProductionClassesSha256": "398628107fdffbb19690c99fec74c08a9b3c0524649b253cdaecaafa855e0c73",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "31a61c6bfc3cfae3199c42ba8cadca6c59d816d42da3c7689ea8337245dabf34",
+  "baselineLaneArtifacts": {
+    "unit-H2": {
+      "execSha256": "d5969123d2f774f169d1a21f95160e66a4651bdc4e08dd1cc0ba344bc229256e",
+      "mavenLogSha256": "3e13d7e016bf18f730028ef7c01d87514ba8b7f6f99657b9debdac172acd73c7"
+    },
+    "directory-H2": {
+      "execSha256": "3ed95e36cdc85b6fafe63b252738e4a0b0470b688b363818eb180eb2c5081366",
+      "mavenLogSha256": "901a0ad097da878f0f944c06e50e63565b5e2a80fb5c1d1176c308628a44c190"
+    },
+    "cds-cli-mariadb": {
+      "execSha256": "429374564c03450f8b417d706b7c5e951adb41c2bf624f83208192fd2b97ef5c",
+      "mavenLogSha256": "7116a7632f8aac9c37d0f6047bebf5930ae43134fa9ee4cdabc70017ce5868bd"
+    },
+    "cds-projection": {
+      "execSha256": "67b491f389659f6126ab80126c7113b4f85067a821cb461128b5c452c72c1d4a",
+      "mavenLogSha256": "f985ae49a52fb62e1ec1a8d91a6a1b5d6ddf580752658aede1603a7ae3c5ea7a"
+    },
+    "cdslookup": {
+      "execSha256": "681991e0e3d73f42209fe757d5a63cf97cd7c90a7dc157d1b1842969a963b5e7",
+      "mavenLogSha256": "13d13c32a4d22b89c586febca65cd96e3b40ad17dd0f17c8c2817d271209775d"
+    },
+    "native-ON": {
+      "execSha256": "803f8a4e59d9ed743507c35eaa0e143fb9852dc99e15b131507e96b7daf2ed90",
+      "mavenLogSha256": "741bae4c607a2b9cd0fc47c35824b892cca3a658a695a4910cf923035285e681"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "unit-H2": "66dbcf917420b6d5d10e490af5fb95e798a79748",
+    "directory-H2": "66dbcf917420b6d5d10e490af5fb95e798a79748",
+    "cds-cli-mariadb": "66dbcf917420b6d5d10e490af5fb95e798a79748",
+    "cds-projection": "91de08a63b912494dbfb9d27c40dde057525780c",
+    "cdslookup": "91de08a63b912494dbfb9d27c40dde057525780c",
+    "native-ON": "dfac448f2735d9305c0440c3578bff1a8a3902a5"
+  }
+}

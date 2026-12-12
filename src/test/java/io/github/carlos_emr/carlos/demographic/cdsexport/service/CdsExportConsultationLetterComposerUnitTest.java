@@ -173,6 +173,8 @@ class CdsExportConsultationLetterComposerUnitTest {
         demographic.put("city", "Testville");
         demographic.put("province", "ON");
         demographic.put("postal", "A1A 1A1");
+        demographic.put("phone", "+14165550100;ext=13");
+        demographic.put("phone2", "+14165550101;ext=14");
         return new CdsExportDataSummaryOccurrenceService.Plan(List.of(request, digital),
                 CdsExportDataSummaryHtmlComposer.Patient.of(demographic), demographic);
     }
@@ -193,6 +195,11 @@ class CdsExportConsultationLetterComposerUnitTest {
         Path logo = temp.resolve("logo.png");
         Files.write(logo, png());
         property("faxLogoInConsultation", logo.toString());
+        when(references.cellPhone(27)).thenReturn("+14165550102;ext=22");
+        when(references.clinic()).thenReturn(new CdsExportPrintedFormReadDao.Clinic(
+                "Synthetic Clinic", "1 Test St", "Testville", "ON", "A1A 1A1", "+14165550103", "+14165550104"));
+        when(references.specialist(9001)).thenReturn(new CdsExportPrintedFormReadDao.Specialist(
+                "Dr.", "Sam", "SPECIALIST", "MD", "7 Consult Way", "+14165550105;ext=25", "+14165550106"));
         var request = request("44", null);
         var printed = composer.print(request, plan(request, png()));
 
@@ -206,7 +213,9 @@ class CdsExportConsultationLetterComposerUnitTest {
         try (var pdf = Loader.loadPDF(printed.pdf())) {
             String text = new PDFTextStripper().getText(pdf);
             assertThat(text).contains("Rhea REFERRING", "Date: 2024-02-03", "Please book within two weeks",
-                    "Dr. SPECIALIST, Sam MD", "Urgent", "Synthetic Service", "FIXTURE, SYNTHETIC", "555-0301",
+                    "Dr. SPECIALIST, Sam MD", "Urgent", "Synthetic Service", "FIXTURE, SYNTHETIC", "416-555-0102 ext. 22",
+                    "416-555-0100 ext. 13", "416-555-0101 ext. 14", "416-555-0103", "416-555-0104",
+                    "416-555-0105 ext. 25", "416-555-0106",
                     "2001-02-03 (y/m/d)", "2024-03-01", "2:05 PM", "Synthetic reason", "Clinical text", "Medication",
                     "Allergy", "Signature:", "MRP: FAMILY, Fay (654321)");
             int images = 0;
