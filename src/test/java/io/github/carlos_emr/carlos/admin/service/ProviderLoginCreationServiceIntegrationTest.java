@@ -180,8 +180,8 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("should store the login, one active role and the OSCAR program membership with that role")
-    void shouldStoreLoginRoleAndMembership_whenRoleIsConfigured() {
+    @DisplayName("should store the login and one active role without a program membership when programs are disabled")
+    void shouldStoreLoginAndRole_whenProgramsAreDisabled() {
         service.createLoginWithRole(admin, newLogin(), ROLE_NAME);
         entityManager.flush();
         entityManager.clear();
@@ -196,8 +196,7 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
         assertThat(roles.get(0).getLastUpdateDate()).isNotNull();
 
         ProgramProvider membership = programProviderDao.getProgramProvider(PROVIDER_NO, programId);
-        assertThat(membership).isNotNull();
-        assertThat(membership.getRoleId()).isEqualTo((long) ROLE_NO);
+        assertThat(membership).isNull();
 
         // Both audit entries were written in the creating transaction and name the acting
         // administrator, not the provider the login was created for.

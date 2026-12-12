@@ -46,7 +46,7 @@ import org.apache.logging.log4j.Logger;
  */
 public abstract class Node {
     Logger _logger = MiscUtils.getLogger();
-    protected Hashtable data;
+    protected Hashtable<String, String> data;
 
     protected abstract String[] getProperties();
 
@@ -75,16 +75,15 @@ public abstract class Node {
     }
 
     public String get(String key, String defaultValue) {
-        return this.prepareString(
-                this.data.containsKey(key)
-                        ? (String) this.data.get(key)
-                        : defaultValue);
+        // The segment DAOs bind these values as parameters. SQL escaping here would
+        // change clinical text and expand the four-character MSH-2 field to five.
+        return this.data.getOrDefault(key, defaultValue);
     }
 
     //Parse splits the line into an String Array
     protected Node Parse(String line, int propertiesIndex, int fieldsIndex) {
         String[] fields = line.split("\\|");
-        this.data = new Hashtable(fields.length);
+        this.data = new Hashtable<>(fields.length);
         String[] properties = this.getProperties();
         int count = fields.length;
         for (int i = 0; (fieldsIndex + i) < count; i++) {
@@ -93,12 +92,4 @@ public abstract class Node {
         }
         return this;
     }
-
-    private String prepareString(String str) {
-        return str
-                .replaceAll("\\\\", "\\\\\\\\")
-                .replaceAll("\\\'", "\\\\\'");
-
-    }
-
 }

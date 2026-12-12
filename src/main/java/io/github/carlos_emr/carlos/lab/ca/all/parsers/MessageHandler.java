@@ -144,6 +144,32 @@ public interface MessageHandler {
                 .collect(java.util.stream.Collectors.joining("\n"));
     }
 
+    /** Keep the populated OBX-8 repetitions in wire order for chart provenance and display. */
+    static String abnormalFlags(ca.uhn.hl7v2.model.Primitive[] values) {
+        return java.util.Arrays.stream(values).map(ca.uhn.hl7v2.model.Primitive::getValue)
+                .map(org.apache.commons.lang3.StringUtils::trimToEmpty).filter(flag -> !flag.isEmpty())
+                .collect(java.util.stream.Collectors.joining("~"));
+    }
+
+    /** Only an entirely normal set can assert normality. Mixed high/low flags remain abnormal. */
+    static String effectiveFlag(String source) {
+        String flags = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
+        if (flags.indexOf('~') < 0) return flags;
+        boolean low = false;
+        String other = "N";
+        for (String flag : flags.split("~")) {
+            switch (flag) {
+                case "L", "LL", "<", "LOW" -> low = true;
+                case "N" -> { }
+                default -> {
+                    if (isAbnormalFlag(flag)) return "A";
+                    other = flag;
+                }
+            }
+        }
+        return low ? "L" : other;
+    }
+
     /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -152,6 +178,34 @@ public interface MessageHandler {
             case "A", "AA", "C", "H", "HH", "L", "LL", ">", "<" -> true;
             default -> false;
         };
+    }
+
+    /** Keep the legacy chart codes A (abnormal/high) and L (low). Only an explicit normal flag means N. */
+    static String measurementFlag(MessageHandler handler, int order, int observation, String source) {
+        String flag = effectiveFlag(source);
+        return switch (flag) {
+            case "" -> "U";
+            case "N" -> "N";
+            case "L", "LL", "<", "LOW" -> "L";
+            default -> isAbnormalFlag(flag) || handler.isOBXAbnormal(order, observation) ? "A" : "U";
+        };
+    }
+
+    /** Reports can retain a historical observation after a subsequent delivery replaces it on the chart. */
+    static boolean isCurrentMeasurement(MessageHandler handler, int order, int result) {
+        return !(handler instanceof GDMLHandler gdml) || gdml.isCurrentMeasurement(order, result);
+    }
+
+    /** The inbox flag describes the current observations, including distinct panels of a split report. */
+    static boolean hasCurrentAbnormalResult(MessageHandler handler) {
+        for (int order = 0; order < handler.getOBRCount(); order++) {
+            for (int result = 0; result < handler.getOBXCount(order); result++) {
+                if (handler.isOBXAbnormal(order, result) && isCurrentMeasurement(handler, order, result)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public boolean isOBXAbnormal(int i, int j);

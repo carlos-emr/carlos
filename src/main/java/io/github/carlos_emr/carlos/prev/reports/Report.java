@@ -31,6 +31,10 @@ package io.github.carlos_emr.carlos.prev.reports;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 
 import io.github.carlos_emr.carlos.prevention.reports.ReportItem;
@@ -40,6 +44,7 @@ public class Report {
     private int totalPatients = 0;
     private int ineligiblePatients = 0;
     private int up2date = 0;
+    private int eligibilityReviewPatients;
     private PreventionSearchTo1 searchConfig = null;
     private boolean active = true;
 
@@ -71,12 +76,29 @@ public class Report {
         this.totalPatients = totalPatients;
     }
 
+    @JsonIgnore
     public int getIneligiblePatients() {
         return ineligiblePatients;
     }
 
+    /** The cohort-wide eligibility total is withheld until all relevant records can be classified. */
+    @JsonGetter("ineligiblePatients")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer reportedIneligiblePatients() {
+        return eligibilityReviewPatients == 0 ? ineligiblePatients : null;
+    }
+
     public void setIneligiblePatients(int ineligiblePatients) {
         this.ineligiblePatients = ineligiblePatients;
+    }
+
+    /** A cohort with any rows awaiting eligibility review has no adjudicated coverage rate. */
+    public int getEligibilityReviewPatients() {
+        return eligibilityReviewPatients;
+    }
+
+    public void incrementEligibilityReviewPatients() {
+        eligibilityReviewPatients++;
     }
 
     public int getUp2date() {

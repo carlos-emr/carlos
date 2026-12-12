@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.commn.dao.JointAdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.JointAdmissionDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.JointAdmission;
@@ -36,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.JointAdmission;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -71,5 +75,35 @@ class ClientManagerImplWiringUnitTest {
 
         assertThat(manager.getDependents(42)).isSameAs(dependents);
         verify(dao).getSpouseAndDependents(42);
+    }
+
+    @Test
+    void shouldQueueOnlyTheRequestedPatient_whenHistoricalJointAdmissionsExist() throws Exception {
+        JointAdmissionDao admissions = mock(JointAdmissionDao.class);
+        var dependents = List.of(new JointAdmission());
+        dependents.getFirst().setClientId(99);
+        when(admissions.getSpouseAndDependents(42)).thenReturn(dependents);
+        var referrals = mock(ClientReferralDAO.class);
+        var queue = mock(ProgramQueueManager.class);
+
+        var manager = new ClientManagerImpl();
+        manager.setJointAdmissionDao(admissions);
+        manager.setClientReferralDAO(referrals);
+        manager.setProgramQueueManager(queue);
+        manager.setClientRestrictionManager(mock(ClientRestrictionManager.class));
+
+        var referral = new ClientReferral();
+        referral.setClientId(42L);
+        referral.setProgramId(7L);
+        referral.setProviderNo("22");
+        referral.setStatus(ClientReferral.STATUS_ACTIVE);
+
+        manager.processReferral(referral);
+
+        var queued = org.mockito.ArgumentCaptor.forClass(ProgramQueue.class);
+        verify(queue).saveProgramQueue(queued.capture());
+        assertThat(queued.getValue().getClientId()).isEqualTo(42L);
+        verify(referrals).saveClientReferral(referral);
+        verifyNoInteractions(admissions);
     }
 }
