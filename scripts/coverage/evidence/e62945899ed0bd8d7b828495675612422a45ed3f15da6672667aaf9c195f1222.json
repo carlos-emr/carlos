@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dffc6777922d3df67d1966469597d96048b78e3a",
+  "comparisonSha256": "5c72ef5f2db49646c8271649be6e183790713e30e020ad5715702740f9595a7a",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "0d4d3fcf2d935ab414a45ff4f6157f6356ae00dd",
+  "baselineSourceTree": "dffc6777922d3df67d1966469597d96048b78e3a",
+  "baselineReportSha256": "5ed4ee1d0d5afb76edd15661189a0c2cadac8d8223bb597658fd53b0e3047433",
+  "baselineLane": "Focused Maven package run of WebServiceLoggingAdviceUnitTest and WebServiceLoggingAdviceTransactionIntegrationTest for PR #6177 on OpenJDK 25.0.3 with H2 and JaCoCo 0.8.16. All 26 reported cases passed without skips. Covers the 80-character REST audit content limit, preservation of longer URLs and independent audit transactions. Only WebServiceLoggingAdvice is imported. This run does not qualify release coverage.",
+  "baselineTestCounts": {
+    "tests": 26,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "60915773adf91335fd09d817f17bb0a5be1e164f015bd62e9ccfbdec2a8cabbc",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f614c79639028ea843eefaf12129436b2904ac4b"
+    }
+  }
+}

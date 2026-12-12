@@ -120,6 +120,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private static final String OAUTH_LOGIN_FAILURE = "OAUTH_LOGIN_FAILURE";
     /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping failure rows (#4429). */
     private static final String OAUTH_LOGIN_FAILURES_SUPPRESSED = "OAUTH_LOGIN_FAILURES_SUPPRESSED";
+    private static final String ERROR_INVALID_SIGNATURE = "invalid_signature";
     /**
      * {@code provider.status} of an inactive provider account. Only this value refuses the provider's grants:
      * Login2Action refuses the same value at sign-in, so a provider who can still sign in (including a row
@@ -235,7 +236,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
 
             // defensively ensure the same token was signed
             if (!token.equals(tokenFromSig)) {
-                throw new OAuth1Exception(401, "invalid_signature");
+                throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
             }
             signed = true;
 
@@ -249,6 +250,11 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
                 logger.warn("OAuth access token refused for consumer {}: unknown, expired or issued to another "
                         + "consumer", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
+            }
+            // Consumer keys are not unique in the schema: when the signing client has an id, the token must
+            // also have been issued to that exact registration, not merely to one sharing its consumer key.
+            if (client.getId() != null && !client.getId().equals(accessToken.getClientId())) {
+                throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
             }
             String providerNo = accessToken.getProviderNo();
             Provider provider = providerDao.getProvider(providerNo);
@@ -273,6 +279,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
 
             LoggedInInfo info = new LoggedInInfo();
             info.setLoggedInProvider(provider);
+            info.setIp(ip);
             req.setAttribute(info.getLoggedInInfoKey(), info);
 
             // 6) Audit the successful authentication (parity with SOAP WS_LOGIN_SUCCESS).
@@ -287,7 +294,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // from verifier: missing/stale timestamp, bad signature, unknown token, etc.
             // These are client-side authentication failures -> 401.
             auditAuthFailure(ip, consumerKey, false, knownClient);
-            throw toFault(message, new OAuth1Exception(401, "invalid_signature"));
+            throw toFault(message, new OAuth1Exception(401, ERROR_INVALID_SIGNATURE));
         } catch (Exception e) {
             // Anything else is an unexpected server-side failure (e.g. a data-access error),
             // NOT an authentication problem. Log the cause for diagnosis but return a generic

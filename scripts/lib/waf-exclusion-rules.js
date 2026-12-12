@@ -132,17 +132,32 @@ function exemptArguments(file) {
       current = null;
       if (variableNames(rule.variables).some((name) => PATH_VARIABLES.has(name)) && rule.operator.includes('/carlos')) {
         const head = routeOf(file, line, id[1], rule);
-        current = { id: id[1], line, route: head.route, shape: head.shape, args: new Set(), removals: new Map(), methods: new Set() };
+        current = { id: id[1], line, route: head.route, shape: head.shape, args: new Set(), removals: new Map(), methods: new Set(), hasMethodLink: false };
         byId.set(id[1], current);
         readRemovals(rule);
       }
       continue;
     }
     if (!current) continue;
-    const method = /^@streq\s+(\w+)$/.exec(rule.operator);
-    if (method && variableNames(rule.variables).includes('REQUEST_METHOD')) current.methods.add(method[1]);
+    if (variableNames(rule.variables).includes('REQUEST_METHOD')) {
+      const exactMethod = /^@streq\s+([A-Z]+)$/.exec(rule.operator);
+      const rxSingle = /^@rx\s+\^([A-Z]+)\$$/.exec(rule.operator);
+      const rxGroup = /^@rx\s+\^\(\?:([A-Z]+(?:\|[A-Z]+)+)\)\$$/.exec(rule.operator);
+      let linkMethods;
+      if (exactMethod) linkMethods = new Set([exactMethod[1]]);
+      else if (rxSingle) linkMethods = new Set([rxSingle[1]]);
+      else if (rxGroup) linkMethods = new Set(rxGroup[1].split('|'));
+      else assert.fail(`${path.basename(file)}:${line} (chained under rule id ${current.id}): unsupported REQUEST_METHOD operator ${rule.operator}`);
+      if (!current.hasMethodLink) {
+        current.methods = linkMethods;
+        current.hasMethodLink = true;
+      } else {
+        current.methods = new Set([...current.methods].filter((m) => linkMethods.has(m)));
+      }
+    }
     readRemovals(rule);
   }
+  // A chain with contradictory method links has an empty set but matches no method.
   return byId;
 }
 

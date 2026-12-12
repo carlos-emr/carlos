@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f614c79639028ea843eefaf12129436b2904ac4b"
+  },
+  "evidenceSha256": "e62945899ed0bd8d7b828495675612422a45ed3f15da6672667aaf9c195f1222"
+}

@@ -1183,6 +1183,35 @@ importer keeps the earlier floors and binds them to the new blobs. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
 
+PR `#6177` (the `measurement.write` OAuth scope and the measurement API live
+tests), retargeted onto release/2026.08, changes 15 Java sources, so the
+freshness check refused their records. `b12b23cb343` makes
+`MeasurementManager.getPropertyValue` return null for an unknown key instead
+of throwing, and adds the tests that reach the changed lines. To make the
+remaining lines reachable or remove dead branches, it also:
+
+- replaces the signature verifier's overflow-guarded skew arithmetic with a
+  comparison against the window's ends;
+- makes the DST-gap, BC and null-path refusals package-private;
+- simplifies the DAO's ASCII keyword match.
+
+The 15 sources were measured at `b12b23cb343` in a focused run of the 124 test
+classes that name one of them: 2863 cases in the Surefire reports, with no
+failures or errors. 24 were skipped, in the three MariaDB-only measurement and
+CDS export classes.
+
+The run executed every changed line of 14 sources and 249 of
+`MeasurementService`'s 255. `MeasurementService` has no earlier floor; the 6
+lines it did not execute are request-body and patient-id refusals and one
+rethrow. Branch coverage is 100% for 12 sources. The other three are:
+
+- `DrugLookUpManager` at its earlier 93.18% floor;
+- `OscarRequestTokenService` at 90%, which raises its 62.5% floor;
+- `MeasurementService` at 90.68%.
+
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/74dd1d16cff43e7baf91882a3ed467c5a3aa561d5368ca02b853f669a22cac00.json)
+
 ## PR #7138 pre-release audit fixes coverage
 
 The focused measurement at `c3570a064e` covers the 32 Java sources changed by
@@ -1257,3 +1286,38 @@ requests wrote. `MrpRoutingService` measures 100% on all three metrics.
 (96.25% and 88.10% measured). The importer binds both records to the new
 blobs. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
+
+## PR #6177 decimal limits and REST failure handling
+
+At `1253fbdd75f`, the 21 Java test classes changed by PR #6177 ran 640
+cases on H2 with no failures, errors or skips. The tests cover decimal
+limits, unreadable request bodies and the HTTP response to an unexpected
+write failure. Against the fixed comparison base, JaCoCo 0.8.16 measured
+253 of 255 executable changed lines in `MeasurementService`, 97.78% of
+instructions and 92.37% of branches. This focused run raises only that
+service's floors. It does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2661e0f4ffea17276a682dee13ce5e85f66a8402dda5af0bf9b844bbd26470cd.json)
+
+## PR #6177 long REST audit URLs
+
+At `0d4d3fcf2d9`, all 26 tests in `WebServiceLoggingAdviceUnitTest` and
+`WebServiceLoggingAdviceTransactionIntegrationTest` passed without skips
+on the H2 lane. The tests check the 80-character boundary and the full URL
+stored in the audit row. JaCoCo 0.8.16 measured all 21 changed executable
+lines in `WebServiceLoggingAdvice`, with 100% instruction and branch
+coverage. The existing floors stay at 100%. This focused run does not
+qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/e62945899ed0bd8d7b828495675612422a45ed3f15da6672667aaf9c195f1222.json)
+
+## PR #6177 review follow-up
+
+At `6a45e58c144`, Maven packaged the WAR and all 722 tests passed without
+skips on H2. The run covered the 23 changed test classes plus
+`MeasurementDaoIntegrationTest`. It included the lab reassignment lock,
+both occurrences of a repeated local hour, read access on retries and OAuth
+query parameters. Against the fixed comparison base, JaCoCo 0.8.16 measured
+100% of changed lines in all five imported sources. `MeasurementService`
+reached 98.29% instruction and 94.44% branch coverage. The other four
+sources retained 100% on all three metrics. This focused run does not
+qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/5bff13ccdff4537afa3c01482d9869234da1aa10e70f9c2bf8549b3bceb5f27a.json)

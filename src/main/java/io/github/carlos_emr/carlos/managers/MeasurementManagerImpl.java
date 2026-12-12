@@ -37,6 +37,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
@@ -50,10 +51,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.Map;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 
 @Service
@@ -65,7 +75,27 @@ public class MeasurementManagerImpl implements MeasurementManager {
     private MeasurementMapDao measurementMapDao;
 
     @Autowired
+    private MeasurementsExtDao measurementsExtDao;
+
+    private static final String OBSERVED_OFFSET = "carlos.obsOffset";
+    private static final String ENTERED_OFFSET = "carlos.entryOffset";
+
+    private DemographicDao demographicDao;
+
+    @Autowired
     private PatientConsentManager patientConsentManager;
+
+    /**
+     * Injects the {@link DemographicDao} used to lock patient rows during deduplicated measurement writes.
+     *
+     * @param demographicDao DemographicDao the patient DAO collaborator
+     * @throws NullPointerException if {@code demographicDao} is {@code null}
+     * @since 2026-11-28
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = Objects.requireNonNull(demographicDao);
+    }
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -107,6 +137,13 @@ public class MeasurementManagerImpl implements MeasurementManager {
     public List<Measurement> getMeasurementByType(LoggedInInfo loggedInInfo, Integer id, List<String> types) {
         List<Measurement> results = measurementDao.findByType(id, types);
         if (results.size() > 0) {
+            List<Measurement> restored = restoreOverlapOffsets(results, getDatabaseTimeZone().toZoneId());
+            if (restored != results) {
+                // Only rows in the repeated hour can differ from the database's wall-clock ordering.
+                restored.sort(java.util.Comparator.comparing(Measurement::getDateObserved,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+            }
+            results = restored;
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByType", "id=" + id);
         }
         return results;
@@ -153,11 +190,453 @@ public class MeasurementManagerImpl implements MeasurementManager {
         return (results);
     }
 
+    /** Message used when the target patient row is absent during locked deduplication. */
+    public static final String PATIENT_NOT_FOUND_MESSAGE = "The measurement's patient does not exist";
+    private static final String ZONE_REQUIRED_MESSAGE = "zone must not be null";
+    private static final int PROVIDER_NO_MAX_LENGTH = 6;
+    private static final int TYPE_MAX_LENGTH = 50;
+    private static final int INSTRUCTION_MAX_LENGTH = 255;
+    private static final long MIN_DATETIME_EPOCH_SECONDS = -31_000_000_000L;
+    private static final long MAX_DATETIME_EPOCH_SECONDS = 260_000_000_000L;
+
     @Override
+    public java.util.TimeZone getDatabaseTimeZone() {
+        java.util.TimeZone resolved = measurementDao == null ? null : measurementDao.getDatabaseTimeZone();
+        return resolved == null ? java.util.TimeZone.getDefault() : resolved;
+    }
+
+    @Override
+    @Transactional
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
+        Objects.requireNonNull(loggedInInfo, "loggedInInfo must not be null");
+        Objects.requireNonNull(measurement, "measurement must not be null");
+        String providerNo = validatedProviderNo(measurement);
+        java.util.TimeZone zone = getDatabaseTimeZone();
+        Date normalizedObserved = measurement.getDateObserved() == null
+                ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
+        Date normalizedCreated = measurement.getCreateDate() == null
+                ? null : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
+        if (measurement.getProviderNo() == null) {
+            measurement.setImportedSourceProviderNo(providerNo);
+        }
+        if (normalizedObserved != null) {
+            measurement.setDateObserved(normalizedObserved);
+        }
+        if (normalizedCreated != null) {
+            measurement.setCreateDate(normalizedCreated);
+        }
+        return persistAndAudit(loggedInInfo, measurement, zone.toZoneId());
+    }
+
+    @Override
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement) {
+        Objects.requireNonNull(loggedInInfo, "loggedInInfo must not be null");
+        Objects.requireNonNull(measurement, "measurement must not be null");
+        Integer demographicId = validateTransientMeasurementFields(measurement);
+        String instruction = measurement.getMeasuringInstruction() == null
+                ? "" : measurement.getMeasuringInstruction();
+        String providerNo = validatedProviderNo(measurement);
+        validateMeasurementTimestamps(measurement);
+        measurementDao.assertDeduplicationTransactionIsolation();
+        java.util.TimeZone zone = getDatabaseTimeZone();
+        Date normalizedObserved = measurement.getDateObserved() == null
+                ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
+        Date normalizedCreated = measurement.getCreateDate() == null
+                ? truncateToDatabaseSecond(System.currentTimeMillis(), zone)
+                : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
+
+        // Lock only the scalar demographic primary key so eager provider and demographic_merged
+        // joins are not X-locked across unrelated patients sharing an MRP.
+        if (!demographicDao.lockForMerge(demographicId)) {
+            throw new IllegalArgumentException(PATIENT_NOT_FOUND_MESSAGE);
+        }
+
+        // Apply canonical defaults only after validation and patient-lock verification succeed so a
+        // rejected call never dirties a caller-held Measurement instance.
+        applyCanonicalDefaults(measurement, providerNo, instruction, normalizedObserved, normalizedCreated);
+
+        Measurement existing = findExistingIdenticalMeasurement(loggedInInfo, measurement, zone);
+        return existing != null ? existing : persistAndAudit(loggedInInfo, measurement, zone.toZoneId());
+    }
+
+    private static Integer validateTransientMeasurementFields(Measurement measurement) {
+        if (measurement.getId() != null) {
+            throw new IllegalArgumentException("Measurement must be transient (id must be null)");
+        }
+        Integer demographicId = measurement.getDemographicId();
+        if (demographicId == null || demographicId <= 0) {
+            throw new IllegalArgumentException("A positive demographicId is required");
+        }
+        requireValidRequiredText(measurement.getType(), TYPE_MAX_LENGTH, false, "Invalid measurement type");
+        requireValidRequiredText(
+                measurement.getDataField(), Measurement.DATA_FIELD_MAX_LENGTH, true, "Invalid measurement dataField");
+        String instruction = measurement.getMeasuringInstruction() == null
+                ? "" : measurement.getMeasuringInstruction();
+        if (instruction.length() > INSTRUCTION_MAX_LENGTH
+                || MeasurementManager.containsDisallowedTextCharacters(instruction, false)) {
+            throw new IllegalArgumentException("Invalid measurement measuringInstruction");
+        }
+        String comments = measurement.getComments();
+        if (comments != null && (comments.length() > Measurement.COMMENTS_MAX_LENGTH
+                || MeasurementManager.containsDisallowedTextCharacters(comments, true))) {
+            throw new IllegalArgumentException("Invalid measurement comments");
+        }
+        return demographicId;
+    }
+
+    private static void requireValidRequiredText(
+            String value, int maxLength, boolean allowLineWhitespace, String message) {
+        if (value == null || value.isBlank() || value.trim().isEmpty()
+                || value.length() > maxLength
+                || MeasurementManager.containsDisallowedTextCharacters(value, allowLineWhitespace)) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private static void validateMeasurementTimestamps(Measurement measurement) {
+        if (measurement.getDateObserved() != null) {
+            validateEpochEnvelope(measurement.getDateObserved().getTime());
+        }
+        if (measurement.getCreateDate() != null) {
+            validateEpochEnvelope(measurement.getCreateDate().getTime());
+        }
+    }
+
+    private static void applyCanonicalDefaults(
+            Measurement measurement, String providerNo, String instruction,
+            Date normalizedObserved, Date normalizedCreated) {
+        if (measurement.getProviderNo() == null) {
+            measurement.setImportedSourceProviderNo(providerNo);
+        }
+        if (measurement.getMeasuringInstruction() == null) {
+            measurement.setMeasuringInstruction(instruction);
+        }
+        if (normalizedObserved != null) {
+            measurement.setDateObserved(normalizedObserved);
+        }
+        measurement.setCreateDate(normalizedCreated);
+    }
+
+    private Measurement findExistingIdenticalMeasurement(
+            LoggedInInfo loggedInInfo, Measurement measurement, java.util.TimeZone zone) {
+        List<Measurement> stored = measurementDao.findForDeduplication(measurement);
+        if (stored == null) {
+            return null;
+        }
+        for (Measurement existing : restoreOverlapOffsets(stored, zone.toZoneId())) {
+            if (matchesReadingIdentity(existing, measurement)) {
+                LogAction.addLogStrict(
+                        loggedInInfo,
+                        "MeasurementManager.addMeasurementUnlessStored.existing",
+                        LogConst.CON_MEASUREMENT,
+                        String.valueOf(existing.getId()),
+                        java.util.Objects.toString(existing.getDemographicId(), null),
+                        "id=" + existing.getId());
+                return existing;
+            }
+        }
+        return null;
+    }
+
+    private Measurement persistAndAudit(LoggedInInfo loggedInInfo, Measurement measurement, ZoneId zone) {
         measurementDao.persist(measurement);
-        LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.addMeasurement", "id=" + measurement.getId());
-        return (measurement);
+        storeOverlapOffset(measurement, measurement.getDateObserved(), OBSERVED_OFFSET, zone);
+        storeOverlapOffset(measurement, measurement.getCreateDate(), ENTERED_OFFSET, zone);
+        // Filed under the patient in the same transaction, so an audit failure rolls back the clinical write.
+        LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", LogConst.CON_MEASUREMENT,
+                String.valueOf(measurement.getId()), java.util.Objects.toString(measurement.getDemographicId(), null),
+                "id=" + measurement.getId());
+        return measurement;
+    }
+
+    // DATETIME stores a wall clock. Only a repeated local time needs an offset to round-trip
+    // the exact instant. Both values are written with the immutable reading in the same transaction.
+    private static boolean isOverlap(Date date, ZoneId zone) {
+        return date != null && zone.getRules().getValidOffsets(date.toInstant().atZone(zone).toLocalDateTime()).size() == 2;
+    }
+
+    private void storeOverlapOffset(Measurement reading, Date date, String key, ZoneId zone) {
+        if (isOverlap(date, zone)) {
+            MeasurementsExt extension = new MeasurementsExt(reading.getId());
+            extension.setKeyVal(key);
+            extension.setVal(date.toInstant().atZone(zone).getOffset().getId());
+            measurementsExtDao.persist(extension);
+        }
+    }
+
+    private Map<Integer, ZoneOffset> overlapOffsets(List<Measurement> rows, ZoneId zone, String key,
+            java.util.function.Function<Measurement, Date> timestamp) {
+        List<Integer> ids = rows.stream().filter(Objects::nonNull)
+                .filter(row -> isOverlap(timestamp.apply(row), zone)).map(Measurement::getId).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return measurementsExtDao.findByMeasurementIdsAndKey(ids, key).stream().collect(
+                java.util.stream.Collectors.toMap(MeasurementsExt::getMeasurementId, e -> ZoneOffset.of(e.getVal())));
+    }
+
+    private static Date restoreOffset(Date date, ZoneOffset offset, ZoneId zone) {
+        if (offset == null) {
+            return date;
+        }
+        // An invalid extension must never silently shift a reading to a different wall clock.
+        return Date.from(ZonedDateTime.ofStrict(date.toInstant().atZone(zone).toLocalDateTime(), offset, zone).toInstant());
+    }
+
+    private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone) {
+        Map<Integer, ZoneOffset> observed = overlapOffsets(rows, zone, OBSERVED_OFFSET, Measurement::getDateObserved);
+        Map<Integer, ZoneOffset> entered = overlapOffsets(rows, zone, ENTERED_OFFSET, Measurement::getCreateDate);
+        if (observed.isEmpty() && entered.isEmpty()) {
+            return rows;
+        }
+        // Do not dirty a managed, immutable entity when correcting a JDBC overlap choice.
+        List<Measurement> result = new java.util.ArrayList<>(rows.size());
+        for (Measurement row : rows) {
+            Integer id = row.getId();
+            if (!observed.containsKey(id) && !entered.containsKey(id)) {
+                result.add(row);
+                continue;
+            }
+            Measurement copy = new Measurement(id);
+            copy.setDemographicId(row.getDemographicId());
+            copy.setType(row.getType());
+            copy.setProviderNo(row.getProviderNo());
+            copy.setMeasuringInstruction(row.getMeasuringInstruction());
+            copy.setDataField(row.getDataField());
+            copy.setComments(row.getComments());
+            copy.setAppointmentNo(row.getAppointmentNo());
+            copy.setDateObserved(restoreOffset(row.getDateObserved(), observed.get(id), zone));
+            copy.setCreateDate(restoreOffset(row.getCreateDate(), entered.get(id), zone));
+            result.add(copy);
+        }
+        return result;
+    }
+
+    private static void validateEpochEnvelope(long epochMillis) {
+        long wholeSeconds = Math.floorDiv(epochMillis, 1000L);
+        if (wholeSeconds < MIN_DATETIME_EPOCH_SECONDS || wholeSeconds > MAX_DATETIME_EPOCH_SECONDS) {
+            throw new IllegalArgumentException("Timestamp is outside the supported database DATETIME range");
+        }
+    }
+
+    /**
+     * Truncates epoch milliseconds to whole-second precision and validates that the wall-clock
+     * date/time in {@code zone} is representable as a MariaDB {@code DATETIME} without altering
+     * the instant during autumn DST fall-back overlaps.
+     *
+     * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
+     * @param zone java.util.TimeZone database/JVM wall-clock timezone
+     * @return Date whole-second timestamp preserving the caller's instant
+     * @throws NullPointerException if {@code zone} is {@code null}
+     * @throws IllegalArgumentException if the wall-clock date/time cannot be represented in {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static Date truncateToDatabaseSecond(long epochMillis, java.util.TimeZone zone) {
+        Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
+        validateEpochEnvelope(epochMillis);
+        long truncatedMillis = Math.floorDiv(epochMillis, 1000L) * 1000L;
+        java.time.LocalDateTime validatedWallClock = validateDatabaseWallClock(truncatedMillis, zone);
+        Objects.requireNonNull(validatedWallClock);
+        return new Date(truncatedMillis);
+    }
+
+    /**
+     * Converts epoch milliseconds to the canonical whole-second {@link Date} that MariaDB
+     * {@code DATETIME} and {@code MariaDbCompatibilityDriver} store and hydrate in {@code zone}.
+     *
+     * <p>Truncates sub-second precision via {@link Math#floorDiv(long, long)}, verifies that the
+     * wall-clock fields in {@code zone} fall within {@code 1000-01-01 00:00:00}..{@code 9999-12-31 23:59:59}
+     * (rejecting year {@code <= 999} values produced by {@link java.util.GregorianCalendar}'s Julian
+     * calendar cutover and Julian-only leap days such as {@code 1500-02-29} that proleptic ISO
+     * readers reject), and reconstructs the timestamp through a non-lenient {@link Calendar} so
+     * autumn DST fall-back overlap hours canonicalize to the exact instant JDBC hydrates.</p>
+     *
+     * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
+     * @param zone java.util.TimeZone database/JVM wall-clock timezone
+     * @return Date canonical whole-second timestamp safe for {@code DATETIME} persistence and lookup
+     * @throws NullPointerException if {@code zone} is {@code null}
+     * @throws IllegalArgumentException if the wall-clock date/time cannot be represented in {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static Date toDatabaseDateTime(long epochMillis, java.util.TimeZone zone) {
+        Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
+        validateEpochEnvelope(epochMillis);
+        long truncatedMillis = Math.floorDiv(epochMillis, 1000L) * 1000L;
+        return hydrateDatabaseWallClock(validateDatabaseWallClock(truncatedMillis, zone), zone);
+    }
+
+    /**
+     * The instant a {@code DATETIME} reader in {@code zone} hydrates from {@code wallClock}, read through a
+     * non-lenient {@link Calendar}. Package-private so tests can reach the refusal: a wall clock taken from an
+     * instant in {@code zone} always exists there, so only a wall clock inside a DST gap is refused.
+     *
+     * @throws IllegalArgumentException if {@code wallClock} does not exist in {@code zone}
+     */
+    static Date hydrateDatabaseWallClock(java.time.LocalDateTime wallClock, java.util.TimeZone zone) {
+        try {
+            Calendar reader = Calendar.getInstance(zone, java.util.Locale.US);
+            reader.clear();
+            reader.setLenient(false);
+            reader.set(
+                    wallClock.getYear(),
+                    wallClock.getMonthValue() - 1,
+                    wallClock.getDayOfMonth(),
+                    wallClock.getHour(),
+                    wallClock.getMinute(),
+                    wallClock.getSecond());
+            return new Date(reader.getTimeInMillis());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Timestamp cannot be represented as a database DATETIME", ex);
+        }
+    }
+
+    /**
+     * The wall clock of {@code truncatedMillis} in {@code zone}, refused outside years 1000-9999 AD.
+     * Package-private so tests can reach the BC refusal, which the epoch envelope otherwise stops first.
+     */
+    static java.time.LocalDateTime validateDatabaseWallClock(
+            long truncatedMillis, java.util.TimeZone zone) {
+        Calendar writer = Calendar.getInstance(zone, java.util.Locale.US);
+        writer.setTimeInMillis(truncatedMillis);
+        int era = writer.get(Calendar.ERA);
+        int year = writer.get(Calendar.YEAR);
+        if (era != java.util.GregorianCalendar.AD || year < 1000 || year > 9999) {
+            throw new IllegalArgumentException("Timestamp is outside the supported database DATETIME range");
+        }
+        try {
+            return java.time.LocalDateTime.of(
+                    year,
+                    writer.get(Calendar.MONTH) + 1,
+                    writer.get(Calendar.DAY_OF_MONTH),
+                    writer.get(Calendar.HOUR_OF_DAY),
+                    writer.get(Calendar.MINUTE),
+                    writer.get(Calendar.SECOND));
+        } catch (java.time.DateTimeException ex) {
+            throw new IllegalArgumentException("Timestamp cannot be represented as a database DATETIME", ex);
+        }
+    }
+
+    /**
+     * Returns the lowest epoch-millisecond timestamp that formats to {@code 1000-01-01 00:00:00}
+     * in {@code zone}.
+     *
+     * @param zone java.util.TimeZone wall-clock timezone
+     * @return long minimum representable {@code DATETIME} epoch milliseconds in {@code zone}
+     * @throws NullPointerException if {@code zone} is {@code null}
+     * @since 2026-11-28
+     */
+    public static long minDatabaseDateTimeMillis(java.util.TimeZone zone) {
+        Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
+        Calendar cal = Calendar.getInstance(zone, java.util.Locale.US);
+        cal.clear();
+        cal.setLenient(false);
+        cal.set(1000, Calendar.JANUARY, 1, 0, 0, 0);
+        return cal.getTimeInMillis();
+    }
+
+    /**
+     * Widest lower {@code DATETIME} bound across all fixed-offset timezones ({@code 1000-01-01 00:00:00 +18:00}).
+     *
+     * @since 2026-11-28
+     */
+    public static final long GLOBAL_MIN_DATETIME_MILLIS =
+            minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("GMT+18:00"));
+
+    /**
+     * Canonicalizes {@code epochMillis} to the whole-second instant that MariaDB {@code DATETIME}
+     * stores in the persistence timezone, retaining the offset for repeated local times.
+     *
+     * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
+     * @param manager MeasurementManager optional manager providing {@link MeasurementManager#getDatabaseTimeZone()}
+     * @return long canonical whole-second epoch milliseconds in the persistence timezone
+     * @throws IllegalArgumentException if {@code epochMillis} cannot be represented as a database {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static long canonicalDatabaseEpochMillis(long epochMillis, MeasurementManager manager) {
+        return truncateToDatabaseSecond(epochMillis, effectiveDatabaseTimeZone(manager)).getTime();
+    }
+
+    /**
+     * Populates {@code createDate} and {@code dateObserved} on {@code target} for a REST measurement write.
+     *
+     * <p>{@code createDate} (and undated {@code dateObserved}) preserve the exact whole-second server
+     * instant via {@link #truncateToDatabaseSecond(long, java.util.TimeZone)} so autumn DST fall-back
+     * overlaps never shift default timestamps forward an hour, while dated requests store the
+     * canonicalized {@code canonicalObservedMillis}.</p>
+     *
+     * @param target Measurement target entity to populate
+     * @param canonicalObservedMillis Long canonical observed epoch milliseconds, or {@code null} when undated
+     * @param nowMillis long current server epoch milliseconds
+     * @param manager MeasurementManager optional manager providing {@link MeasurementManager#getDatabaseTimeZone()}
+     * @throws NullPointerException if {@code target} is {@code null}
+     * @throws IllegalArgumentException if {@code nowMillis} cannot be represented as a database {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static void populateWriteTimestamps(
+            Measurement target, Long canonicalObservedMillis, long nowMillis, MeasurementManager manager) {
+        Objects.requireNonNull(target);
+        Date enteredAt = truncateToDatabaseSecond(nowMillis, effectiveDatabaseTimeZone(manager));
+        target.setCreateDate(enteredAt);
+        target.setDateObserved(canonicalObservedMillis == null ? enteredAt : new Date(canonicalObservedMillis));
+    }
+
+    private static java.util.TimeZone effectiveDatabaseTimeZone(MeasurementManager manager) {
+        java.util.TimeZone resolved = manager == null ? null : manager.getDatabaseTimeZone();
+        return resolved == null ? java.util.TimeZone.getDefault() : resolved;
+    }
+
+    /**
+     * Returns the highest whole-second epoch-millisecond timestamp that formats to
+     * {@code 9999-12-31 23:59:59} in {@code zone}.
+     *
+     * @param zone java.util.TimeZone wall-clock timezone
+     * @return long maximum representable whole-second {@code DATETIME} epoch milliseconds in {@code zone}
+     * @throws NullPointerException if {@code zone} is {@code null}
+     * @since 2026-11-28
+     */
+    public static long maxDatabaseDateTimeMillis(java.util.TimeZone zone) {
+        Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
+        Calendar cal = Calendar.getInstance(zone, java.util.Locale.US);
+        cal.clear();
+        cal.setLenient(false);
+        cal.set(9999, Calendar.DECEMBER, 31, 23, 59, 59);
+        return cal.getTimeInMillis();
+    }
+
+    private static String validatedProviderNo(Measurement measurement) {
+        String providerNo = measurement.getProviderNo();
+        if (providerNo == null) {
+            return "";
+        }
+        if (providerNo.codePointCount(0, providerNo.length()) > PROVIDER_NO_MAX_LENGTH
+                || MeasurementManager.containsDisallowedTextCharacters(providerNo, false)) {
+            throw new IllegalArgumentException("Invalid measurement providerNo");
+        }
+        return providerNo;
+    }
+
+    /**
+     * Compares all deduplication identity fields exactly in Java so case-insensitive or
+     * pad-space database collations (e.g. {@code utf8mb4_general_ci}) never collapse distinct
+     * readings whose text differs only by letter case or trailing spaces.
+     */
+    private static boolean matchesReadingIdentity(
+            Measurement existing, Measurement candidate) {
+        return existing != null
+                && Objects.equals(existing.getDemographicId(), candidate.getDemographicId())
+                && Objects.equals(existing.getType(), candidate.getType())
+                && Objects.equals(existing.getDataField(), candidate.getDataField())
+                && Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
+                && Objects.equals(existing.getComments(), candidate.getComments())
+                && sameTimestamp(existing.getDateObserved(), candidate.getDateObserved());
+    }
+
+    private static boolean sameTimestamp(Date existing, Date candidate) {
+        if (existing == null || candidate == null) {
+            return existing == candidate;
+        }
+        return Math.floorDiv(existing.getTime(), 1000L) == Math.floorDiv(candidate.getTime(), 1000L);
     }
 
     /**

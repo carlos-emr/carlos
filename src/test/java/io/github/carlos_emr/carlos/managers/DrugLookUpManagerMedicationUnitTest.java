@@ -131,4 +131,31 @@ class DrugLookUpManagerMedicationUnitTest {
             assertThat(fromExplicit.getGenericName()).isEqualTo("EXPLICIT GENERIC");
         }
     }
+    @Test
+    void shouldMapEachDrugRefRow_whenSearchSucceeds() {
+        Hashtable<String, Object> row = new Hashtable<>();
+        row.put("name", "AMOXICILLIN 250 MG");
+        row.put("isInactive", Boolean.TRUE);
+        row.put("id", 42);
+        row.put("category", 13);
+        try (MockedConstruction<RxDrugRef> drugRef = mockConstruction(RxDrugRef.class, (mock, ctx) ->
+                when(mock.list_drug_element3("amox", false)).thenReturn(new Vector<>(List.of(row))))) {
+            List<DrugSearchTo1> results = new DrugLookUpManager().search("amox");
+
+            assertThat(results).singleElement().satisfies(drug -> {
+                assertThat(drug.getName()).isEqualTo("AMOXICILLIN 250 MG");
+                assertThat(drug.getActive()).isFalse();
+                assertThat(drug.getId()).isEqualTo(42);
+                assertThat(drug.getCategory()).isEqualTo(13);
+            });
+        }
+    }
+
+    @Test
+    void shouldReturnNull_whenDrugRefSearchFails() {
+        try (MockedConstruction<RxDrugRef> drugRef = mockConstruction(RxDrugRef.class, (mock, ctx) ->
+                when(mock.list_drug_element3("amox", false)).thenThrow(new IllegalStateException("drugref down")))) {
+            assertThat(new DrugLookUpManager().search("amox")).isNull();
+        }
+    }
 }

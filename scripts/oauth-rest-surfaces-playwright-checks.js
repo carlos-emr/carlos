@@ -96,9 +96,13 @@
  */
 const crypto = require('crypto');
 const {
-  SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
-  launchBrowser, login, newContext, readConfig, runCheck, sqlString, wireStrictPage,
+  SkipCheck, appUrl, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
+  launchBrowser, login, newContext, readConfig, sqlString, wireStrictPage, withoutQueryStrings,
 } = require('./lib/playwright-harness');
+const legacyHarness = require('./lib/legacy-check');
+// The signer lives in lib/ so other checks can use it without loading this check (and its
+// load-time EXPECT_OAUTH_MODE assertion); re-exported below for existing callers.
+const { oauthHeader, oauthSignature, pct, signatureBaseUri } = require('./lib/oauth1-signing');
 
 const CXF_NOT_PUBLISHED = 'No service was found';
 // OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT plus its one suppression notice, for
@@ -118,67 +122,47 @@ const OAUTH_MODE = process.env.EXPECT_OAUTH_MODE || 'legacy-restricted';
 assert(OAUTH_MODES.includes(OAUTH_MODE), `EXPECT_OAUTH_MODE must be one of ${OAUTH_MODES.join(', ')}`);
 const SCOPED = OAUTH_MODE === 'scoped';
 
-/** RFC 3986 percent-encoding, as OAuth 1.0a section 3.6 requires. */
-function pct(value) {
-  return encodeURIComponent(String(value))
-    .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-}
-
-/**
- * The base string URI the server rebuilds (OAuth1SignatureVerifierImplementation):
- * lower-case scheme and host, default port dropped, path only.
- */
-function signatureBaseUri(url) {
-  const u = new URL(url);
-  const scheme = u.protocol.replace(':', '').toLowerCase();
-  const defaultPort = (scheme === 'https' && (u.port === '' || u.port === '443'))
-    || (scheme === 'http' && (u.port === '' || u.port === '80'));
-  return `${scheme}://${u.hostname.toLowerCase()}${defaultPort ? '' : `:${u.port}`}${u.pathname}`;
-}
-
-/**
- * The HMAC-SHA1 signature of a request (RFC 5849 section 3.4): the oauth_* parameters
- * plus the URL's query parameters, encoded, sorted by name then value, under
- * consumer secret & token secret. Pure, so oauth-rest-surfaces.test.js can pin it to a
- * published test vector without a deployment.
- */
-function oauthSignature({ method, url, oauthParams, consumerSecret, tokenSecret }) {
-  const params = [...Object.entries(oauthParams), ...new URL(url).searchParams.entries()]
-    .map(([k, v]) => [pct(k), pct(v)])
-    .sort(([ak, av], [bk, bv]) => (ak === bk ? (av < bv ? -1 : av > bv ? 1 : 0) : (ak < bk ? -1 : 1)));
-  const base = [
-    method.toUpperCase(),
-    pct(signatureBaseUri(url)),
-    pct(params.map(([k, v]) => `${k}=${v}`).join('&')),
-  ].join('&');
-  const key = `${pct(consumerSecret)}&${pct(tokenSecret || '')}`;
-  // HMAC-SHA1 is the only HMAC method OAuth 1.0a defines (RFC 5849 section 3.4.2) and the
-  // only one OAuth1SignatureVerifierImplementation verifies; SHA-1 collisions do not apply to HMAC.
-  // nosemgrep: javascript.node-stdlib.cryptography.crypto-weak-algorithm.crypto-weak-algorithm
-  return crypto.createHmac('sha1', key).update(base).digest('base64');
-}
-
-/**
- * Builds an HMAC-SHA1 signed OAuth 1.0a Authorization header (RFC 5849) with a fresh
- * nonce and the current timestamp.
- */
-function oauthHeader({ method, url, consumerKey, consumerSecret, token, tokenSecret, extra = {} }) {
-  const oauth = {
-    oauth_consumer_key: consumerKey,
-    oauth_nonce: crypto.randomBytes(16).toString('hex'),
-    oauth_signature_method: 'HMAC-SHA1',
-    oauth_timestamp: String(Math.floor(Date.now() / 1000)),
-    oauth_version: '1.0',
-    ...(token ? { oauth_token: token } : {}),
-    ...extra,
-  };
-  const signature = oauthSignature({ method, url, oauthParams: oauth, consumerSecret, tokenSecret });
-  return `OAuth ${Object.entries({ ...oauth, oauth_signature: signature })
-    .map(([k, v]) => `${pct(k)}="${pct(v)}"`).join(', ')}`;
-}
-
 function formFields(body) {
   return Object.fromEntries(new URLSearchParams(body.trim()));
+}
+
+function responsePathname(rawUrl) {
+  try {
+    return new URL(String(rawUrl)).pathname;
+  } catch {
+    return '';
+  }
+}
+
+async function readJson(response, label) {
+  const raw = await response.text();
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`${label} returned invalid JSON (HTTP ${response.status()})`);
+  }
+}
+
+/**
+ * Redacts Playwright transport/call-log details so signed Authorization headers and handshake
+ * tokens/verifiers never reach stdout or RESULT_JSON.
+ */
+function requestFailure(label, error) {
+  const text = String((error && error.message) || '');
+  let category = 'request failed';
+  if (/timeout|timed out/i.test(text)) category = 'timed out';
+  else if (/ERR_CERT_|ERR_SSL_|SELF[_ ]SIGNED|certificate/i.test(text)) category = 'TLS certificate verification failed';
+  else if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(text)) category = 'connection failed';
+  else if (/has been closed|Target (page|context|browser).*closed/i.test(text)) category = 'browser closed';
+  return new Error(`${label}: ${category}`);
+}
+
+async function sendRedacted(label, operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    throw requestFailure(label, error);
+  }
 }
 
 /** Fails with a message that names a missing JAX-RS server rather than a generic status. */
@@ -200,35 +184,48 @@ async function expectStatus(response, expected, label) {
  * instead of replacing it.
  */
 async function cleanup(state) {
+  const errors = [];
   try {
     if (state.browser) await state.browser.close();
-  } finally {
-    const { sql, consumerKey } = state;
-    if (sql) {
+  } catch (error) {
+    errors.push(error);
+  }
+  const { sql, consumerKey } = state;
+  if (sql) {
+    try {
+      if (consumerKey) {
+        const key = sqlString(consumerKey);
+        const owned = `(SELECT id FROM ServiceClient WHERE clientKey=${key})`;
+        sql.execute(`DELETE FROM ServiceAccessToken WHERE clientId IN ${owned};
+          DELETE FROM ServiceRequestToken WHERE clientId IN ${owned};
+          DELETE FROM ServiceOAuthNonce WHERE consumerKey=${key};
+          DELETE FROM ServiceClient WHERE clientKey=${key}`);
+        assert(sql.value(`SELECT (SELECT COUNT(*) FROM ServiceClient WHERE clientKey=${key})
+            + (SELECT COUNT(*) FROM ServiceOAuthNonce WHERE consumerKey=${key})`) === '0',
+        'the OAuth client fixture or its nonces were not removed');
+      }
+    } catch (error) {
+      errors.push(error);
+    } finally {
       try {
-        if (consumerKey) {
-          const key = sqlString(consumerKey);
-          const owned = `(SELECT id FROM ServiceClient WHERE clientKey=${key})`;
-          sql.execute(`DELETE FROM ServiceAccessToken WHERE clientId IN ${owned};
-            DELETE FROM ServiceRequestToken WHERE clientId IN ${owned};
-            DELETE FROM ServiceOAuthNonce WHERE consumerKey=${key};
-            DELETE FROM ServiceClient WHERE clientKey=${key}`);
-          assert(sql.value(`SELECT (SELECT COUNT(*) FROM ServiceClient WHERE clientKey=${key})
-              + (SELECT COUNT(*) FROM ServiceOAuthNonce WHERE consumerKey=${key})`) === '0',
-          'the OAuth client fixture or its nonces were not removed');
-        }
-      } finally {
         sql.dispose();
+      } catch (error) {
+        errors.push(error);
       }
     }
   }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) {
+    throw new AggregateError(errors, `Multiple cleanup failures: ${errors.map((e) => e.message).join('; ')}`);
+  }
 }
 
-async function main(state = {}) {
+async function main(state = {}, cancellation) {
+  const checkCancellation = cancellation || (state && state.cancellation) || null;
   const config = readConfig();
   const sql = createSqlRunner(config.mysql);
   state.sql = sql;
-  const app = (p) => `${config.baseUrl}${p}`;
+  const app = (p) => appUrl(config.baseUrl, p);
   const clientName = `PW OAuth surfaces ${crypto.randomUUID()}`;
   const consumerKey = crypto.randomBytes(12).toString('hex');
   const consumerSecret = crypto.randomBytes(12).toString('hex');
@@ -242,12 +239,13 @@ async function main(state = {}) {
   if (!/^\d+$/.test(String(demographicNo))) {
     throw new SkipCheck('no demographic with a patient status date; load the demo dataset or set OAUTH_DEMOGRAPHIC_NO');
   }
-  const surname = sql.value(`SELECT last_name FROM demographic WHERE demographic_no=${demographicNo}`);
-  if (!surname) throw new SkipCheck(`demographic ${demographicNo} does not exist`);
+  const surname = (sql.value(`SELECT last_name FROM demographic WHERE demographic_no=${demographicNo}`) || '').trim();
+  if (!surname) throw new SkipCheck('selected demographic does not exist or has no non-empty surname');
   const noPatientData = async (response, label) => {
     assert(!(await response.text()).includes(surname), `${label} returned the patient's surname`);
   };
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   // uri='oob': OscarOAuthDataProvider allows an out-of-band callback only for a client
   // registered as out-of-band, and the verifier is then shown instead of redirected.
   state.consumerKey = consumerKey;
@@ -263,39 +261,48 @@ async function main(state = {}) {
   const json = { Accept: 'application/json' };
 
   // 1. Published, and fail-closed without credentials.
-  let r = await anon.post(app('/ws/oauth/initiate'), { form: {} });
+  let r = await sendRedacted('POST /ws/oauth/initiate without OAuth parameters',
+    () => anon.post(app('/ws/oauth/initiate'), { form: {}, maxRedirects: 0 }));
   await expectStatus(r, 400, 'POST /ws/oauth/initiate without OAuth parameters');
   assert((await r.text()).includes('invalid_oauth_parameters'),
     'POST /ws/oauth/initiate without OAuth parameters did not name the missing parameters');
-  r = await anon.get(app('/ws/oauth/authorize'));
+  r = await sendRedacted('GET /ws/oauth/authorize without a request token',
+    () => anon.get(app('/ws/oauth/authorize'), { maxRedirects: 0 }));
   await expectStatus(r, 400, 'GET /ws/oauth/authorize without a request token');
-  r = await anon.post(app('/ws/oauth/token'), { form: {} });
+  r = await sendRedacted('POST /ws/oauth/token without OAuth parameters',
+    () => anon.post(app('/ws/oauth/token'), { form: {}, maxRedirects: 0 }));
   await expectStatus(r, 400, 'POST /ws/oauth/token without OAuth parameters');
   const strangerUrl = app('/ws/oauth/initiate');
-  r = await anon.post(strangerUrl, {
+  r = await sendRedacted('signed POST /ws/oauth/initiate from an unregistered consumer', () => anon.post(strangerUrl, {
+    maxRedirects: 0,
     headers: {
       Authorization: oauthHeader({
         method: 'POST', url: strangerUrl, consumerKey: crypto.randomBytes(12).toString('hex'),
         consumerSecret: crypto.randomBytes(12).toString('hex'), extra: { oauth_callback: 'oob' },
       }),
     },
-  });
+  }));
   await expectStatus(r, 401, 'signed POST /ws/oauth/initiate from an unregistered consumer');
   assert((await r.text()).includes('invalid_consumer'),
     '/ws/oauth/initiate did not name an unregistered consumer as invalid_consumer');
 
-  for (const route of ['/ws/services/oauth/info', `/ws/services/demographics/${demographicNo}`]) {
-    r = await anon.get(app(route), { headers: json });
-    await expectStatus(r, 401, `anonymous GET ${route}`);
+  const anonymousProbes = [
+    { route: '/ws/services/oauth/info', label: 'anonymous GET /ws/services/oauth/info' },
+    { route: `/ws/services/demographics/${demographicNo}`, label: 'anonymous GET /ws/services/demographics/{id}' },
+  ];
+  for (const { route, label } of anonymousProbes) {
+    r = await sendRedacted(label, () => anon.get(app(route), { headers: json, maxRedirects: 0 }));
+    await expectStatus(r, 401, label);
     // #4438: OAuth1ExceptionMapper answers with the reason. Without it CXF wrote an XMLFault naming
     // the Java exception, which ResponseSanitizationFilter replaced and logged at ERROR every time.
     const refusal = await r.text();
     assert(refusal.trim() === 'authentication_required',
-      `anonymous GET ${route} did not answer the plain reason authentication_required (got ${refusal.length} chars`
+      `${label} did not answer the plain reason authentication_required (got ${refusal.length} chars`
       + `${/Exception|XMLFault/.test(refusal) ? ' naming a Java exception or an XMLFault' : ''})`);
-    await noPatientData(r, `anonymous GET ${route}`);
+    await noPatientData(r, label);
   }
-  r = await anon.get(demoUrl, {
+  r = await sendRedacted('GET /ws/services/demographics/{id} with an unknown access token', () => anon.get(demoUrl, {
+    maxRedirects: 0,
     headers: {
       ...json,
       Authorization: oauthHeader({
@@ -303,7 +310,7 @@ async function main(state = {}) {
         token: crypto.randomBytes(12).toString('hex'), tokenSecret: 'not-a-token-secret',
       }),
     },
-  });
+  }));
   await expectStatus(r, 401, 'GET /ws/services/demographics/{id} with an unknown access token');
   await noPatientData(r, 'an OAuth call with an unknown access token');
 
@@ -313,13 +320,14 @@ async function main(state = {}) {
   if (SCOPED) {
     for (const [label, query] of [['no scope', ''], ['an unknown scope', `?scope=${pct('everything.write')}`]]) {
       const refusedUrl = app(`/ws/oauth/initiate${query}`);
-      r = await anon.post(refusedUrl, {
+      r = await sendRedacted(`signed POST /ws/oauth/initiate with ${label}`, () => anon.post(refusedUrl, {
+        maxRedirects: 0,
         headers: {
           Authorization: oauthHeader({
             method: 'POST', url: refusedUrl, consumerKey, consumerSecret, extra: { oauth_callback: 'oob' },
           }),
         },
-      });
+      }));
       await expectStatus(r, 400, `signed POST /ws/oauth/initiate with ${label}`);
       assert((await r.text()).includes('invalid_scope'),
         `/ws/oauth/initiate with ${label} did not answer invalid_scope: is oauth.scope.enforcement.enabled off?`);
@@ -329,6 +337,7 @@ async function main(state = {}) {
     'a refused /ws/oauth/initiate still stored a request token');
   }
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   const context = await newContext(state.browser, config);
   await login(context, config, recorder);
 
@@ -337,54 +346,74 @@ async function main(state = {}) {
    * list the requested scopes, and carry exactly the warning the server's mode calls for.
    */
   const authorize = async (scopes, { probeExchange = false } = {}) => {
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const initiateUrl = app(`/ws/oauth/initiate${scopes ? `?scope=${pct(scopes)}` : ''}`);
-    r = await anon.post(initiateUrl, {
+    r = await sendRedacted(`signed POST /ws/oauth/initiate${scopes ? '' : ' with no scope'}`, () => anon.post(initiateUrl, {
+      maxRedirects: 0,
       headers: {
         Authorization: oauthHeader({
           method: 'POST', url: initiateUrl, consumerKey, consumerSecret, extra: { oauth_callback: 'oob' },
         }),
       },
-    });
+    }));
     await expectStatus(r, 200, `signed POST /ws/oauth/initiate${scopes ? '' : ' with no scope'}`);
     const requestToken = formFields(await r.text());
     assert(requestToken.oauth_token && requestToken.oauth_token_secret
       && requestToken.oauth_callback_confirmed === 'true',
     '/ws/oauth/initiate did not return oauth_token, oauth_token_secret and oauth_callback_confirmed=true');
 
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const consent = await context.newPage();
-    wireStrictPage(consent, 'oauth-consent', recorder);
-    const consentResponse = await consent.goto(
-      app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' });
-    assert(consentResponse && consentResponse.status() === 200,
-      `the consent page answered HTTP ${consentResponse && consentResponse.status()}`);
-    await assertNotErrorPage(consent, 'OAuth consent page');
-    const consentText = await consent.locator('body').innerText();
-    assert(consentText.includes(clientName), 'the consent page does not name the requesting application');
-    for (const scope of (scopes || '').split(' ').filter(Boolean)) {
-      assert(consentText.includes(scope), `the consent page does not list the requested scope ${scope}`);
+    let verifier;
+    try {
+      wireStrictPage(consent, 'oauth-consent', recorder);
+      const consentResponse = await sendRedacted('GET /ws/oauth/authorize', () => consent.goto(
+        app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' }));
+      assert(consentResponse && consentResponse.status() === 200,
+        `the consent page answered HTTP ${consentResponse && consentResponse.status()}`);
+      try {
+        await assertNotErrorPage(consent, 'OAuth consent page');
+        const consentText = await consent.locator('body').innerText();
+        assert(consentText.includes(clientName), 'the consent page does not name the requesting application');
+        for (const scope of (scopes || '').split(' ').filter(Boolean)) {
+          assert(consentText.includes(scope), `the consent page does not list the requested scope ${scope}`);
+        }
+        const warnings = {
+          scoped: null, 'legacy-restricted': '#legacyRestrictedWarning', 'legacy-full': '#fullAccessWarning',
+        };
+        for (const [mode, selector] of Object.entries(warnings)) {
+          if (!selector) continue;
+          const shown = await consent.locator(selector).count() > 0;
+          assert(shown === (mode === OAUTH_MODE),
+            shown ? `the consent page shows the ${mode} warning (${selector}); the server is not in ${OAUTH_MODE} mode`
+              : `the consent page lacks the ${mode} warning (${selector}) the server's mode calls for`);
+        }
+      } catch (error) {
+        if (checkCancellation && checkCancellation.isCancellation(error)) throw error;
+        throw new Error(withoutQueryStrings(error && error.message ? error.message : 'OAuth consent page check failed'));
+      }
+      if (checkCancellation) await checkCancellation.throwIfCancelled();
+      const approval = await sendRedacted('POST /ws/oauth/authorize', async () => {
+        const settled = await Promise.allSettled([
+          consent.waitForResponse((resp) => resp.request().method() === 'POST'
+            && responsePathname(resp.url()).endsWith('/ws/oauth/authorize'), { timeout: 30000 }),
+          consent.locator('#scopeForm button[type="submit"]').click(),
+        ]);
+        const rejected = settled.find((item) => item.status === 'rejected');
+        if (rejected) throw rejected.reason;
+        return settled[0].value;
+      });
+      assert(approval.status() === 200, `approving the request token answered HTTP ${approval.status()}`);
+      verifier = formFields(await approval.text()).oauth_verifier;
+      assert(verifier, 'approving the request token did not show an oauth_verifier');
+    } finally {
+      await consent.close().catch(() => {});
     }
-    const warnings = {
-      scoped: null, 'legacy-restricted': '#legacyRestrictedWarning', 'legacy-full': '#fullAccessWarning',
-    };
-    for (const [mode, selector] of Object.entries(warnings)) {
-      if (!selector) continue;
-      const shown = await consent.locator(selector).count() > 0;
-      assert(shown === (mode === OAUTH_MODE),
-        shown ? `the consent page shows the ${mode} warning (${selector}); the server is not in ${OAUTH_MODE} mode`
-          : `the consent page lacks the ${mode} warning (${selector}) the server's mode calls for`);
-    }
-    const [approval] = await Promise.all([
-      consent.waitForResponse((resp) => resp.request().method() === 'POST'
-        && new URL(resp.url()).pathname.endsWith('/ws/oauth/authorize'), { timeout: 30000 }),
-      consent.locator('#scopeForm button[type="submit"]').click(),
-    ]);
-    assert(approval.status() === 200, `approving the request token answered HTTP ${approval.status()}`);
-    const verifier = formFields(await approval.text()).oauth_verifier;
-    assert(verifier, 'approving the request token did not show an oauth_verifier');
-    await consent.close();
 
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const tokenUrl = app('/ws/oauth/token');
-    const exchange = (oauthVerifier) => anon.post(tokenUrl, {
+    const exchange = (oauthVerifier, label) => sendRedacted(label, () => anon.post(tokenUrl, {
+      maxRedirects: 0,
       headers: {
         Authorization: oauthHeader({
           method: 'POST', url: tokenUrl, consumerKey, consumerSecret,
@@ -392,23 +421,23 @@ async function main(state = {}) {
           extra: { oauth_verifier: oauthVerifier },
         }),
       },
-    });
+    }));
     if (probeExchange) {
-      r = await exchange(`${verifier}x`);
+      r = await exchange(`${verifier}x`, 'signed POST /ws/oauth/token with the wrong verifier');
       await expectStatus(r, 401, 'signed POST /ws/oauth/token with the wrong verifier');
       // Every refused exchange answers the same body, so a wrong verifier is not told apart
       // from a bad signature or another consumer's request token.
       assert((await r.text()).trim() === 'token_request_rejected',
         '/ws/oauth/token did not refuse a wrong verifier with the uniform token_request_rejected body');
     }
-    r = await exchange(verifier);
+    r = await exchange(verifier, 'signed POST /ws/oauth/token');
     await expectStatus(r, 200, 'signed POST /ws/oauth/token');
     const accessToken = formFields(await r.text());
     assert(accessToken.oauth_token && accessToken.oauth_token_secret,
       '/ws/oauth/token did not return oauth_token and oauth_token_secret');
     if (probeExchange) {
       // Request tokens are single-use (OscarOAuthDataProvider.createAccessToken deletes it).
-      r = await exchange(verifier);
+      r = await exchange(verifier, 'a second /ws/oauth/token exchange of the same request token (fresh nonce)');
       await expectStatus(r, 401, 'a second /ws/oauth/token exchange of the same request token (fresh nonce)');
     }
     return accessToken;
@@ -417,6 +446,7 @@ async function main(state = {}) {
   // In the legacy modes the token is requested the way the legacy integration does: no scope.
   const accessToken = await authorize(SCOPED ? REQUESTED_SCOPES : '', { probeExchange: true });
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   // 3. Signed calls on the OAuth-guarded data API.
   const signed = (method, url, token = accessToken, secret = consumerSecret) => oauthHeader({
     method, url, consumerKey, consumerSecret: secret,
@@ -425,14 +455,18 @@ async function main(state = {}) {
   const signedGet = (url, secret = consumerSecret) => signed('GET', url, accessToken, secret);
   const infoUrl = app('/ws/services/oauth/info');
   const infoAuthorization = signedGet(infoUrl);
-  r = await anon.get(infoUrl, { headers: { ...json, Authorization: infoAuthorization } });
+  r = await sendRedacted('signed GET /ws/services/oauth/info',
+    () => anon.get(infoUrl, { maxRedirects: 0, headers: { ...json, Authorization: infoAuthorization } }));
   await expectStatus(r, 200, 'signed GET /ws/services/oauth/info');
-  assert(String((await r.json()).login) === String(providerNo),
+  const oauthInfo = await readJson(r, 'signed GET /ws/services/oauth/info');
+  assert(String(oauthInfo.login) === String(providerNo),
     '/ws/services/oauth/info does not name the provider who authorized the token');
 
-  r = await anon.get(demoUrl, { headers: { ...json, Authorization: signedGet(demoUrl) } });
+  r = await sendRedacted('signed GET /ws/services/demographics/{id}',
+    () => anon.get(demoUrl, { maxRedirects: 0, headers: { ...json, Authorization: signedGet(demoUrl) } }));
   await expectStatus(r, 200, 'signed GET /ws/services/demographics/{id}');
-  assert(String((await r.json()).demographicNo) === String(demographicNo),
+  const oauthDemo = await readJson(r, 'signed GET /ws/services/demographics/{id}');
+  assert(String(oauthDemo.demographicNo) === String(demographicNo),
     '/ws/services/demographics/{id} returned a different record than the one requested');
 
   // 3a. Under enforcement the token holds demographic.read and provider.read only (#4419); in
@@ -444,14 +478,16 @@ async function main(state = {}) {
   };
   const outsideGrant = { scoped: 'insufficient_scope', 'legacy-restricted': 'restricted_endpoint' }[OAUTH_MODE];
   const ticklerUrl = app('/ws/services/tickler/mine');
-  r = await anon.get(ticklerUrl, { headers: { ...json, Authorization: signedGet(ticklerUrl) } });
+  r = await sendRedacted('signed GET /ws/services/tickler/mine',
+    () => anon.get(ticklerUrl, { maxRedirects: 0, headers: { ...json, Authorization: signedGet(ticklerUrl) } }));
   if (outsideGrant) {
     await refusedAs(r, outsideGrant, 'signed GET /ws/services/tickler/mine with a token granted no tickler scope');
   } else {
     await expectStatus(r, 200, 'signed GET /ws/services/tickler/mine under full legacy access');
   }
   const deleteUrl = app(`/ws/services/demographics/${ABSENT_DEMOGRAPHIC_NO}`);
-  r = await anon.delete(deleteUrl, { headers: { ...json, Authorization: signed('DELETE', deleteUrl) } });
+  r = await sendRedacted('signed DELETE /ws/services/demographics/{id}',
+    () => anon.delete(deleteUrl, { maxRedirects: 0, headers: { ...json, Authorization: signed('DELETE', deleteUrl) } }));
   if (outsideGrant) {
     await refusedAs(r, outsideGrant, 'signed DELETE /ws/services/demographics/{id} with only demographic.read');
   } else {
@@ -460,13 +496,15 @@ async function main(state = {}) {
   // The same write through the .json extension mapping CXF strips before routing: before #4419 its
   // root read as "demographics.json", which needed no scope at all.
   const deleteJsonUrl = `${deleteUrl}.json`;
-  r = await anon.delete(deleteJsonUrl, { headers: { ...json, Authorization: signed('DELETE', deleteJsonUrl) } });
+  r = await sendRedacted('signed DELETE /ws/services/demographics/{id}.json',
+    () => anon.delete(deleteJsonUrl, { maxRedirects: 0, headers: { ...json, Authorization: signed('DELETE', deleteJsonUrl) } }));
   await expectStatus(r, outsideGrant ? 403 : 404, 'signed DELETE /ws/services/demographics/{id}.json');
 
   // 3b. Closed to every OAuth client in every mode: server administration and account reconnaissance.
   for (const route of ['/ws/services/jobs/all', '/ws/services/persona/rights']) {
     const blockedUrl = app(route);
-    r = await anon.get(blockedUrl, { headers: { ...json, Authorization: signedGet(blockedUrl) } });
+    r = await sendRedacted(`signed GET ${route}`,
+      () => anon.get(blockedUrl, { maxRedirects: 0, headers: { ...json, Authorization: signedGet(blockedUrl) } }));
     await refusedAs(r, 'blocked_endpoint', `signed GET ${route} (${OAUTH_MODE})`);
   }
   // The legacy integration calls reach their service. An empty JSON body is refused by the service itself
@@ -477,73 +515,86 @@ async function main(state = {}) {
     ['PUT', app('/ws/services/demographics/'), 'PUT /ws/services/demographics/'],
     ['POST', app('/ws/services/document/saveDocumentToDemographic/'), 'POST /ws/services/document/saveDocumentToDemographic/'],
   ];
-  const legacyCall = async (method, url, token) => anon.fetch(url, {
+  const legacyCall = async (method, url, token, label) => sendRedacted(label, () => anon.fetch(url, {
     method,
+    maxRedirects: 0,
     headers: { ...json, 'Content-Type': 'application/json', Authorization: signed(method, url, token) },
     data: '{}',
-  });
+  }));
   if (SCOPED) {
     for (const [method, url, label] of legacyCalls) {
-      await refusedAs(await legacyCall(method, url, accessToken), 'insufficient_scope',
+      await refusedAs(await legacyCall(method, url, accessToken, label), 'insufficient_scope',
         `${label} with only demographic.read`);
     }
   }
   const legacyToken = SCOPED ? await authorize(LEGACY_INTEGRATION_SCOPES) : accessToken;
   for (const [method, url, label] of legacyCalls) {
-    await expectStatus(await legacyCall(method, url, legacyToken), 400,
+    await expectStatus(await legacyCall(method, url, legacyToken, label), 400,
       `${label} with an empty body${SCOPED ? ' and the legacy integration scopes' : ` (${OAUTH_MODE})`}`);
   }
-  r = await anon.get(demoUrl, { headers: { ...json, Authorization: signed('GET', demoUrl, legacyToken) } });
+  r = await sendRedacted('GET /ws/services/demographics/{id}',
+    () => anon.get(demoUrl, { maxRedirects: 0, headers: { ...json, Authorization: signed('GET', demoUrl, legacyToken) } }));
   await expectStatus(r, 200, `GET /ws/services/demographics/{id}${SCOPED ? ' with the legacy integration scopes' : ''}`);
 
-  r = await anon.get(infoUrl, { headers: { ...json, Authorization: infoAuthorization } });
+  r = await sendRedacted('a replayed signed request (same nonce)',
+    () => anon.get(infoUrl, { maxRedirects: 0, headers: { ...json, Authorization: infoAuthorization } }));
   await expectStatus(r, 401, 'a replayed signed request (same nonce)');
   // The real access token, signed with the wrong consumer secret: only the HMAC is wrong.
-  r = await anon.get(demoUrl, { headers: { ...json, Authorization: signedGet(demoUrl, 'not-the-secret') } });
+  r = await sendRedacted('GET /ws/services/demographics/{id} with a forged signature',
+    () => anon.get(demoUrl, { maxRedirects: 0, headers: { ...json, Authorization: signedGet(demoUrl, 'not-the-secret') } }));
   await expectStatus(r, 401, 'GET /ws/services/demographics/{id} with a forged signature');
   await noPatientData(r, 'an OAuth call with a forged signature');
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   // 4. Neither surface accepts the other's credential.
-  r = await context.request.get(demoUrl, { headers: json });
+  r = await sendRedacted('GET /ws/services/demographics/{id} with only a browser session',
+    () => context.request.get(demoUrl, { maxRedirects: 0, headers: json }));
   await expectStatus(r, 401, 'GET /ws/services/demographics/{id} with only a browser session');
   await noPatientData(r, 'a session-only call to /ws/services');
   const sessionDemoUrl = app(`/ws/rs/demographics/${demographicNo}`);
-  r = await anon.get(sessionDemoUrl, { headers: { ...json, Authorization: signedGet(sessionDemoUrl) } });
+  r = await sendRedacted('GET /ws/rs/demographics/{id} with only a signed OAuth access token',
+    () => anon.get(sessionDemoUrl, { maxRedirects: 0, headers: { ...json, Authorization: signedGet(sessionDemoUrl) } }));
   await expectStatus(r, 401, 'GET /ws/rs/demographics/{id} with only a signed OAuth access token');
   await noPatientData(r, 'an OAuth-only call to /ws/rs');
 
   // 5. The session surface and SOAP are unaffected.
-  r = await anon.get(app('/ws/rs/status/checkIfAuthed'));
+  r = await sendRedacted('anonymous GET /ws/rs/status/checkIfAuthed',
+    () => anon.get(app('/ws/rs/status/checkIfAuthed'), { maxRedirects: 0 }));
   await expectStatus(r, 401, 'anonymous GET /ws/rs/status/checkIfAuthed');
-  r = await context.request.get(app('/ws/rs/status/checkIfAuthed'));
+  r = await sendRedacted('session GET /ws/rs/status/checkIfAuthed',
+    () => context.request.get(app('/ws/rs/status/checkIfAuthed'), { maxRedirects: 0 }));
   await expectStatus(r, 200, 'session GET /ws/rs/status/checkIfAuthed');
-  r = await context.request.get(sessionDemoUrl, { headers: json });
+  r = await sendRedacted('session GET /ws/rs/demographics/{id}',
+    () => context.request.get(sessionDemoUrl, { maxRedirects: 0, headers: json }));
   await expectStatus(r, 200, 'session GET /ws/rs/demographics/{id}');
-  const sessionRecord = await r.json();
+  const sessionRecord = await readJson(r, 'session GET /ws/rs/demographics/{id}');
   assert(typeof sessionRecord.patientStatusDate === 'number',
     `session /ws/rs serialized patientStatusDate as a ${typeof sessionRecord.patientStatusDate}, not epoch `
     + 'milliseconds: the OAuth context has replaced the /ws/rs JSON mapper (shared bean id, issue #3446)');
 
-  r = await anon.get(app('/ws/LoginService?wsdl'));
+  r = await sendRedacted('GET /ws/LoginService?wsdl', () => anon.get(app('/ws/LoginService?wsdl'), { maxRedirects: 0 }));
   await expectStatus(r, 200, 'GET /ws/LoginService?wsdl');
   assert((await r.text()).includes('wsdl:definitions'), '/ws/LoginService?wsdl did not return a WSDL');
   // A real operation, not an empty envelope: WS-Security rejects it before unmarshalling,
   // so an ungated endpoint would answer 200 rather than fail somewhere later.
-  r = await anon.post(app('/ws/DemographicService'), {
+  r = await sendRedacted('unauthenticated SOAP getDemographic', () => anon.post(app('/ws/DemographicService'), {
+    maxRedirects: 0,
     headers: { 'Content-Type': 'text/xml' },
     data: '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
       + `<getDemographic xmlns="http://ws.oscarehr.org/"><arg0>${demographicNo}</arg0></getDemographic>`
       + '</s:Body></s:Envelope>',
-  });
+  }));
   await expectStatus(r, [400, 401], 'unauthenticated SOAP getDemographic');
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   // 6. An anonymous burst (#4429). Rows are counted by id, not time, so the app's and the
   // database's clocks cannot disagree. Last, because behind the front door it uses up this
   // address's API request budget for a few seconds.
   const lastLogId = Number(sql.value('SELECT COALESCE(MAX(id), 0) FROM log'));
   const floodUrl = app('/ws/services/oauth/info');
   const statuses = await Promise.all(Array.from({ length: FLOOD_REQUESTS },
-    () => anon.get(floodUrl, { headers: json }).then((resp) => resp.status())));
+    () => sendRedacted('anonymous flood GET /ws/services/oauth/info',
+      () => anon.get(floodUrl, { maxRedirects: 0, headers: json }).then((resp) => resp.status()))));
   const unexpected = statuses.filter((status) => status !== 401 && status !== 429);
   assert(unexpected.length === 0,
     `an anonymous burst on /ws/services answered statuses other than 401 and 429: ${[...new Set(unexpected)].join(', ')}`);
@@ -559,12 +610,29 @@ async function main(state = {}) {
     `${FLOOD_REQUESTS - throttled} anonymous /ws/services refusals wrote ${auditRows} audit rows; `
     + `the failure audit budget allows at most ${MAX_FLOOD_AUDIT_ROWS} (#4429)`);
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   assertStrictPage(recorder);
   return { surfaces: 4, handshake: 'oob', mode: OAUTH_MODE, flood: { requests: FLOOD_REQUESTS, throttled, auditRows } };
 }
 
 if (require.main === module) {
   const state = {};
-  runCheck({ name: 'oauth-rest-surfaces', run: () => main(state), cleanup: () => cleanup(state) });
+  legacyHarness.runLegacyCheck('oauth-rest-surfaces', async ({ cancellation }) => {
+    state.cancellation = cancellation;
+    try {
+      return await main(state, cancellation);
+    } catch (error) {
+      throw legacyHarness.sanitizedError(error, cancellation && cancellation.isCancellation);
+    }
+  }, {
+    realSignalCheckpoints: true,
+    cleanup: async () => {
+      try {
+        await cleanup(state);
+      } catch (error) {
+        throw legacyHarness.sanitizedError(error, state.cancellation && state.cancellation.isCancellation);
+      }
+    },
+  });
 }
-module.exports = { main, cleanup, oauthHeader, oauthSignature, pct, signatureBaseUri };
+module.exports = { main, cleanup, readJson, oauthHeader, oauthSignature, pct, signatureBaseUri };

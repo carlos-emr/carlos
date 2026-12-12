@@ -1117,7 +1117,8 @@
       "sources": [
         "scripts/login-mfa-playwright-checks.js",
         "scripts/account-lockout-address-playwright-checks.js",
-        "scripts/oauth-rest-surfaces-playwright-checks.js"
+        "scripts/oauth-rest-surfaces-playwright-checks.js",
+        "scripts/oauth-clinical-api-playwright-checks.js"
       ],
       "implementation": "Retain Java security/MFA/token unit families and qualify session/OAuth authorization on installed default, no-PIN and address-lock profiles.",
       "cases": "MFA replay/expiry/reset, lockout/reset/session invalidation; missing/revoked/expired tokens; authorization after import; no principal or patient spoofing; 401/403 and unchanged state.",
@@ -1137,7 +1138,8 @@
         "packaged-profile-multisite",
         "packaged-profile-no-pin",
         "packaged-profile-private-consent",
-        "manual-account-unlock-address-mode"
+        "manual-account-unlock-address-mode",
+        "manual-oauth-clinical-api"
       ]
     },
     {
@@ -6882,6 +6884,45 @@
         "--strict-release",
         "--only",
         "account-unlock-address-mode",
+        "--province",
+        "{profile}",
+        "--residue-audit",
+        "--junit",
+        "{run}/browser.xml"
+      ],
+      "requireLockedChromium": true
+    },
+    {
+      "id": "manual-oauth-clinical-api",
+      "kind": "browser",
+      "profiles": [
+        "ON"
+      ],
+      "repetitions": 1,
+      "selection": [
+        "oauth-clinical-api"
+      ],
+      "packaged": true,
+      "requiresEnvironment": [
+        "BASE_URL",
+        "MYSQL_HOST",
+        "MYSQL_PASSWORD",
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
+      "runtimeConstraints": {
+        "node": "22",
+        "npm": "10.9.9"
+      },
+      "timeoutSeconds": 960,
+      "reason": "Requires a separate disposable packaged Ontario installation configured with oauth.scope.enforcement.enabled=true and LAB_UPLOAD_DOCUMENT_STORE pointing at DOCUMENT_DIR so the full OAuth 1.0a clinical API workflow (including HL7 lab import and eForm JSON templates) executes and cleans up with zero residue.",
+      "command": [
+        "node",
+        "scripts/run-playwright-suite.js",
+        "--strict-release",
+        "--only",
+        "oauth-clinical-api",
         "--province",
         "{profile}",
         "--residue-audit",

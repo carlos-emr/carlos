@@ -1338,6 +1338,17 @@ async function assertNotErrorPage(page, label, options = {}) {
 // The one-time-code field of mfa_otp_handler.jsp (the older ids kept for other skins).
 const MFA_CODE_INPUT = '#otpInput, input[name="code"][autocomplete="one-time-code"], input[name="mfaCode"], #mfaCode';
 
+async function fillSecret(locator, value, fieldLabel) {
+  try {
+    await locator.fill(value);
+  } catch (error) {
+    const raw = String((error && error.message) || '');
+    const kind = /timeout|timed out/i.test(raw) ? 'timed out'
+      : /closed/i.test(raw) ? 'page closed' : 'failed actionability';
+    throw new Error(`login failed to fill ${fieldLabel} (${kind})`);
+  }
+}
+
 /**
  * Log in, handling every branch the login page can take.
  *
@@ -1353,10 +1364,10 @@ async function login(context, config, recorder, options = {}) {
   await gotoApp(page, config.baseUrl, '/');
   await page.waitForLoadState('load', { timeout: 30000 });
   await page.locator('#username').fill(config.testUser);
-  await page.locator('#password').fill(config.testPassword);
+  await fillSecret(page.locator('#password'), config.testPassword, 'password');
   const pinInput = page.locator('#pin');
   if (await pinInput.count() > 0) {
-    await pinInput.fill(config.testPin);
+    await fillSecret(pinInput, config.testPin, 'PIN');
     assert(await pinInput.inputValue() === config.testPin, 'login PIN field changed before submit');
   }
   assert(await page.locator('#username').inputValue() === config.testUser, 'login username field changed before submit');
@@ -1404,7 +1415,7 @@ async function login(context, config, recorder, options = {}) {
       // are typed; any other code field (and a code that is not six digits) needs
       // Verify pressed. Never both, so the one-time challenge is posted once.
       const autoSubmits = await codeInput.evaluate(input => input.id === 'otpInput');
-      await codeInput.fill(code);
+      await fillSecret(codeInput, code, 'MFA code');
       if (!autoSubmits || !/^\d{6}$/.test(code)) {
         await page.locator('#verifyButton, input[type="submit"], button[type="submit"]').first().click();
       }
@@ -1424,9 +1435,9 @@ async function login(context, config, recorder, options = {}) {
         + ' it inside a loop leaves the scripts that ran before it unreset and the ones after it'
         + ' authenticating with the old password.',
       );
-      await page.locator('input[name="oldPassword"]').fill(config.testPassword);
-      await page.locator('input[name="newPassword"]').fill(config.resetPassword);
-      await page.locator('input[name="confirmPassword"]').fill(config.resetPassword);
+      await fillSecret(page.locator('input[name="oldPassword"]'), config.testPassword, 'old password');
+      await fillSecret(page.locator('input[name="newPassword"]'), config.resetPassword, 'new password');
+      await fillSecret(page.locator('input[name="confirmPassword"]'), config.resetPassword, 'confirm password');
       // Wait for the main frame to commit the submit's response, not for a URL:
       // when the reset hands straight to the MFA challenge, Login2Action forwards
       // mfa_otp_handler.jsp in place, so the challenge sits at
@@ -1777,6 +1788,12 @@ async function runCheck(options) {
         cleanupFailed = true;
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
+    }
+    // A signal may arrive after the last request while the browser or fixtures are closing.
+    if (cancellation.exitCode !== undefined && !detail.startsWith('interrupted')) {
+      outcome = 'FAIL';
+      detail = detail ? 'interrupted; ' + detail : 'interrupted';
+      failedStep = undefined;
     }
     cancellation.dispose();
   }

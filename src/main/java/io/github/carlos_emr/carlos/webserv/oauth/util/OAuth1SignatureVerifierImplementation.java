@@ -67,6 +67,7 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
 
     // ★ NEW: configurable clock skew (seconds)
     private static final long ALLOWED_SKEW_SECONDS = 300L;
+    private static final String STALE_TIMESTAMP_MESSAGE = "Stale oauth_timestamp";
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
@@ -83,8 +84,12 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             throw new IllegalArgumentException("Missing OAuth signature");
         }
         final String macAlgorithm = macAlgorithmFor(oauth.get("oauth_signature_method"));
+        String oauthVersion = oauth.get("oauth_version");
+        if (oauthVersion != null && !"1.0".equals(oauthVersion)) {
+            throw new IllegalArgumentException("Unsupported oauth_version");
+        }
 
-        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS)
+        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS, positive integer per RFC 5849 s3.3)
         String tsStr = oauth.get("oauth_timestamp");
         if (tsStr == null || tsStr.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_timestamp");
@@ -93,8 +98,14 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         long ts;
         try { ts = Long.parseLong(tsStr); }
         catch (NumberFormatException nfe) { throw new IllegalArgumentException("Invalid oauth_timestamp"); }
-        if (Math.abs(now - ts) > ALLOWED_SKEW_SECONDS) {
-            throw new IllegalArgumentException("Stale oauth_timestamp");
+        if (ts <= 0L) {
+            throw new IllegalArgumentException("Invalid oauth_timestamp");
+        }
+        // Compare ts with the window's ends rather than computing now - ts: the ends are seconds from the epoch
+        // plus or minus 300, so they cannot overflow, while a timestamp near Long.MAX_VALUE could overflow a
+        // difference into a skew that looks fresh.
+        if (ts < now - ALLOWED_SKEW_SECONDS || ts > now + ALLOWED_SKEW_SECONDS) {
+            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
 
         // --- 2) Token secret for the leg the caller serves (never inferred from the request).
@@ -182,6 +193,11 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         final String consumerKey = oauth.get("oauth_consumer_key");
         if (consumerKey == null || consumerKey.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_consumer_key");
+        }
+        // The nonce is recorded under the consumer whose secret verified the signature, so a second
+        // oauth_consumer_key value cannot spend another consumer's nonces.
+        if (cfg.getConsumerKey() != null && !cfg.getConsumerKey().equals(consumerKey)) {
+            throw new IllegalArgumentException("Mismatched oauth_consumer_key");
         }
         // Always enforced (no null-guard) so replay protection cannot silently
         // fail open if the dependency is ever unset.
@@ -291,7 +307,7 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         return java.security.MessageDigest.isEqual(a.getBytes(UTF8), b.getBytes(UTF8));
     }
 
-    // Raw non-OAuth query parameters require strict UTF-8 decoding and retain literal +.
+    // RFC 5849 section 3.4.1.3.1 uses form decoding for query names and values.
     // Parsed OAuth protocol fields bypass this helper because they are already decoded.
     private static String pctDecode(String s) {
         if (s == null || s.isEmpty()) return s;
@@ -300,7 +316,8 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             if (s.charAt(i) != '%' || i + 2 >= s.length()
                     || Character.digit(s.charAt(i + 1), 16) < 0
                     || Character.digit(s.charAt(i + 2), 16) < 0) {
-                out.append(s.charAt(i++));
+                char raw = s.charAt(i++);
+                out.append(raw == '+' ? ' ' : raw);
                 continue;
             }
             // Decode the full escaped byte sequence together; a UTF-8 character may span

@@ -394,4 +394,49 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      * @return List<Measurement> measurements matching all criteria
      */
     public List<Measurement> findMeasurementByTypeAndDate(Integer demoNo, String type, Date start, Date end);
+
+    /**
+     * Finds stored measurements matching the deduplication identity of {@code candidate} inside an
+     * active {@code READ_COMMITTED} transaction, ordered ascending by primary key. Matched rows
+     * remain locked until commit so that lab reassignment cannot change their owner during a retry.
+     *
+     * <p>Emits explicit {@code IS NULL} predicates for {@code null} fields rather than omitting them.
+     * Callers serializing retries via {@link DemographicDao#lockForMerge(Integer)} must run at
+     * {@link org.springframework.transaction.annotation.Isolation#READ_COMMITTED} so rows committed
+     * by the previous lock holder are visible without triggering MariaDB 11.8's
+     * {@code innodb_snapshot_isolation} {@code ER_CHECKREAD} error.</p>
+     *
+     * @param candidate Measurement the candidate reading whose identity fields are matched
+     * @return List<Measurement> stored candidate rows matching the SQL predicates, ordered by {@code id ASC}
+     * @throws NullPointerException if {@code candidate} is {@code null}
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no read-write
+     *         {@code READ_COMMITTED} transaction is active
+     * @since 2026-11-28
+     */
+    public List<Measurement> findForDeduplication(Measurement candidate);
+
+    /**
+     * Production implementations verify that the active Spring and JDBC transaction runs read-write at
+     * {@code READ_COMMITTED} isolation before acquiring patient-level row locks.
+     * The default is a no-op for test doubles without a Spring or JDBC transaction.
+     * Implementations backed by a database must override this method to enforce both checks.
+     *
+     * @throws org.springframework.transaction.IllegalTransactionStateException if the active
+     *         transaction is read-only or uses an isolation level other than {@code READ_COMMITTED}
+     * @since 2026-11-28
+     */
+    default void assertDeduplicationTransactionIsolation() {
+        // Default no-op for unit-test stubs; MeasurementDaoImpl enforces Spring + JDBC isolation.
+    }
+
+    /**
+     * Resolves the effective wall-clock {@link java.util.TimeZone} used by the persistence layer
+     * when binding and reading {@code DATETIME} columns.
+     *
+     * @return java.util.TimeZone the persistence layer's {@code DATETIME} timezone
+     * @since 2026-11-28
+     */
+    default java.util.TimeZone getDatabaseTimeZone() {
+        return java.util.TimeZone.getDefault();
+    }
 }

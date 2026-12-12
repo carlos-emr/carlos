@@ -22,16 +22,22 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -44,13 +50,25 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 
 /**
  * CXF local-transport endpoint tests for {@link MeasurementService} using CXF local transport.
@@ -72,30 +90,53 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private MeasurementManager mockMeasurementManager;
 
-    @Test
-    void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),eq("_measurement"),eq("r"),eq("123"))).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class),eq(123))).thenReturn(true);
-        org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
-                .when(projections).requireRestSupported(123,java.util.Set.of("CareElements"));
-        Response response=request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.readEntity(String.class)).contains("requires review");
+    @Mock
+    private MeasurementTypeDao mockMeasurementTypeDao;
+
+    @Mock
+    private ValidationsDao mockValidationsDao;
+
+    @Mock
+    private DemographicDao mockDemographicDao;
+
+    private MeasurementService measurementService;
+
+    @Override
+    protected List<Object> additionalServerProviders() {
+        return List.of(new GeneralExceptionMapper());
     }
 
     @Override
     protected Object getServiceBean() {
-        MeasurementService service = new MeasurementService();
-        injectDependency(service,"projections",projections);
-        injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
-        injectDependency(service, "measurementManager", mockMeasurementManager);
-        return service;
+        measurementService = new MeasurementService();
+        measurementService.setSecurityInfoManager(mockSecurityInfoManager);
+        measurementService.setMeasurementManager(mockMeasurementManager);
+        measurementService.setDemographicDao(mockDemographicDao);
+        measurementService.setMeasurementTypeDao(mockMeasurementTypeDao);
+        measurementService.setValidationsDao(mockValidationsDao);
+        measurementService.setCdsLegacyProjectionService(projections);
+        return measurementService;
     }
 
     @Nested
     @DisplayName("POST /measurements/{demographicNo}")
     class GetMeasurements {
+
+        @Test
+        @DisplayName("should return 409 instead of an empty subset when structured care cannot be projected")
+        void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
+            doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
+                .type("text/plain").entity("Structured projection requires review").build()))
+                .when(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+
+            Response response = request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.readEntity(String.class)).contains("requires review");
+        }
 
         @Test
         @DisplayName("should return 200 with measurements when types provided")
@@ -228,14 +269,1380 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockMeasurementManager);
         }
 
-        @Test
+        @ParameterizedTest(name = "demographicNo {0}")
+        @ValueSource(ints = {0, -1})
         @DisplayName("should reject nonpositive patient identifiers before querying data")
-        void shouldReturn400_whenPatientIdentifierInvalid() {
-            Response response = request().path("/measurements/0")
+        void shouldReturn400_whenPatientIdentifierInvalid(int demographicNo) {
+            Response response = request().path("/measurements/" + demographicNo)
                 .post(Entity.json("{\"types\":[\"BP\"]}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "null",
+            "{}",
+            "{\"types\":null}",
+            "{\"types\":\"BP\"}",
+            "{\"types\":123}",
+            "{\"types\":{}}",
+            "{\"types\":[true]}",
+            "{\"types\":[null]}",
+            "{\"types\":[123]}",
+            "{\"types\":[{}]}"
+        })
+        @DisplayName("should return 400 instead of 500 or coercing types when getMeasurements JSON shape is invalid")
+        void shouldReturn400_whenGetMeasurementsPayloadShapeInvalid(String body) {
+            Response response = request().path("/measurements/123")
+                .post(Entity.json(body));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /measurements/{demographicNo}/new")
+    class AddMeasurement {
+
+        private void allowMeasurementWrite() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(true);
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("w"), eq("123")))
+                .thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(true);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("123456");
+        }
+
+        private static final long FIXED_SECOND = 1_780_000_000_000L;
+
+        private void pinOrdinaryClock() {
+            measurementService.currentTimeMillis = () -> FIXED_SECOND + 678;
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(java.util.TimeZone.getTimeZone("UTC"));
+        }
+
+        @Test
+        @DisplayName("should refuse dated writes before looking up an existing reading without chart read privilege")
+        void shouldRefuseDatedRetry_whenOnlyWritePrivilegeGranted() {
+            allowWriteToExistingPatient();
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(false);
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\",\"dateObserved\":1770000000000}");
+            assertThat(response.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockMeasurementManager, mockMeasurementTypeDao);
+        }
+
+        /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
+        private void allowConfiguredBloodPressure() {
+            configureSeededBloodPressureRule();
+        }
+
+        @Test
+        @DisplayName("should record a new measurement for an authorized patient")
+        void shouldRecordMeasurement_whenAuthorizedForPatient() {
+            allowMeasurementWrite();
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"comments\":\"New reading\","
+                    + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}"));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var wireJson = responseJson(response);
+            assertThat(wireJson.at("/type").textValue()).isEqualTo("BP");
+            assertThat(wireJson.at("/demographicId").intValue()).isEqualTo(123);
+            assertThat(wireJson.at("/providerNo").textValue()).isEqualTo("123456");
+            assertThat(wireJson.at("/dataField").textValue()).isEqualTo("122/80");
+            assertThat(wireJson.at("/comments").textValue()).isEqualTo("New reading");
+            assertThat(wireJson.at("/measuringInstruction").textValue()).isEqualTo("sitting position");
+            assertThat(wireJson.at("/dateObserved").longValue()).isEqualTo(1770000000000L);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(measurement ->
+                measurement.getDemographicId().equals(123)
+                    && measurement.getType().equals("BP")
+                    && measurement.getDataField().equals("122/80")
+                    && measurement.getProviderNo().equals("123456")
+                    && measurement.getComments().equals("New reading")
+                    && measurement.getMeasuringInstruction().equals("sitting position")));
+            verify(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+            verify(mockValidationsDao).find(6);
+        }
+
+        @Test
+        @DisplayName("should reject a new measurement without a type")
+        void shouldReturn400_whenTypeIsMissing() {
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"dataField\":\"122/80\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_TYPE");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should reject a new measurement without a value")
+        void shouldReturn400_whenDataFieldIsMissing() {
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"BP\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_VALUE");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+            "-30610224000001",       // one millisecond below the ISO DATETIME minimum
+            "-30610224000000",       // ISO 1000-01-01T00:00:00Z, which formats to year 0999 in Julian GregorianCalendar
+            "253402300799001",       // one millisecond above the DATETIME maximum
+            "9223372036854775808",   // Long.MAX_VALUE + 1
+            "18446745843709551616",  // wraps to 1770000000000, a valid past date: only canConvertToLong refuses it
+            "1770000000000.5",
+            "\"1770000000000\""})
+        @DisplayName("should refuse a dateObserved that is not a storable epoch before any access check or lookup")
+        void shouldReturn400_whenDateObservedIsNotAStorableEpoch(String raw) {
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\",\"dateObserved\":" + raw + "}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
+            verifyNoInteractions(mockSecurityInfoManager, mockDemographicDao, mockMeasurementTypeDao,
+                mockValidationsDao, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should refuse writes without patient-scoped measurement privilege")
+        void shouldReturn403_whenWritePrivilegeIsMissing() {
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            verify(mockSecurityInfoManager)
+                .hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("w"), eq("123"));
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should refuse new measurements when patient record access is blocked")
+        void shouldReturn403_whenPatientRecordAccessIsDenied() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("w"), eq("123")))
+                .thenReturn(true);
+
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"demographicId\":789}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"providerNo\":\"999999\"}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"createDate\":1770000000000}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"appointmentNo\":42}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"persistent\":true}"})
+        @DisplayName("should not accept caller-controlled measurement identity or metadata fields")
+        void shouldReturn400_whenRequestAttemptsToChangeOwnership(String payload) {
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json(payload));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNSUPPORTED_FIELD");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should reject a measurement when the patient does not exist")
+        void shouldReturn404_whenPatientDoesNotExist() {
+            allowMeasurementWrite();
+
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(404);
+            verify(mockDemographicDao).getDemographicById(123);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should reject a measurement type that is not configured")
+        void shouldReturn400_whenMeasurementTypeIsUnknown() {
+            allowMeasurementWrite();
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"UNKNOWN\",\"dataField\":\"123\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(mockMeasurementTypeDao).findByType("UNKNOWN");
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should reject a nonnumeric value when the configured type requires numeric input")
+        void shouldReturn400_whenNumericValidationFails() {
+            allowMeasurementWrite();
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+
+            configureSeededWeight();
+
+            Response response = request().path("/measurements/123/new")
+                .post(Entity.json("{\"type\":\"WT\",\"dataField\":\"not-a-number\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verify(mockValidationsDao).find(5);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"NaN", "Infinity", "-Infinity", "0x1p3", "5d", "1e3", "1e999", "82.", " 70 ", "\n82\n"})
+        @DisplayName("should reject a value that is not an unpadded plain finite decimal when the type requires numeric input")
+        void shouldReturn400_whenNumericValueIsNotFinite(String value) {
+            allowWriteToExistingPatient();
+            configureSeededAlkalinePhosphatase();
+            String escaped = value.replace("\n", "\\n");
+
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + escaped + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"2026/01/31", "2026-02-30", "2026-01-31x", "31-01-2026", "yesterday"})
+        @DisplayName("should reject a value that is not a yyyy-MM-dd date when the rule is date-only")
+        void shouldReturn400_whenDateRuleValueIsNotADate(String value) {
+            allowWriteToExistingPatient();
+            configureSeededExpectedDeliveryDate();
+
+            Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should accept a yyyy-MM-dd value when the rule is date-only")
+        void shouldRecordMeasurement_whenDateRuleValueIsADate() {
+            allowWriteToExistingPatient();
+            configureSeededExpectedDeliveryDate();
+            when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
+
+            Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"2026-01-31\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(), any());
+        }
+
+        private MeasurementType configureType(String typeCode, String instruction, String validationId) {
+            MeasurementType type = new MeasurementType();
+            type.setType(typeCode);
+            type.setMeasuringInstruction(instruction);
+            type.setValidation(validationId);
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction(typeCode, instruction))
+                .thenReturn(List.of(type));
+            when(mockMeasurementTypeDao.findByType(typeCode)).thenReturn(List.of(type));
+            return type;
+        }
+
+        /** The seeded "Blood Pressure" rule (validations row 6 in the ON and BC data). */
+        private void configureSeededBloodPressureRule() {
+            configureType("BP", "sitting position", "6");
+            Validations rule = new Validations();
+            rule.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
+            when(mockValidationsDao.find(6)).thenReturn(rule);
+        }
+
+        private void allowWriteToExistingPatient() {
+            allowMeasurementWrite();
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+        }
+
+        private Response postNew(String body) {
+            return request().path("/measurements/123/new").post(Entity.json(body));
+        }
+
+        static Stream<Arguments> malformedMeasurementBodies() {
+            String tooLong = "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1);
+            return Stream.of(
+                Arguments.of("empty payload", "", "INVALID_REQUEST"),
+                Arguments.of("null literal", "null", "INVALID_REQUEST"),
+                Arguments.of("JSON array", "[]", "INVALID_REQUEST"),
+                Arguments.of("JSON number", "123", "INVALID_REQUEST"),
+                Arguments.of("JSON string", "\"BP\"", "INVALID_REQUEST"),
+                Arguments.of("JSON boolean", "true", "INVALID_REQUEST"),
+                Arguments.of("empty object", "{}", "INVALID_TYPE"),
+                Arguments.of("blank type", "{\"type\":\"  \",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("type with newline", "{\"type\":\"BP\\n\",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("type with NUL", "{\"type\":\"BP\\u0000\",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("type longer than 50 characters",
+                    "{\"type\":\"" + "T".repeat(51) + "\",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}", "INVALID_VALUE"),
+                Arguments.of("NUL-only dataField", "{\"type\":\"BP\",\"dataField\":\"\\u0000\"}", "INVALID_VALUE"),
+                Arguments.of("ESC control in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"122/80\\u001b\"}", "INVALID_VALUE"),
+                Arguments.of("DEL control in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"122/80\\u007f\"}", "INVALID_VALUE"),
+                Arguments.of("unpaired high surrogate in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"\\ud800\"}", "INVALID_VALUE"),
+                Arguments.of("unpaired low surrogate in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"\\udc00\"}", "INVALID_VALUE"),
+                Arguments.of("dataField longer than the column",
+                    "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}", "INVALID_VALUE"),
+                Arguments.of("non-text dataField", "{\"type\":\"BP\",\"dataField\":120}", "INVALID_VALUE"),
+                Arguments.of("null type", "{\"type\":null,\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("null dataField", "{\"type\":\"BP\",\"dataField\":null}", "INVALID_VALUE"),
+                Arguments.of("comments longer than 255 characters",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":\"" + "c".repeat(256) + "\"}",
+                    "INVALID_COMMENTS"),
+                Arguments.of("NUL in comments",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":\"note\\u0000\"}",
+                    "INVALID_COMMENTS"),
+                Arguments.of("non-text comments", "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":5}",
+                    "INVALID_COMMENTS"),
+                Arguments.of("measuringInstruction longer than 255 characters",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":\"" + "i".repeat(256) + "\"}",
+                    "INVALID_MEASURINGINSTRUCTION"),
+                Arguments.of("newline in measuringInstruction",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":\"sitting\\nposition\"}",
+                    "INVALID_MEASURINGINSTRUCTION"),
+                Arguments.of("non-text measuringInstruction",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":true}",
+                    "INVALID_MEASURINGINSTRUCTION"),
+                Arguments.of("text dateObserved",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":\"2026-01-01\"}",
+                    "INVALID_DATE_OBSERVED"),
+                Arguments.of("fractional dateObserved",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":1770000000000.5}",
+                    "INVALID_DATE_OBSERVED"),
+                Arguments.of("dateObserved before the DATETIME minimum",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":-30610224000001}",
+                    "INVALID_DATE_OBSERVED"),
+                Arguments.of("unsupported server-set field", "{\"type\":\"BP\",\"dataField\":\"1\",\"id\":5}",
+                    "UNSUPPORTED_FIELD"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("malformedMeasurementBodies")
+        @DisplayName("should reject a malformed body with its machine-readable code before any access check or save")
+        void shouldReturn400BeforeAccessCheck_whenBodyIsMalformed(
+                String description, String body, String expectedCode) {
+            Response response = postNew(body);
+
+            assertThat(response.getStatus()).as(description).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).as(description).isEqualTo(expectedCode);
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementTypeDao, mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "demographicNo {0}")
+        @ValueSource(ints = {0, -1})
+        @DisplayName("should reject nonpositive patient identifiers before any access check")
+        void shouldReturn400_whenPatientIdentifierIsNotPositive(int demographicNo) {
+            Response response = request().path("/measurements/" + demographicNo + "/new")
+                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_PATIENT");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should accept dateObserved at the lower end of the database DATETIME range in the active timezone")
+        void shouldRecordMeasurement_whenDateObservedIsAtLowerRangeBoundary() {
+            long minValid = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(java.util.TimeZone.getDefault());
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + minValid + "}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(measurement ->
+                measurement.getDateObserved().getTime() == minValid));
+
+            Response belowBoundary = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (minValid - 1L) + "}");
+            assertThat(belowBoundary.getStatus()).isEqualTo(400);
+            assertThat(responseJson(belowBoundary).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"upper DATETIME bound", "one day ahead", "just past the skew allowance"})
+        @DisplayName("should refuse a dateObserved in the future, which would rank as the current reading")
+        void shouldReturn400_whenDateObservedIsInFuture(String description) {
+            long now = System.currentTimeMillis();
+            long maxZoneMillis = Math.min(253402300799000L,
+                io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                    .maxDatabaseDateTimeMillis(java.util.TimeZone.getDefault()));
+            long dateObserved = switch (description) {
+                case "upper DATETIME bound" -> maxZoneMillis;
+                case "one day ahead" -> now + 24L * 60L * 60L * 1000L;
+                default -> now + MeasurementService.MAX_FUTURE_SKEW_MILLIS + 60_000L;
+            };
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
+
+            assertThat(response.getStatus()).as(description).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("DATE_OBSERVED_IN_FUTURE");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementTypeDao, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should accept a dateObserved slightly ahead of the server clock, within the skew allowance")
+        void shouldRecordMeasurement_whenDateObservedIsWithinClockSkew() {
+            pinOrdinaryClock();
+            long dateObserved = measurementService.currentTimeMillis.getAsLong() + 60_000L;
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {"ab", "abcdefg"})
+        @DisplayName("should reject a value shorter or longer than the configured length rule")
+        void shouldReturn400_whenValueViolatesConfiguredLength(String value) {
+            allowWriteToExistingPatient();
+            configureType("NT", "", "3");
+            Validations rule = new Validations();
+            rule.setMinLength(3);
+            rule.setMaxLength(6);
+            when(mockValidationsDao.find(3)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {"abc", "abcdef"})
+        @DisplayName("should accept a value at either end of the configured length rule")
+        void shouldRecordMeasurement_whenValueIsAtConfiguredLengthBoundary(String value) {
+            allowWriteToExistingPatient();
+            configureType("NT", "", "3");
+            Validations rule = new Validations();
+            rule.setMinLength(3);
+            rule.setMaxLength(6);
+            when(mockValidationsDao.find(3)).thenReturn(rule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @Test
+        @DisplayName("should treat optional fields sent as JSON null as left out")
+        void shouldTreatNullOptionalFieldsAsOmitted_whenSentExplicitly() {
+            allowWriteToExistingPatient();
+            configureType("HT", "", null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            pinOrdinaryClock();
+
+            Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\","
+                + "\"comments\":null,\"measuringInstruction\":null,\"dateObserved\":null}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.at("/dateObserved").longValue()).isEqualTo(FIXED_SECOND);
+            assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+                measurement.getComments().isEmpty()
+                    && measurement.getMeasuringInstruction().isEmpty()
+                    && measurement.getDateObserved().getTime() == FIXED_SECOND
+                    && measurement.getDateObserved().getTime() % 1000 == 0
+                    && measurement.getCreateDate().getTime() % 1000 == 0));
+            // A null dateObserved is a new reading at "now", not a retry of a stored one.
+            verify(mockMeasurementManager, never()).addMeasurementUnlessStored(any(), any());
+        }
+
+        @Test
+        @DisplayName("should store empty optional text and observe the reading now when only required fields are sent")
+        void shouldStoreEmptyOptionalFields_whenOnlyRequiredFieldsSent() {
+            allowWriteToExistingPatient();
+            configureType("HT", "", null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            pinOrdinaryClock();
+
+            Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.at("/dateObserved").longValue()).isEqualTo(FIXED_SECOND);
+            assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
+            // Without a date the reading would sort below every dated one and never become current.
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+                measurement.getComments().isEmpty()
+                    && measurement.getMeasuringInstruction().isEmpty()
+                    && measurement.getDateObserved() != null
+                    && measurement.getDateObserved().getTime() == FIXED_SECOND
+                    && measurement.getDateObserved().getTime() % 1000 == 0
+                    && measurement.getCreateDate().getTime() % 1000 == 0));
+            verify(mockMeasurementManager, never()).addMeasurementUnlessStored(any(), any());
+        }
+
+        @Test
+        @DisplayName("should record a blood pressure that satisfies the seeded blood pressure rule")
+        void shouldRecordMeasurement_whenValueSatisfiesSeededBloodPressureRule() {
+            allowWriteToExistingPatient();
+            configureSeededBloodPressureRule();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockValidationsDao).find(6);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"80/122", "350/80", "high", "122-80", "1220/80"})
+        @DisplayName("should reject a blood pressure the seeded blood pressure rule refuses")
+        void shouldReturn400_whenValueViolatesSeededBloodPressureRule(String value) {
+            allowWriteToExistingPatient();
+            configureSeededBloodPressureRule();
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"" + value
+                + "\",\"measuringInstruction\":\"sitting position\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"301", "-1", "300.00000000000001"})
+        @DisplayName("should reject a value outside the configured numeric range")
+        void shouldReturn400_whenValueIsOutsideConfiguredRange(String value) {
+            allowWriteToExistingPatient();
+            configureSeededWeight();
+
+            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"0", "300", "300.00000000000000", "299.99999999999999", "82.5", "+70", ".5"})
+        @DisplayName("should accept plain decimals within the seeded 0 to 300 rule")
+        void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
+            allowWriteToExistingPatient();
+            configureSeededWeight();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> value.equals(measurement.getDataField())
+                    && "in kg".equals(measurement.getMeasuringInstruction())));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"1250", "-5.5", "-.25"})
+        @DisplayName("should accept signed and fractional plain decimals on an unbounded numeric rule")
+        void shouldRecordMeasurement_whenValueSatisfiesUnboundedNumericRule(String value) {
+            allowWriteToExistingPatient();
+            configureSeededAlkalinePhosphatase();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("should reject text on the seeded numeric rule that has no range")
+        void shouldReturn400_whenValueIsNotNumericForUnboundedNumericRule() {
+            allowWriteToExistingPatient();
+            configureSeededAlkalinePhosphatase();
+
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"abc\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        /** Seeded rule 5, "Numeric Value: 0 to 300", which WT (in kg) and HT (in cm) use. */
+        private static Validations seededWeightRule() {
+            Validations rule = new Validations();
+            rule.setMaxValue(300.0);
+            rule.setMinValue(0.0);
+            rule.setNumeric(true);
+            return rule;
+        }
+
+        private void configureSeededWeight() {
+            configureType("WT", "in kg", "5");
+            when(mockValidationsDao.find(5)).thenReturn(seededWeightRule());
+        }
+
+        /** Seeded rule 14, "Numeric Value greater than or equal to 0": numeric, 0/0 range, so no range applies. */
+        private void configureSeededAlkalinePhosphatase() {
+            configureType("ALP", "U/L Range 50-300", "14");
+            Validations rule = new Validations();
+            rule.setMaxValue(0.0);
+            rule.setMinValue(0.0);
+            rule.setMaxLength(0);
+            rule.setMinLength(0);
+            rule.setNumeric(true);
+            rule.setDate(false);
+            when(mockValidationsDao.find(14)).thenReturn(rule);
+        }
+
+        /** Seeded rule 13, "Date", which EDC, LMP and DOLE use. */
+        private static Validations seededDateRule() {
+            Validations rule = new Validations();
+            rule.setDate(true);
+            return rule;
+        }
+
+        private void configureSeededExpectedDeliveryDate() {
+            configureType("EDC", "yyyy-mm-dd", "13");
+            when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
+        }
+
+        private static MeasurementType typeRow(String code, String instruction, String validation) {
+            return typeRow(null, code, instruction, validation);
+        }
+
+        private static MeasurementType typeRow(Integer id, String code, String instruction, String validation) {
+            MeasurementType type = new MeasurementType();
+            if (id != null) {
+                org.springframework.test.util.ReflectionTestUtils.setField(type, "id", id);
+            }
+            type.setType(code);
+            type.setMeasuringInstruction(instruction);
+            type.setValidation(validation);
+            return type;
+        }
+
+        @Test
+        @DisplayName("should reject a type and instruction that match configured types with different rules")
+        void shouldReturn400_whenMeasurementTypeIsAmbiguous() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("BP", "sitting position"))
+                .thenReturn(List.of(typeRow("BP", "sitting position", "6"), typeRow("BP", "sitting position", "11")));
+
+            Response response = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("AMBIGUOUS_TYPE");
+            verifyNoInteractions(mockValidationsDao, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should ask for the instruction when the type is configured with several and none is sent")
+        void shouldReturn400_whenInstructionOmittedForMultiInstructionType() {
+            allowWriteToExistingPatient();
+            // FEET is seeded with five instructions (pulses, reflexes, ...) sharing rule 7.
+            when(mockMeasurementTypeDao.findByType("FEET")).thenReturn(List.of(
+                typeRow("FEET", "pulses (Yes/No)", "7"), typeRow("FEET", "reflexes (Yes/No)", "7")));
+
+            Response response = postNew("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            var body = responseJson(response);
+            assertThat(body.at("/code").textValue()).isEqualTo("INSTRUCTION_REQUIRED");
+            assertThat(body.at("/message").textValue()).isEqualTo("measuringInstruction is required for this type");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should use the type's only configured instruction when none is sent")
+        void shouldUseConfiguredInstruction_whenTypeHasOnlyOne() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByType("WT")).thenReturn(List.of(typeRow("WT", "in kg", "5")));
+            when(mockValidationsDao.find(5)).thenReturn(seededWeightRule());
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).at("/measuringInstruction").textValue()).isEqualTo("in kg");
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> "in kg".equals(measurement.getMeasuringInstruction())));
+        }
+
+        @Test
+        @DisplayName("should treat a type configured twice with the same instruction and rule as one type")
+        void shouldRecordMeasurement_whenTypeIsSeededTwiceIdentically() {
+            allowWriteToExistingPatient();
+            // LMP is seeded twice (ids 218 and 342) with the same instruction and rule.
+            when(mockMeasurementTypeDao.findByType("LMP")).thenReturn(List.of(
+                typeRow(218, "LMP", "DATE", " 13 "), typeRow(342, "LMP", "date", "13")));
+            when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"LMP\",\"dataField\":\"2026-10-01\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @Test
+        @DisplayName("should choose the lowest-id configured spelling and return the existing reading when DAO order reverses on retry")
+        void shouldReturnExistingReading_whenEquivalentTypeRowsReverseOrderOnDatedRetry() {
+            allowWriteToExistingPatient();
+            MeasurementType lowerIdRow = typeRow(218, "LMP", "DATE", " 13 ");
+            MeasurementType higherIdRow = typeRow(342, "LMP", "date", "13");
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("LMP", "date")).thenReturn(
+                List.of(higherIdRow, lowerIdRow),
+                List.of(lowerIdRow, higherIdRow));
+            when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
+
+            java.util.concurrent.atomic.AtomicReference<Measurement> stored =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger persistedCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> {
+                    Measurement candidate = invocation.getArgument(1);
+                    Measurement existing = stored.get();
+                    if (existing != null
+                            && java.util.Objects.equals(existing.getDemographicId(), candidate.getDemographicId())
+                            && java.util.Objects.equals(existing.getType(), candidate.getType())
+                            && java.util.Objects.equals(existing.getDataField(), candidate.getDataField())
+                            && java.util.Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
+                            && java.util.Objects.equals(existing.getComments(), candidate.getComments())
+                            && java.util.Objects.equals(existing.getDateObserved(), candidate.getDateObserved())) {
+                        return existing;
+                    }
+                    org.springframework.test.util.ReflectionTestUtils.setField(
+                        candidate, "id", 77 + persistedCount.getAndIncrement());
+                    stored.set(candidate);
+                    return candidate;
+                });
+
+            String datedBody = "{\"type\":\"LMP\",\"dataField\":\"2026-10-01\","
+                + "\"measuringInstruction\":\"date\",\"dateObserved\":1770000000000}";
+            Response first = postNew(datedBody);
+            Response retry = postNew(datedBody);
+
+            assertThat(first.getStatus()).isEqualTo(200);
+            assertThat(retry.getStatus()).isEqualTo(200);
+            var firstJson = responseJson(first);
+            var retryJson = responseJson(retry);
+            assertThat(firstJson.at("/id").intValue()).isEqualTo(77);
+            assertThat(firstJson.at("/measuringInstruction").textValue()).isEqualTo("DATE");
+            assertThat(retryJson.at("/id").intValue()).isEqualTo(77);
+            assertThat(retryJson.at("/measuringInstruction").textValue()).isEqualTo("DATE");
+            assertThat(persistedCount.get()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("should store the configured spelling of the type and instruction, not the caller's")
+        void shouldStoreConfiguredSpelling_whenCallerUsesDifferentCase() {
+            allowWriteToExistingPatient();
+            // The lookup collation is case-insensitive, so "bp" finds the BP row.
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("bp", "SITTING POSITION"))
+                .thenReturn(List.of(typeRow("BP", "sitting position", "6")));
+            Validations bloodPressure = new Validations();
+            bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
+            when(mockValidationsDao.find(6)).thenReturn(bloodPressure);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew(
+                "{\"type\":\"bp\",\"dataField\":\"122/80\",\"measuringInstruction\":\"SITTING POSITION\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+                "BP".equals(measurement.getType())
+                    && "sitting position".equals(measurement.getMeasuringInstruction())));
+        }
+
+        @Test
+        @DisplayName("should return the stored reading without saving again when a dated request is repeated")
+        void shouldReturnStoredReading_whenRequestIsRetried() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            Measurement stored = new Measurement();
+            stored.setType("BP");
+            stored.setDemographicId(123);
+            stored.setDataField("122/80");
+            stored.setMeasuringInstruction("sitting position");
+            stored.setComments("");
+            stored.setDateObserved(new java.util.Date(1770000000000L));
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenReturn(stored);
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000456}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).at("/dataField").textValue()).isEqualTo("122/80");
+            // A dated request goes to the manager's locked check-and-insert, with the identity it
+            // matches on; the date is cut to the second, as the DATETIME column keeps it.
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(candidate ->
+                Integer.valueOf(123).equals(candidate.getDemographicId())
+                    && "BP".equals(candidate.getType())
+                    && "122/80".equals(candidate.getDataField())
+                    && "sitting position".equals(candidate.getMeasuringInstruction())
+                    && "".equals(candidate.getComments())
+                    && candidate.getDateObserved().getTime() == 1770000000000L));
+            verify(mockMeasurementManager, never()).addMeasurement(any(), any());
+        }
+
+        @Test
+        @DisplayName("should floor pre-1970 sub-second dateObserved toward minus infinity")
+        void shouldFloorNegativeSubSecondDateObserved_whenBeforeUnixEpoch() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":-1500}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class),
+                argThat(candidate -> candidate.getDateObserved().getTime() == -2000L));
+        }
+
+        @Test
+        @DisplayName("should accept exact maximum field widths and valid supplementary Unicode characters")
+        void shouldAcceptMaxColumnWidthsAndSupplementaryUnicode_whenUnconstrainedTypeUsed() {
+            String maxType = "T".repeat(50);
+            String maxValue = "v".repeat(Measurement.DATA_FIELD_MAX_LENGTH - 2) + "\uD83E\uDE7A"; // stethoscope emoji (2 UTF-16 units)
+            String maxInstruction = "i".repeat(255);
+            String maxComments = "line1\n" + "c".repeat(249);
+
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction(maxType, maxInstruction))
+                .thenReturn(List.of(typeRow(maxType, maxInstruction, "   ")));
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"" + maxType
+                + "\",\"dataField\":\"" + maxValue
+                + "\",\"measuringInstruction\":\"" + maxInstruction
+                + "\",\"comments\":\"" + maxComments.replace("\n", "\\n") + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(saved ->
+                maxType.equals(saved.getType())
+                    && maxValue.equals(saved.getDataField())
+                    && maxInstruction.equals(saved.getMeasuringInstruction())
+                    && maxComments.equals(saved.getComments())));
+        }
+
+        @Test
+        @DisplayName("should treat empty-string measuringInstruction as explicit and reject when type expects non-empty instruction")
+        void shouldRejectUnknownExplicitInstruction_whenEmptyOrUnmatchedInstructionSent() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("WT", "")).thenReturn(null);
+
+            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\",\"measuringInstruction\":\"\",\"comments\":\"\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+            verify(mockMeasurementTypeDao).findByTypeAndMeasuringInstruction("WT", "");
+            verify(mockMeasurementTypeDao, never()).findByType(anyString());
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should enforce plain decimal validation when only minValue is nonzero and allow BP type with empty regex")
+        void shouldEnforcePlainDecimalAndAllowEmptyRegexBp_whenMinOnlyOrEmptyRegexConfigured() {
+            allowWriteToExistingPatient();
+            configureType("MINONLY", null, "31");
+            Validations minOnly = new Validations();
+            minOnly.setMinValue(-10.0);
+            minOnly.setMaxValue(0.0);
+            minOnly.setNumeric(null);
+            when(mockValidationsDao.find(31)).thenReturn(minOnly);
+
+            Response badDecimal = postNew("{\"type\":\"MINONLY\",\"dataField\":\"1e0\"}");
+            assertThat(badDecimal.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badDecimal).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            MeasurementType nullFieldsBp = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "type", "BP");
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "measuringInstruction", null);
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "validation", "32");
+            when(mockMeasurementTypeDao.findByType("BP")).thenReturn(List.of(nullFieldsBp));
+            Validations emptyRegexRule = new Validations();
+            emptyRegexRule.setName("  blood pressure  ");
+            emptyRegexRule.setRegularExp("");
+            when(mockValidationsDao.find(32)).thenReturn(emptyRegexRule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
+            assertThat(allowed.getStatus()).isEqualTo(200);
+            assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should evaluate one-sided minValue or maxValue rules without coercing null bounds to zero")
+        void shouldEnforceOneSidedBounds_whenMinOrMaxValidationBoundIsNull() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // 1) minValue = 10.0, maxValue = null: accepts 25, rejects 5.
+            configureType("MINBOUND", "", "41");
+            Validations minRule = new Validations();
+            minRule.setMinValue(10.0);
+            minRule.setMaxValue(null);
+            minRule.setNumeric(true);
+            when(mockValidationsDao.find(41)).thenReturn(minRule);
+
+            assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"25\"}").getStatus()).isEqualTo(200);
+            Response belowMin = postNew("{\"type\":\"MINBOUND\",\"dataField\":\"5\"}");
+            assertThat(belowMin.getStatus()).isEqualTo(400);
+            assertThat(responseJson(belowMin).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"9.9999999999999999\"}").getStatus())
+                .isEqualTo(400);
+
+            // 2) minValue = null, maxValue = 50.0: accepts -2, rejects 51.
+            configureType("MAXBOUND", "", "42");
+            Validations maxRule = new Validations();
+            maxRule.setMinValue(null);
+            maxRule.setMaxValue(50.0);
+            maxRule.setNumeric(true);
+            when(mockValidationsDao.find(42)).thenReturn(maxRule);
+
+            assertThat(postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"-2\"}").getStatus()).isEqualTo(200);
+            Response aboveMax = postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"51\"}");
+            assertThat(aboveMax.getStatus()).isEqualTo(400);
+            assertThat(responseJson(aboveMax).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            // 3) minValue = 0.0, maxValue = null: accepts 0, rejects -0.5.
+            configureType("NONNEG", "", "43");
+            Validations nonNegRule = new Validations();
+            nonNegRule.setMinValue(0.0);
+            nonNegRule.setMaxValue(null);
+            nonNegRule.setNumeric(true);
+            when(mockValidationsDao.find(43)).thenReturn(nonNegRule);
+
+            assertThat(postNew("{\"type\":\"NONNEG\",\"dataField\":\"0\"}").getStatus()).isEqualTo(200);
+            Response negative = postNew("{\"type\":\"NONNEG\",\"dataField\":\"-0.5\"}");
+            assertThat(negative.getStatus()).isEqualTo(400);
+            assertThat(responseJson(negative).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+        }
+
+        @Test
+        @DisplayName("should filter out accent-folded and pad-space DAO cross-matches in Java during resolveType")
+        void shouldFilterCollationCrossMatchesInJava_whenDaoReturnsAccentOrPaddedTypes() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            MeasurementType accentedOnly = new MeasurementType();
+            accentedOnly.setType("NÁ");
+            accentedOnly.setMeasuringInstruction("mmol/L");
+            accentedOnly.setValidation("");
+            MeasurementType paddedOnly = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(paddedOnly, "type", "NA  ");
+            paddedOnly.setMeasuringInstruction("mmol/L");
+            paddedOnly.setValidation("");
+            when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, paddedOnly));
+
+            Response noExactMatch = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            assertThat(noExactMatch.getStatus()).isEqualTo(400);
+            assertThat(responseJson(noExactMatch).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+
+            MeasurementType exactNa = new MeasurementType();
+            exactNa.setType("NA");
+            exactNa.setMeasuringInstruction("mmol/L");
+            exactNa.setValidation("");
+            when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, exactNa, paddedOnly));
+
+            Response exactMatched = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            assertThat(exactMatched.getStatus()).isEqualTo(200);
+            assertThat(responseJson(exactMatched).at("/type").textValue()).isEqualTo("NA");
+        }
+
+        @Test
+        @DisplayName("should check patient and body even when the Java caller supplies the parsed request")
+        void shouldRejectMissingArguments_whenTheParsedEndpointIsCalledDirectly() {
+            for (Integer id : new Integer[] {null, 0, -1, 123}) {
+                assertThatThrownBy(() -> measurementService.addMeasurement((com.fasterxml.jackson.databind.JsonNode) null, id))
+                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getEntity())
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .containsEntry("code", Integer.valueOf(123).equals(id) ? "INVALID_REQUEST" : "INVALID_PATIENT"));
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+        }
+
+        @Test
+        @DisplayName("should refuse missing or interrupted request streams before looking up the patient")
+        void shouldReturnBadRequest_whenRequestStreamIsMissingOrFails() {
+            java.io.InputStream interrupted = new java.io.InputStream() {
+                @Override
+                public int read() throws java.io.IOException {
+                    throw new java.io.IOException("interrupted stream");
+                }
+            };
+            for (java.io.InputStream input : new java.io.InputStream[] {null, interrupted}) {
+                assertThatThrownBy(() -> measurementService.addMeasurement(input, 123))
+                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getEntity())
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .containsEntry("code", "INVALID_REQUEST"));
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+        }
+
+        @Test
+        @DisplayName("should reject malformed JSON, empty bodies, duplicate keys, and trailing tokens with HTTP 400 INVALID_REQUEST")
+        void shouldRejectMalformedDuplicateKeyAndTrailingTokenJson_withHttp400InvalidRequest() {
+            for (String malformedBody : List.of(
+                    "",
+                    "{bad-json",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\",\"dataField\":\"999/999\"}",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\"} trailing",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\"}" + " ".repeat(524_288))) {
+                Response refused = postNew(malformedBody);
+                assertThat(refused.getStatus()).as("len=%d", malformedBody.length()).isEqualTo(400);
+                assertThat(responseJson(refused).at("/code").textValue())
+                    .as("len=%d", malformedBody.length())
+                    .isEqualTo("INVALID_REQUEST");
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+
+            // Exactly 524,288 bytes (MAX_REQUEST_BYTES) must still be accepted by readBoundedPayload.
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String prefix = "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}";
+            String exactCapBody = prefix + " ".repeat(524_288 - prefix.length());
+            assertThat(exactCapBody).hasSize(524_288);
+            assertThat(postNew(exactCapBody).getStatus()).isEqualTo(200);
+            Response oneOver = postNew(exactCapBody + " ");
+            assertThat(oneOver.getStatus()).isEqualTo(400);
+            assertThat(responseJson(oneOver).at("/code").textValue()).isEqualTo("INVALID_REQUEST");
+            verify(mockMeasurementManager).addMeasurement(any(), any());
+        }
+
+        @Test
+        @DisplayName("should canonicalize dateObserved and createDate in MeasurementManager database TimeZone")
+        void shouldCanonicalizeObservedAndCreatedDates_inConfiguredDatabaseTimeZone() {
+            allowWriteToExistingPatient();
+            configureType("HT", "", null);
+            java.util.TimeZone vancouver = java.util.TimeZone.getTimeZone("America/Vancouver");
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(vancouver);
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // 1000-01-01 00:00:00 UTC is 0999-12-31 in America/Vancouver and must be rejected as INVALID_DATE_OBSERVED!
+            long utcYear1000Start = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("UTC"));
+            long vancouverYear1000Start = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(vancouver);
+
+            java.util.TimeZone savedDefault = java.util.TimeZone.getDefault();
+            try {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+
+                Response rejectedInDbZone = postNew(
+                    "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + utcYear1000Start + "}");
+                assertThat(rejectedInDbZone.getStatus()).isEqualTo(400);
+                assertThat(responseJson(rejectedInDbZone).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
+
+                Response acceptedInDbZone = postNew(
+                    "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + vancouverYear1000Start + "}");
+                assertThat(acceptedInDbZone.getStatus()).isEqualTo(200);
+                assertThat(responseJson(acceptedInDbZone).at("/dateObserved").longValue())
+                    .isEqualTo(vancouverYear1000Start);
+            } finally {
+                java.util.TimeZone.setDefault(savedDefault);
+            }
+        }
+
+        @Test
+        @DisplayName("should fail without saving when the type names a non-numeric validation id")
+        void shouldReturn500WithoutSaving_whenValidationIdIsNotNumeric() {
+            allowWriteToExistingPatient();
+            configureType("BP", "sitting position", "six");
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            verifyNoInteractions(mockValidationsDao, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should fail without saving when the type's validation rule does not exist")
+        void shouldReturn500WithoutSaving_whenValidationRuleIsMissing() {
+            allowWriteToExistingPatient();
+            configureType("BP", "sitting position", "99");
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            verify(mockValidationsDao).find(99);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should fail without saving when the validation rule's pattern is not a valid regex")
+        void shouldReturn500WithoutSaving_whenValidationPatternIsInvalid() {
+            allowWriteToExistingPatient();
+            configureType("BP", "sitting position", "6");
+            Validations rule = new Validations();
+            rule.setRegularExp("[0-9");
+            when(mockValidationsDao.find(6)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @NullAndEmptySource
+        @ValueSource(strings = {"   ", "1234567", "12\u000734"})
+        @DisplayName("should refuse a write before patient lookup when the session carries no valid provider identity")
+        void shouldReturn403_whenProviderIdentityIsMissing(String providerNo) {
+            allowMeasurementWrite();
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockDemographicDao, mockMeasurementTypeDao, mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should answer 409 without saving when structured care cannot be projected")
+        void shouldReturn409WithoutSaving_whenStructuredCareCannotBeProjected() {
+            allowWriteToExistingPatient();
+            doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
+                    .type("text/plain").entity("Structured projection requires review").build()))
+                .when(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            verifyNoInteractions(mockMeasurementTypeDao, mockMeasurementManager);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"0x1p1", "3d", "1e0", "NaN", "Infinity"})
+        @DisplayName("should reject non-plain decimals when a range rule has no isNumeric flag")
+        void shouldReturn400_whenRangedRuleReceivesNonPlainDecimal(String value) {
+            allowWriteToExistingPatient();
+            configureType("SC", "scale 1-5", "8");
+            Validations rule = new Validations();
+            rule.setMinValue(1.0);
+            rule.setMaxValue(5.0);
+            rule.setNumeric(null);
+            when(mockValidationsDao.find(8)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"SC\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should report unexpected dated write failures as server errors without retrying the insert")
+        void shouldReturn500_whenDatedWriteFailsForAnotherReason() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            IllegalArgumentException failure = new IllegalArgumentException("unexpected persistence failure");
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenThrow(failure);
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INTERNAL_ERROR");
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(), any());
+            verify(mockMeasurementManager, never()).addMeasurement(any(), any());
+        }
+
+        @Test
+        @DisplayName("should answer 404 when the patient disappears before the locked retry insert")
+        void shouldReturn404_whenPatientDisappearsBeforeLockedInsert() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenThrow(new IllegalArgumentException("The measurement's patient does not exist"));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
+
+            assertThat(response.getStatus()).isEqualTo(404);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"6/12", "20/40", "6/6"})
+        @DisplayName("should accept non-BP slash-formatted readings such as visual acuity when the pattern matches")
+        void shouldRecordMeasurement_whenNonBloodPressureTypeMatchesSlashRegex(String value) {
+            allowWriteToExistingPatient();
+            configureType("VA", "Snellen", "21");
+            Validations visualAcuity = new Validations();
+            visualAcuity.setName("Visual Acuity");
+            visualAcuity.setRegularExp("[0-9]+/[0-9]+");
+            when(mockValidationsDao.find(21)).thenReturn(visualAcuity);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"VA\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> "VA".equals(measurement.getType()) && value.equals(measurement.getDataField())));
+        }
+
+        @Test
+        @DisplayName("should still apply blood pressure checks to custom types using the Blood Pressure rule")
+        void shouldReturn400_whenCustomTypeWithBloodPressureRuleIsInverted() {
+            allowWriteToExistingPatient();
+            configureType("ABPM", "24h average", "6");
+            Validations bloodPressure = new Validations();
+            bloodPressure.setName("Blood Pressure");
+            bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
+            when(mockValidationsDao.find(6)).thenReturn(bloodPressure);
+
+            Response response = postNew("{\"type\":\"ABPM\",\"dataField\":\"80/122\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should never log blood pressure PHI values and should reject negative, signed, CRLF, Unicode-digit, or overflowing BP values")
+        void shouldNeverLogBloodPressurePhiAndRejectMalformedBp_whenPermissiveRuleConfigured() {
+            allowWriteToExistingPatient();
+            configureType("BP", "sitting position", "6");
+            Validations permissiveBp = new Validations();
+            permissiveBp.setName("Blood Pressure");
+            permissiveBp.setRegularExp("(?s).+");
+            when(mockValidationsDao.find(6)).thenReturn(permissiveBp);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            try (io.github.carlos_emr.carlos.test.logging.LogCapture ectCapture =
+                    io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation.class);
+                 io.github.carlos_emr.carlos.test.logging.LogCapture serviceCapture =
+                    io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        MeasurementService.class)) {
+                Response ok = postNew("{\"type\":\"BP\",\"dataField\":\"148/94\",\"measuringInstruction\":\"sitting position\"}");
+                assertThat(ok.getStatus()).isEqualTo(200);
+                assertThat(ectCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
+                assertThat(serviceCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
+
+                for (String rejectedBp : List.of(
+                        "120/",
+                        "/80",
+                        "-50/-100",
+                        "+120/+80",
+                        "120\\r\\nFORGED/80",
+                        "\\u0661\\u0662\\u0660/\\u0668\\u0660",
+                        "99999999999/80",
+                        "120/80/60")) {
+                    Response bad = postNew("{\"type\":\"BP\",\"dataField\":\"" + rejectedBp
+                        + "\",\"measuringInstruction\":\"sitting position\"}");
+                    assertThat(bad.getStatus()).as("bp=%s", rejectedBp).isEqualTo(400);
+                    assertThat(responseJson(bad).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+                }
+                assertThat(ectCapture.messages()).isEmpty();
+                assertThat(serviceCapture.messages()).isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("should enforce 5-minute future bound on canonical dateObserved and preserve undated instant during DST overlap")
+        void shouldEnforceFiveMinuteFutureBoundAndPreserveUndatedInstant_duringDstOverlapAndNormalHours() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            java.util.TimeZone toronto = java.util.TimeZone.getTimeZone("America/Toronto");
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(toronto);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // First occurrence of repeated hour in America/Toronto: 2026-11-01T01:30:00.456-04:00 (EDT).
+            long firstOccurrenceWholeSec = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long secondOccurrenceWholeSec = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+            assertThat(secondOccurrenceWholeSec - firstOccurrenceWholeSec).isEqualTo(3_600_000L);
+
+            measurementService.currentTimeMillis = () -> firstOccurrenceWholeSec + 456L;
+
+            // Undated request during the first occurrence must keep the exact whole-second server instant (no +1h shift).
+            Response undatedOverlap = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"120/80\",\"measuringInstruction\":\"sitting position\"}");
+            assertThat(undatedOverlap.getStatus()).isEqualTo(200);
+            var undatedOverlapJson = responseJson(undatedOverlap);
+            assertThat(undatedOverlapJson.at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
+            assertThat(undatedOverlapJson.at("/createDate").longValue()).isEqualTo(firstOccurrenceWholeSec);
+
+            // The earlier instant is representable. The later occurrence is still an hour in the future.
+            Response datedOverlap = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + firstOccurrenceWholeSec + "}");
+            assertThat(datedOverlap.getStatus()).isEqualTo(200);
+            assertThat(responseJson(datedOverlap).at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
+            Response foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + secondOccurrenceWholeSec + "}");
+            assertThat(foldedFuture.getStatus()).isEqualTo(400);
+            assertThat(responseJson(foldedFuture).at("/code").textValue()).isEqualTo("DATE_OBSERVED_IN_FUTURE");
+
+            // Control: ordinary non-overlapping hour (2026-06-15T14:30:00.250-04:00) accepts both undated and dated.
+            long controlWholeSec = java.time.ZonedDateTime.of(
+                    2026, 6, 15, 14, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .toInstant().toEpochMilli();
+            measurementService.currentTimeMillis = () -> controlWholeSec + 250L;
+
+            Response undatedControl = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\"}");
+            assertThat(undatedControl.getStatus()).isEqualTo(200);
+            assertThat(responseJson(undatedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec);
+
+            Response datedControl = postNew("{\"type\":\"BP\",\"dataField\":\"118/76\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (controlWholeSec + 240_000L) + "}");
+            assertThat(datedControl.getStatus()).isEqualTo(200);
+            assertThat(responseJson(datedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec + 240_000L);
         }
     }
 }

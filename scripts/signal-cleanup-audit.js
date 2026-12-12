@@ -29,14 +29,17 @@ function ownedCredentialState(sql,user) {
   return rows[0][0];
 }
 function usesOsSignalCheckpoints(source) {
-  const tree=parse(source,{ecmaVersion:'latest',allowHashBang:true});
-  return tree.body.some(statement=>{
-    const call=statement.type==='ExpressionStatement'&&statement.expression;
-    return call?.type==='CallExpression'&&call.callee.type==='MemberExpression'
-      &&call.callee.property.name==='runLegacyCheck'&&call.arguments[2]?.type==='ObjectExpression'
-      &&call.arguments[2].properties.some(property=>property.key?.name==='realSignalCheckpoints'
-        &&property.value?.type==='Literal'&&property.value.value===true);
-  });
+  let found=false;
+  function visit(node) {
+    if(found||!node||typeof node!=='object')return;
+    if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'
+      &&node.callee.property.name==='runLegacyCheck'&&node.arguments[2]?.type==='ObjectExpression'
+      &&node.arguments[2].properties.some(property=>property.key?.name==='realSignalCheckpoints'
+        &&property.value?.type==='Literal'&&property.value.value===true)){found=true;return;}
+    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else visit(value);
+  }
+  visit(parse(source,{ecmaVersion:'latest',allowHashBang:true}));
+  return found;
 }
 function verdict(status,record,residue,signal='SIGINT') {
   if(residue.length||record?.cleanupFailed)return 'FAIL';
@@ -64,9 +67,13 @@ async function main({cancellation}) {
   h.assert(output&&path.isAbsolute(output),'Signal audit needs an absolute --output-dir');
   const manifest=loadManifest(),selected=only.length?only.map(name=>{
     const check=manifest.find(item=>item.name===name);h.assert(check,`Unknown signal audit check: ${name}`);return check;
-  }):manifest.filter(check=>!check.tiers.includes('live-external')&&fs.readFileSync(path.resolve(__dirname,'..',check.script),'utf8').match(/legacyHarness\.(?:runLegacyCheck|armInterruption)\(/));
+  }):manifest.filter(check=>!check.manual&&!check.tiers.includes('live-external')&&fs.readFileSync(path.resolve(__dirname,'..',check.script),'utf8').match(/legacyHarness\.(?:runLegacyCheck|armInterruption)\(/));
   h.assert(selected.length,'No migrated checks selected');
   const unique=new Map();for(const check of selected){h.assert(!check.tiers.includes('live-external'),'Live transmission checks require their separately authorized workflow');if(!unique.has(check.script)||unavailable(unique.get(check.script))&&!unavailable(check))unique.set(check.script,check);}
+  for(const check of unique.values()) {
+    const needsExclusive=Boolean(check.exclusive||(Array.isArray(check.env)&&check.env.includes('EXCLUSIVE')));
+    h.assert(!needsExclusive||process.env.EXCLUSIVE==='1',`Signal audit check ${check.name} requires EXCLUSIVE=1 on a dedicated exclusive host`);
+  }
   fs.mkdirSync(output,{recursive:true,mode:0o700});
   const config=h.readConfig(),sql=h.createSqlRunner(config.mysql),results=[];
   try {
@@ -89,16 +96,20 @@ async function main({cancellation}) {
       let navigation,record,residue,child;
       const before=captureBaseline({sql,mutates:check.mutates||[]});
       const credentialBefore=check.name==='login'?ownedCredentialState(sql,config.testUser):undefined;
-      const roots=[process.env.BASE_DOCUMENT_DIR,process.env.DOCUMENT_DIR,process.env.RX_FAX_DOCUMENT_DIR,
-        process.env.INCOMINGDOCUMENT_DIR,process.env.ONEDT_INBOX,process.env.ONEDT_ARCHIVE,process.env.EFORM_IMAGE_DIR].filter(Boolean);
+      const usesLabStore=Boolean((Array.isArray(check.env)&&check.env.includes('LAB_UPLOAD_DOCUMENT_STORE'))||source.includes('LAB_UPLOAD_DOCUMENT_STORE'));
+      const labStoreRoot=usesLabStore&&process.env.LAB_UPLOAD_DOCUMENT_STORE?fs.realpathSync(process.env.LAB_UPLOAD_DOCUMENT_STORE):null;
+      const roots=[process.env.BASE_DOCUMENT_DIR,process.env.DOCUMENT_DIR,labStoreRoot,
+        process.env.RX_FAX_DOCUMENT_DIR,process.env.INCOMINGDOCUMENT_DIR,process.env.ONEDT_INBOX,process.env.ONEDT_ARCHIVE,
+        process.env.EFORM_IMAGE_DIR].filter(Boolean);
       h.assert(roots.length,'Signal audit needs configured fixture stores for independent file verification');
       const fileOptions={roots,tempPrefixes:files.scratchPrefixes(source)},fileBefore=files.snapshot(fileOptions);
       fs.writeFileSync(path.join(output,check.name+'.files-before.json'),JSON.stringify([...fileBefore]),{mode:0o600});
       try {
         navigation=providerNavigationFixture(sql,config.testUser,check.name);
         child=spawnSync(process.execPath,[script],{encoding:'utf8',timeout:check.timeoutSec*1000,maxBuffer:16<<20,
-          env:{...process.env,...check.envSet,...artifactEnvironment,CARLOS_INTERRUPT_AFTER_CHECKPOINT:String(checkpoint),
-            CARLOS_INTERRUPT_SIGNAL:signal,RESULT_JSON:path.join(directory,'result.json')}});
+          env:{...process.env,...check.envSet,...artifactEnvironment,
+            CARLOS_INTERRUPT_AFTER_CHECKPOINT:String(checkpoint),CARLOS_INTERRUPT_SIGNAL:signal,
+            RESULT_JSON:path.join(directory,'result.json')}});
         fs.writeFileSync(path.join(output,check.name+'.log'),(child.stdout||'')+(child.stderr||''),{mode:0o600});
         if(fs.existsSync(path.join(directory,'result.json')))record=JSON.parse(fs.readFileSync(path.join(directory,'result.json'),'utf8'));
       } finally {

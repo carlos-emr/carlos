@@ -101,7 +101,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup search failed", e);
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }
@@ -113,8 +113,9 @@ public class RxLookupService extends AbstractServiceImpl {
     /**
      * Gets details of a specific drug product
      *
-     * @param s the id of the drug product
-     * @return a response object with a single drug search object represented the details.
+     * @param s String the id of the drug product
+     * @return DrugLookupResponse a response object with a single drug search object representing the details
+     * @since 2017-11-01
      */
     @GET
     @Path("/details")
@@ -152,7 +153,7 @@ public class RxLookupService extends AbstractServiceImpl {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup details failed", e);
             resp.setSuccess(false);
             resp.setMessage("Failed to complete lookup!");
         }

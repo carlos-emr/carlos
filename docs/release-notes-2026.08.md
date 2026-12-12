@@ -654,6 +654,33 @@ HCV and MCEDT callers enable these diagnostics when their respective
 `hcv.logging.skip` or `mcedt.logging.skip` setting is absent. Transport diagnostics
 leave message and attachment streams for their normal consumers.
 
+## Record a new patient measurement over REST
+
+OAuth clients can record a reading with
+`POST /ws/services/measurements/{demographicNo}/new`. On installations that
+enforce scopes, authorize the client for `measurement.write`. Existing
+measurement reads continue to use `measurement.read`. The provider needs
+measurement write permission and access to the patient's chart. Dated
+requests additionally require measurement read permission because they
+can return an existing reading recorded by another provider.
+
+Send the configured `type` and a string `dataField`. Include
+`measuringInstruction` when the type has more than one instruction.
+For safe retries, send `dateObserved` in epoch milliseconds on the first
+request and resend the same payload. CARLOS stores whole seconds and
+retains the offset for repeated local times during clock changes. Omitting
+the date records a new reading at the time of each request. The endpoint
+leaves previous readings unchanged. See the
+[request contract and live check](ui-tests/oauth-clinical-api.md) for
+validation errors and examples.
+
+## OAuth query encoding
+
+OAuth clients should encode a literal plus sign as `%2B` in query names
+and values. In accordance with RFC 5849 section 3.4.1.3.1, the verifier
+and the live check now interpret an unescaped `+` in a query as a space.
+Clients that already percent-encode literal plus signs need no change.
+
 ## REST appointment update compatibility
 
 Existing schedule integrations can continue updating appointments without sending

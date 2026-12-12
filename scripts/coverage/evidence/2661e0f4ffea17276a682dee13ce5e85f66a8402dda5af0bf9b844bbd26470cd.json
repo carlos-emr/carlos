@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9f9fc6b35e92a5994c828a7bff9c1233885fea33",
+  "comparisonSha256": "a30d21032bbb1348a742a216b478d54d1d133d5ecb25242da784bee5790d4b19",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "1253fbdd75fefe3be051297599b53bf2dc6e1409",
+  "baselineSourceTree": "9f9fc6b35e92a5994c828a7bff9c1233885fea33",
+  "baselineReportSha256": "9ce4e64b7e2b94f4504302f051dd8c00a285c5e1e0b6937bd7ed7ee2c3e902b0",
+  "baselineLane": "Focused Maven package run of the 21 test classes changed by PR #6177 on OpenJDK 25.0.3 with H2 and JaCoCo 0.8.16. All 640 reported cases passed without skips. Covers the new decimal boundary comparisons, database round trips, interrupted requests and dated write failures. Only MeasurementService is imported. This run does not qualify release coverage.",
+  "baselineTestCounts": {
+    "tests": 640,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "417f7f55f0a424c5309d89164058aef5abb1d4f20b0329ce1d18f9c8927f6428",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 99.2156862745098,
+      "instructions": 97.77777777777777,
+      "branches": 92.37288135593221,
+      "sourceBlob": "4ccb207cac69c6f6788f26fb789c077227dff02c"
+    }
+  }
+}

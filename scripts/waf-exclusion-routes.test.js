@@ -20,9 +20,11 @@ const path = require('node:path');
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
- *   - a Struts action: an <action name="..."> in a src/main/webapp/WEB-INF/classes/struts*.xml
- *     package, joined to the package namespace (struts.action.extension is empty, so the
- *     action name IS the path); or
+ *   - for `/ws` and `/ws/*`: a registered CXF `<jaxrs:server>` `@Path` HTTP endpoint or
+ *     `<jaxws:endpoint>` SOAP endpoint (the `/ws/*` `CXFServlet` catch-all is not accepted);
+ *   - otherwise, a Struts action: an <action name="..."> in a
+ *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
+ *     (struts.action.extension is empty, so the action name IS the path); or
  *   - a <servlet-mapping> url-pattern in WEB-INF/web.xml, exact or `/prefix/*`.
  * <filter-mapping> patterns are deliberately NOT accepted. A filter never produces a response,
  * and web.xml maps most filters on the catch-all `/*`, which would make every string resolve.
@@ -139,12 +141,12 @@ function withoutXmlComments(xml) {
   return result + xml.slice(cursor);
 }
 
-test('XML comment removal preserves token boundaries instead of constructing new markup', () => {
+test('shouldPreserveTokenBoundaries_whenRemovingXmlComments', () => {
   assert.equal(withoutXmlComments('<!<!-- ignored -->-->'), '<! -->');
   assert.equal(withoutXmlComments('<action/><!-- hidden --><package/>'), '<action/> <package/>');
 });
 
-test('an unterminated XML comment cannot silently hide route declarations', () => {
+test('shouldThrow_whenXmlCommentIsUnterminated', () => {
   assert.throws(() => withoutXmlComments('<!-- <action name="not-live"/>'), /Unterminated XML comment/);
 });
 
@@ -204,8 +206,510 @@ function servletMatches(pattern, candidate) {
   return pattern === candidate;
 }
 
+const JAVA_SRC_ROOT = path.join(ROOT, 'src', 'main', 'java');
+
+function walkJavaFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkJavaFiles(full, out);
+    else if (entry.isFile() && entry.name.endsWith('.java')) out.push(full);
+  }
+  return out;
+}
+
+function stripJavaComments(src) {
+  let out = '';
+  let i = 0;
+  while (i < src.length) {
+    if (src.startsWith('"""', i)) {
+      out += '"""';
+      i += 3;
+      let closed = false;
+      while (i < src.length) {
+        if (src[i] === '\\' && i + 1 < src.length) {
+          out += src[i] + src[i + 1];
+          i += 2;
+        } else if (src.startsWith('"""', i)) {
+          out += '"""';
+          i += 3;
+          closed = true;
+          break;
+        } else {
+          out += src[i];
+          i += 1;
+        }
+      }
+      assert.ok(closed, 'Unterminated Java text block in route catalogue');
+    } else if (src[i] === '"' || src[i] === '\'') {
+      const quote = src[i];
+      out += quote;
+      i += 1;
+      let closed = false;
+      while (i < src.length) {
+        const c = src[i];
+        out += c;
+        i += 1;
+        if (c === '\\' && i < src.length) {
+          out += src[i];
+          i += 1;
+        } else if (c === quote) {
+          closed = true;
+          break;
+        }
+      }
+      assert.ok(closed, 'Unterminated Java string or char literal in route catalogue');
+    } else if (src[i] === '/' && src[i + 1] === '/') {
+      i += 2;
+      while (i < src.length && src[i] !== '\n') i += 1;
+    } else if (src[i] === '/' && src[i + 1] === '*') {
+      i += 2;
+      out += ' ';
+      let closed = false;
+      while (i + 1 < src.length) {
+        if (src[i] === '*' && src[i + 1] === '/') {
+          i += 2;
+          closed = true;
+          break;
+        }
+        if (src[i] === '\n') out += '\n';
+        i += 1;
+      }
+      assert.ok(closed, 'Unterminated Java block comment in route catalogue');
+      out += ' ';
+    } else {
+      out += src[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function skipJavaLiteral(text, i) {
+  if (text.startsWith('"""', i)) {
+    let j = i + 3;
+    while (j < text.length) {
+      if (text[j] === '\\') j += 2;
+      else if (text.startsWith('"""', j)) return j + 3;
+      else j += 1;
+    }
+    return text.length;
+  }
+  if (text[i] === '"' || text[i] === '\'') {
+    const q = text[i];
+    let j = i + 1;
+    while (j < text.length) {
+      if (text[j] === '\\') j += 2;
+      else if (text[j] === q) return j + 1;
+      else j += 1;
+    }
+    return text.length;
+  }
+  return i;
+}
+
+function unescapeJavaStringLiteral(raw) {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] !== '\\' || i + 1 >= raw.length) {
+      out += raw[i];
+      continue;
+    }
+    i += 1;
+    const esc = raw[i];
+    if (esc === 'n') out += '\n';
+    else if (esc === 'r') out += '\r';
+    else if (esc === 't') out += '\t';
+    else if (esc === 'b') out += '\b';
+    else if (esc === 'f') out += '\f';
+    else if (esc === '\\' || esc === '"' || esc === '\'') out += esc;
+    else if (esc === 'u' && /^[0-9a-fA-F]{4}$/.test(raw.slice(i + 1, i + 5))) {
+      out += String.fromCharCode(parseInt(raw.slice(i + 1, i + 5), 16));
+      i += 4;
+    } else if (/[0-7]/.test(esc)) {
+      let oct = esc;
+      const maxLen = esc <= '3' ? 3 : 2;
+      while (oct.length < maxLen && i + 1 < raw.length && /[0-7]/.test(raw[i + 1])) {
+        i += 1;
+        oct += raw[i];
+      }
+      out += String.fromCharCode(parseInt(oct, 8));
+    } else {
+      out += esc;
+    }
+  }
+  return out;
+}
+
+function javaBeansDecapitalize(name) {
+  if (!name) return name;
+  if (name.length > 1 && /[A-Z]/.test(name[0]) && /[A-Z]/.test(name[1])) return name;
+  return name[0].toLowerCase() + name.slice(1);
+}
+
+function jaxrsTemplateToRegex(template) {
+  const normalized = template.replace(/^\/+|\/+$/g, '');
+  if (!normalized) return '';
+  let out = '';
+  let i = 0;
+  while (i < normalized.length) {
+    if (normalized[i] === '{') {
+      let depth = 1;
+      i += 1;
+      const start = i;
+      while (i < normalized.length && depth > 0) {
+        if (normalized[i] === '{') depth += 1;
+        else if (normalized[i] === '}') depth -= 1;
+        i += 1;
+      }
+      const inner = normalized.slice(start, i - 1);
+      const colon = inner.indexOf(':');
+      const custom = colon >= 0 ? inner.slice(colon + 1).trim() : '[^/]+';
+      out += `(?:${custom})`;
+    } else {
+      out += normalized[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function splitJaxrsSegments(template) {
+  const trimmed = template.replace(/^\/+|\/+$/g, '');
+  if (!trimmed) return [];
+  const segments = [];
+  let start = 0;
+  let depth = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] === '{') depth += 1;
+    else if (trimmed[i] === '}' && depth > 0) depth -= 1;
+    else if (trimmed[i] === '/' && depth === 0) {
+      if (i > start) segments.push(trimmed.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (start < trimmed.length) segments.push(trimmed.slice(start));
+  return segments;
+}
+
+function parseHeaderTokens(header, stopAtMethodParams) {
+  const annotations = [];
+  let nonAnnotationText = '';
+  let foundParams = false;
+  let k = 0;
+  while (k < header.length) {
+    if (/\s/.test(header[k])) {
+      nonAnnotationText += header[k];
+      k += 1;
+      continue;
+    }
+    if (header[k] === '@') {
+      k += 1;
+      const nameStart = k;
+      while (k < header.length && /[A-Za-z0-9_.]/.test(header[k])) k += 1;
+      const name = header.slice(nameStart, k);
+      while (k < header.length && /\s/.test(header[k])) k += 1;
+      let rawArgs = null;
+      if (header[k] === '(') {
+        const argsStart = k + 1;
+        let depth = 1;
+        k += 1;
+        while (k < header.length && depth > 0) {
+          const litEnd = skipJavaLiteral(header, k);
+          if (litEnd > k) {
+            k = litEnd;
+            continue;
+          }
+          if (header[k] === '(') depth += 1;
+          else if (header[k] === ')') depth -= 1;
+          k += 1;
+        }
+        rawArgs = header.slice(argsStart, k - 1);
+      }
+      if (name) annotations.push({ name, rawArgs });
+      nonAnnotationText += ' ';
+      continue;
+    }
+    if (stopAtMethodParams && header[k] === '=') return null;
+    if (stopAtMethodParams && header[k] === '(') {
+      foundParams = true;
+      break;
+    }
+    const litEnd = skipJavaLiteral(header, k);
+    if (litEnd > k) {
+      nonAnnotationText += ' ';
+      k = litEnd;
+    } else {
+      nonAnnotationText += header[k];
+      k += 1;
+    }
+  }
+  return { annotations, nonAnnotationText, foundParams };
+}
+
+function extractStringAnnotationValue(rawArgs, label) {
+  const m = /^\s*(?:value\s*=\s*)?"((?:\\.|[^"\\])*)"\s*$/.exec(rawArgs || '');
+  assert.ok(m, `Unsupported ${label} expression in route catalogue: (${rawArgs ?? ''})`);
+  return unescapeJavaStringLiteral(m[1]);
+}
+
+function extractPathFromAnnotations(annotations) {
+  const pathAnn = annotations.find((a) => a.name === 'Path' || a.name === 'jakarta.ws.rs.Path');
+  if (!pathAnn) return null;
+  return extractStringAnnotationValue(pathAnn.rawArgs, '@Path');
+}
+
+function extractPathAnnotation(text) {
+  const parsed = parseHeaderTokens(text, false);
+  return parsed ? extractPathFromAnnotations(parsed.annotations) : null;
+}
+
+function parseJavaTopLevelUnit(commentStrippedSrc) {
+  let packageName = null;
+  let i = 0;
+  while (i < commentStrippedSrc.length) {
+    while (i < commentStrippedSrc.length && /\s/.test(commentStrippedSrc[i])) i += 1;
+    if (i >= commentStrippedSrc.length) break;
+    const stmtStart = i;
+    let parenDepth = 0;
+    while (i < commentStrippedSrc.length) {
+      const litEnd = skipJavaLiteral(commentStrippedSrc, i);
+      if (litEnd > i) {
+        i = litEnd;
+        continue;
+      }
+      const ch = commentStrippedSrc[i];
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+      else if (parenDepth === 0 && (ch === ';' || ch === '{')) break;
+      i += 1;
+    }
+    const header = commentStrippedSrc.slice(stmtStart, i);
+    if (commentStrippedSrc[i] === ';') {
+      const pkg = /^\s*package\s+([A-Za-z0-9_.]+)\s*$/.exec(header);
+      if (pkg) packageName = pkg[1];
+      i += 1;
+      continue;
+    }
+    if (commentStrippedSrc[i] === '{') {
+      const parsed = parseHeaderTokens(header, false);
+      const cls = parsed ? /\bclass\s+(\w+)\b/.exec(parsed.nonAnnotationText) : null;
+      if (cls) {
+        return {
+          packageName,
+          className: cls[1],
+          classAnnotations: parsed.annotations,
+          classBodyFromOpenBrace: commentStrippedSrc.slice(i),
+        };
+      }
+      let braceDepth = 1;
+      i += 1;
+      while (i < commentStrippedSrc.length && braceDepth > 0) {
+        const litEnd = skipJavaLiteral(commentStrippedSrc, i);
+        if (litEnd > i) {
+          i = litEnd;
+          continue;
+        }
+        if (commentStrippedSrc[i] === '{') braceDepth += 1;
+        else if (commentStrippedSrc[i] === '}') braceDepth -= 1;
+        i += 1;
+      }
+    }
+  }
+  return null;
+}
+
+function parseMemberMethodAnnotations(header) {
+  const parsed = parseHeaderTokens(header, true);
+  if (!parsed || !parsed.foundParams || !parsed.annotations.length) return null;
+  if (/\b(?:class|interface|enum|record)\b/.test(parsed.nonAnnotationText)) return null;
+  if (!/\bpublic\b/.test(parsed.nonAnnotationText) || /\b(?:static|abstract)\b/.test(parsed.nonAnnotationText)) return null;
+  let cleaned = parsed.nonAnnotationText;
+  while (/<[^<>]*>/.test(cleaned)) cleaned = cleaned.replace(/<[^<>]*>/g, ' ');
+  cleaned = cleaned
+    .replace(/\[\s*\]/g, ' ')
+    .replace(/\b(?:public|protected|private|final|synchronized|static|abstract|strictfp|native|default)\b/g, ' ');
+  const tokens = cleaned.trim().split(/\s+/).filter(Boolean);
+  return tokens.length >= 2 ? parsed.annotations : null;
+}
+
+function extractAnnotatedPublicMethods(classDeclAndBody) {
+  const results = [];
+  let openBrace = 0;
+  while (openBrace < classDeclAndBody.length && classDeclAndBody[openBrace] !== '{') {
+    const litEnd = skipJavaLiteral(classDeclAndBody, openBrace);
+    openBrace = litEnd > openBrace ? litEnd : openBrace + 1;
+  }
+  if (openBrace >= classDeclAndBody.length) return results;
+  let i = openBrace + 1;
+  while (i < classDeclAndBody.length) {
+    while (i < classDeclAndBody.length && /\s/.test(classDeclAndBody[i])) i += 1;
+    if (i >= classDeclAndBody.length || classDeclAndBody[i] === '}') break;
+    const memberStart = i;
+    let parenDepth = 0;
+    while (i < classDeclAndBody.length) {
+      const litEnd = skipJavaLiteral(classDeclAndBody, i);
+      if (litEnd > i) {
+        i = litEnd;
+        continue;
+      }
+      const ch = classDeclAndBody[i];
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+      else if (parenDepth === 0 && (ch === ';' || ch === '{' || ch === '}')) break;
+      i += 1;
+    }
+    const header = classDeclAndBody.slice(memberStart, i);
+    const methodAnnotations = parseMemberMethodAnnotations(header);
+    if (methodAnnotations !== null) results.push(methodAnnotations);
+    if (i < classDeclAndBody.length && classDeclAndBody[i] === ';') {
+      i += 1;
+    } else if (i < classDeclAndBody.length && classDeclAndBody[i] === '{') {
+      let braceDepth = 1;
+      i += 1;
+      while (i < classDeclAndBody.length && braceDepth > 0) {
+        const litEnd = skipJavaLiteral(classDeclAndBody, i);
+        if (litEnd > i) {
+          i = litEnd;
+          continue;
+        }
+        if (classDeclAndBody[i] === '{') braceDepth += 1;
+        else if (classDeclAndBody[i] === '}') braceDepth -= 1;
+        i += 1;
+      }
+    } else {
+      break;
+    }
+  }
+  return results;
+}
+
+function extractSpringComponentBeanId(classAnnotations, className) {
+  const comp = classAnnotations.find((a) => /^(?:org\.springframework\.stereotype\.)?(?:Component|Service)$/.test(a.name));
+  if (!comp) return null;
+  if (comp.rawArgs === null || comp.rawArgs.trim() === '') return javaBeansDecapitalize(className);
+  const m = /^\s*(?:value\s*=\s*)?"((?:\\.|[^"\\])*)"\s*$/.exec(comp.rawArgs);
+  return m ? unescapeJavaStringLiteral(m[1]) : javaBeansDecapitalize(className);
+}
+
+function registeredCxfTopology() {
+  const resourcesDir = path.join(ROOT, 'src', 'main', 'resources');
+  const xmlFiles = ['spring_ws.xml', 'applicationContextREST.xml'].map((f) => ({
+    file: f,
+    xml: withoutXmlComments(fs.readFileSync(path.join(resourcesDir, f), 'utf8')),
+  }));
+  const xmlBeanClassById = new Map();
+  const jaxwsPaths = new Set();
+  const scannedPackages = new Set([
+    'io.github.carlos_emr.carlos.webserv',
+    'io.github.carlos_emr.carlos.login',
+  ]);
+  for (const { xml } of xmlFiles) {
+    for (const scan of xml.matchAll(/<context:component-scan\b[^>]*\bbase-package\s*=\s*"([^"]+)"/g)) {
+      for (const pkg of scan[1].split(/[,\s;]+/).filter(Boolean)) scannedPackages.add(pkg);
+    }
+    for (const bean of xml.matchAll(/<bean\b([^>]*)\/?>/g)) {
+      const idMatch = /\bid\s*=\s*"([^"]+)"/.exec(bean[1]) || /\bname\s*=\s*"([^"]+)"/.exec(bean[1]);
+      const clsMatch = /\bclass\s*=\s*"([^"]+)"/.exec(bean[1]);
+      if (idMatch && clsMatch) xmlBeanClassById.set(idMatch[1], clsMatch[1]);
+    }
+    for (const ep of xml.matchAll(/<jaxws:endpoint\b([^>]*)\/?>/g)) {
+      const addr = /\baddress\s*=\s*"([^"]+)"/.exec(ep[1]);
+      if (addr) jaxwsPaths.add(`/ws/${addr[1].replace(/^\/+|\/+$/g, '')}`);
+    }
+  }
+  const componentClassById = new Map();
+  const visitedFiles = new Set();
+  for (const pkgName of scannedPackages) {
+    for (const file of walkJavaFiles(path.join(JAVA_SRC_ROOT, ...pkgName.split('.')))) {
+      if (visitedFiles.has(file)) continue;
+      visitedFiles.add(file);
+      const unit = parseJavaTopLevelUnit(stripJavaComments(fs.readFileSync(file, 'utf8')));
+      if (!unit || !unit.packageName) continue;
+      const beanId = extractSpringComponentBeanId(unit.classAnnotations, unit.className);
+      if (beanId) componentClassById.set(beanId, `${unit.packageName}.${unit.className}`);
+    }
+  }
+  const busesByFqcn = new Map();
+  const addBus = (fqcn, bus) => {
+    if (!busesByFqcn.has(fqcn)) busesByFqcn.set(fqcn, new Set());
+    busesByFqcn.get(fqcn).add(bus);
+  };
+  for (const { file, xml } of xmlFiles) {
+    for (const srv of xml.matchAll(/<jaxrs:server\b([^>]*)>([\s\S]*?)<\/jaxrs:server>/g)) {
+      const addr = /\baddress\s*=\s*"([^"]+)"/.exec(srv[1]);
+      const sb = /<jaxrs:serviceBeans>([\s\S]*?)<\/jaxrs:serviceBeans>/.exec(srv[2]);
+      if (!addr || !sb) continue;
+      const bus = `/ws/${addr[1].replace(/^\/+|\/+$/g, '')}`;
+      for (const bean of sb[1].matchAll(/<bean\b[^>]*\bclass\s*=\s*"([^"]+)"/g)) addBus(bean[1], bus);
+      for (const ref of sb[1].matchAll(/<ref\b[^>]*\bbean\s*=\s*"([^"]+)"/g)) {
+        const resolved = xmlBeanClassById.get(ref[1]) || componentClassById.get(ref[1]);
+        assert.ok(resolved, `${file}: unresolved <jaxrs:serviceBeans> ref bean="${ref[1]}"`);
+        addBus(resolved, bus);
+      }
+    }
+  }
+  return { busesByFqcn, jaxwsPaths };
+}
+
+function extractJaxrsRoutesFromJavaSource(rawSource, buses, relativeFile) {
+  const routes = [];
+  const unit = parseJavaTopLevelUnit(stripJavaComments(rawSource));
+  assert.ok(unit, `No class declaration found in JAX-RS service file ${relativeFile}`);
+  const rawClassPath = extractPathFromAnnotations(unit.classAnnotations);
+  const classPath = rawClassPath ? rawClassPath.replace(/^\/+|\/+$/g, '') : '';
+  for (const annotations of extractAnnotatedPublicMethods(unit.classBodyFromOpenBrace)) {
+    const verb = annotations.find((a) => /^(?:jakarta\.ws\.rs\.)?(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)$/.test(a.name));
+    if (!verb) continue;
+    const methodPath = extractPathFromAnnotations(annotations) ?? '';
+    if (!methodPath && rawClassPath === null) continue;
+    const method = verb.name.split('.').at(-1);
+    const cleanMethod = methodPath.replace(/^\/+|\/+$/g, '');
+    const joined = [classPath, cleanMethod].filter(Boolean).join('/');
+    const templateRegex = jaxrsTemplateToRegex(joined);
+    const routeSegments = splitJaxrsSegments(joined);
+    for (const bus of buses) {
+      const busSegments = bus.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+      const allSegments = [...busSegments, ...routeSegments];
+      const prefixPatterns = [];
+      for (let k = 1; k <= allSegments.length; k += 1) {
+        const prefixRegex = allSegments.slice(0, k).map(jaxrsTemplateToRegex).join('/');
+        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository JAX-RS @Path literals with literal metacharacters escaped in jaxrsTemplateToRegex
+        prefixPatterns.push(new RegExp(`^/${prefixRegex}$`));
+      }
+      const fullRoute = joined ? `${bus}/${joined}` : bus;
+      routes.push({
+        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository JAX-RS @Path literals with literal metacharacters escaped in jaxrsTemplateToRegex
+        pattern: new RegExp(`^${bus}${templateRegex ? `/${templateRegex}` : ''}$`),
+        method, prefixPatterns,
+        via: `${fullRoute} (${relativeFile})`,
+      });
+    }
+  }
+  return routes;
+}
+
+/** Concrete JAX-RS route regexes exposed on /ws/rs, /ws/services, and /ws/oauth. */
+function jaxrsRoutes(busesByFqcn = registeredCxfTopology().busesByFqcn) {
+  const routes = [];
+  for (const [fqcn, busSet] of busesByFqcn.entries()) {
+    const buses = [...busSet];
+    if (!buses.length) continue;
+    const file = `${path.join(JAVA_SRC_ROOT, ...fqcn.split('.'))}.java`;
+    assert.ok(fs.existsSync(file), `Registered JAX-RS serviceBean class not found on disk: ${fqcn} (${file})`);
+    routes.push(...extractJaxrsRoutesFromJavaSource(fs.readFileSync(file, 'utf8'), buses, path.relative(ROOT, file)));
+  }
+  return routes;
+}
+
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
-function resolveRoute(candidate, { actions, servlets }) {
+function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
+  if (candidate === '/ws' || candidate.startsWith('/ws/')) {
+    const endpoint = jaxrs.find((entry) => (!method || entry.method === method) && entry.pattern.test(candidate));
+    if (endpoint) return { kind: 'jax-rs endpoint', via: endpoint.via };
+    if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (spring_ws.xml)` };
+    return null;
+  }
   const action = actions.find((entry) => wildcardMatches(entry.path, candidate));
   if (action) return { kind: 'struts action', via: `${action.path} (${action.file})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, candidate));
@@ -214,8 +718,14 @@ function resolveRoute(candidate, { actions, servlets }) {
 }
 
 /** Prefix rules resolve when anything is served at or beneath them. */
-function resolvePrefix(prefix, { actions, servlets }) {
+function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
   const base = `/${prefix.replace(/\/$/, '')}`;
+  if (base === '/ws' || base.startsWith('/ws/')) {
+    const rsUnder = jaxrs.find((entry) => entry.prefixPatterns.some((re) => re.test(base)));
+    if (rsUnder) return { kind: 'jax-rs endpoint', via: rsUnder.via };
+    const wsUnder = [...jaxws].find((soap) => soap === base || soap.startsWith(`${base}/`));
+    return wsUnder ? { kind: 'jax-ws endpoint', via: `${wsUnder} (spring_ws.xml)` } : null;
+  }
   const under = actions.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
   if (under) return { kind: 'struts action', via: `${under.path} (${under.file})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, base) || pattern.startsWith(`${base}/`));
@@ -232,14 +742,15 @@ function unresolvedRoutes(rules, routes) {
     const where = `WAF rule ${rule.id} (${rule.file}:${rule.line})`;
     if (rule.shape === 'prefix') {
       if (!resolvePrefix(rule.route, routes)) {
-        problems.push(`${where}: prefix /carlos/${rule.route} has no Struts action or servlet mapping beneath it`);
+        problems.push(`${where}: prefix /carlos/${rule.route} has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
       }
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
-      if (!resolveRoute(`/${candidate.text}`, routes)) {
-        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action `
-          + 'nor a servlet mapping; the exclusion no longer protects anything and the route now meets the full CRS rule set');
+      const method = ({ 1069: 'POST', 1070: 'PUT' })[rule.id];
+      if (!resolveRoute(`/${candidate.text}`, routes, method)) {
+        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
+          + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
     }
   }
@@ -252,7 +763,13 @@ function allRules() {
 }
 
 function loadedRoutes() {
-  return { actions: strutsActions(), servlets: servletPatterns() };
+  const topology = registeredCxfTopology();
+  return {
+    actions: strutsActions(),
+    servlets: servletPatterns(),
+    jaxrs: jaxrsRoutes(topology.busesByFqcn),
+    jaxws: topology.jaxwsPaths,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -275,7 +792,13 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   // And a floor just under today's 105, so that both counts collapsing to nothing cannot pass.
   assert.ok(rules.length >= 100, `expected the exclusion files to hold 100+ route rules (105 today), parsed ${rules.length}`);
   const routes = new Set(rules.map((rule) => rule.route));
-  for (const known of ['CaseManagementEntry', 'eform/addEForm', 'rx/writeScript', 'ws/rs/eform/(?:[0-9]+/)?json']) {
+  for (const known of [
+    'CaseManagementEntry',
+    'eform/addEForm',
+    'rx/writeScript',
+    'ws/(?:rs|services)/eform/json',
+    'ws/(?:rs|services)/eform/[0-9]+/json',
+  ]) {
     assert.ok(routes.has(known), `the parser did not find the known route "${known}"`);
   }
   assert.ok(rules.every((rule) => /^\d+$/.test(rule.id)), 'every rule must carry the id of its head rule');
@@ -285,9 +808,99 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
 });
 
 test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
-  const problems = unresolvedRoutes(allRules(), loadedRoutes());
+  const routes = loadedRoutes();
+  const problems = unresolvedRoutes(allRules(), routes);
   // assert.ok, not deepEqual: the diff of two arrays would print every message a second time.
   assert.ok(problems.length === 0, `${problems.length} WAF exclusion route(s) resolve to nothing:\n${problems.join('\n')}\n`);
+  for (const wsRule of allRules().filter((rule) => rule.route.startsWith('ws/'))) {
+    for (const candidate of expandRoutePattern(wsRule.route)) {
+      assert.ok(resolveRoute(`/${candidate.text}`, routes),
+        `WAF rule ${wsRule.id}: JAX-RS route /carlos/${candidate.text} did not resolve`);
+    }
+  }
+  assert.equal(resolveRoute('/ws/services/efrom/json', routes), null,
+    'a misspelled /ws/services/* route must not resolve via CXFServlet /ws/*');
+  assert.equal(resolveRoute('/ws/services/schedule/2026-01-01/999998/09:00/09:30/checkProvAvali', routes), null,
+    'commented-out ScheduleService @Path must not resolve');
+  assert.equal(resolveRoute('/ws/services/recordUX/leftsideSummary', routes), null,
+    'commented-out RecordUxService @Path must not resolve');
+  assert.ok(resolveRoute('/ws/services/oauth/info', routes),
+    'OAuthStatusService must resolve on /ws/services');
+  assert.equal(resolveRoute('/ws/rs/oauth/info', routes), null,
+    'OAuthStatusService is registered only on /services and must not resolve on /ws/rs');
+  assert.ok(resolveRoute('/ws/services/demographics', routes) && resolveRoute('/ws/rs/demographics', routes),
+    'class-root DemographicService endpoints must resolve alongside method-level @Path endpoints');
+  for (const unserved of ['/ws/other/eform/json', '/ws/servcies/eform/json', '/ws/services', '/ws/FakeSoapService']) {
+    assert.equal(resolveRoute(unserved, routes), null, `${unserved} must not resolve via CXFServlet /ws/*`);
+  }
+  assert.equal(resolvePrefix('ws/services/efrom', routes), null,
+    'a misspelled /ws/services prefix must not resolve via CXFServlet /ws/*');
+  assert.equal(resolvePrefix('ws/services/providerService/nonexistent', routes), null,
+    'an unserved multi-segment JAX-RS prefix must not resolve');
+  assert.ok(resolvePrefix('ws/services/eform', routes),
+    'a valid /ws/services/eform prefix must resolve against registered JAX-RS routes');
+  assert.ok(resolvePrefix('ws/services/eform/json', routes),
+    'a multi-segment /ws/services/eform/json prefix must resolve against registered JAX-RS routes');
+  assert.ok(resolvePrefix('ws/services/providerService/providers', routes),
+    'a multi-segment class+method JAX-RS prefix must resolve against registered JAX-RS routes');
+  assert.ok(resolveRoute('/ws/MeasurementService', routes),
+    'a declared <jaxws:endpoint> SOAP service must resolve on /ws/<address>');
+  assert.equal(javaBeansDecapitalize('EFormService'), 'EFormService');
+  assert.equal(javaBeansDecapitalize('OscarRequestTokenService'), 'oscarRequestTokenService');
+  assert.equal(javaBeansDecapitalize('X'), 'x');
+  const strippedBlock = stripJavaComments(
+    'class S {\n  String a = """\n  3" tape /* not a comment */\n  """;\n  // @Path("/dead")\n  @GET @Path(value = "/live")\n  public/*inline*/void live() {}\n}\n',
+  );
+  assert.ok(!strippedBlock.includes('/dead') && strippedBlock.includes('/live') && /public\s+void/.test(strippedBlock));
+  assert.throws(() => stripJavaComments('class Broken { /* unterminated @Path("/ghost")'), /Unterminated Java block comment/);
+  assert.throws(
+    () => jaxrsRoutes(new Map([['io.github.carlos_emr.carlos.nonexistent.MissingResource', new Set(['/ws/services'])]])),
+    /not found on disk/,
+  );
+  const rawEscapedPath = extractPathAnnotation('@jakarta.ws.rs.Path("/eform/{dataId: \\\\d+}/json")');
+  assert.equal(rawEscapedPath, '/eform/{dataId: \\d+}/json');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- regression assertion over fixed test template string
+  const numericTemplate = new RegExp(`^/ws/services/${jaxrsTemplateToRegex(rawEscapedPath)}$`);
+  assert.ok(numericTemplate.test('/ws/services/eform/42/json'));
+  assert.equal(numericTemplate.test('/ws/services/eform/abc/json'), false);
+  assert.equal(numericTemplate.test('/ws/services/eform/\\d+/json'), false);
+  const syntheticSource = [
+    'package demo;',
+    '@SuppressFBWarnings(value = "IMC", justification = "resource class has no state; @POST/@Path handled below")',
+    '@org.springframework.stereotype.Component',
+    '@jakarta.ws.rs.Path("/qual")',
+    '@jakarta.ws.rs.Produces("application/json;charset=UTF-8")',
+    'public class QualifiedService {',
+    '  public QualifiedService() {}',
+    '  @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "validated in @POST @Path handler; see docs")',
+    '  public String helper(String x) { return x; }',
+    '  @jakarta.ws.rs.POST @jakarta.ws.rs.Path("/protectedOnly") protected String hiddenProtected() { return ""; }',
+    '  @jakarta.ws.rs.POST @jakarta.ws.rs.Path("/staticOnly") public static String hiddenStatic() { return ""; }',
+    '  @jakarta.ws.rs.Path("/verbless") public Object subResource() { return null; }',
+    '  public/*c*/@jakarta.ws.rs.POST/*c*/@jakarta.ws.rs.Path("/items/{id: \\\\d+}")',
+    '  final @Nullable java.util.List<@NonNull String> save(String x) { return java.util.List.of(); }',
+    '}',
+  ].join('\n');
+  const parsedUnit = parseJavaTopLevelUnit(stripJavaComments(syntheticSource));
+  assert.equal(parsedUnit.className, 'QualifiedService');
+  assert.equal(extractSpringComponentBeanId(parsedUnit.classAnnotations, parsedUnit.className), 'qualifiedService');
+  const syntheticRoutes = extractJaxrsRoutesFromJavaSource(syntheticSource, ['/ws/services'], 'QualifiedService.java');
+  const synthetic = { actions: [], servlets: [], jaxrs: syntheticRoutes, jaxws: new Set() };
+  assert.ok(resolveRoute('/ws/services/qual/items/99', synthetic));
+  assert.equal(resolveRoute('/ws/services/qual/items/abc', synthetic), null);
+  assert.equal(resolveRoute('/ws/services/qual/protectedOnly', synthetic), null);
+  assert.equal(resolveRoute('/ws/services/qual/staticOnly', synthetic), null);
+  assert.equal(resolveRoute('/ws/services/qual/verbless', synthetic), null);
+  assert.equal(resolveRoute('/ws/services/qual', synthetic), null);
+  assert.equal(resolveRoute('/ws/services/items/99', synthetic), null);
+  const deadClassRoutes = extractJaxrsRoutesFromJavaSource([
+    'package demo;',
+    '@Path("/deadOnly")',
+    'public class DeadOnlyService {',
+    '  // @GET public void gone() {}',
+    '}',
+  ].join('\n'), ['/ws/services'], 'DeadOnlyService.java');
+  assert.equal(deadClassRoutes.length, 0, 'a @Path class with zero active HTTP verb methods must expose zero routes');
 });
 
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {
@@ -295,6 +908,8 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
   // check normalization, encoded paths, methods and CRS anomaly decisions.
   const rules = allRules();
   for (const [id, routes] of [
+    ['1069', ['ws/rs/eform/json', 'ws/services/eform/json']],
+    ['1070', ['ws/rs/eform/0/json', 'ws/services/eform/0/json']],
     ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
     ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],
@@ -303,12 +918,14 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     assert.ok(rule, `missing rule ${id}`);
     assert.equal(rule.shape, 'exact');
     assert.deepEqual(expandRoutePattern(rule.route).map((entry) => entry.text).sort(), [...routes].sort());
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository WAF exclusion rule fixtures
     const pattern = new RegExp(`^${CONTEXT}${rule.route}${TERMINATOR}`);
     for (const route of routes) {
       for (const suffix of ['', '?x=1', ';jsessionid=abc']) assert.ok(pattern.test(`${CONTEXT}${route}${suffix}`));
       for (const suffix of ['Extra', '/Other', '/../../admin']) assert.equal(pattern.test(`${CONTEXT}${route}${suffix}`), false);
       assert.equal(pattern.test(`/other/${route}`), false);
-      assert.equal(pattern.test(`${CONTEXT}${route.toLowerCase()}`), false);
+      const wrongCase = route === route.toLowerCase() ? route.toUpperCase() : route.toLowerCase();
+      assert.equal(pattern.test(`${CONTEXT}${wrongCase}`), false);
     }
   }
 });
@@ -319,6 +936,10 @@ test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
   assert.deepEqual(required('ws/rs/eform/(?:[0-9]+/)?json'), ['ws/rs/eform/json']);
   assert.deepEqual(expandRoutePattern('ws/rs/eform/(?:[0-9]+/)?json').map((route) => route.text).sort(),
     ['ws/rs/eform/0/json', 'ws/rs/eform/json']);
+  assert.deepEqual(required('ws/(?:rs|services)/eform/(?:[0-9]+/)?json').sort(),
+    ['ws/rs/eform/json', 'ws/services/eform/json']);
+  assert.deepEqual(expandRoutePattern('ws/(?:rs|services)/eform/(?:[0-9]+/)?json').map((route) => route.text).sort(),
+    ['ws/rs/eform/0/json', 'ws/rs/eform/json', 'ws/services/eform/0/json', 'ws/services/eform/json']);
   assert.deepEqual(required('rx/(?:writeScript|WriteScript)').sort(), ['rx/WriteScript', 'rx/writeScript']);
   assert.deepEqual(required('a/(?:b|c(?:d)?)/e').sort(), ['a/b/e', 'a/c/e']);
   assert.throws(() => expandRoutePattern('a/(?=b)'), /unsupported group construct/);
@@ -360,4 +981,17 @@ test('shouldIgnoreCommentedActions_whenReadingStrutsConfiguration', () => {
   assert.ok(wildcardMatches('/a/*', '/a/b'));
   assert.ok(!wildcardMatches('/a/*', '/a/b/c'));
   assert.ok(wildcardMatches('/a/**', '/a/b/c'));
+});
+
+test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
+  const jaxrs = extractJaxrsRoutesFromJavaSource(
+    '@Path("/eform") public class Template { @PATCH @Path("/json") public void update() {} }',
+    ['/ws/rs', '/ws/services'], 'Template.java',
+  );
+  for (const bus of ['/ws/rs', '/ws/services']) {
+    const route = bus + '/eform/json';
+    assert.ok(resolveRoute(route, { jaxrs }));
+    assert.ok(resolveRoute(route, { jaxrs }, 'PATCH'));
+    assert.equal(resolveRoute(route, { jaxrs }, 'POST'), null);
+  }
 });
