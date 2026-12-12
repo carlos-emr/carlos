@@ -122,8 +122,9 @@
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-9SKmO0UF/0qKChKRxbXTfTmDNOjDlYwFseQamyWIWOKAnkS77FWIflTz4XQ7Fm/4"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-50dEft17pw5xjWEDHu6hNrfd8gR0pJ2+QewDCuXJXcSf79rOdo0Qt84DBmFyijbb"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-GmvOfB7EANxnKUDa2CINoyWSkNrAoUWjKN47V0AL1mwiWbWaDjxXeBobNl7mTE9s"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"
@@ -135,6 +136,8 @@
                 data-msg-invalid-h-i-n="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidHIN")) %>"
                 data-msg-wrong-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgWrongDate")) %>"
                 data-msg-sex-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgSexRequired")) %>"
+                data-msg-name-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgNameRequired")) %>"
+                data-msg-duplicate-unavailable="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.duplicateCheckUnavailable")) %>"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-confirm-duplicate-patient="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.confirmDuplicatePatient")) %>"
                 data-confirm-clear-consent="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.confirmClearConsent")) %>"

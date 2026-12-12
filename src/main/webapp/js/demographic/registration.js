@@ -25,18 +25,8 @@ function aSubmit() {
     parseHINforVC();
     syncInputDobParts();
     syncDateFields();
-    if (document.getElementById('eform_iframe') != null) {
-        var eformDocument = document.getElementById('eform_iframe').contentWindow.document;
-        if (eformDocument.forms && eformDocument.forms.length > 0) {
-            eformDocument.forms[0].submit();
-        }
-    }
 
     if (!checkFormTypeIn()) {
-        return false;
-    }
-
-    if (!ignoreDuplicates()) {
         return false;
     }
 
@@ -71,6 +61,11 @@ function aSubmit() {
             return false;
         }
     }
+    // The optional intake is a separate write. Never send it while validating, or on cancellation.
+    if (!document.adddemographic.reportValidity() || !ignoreDuplicates()) return false;
+    const intake = document.getElementById('eform_iframe');
+    if (intake) intake.contentWindow.document.forms[0]?.submit();
+
     if (window.opener && !window.opener.closed) {
         window.opener.location.reload(true); // update the search now that it has a new demo that you might want to access
     }
@@ -190,52 +185,20 @@ function referralScriptAttach2(elementName, name2) {
 }
 
 function checkName() {
-    var typeInOK = false;
-    if (
-        document.adddemographic.last_name.value != '' &&
-        document.adddemographic.first_name.value != '' &&
-        document.adddemographic.last_name.value != ' ' &&
-        document.adddemographic.first_name.value != ' '
-    ) {
-        typeInOK = true;
-    }
-    return typeInOK;
+    return recordInputs.checkNames(document.adddemographic, showAlert, registrationData.msgNameRequired);
 }
 
 function checkDob() {
-    syncInputDobParts(); // ensure hidden part-fields reflect current visible input
-    var typeInOK = false;
-    var yyyy = document.adddemographic.year_of_birth.value;
-    var mm = document.adddemographic.month_of_birth.value;
-    var dd = document.adddemographic.date_of_birth.value;
-
-    return checkDate(yyyy, mm, dd, i18n.msgInvalidDOB);
+    syncInputDobParts();
+    const form = document.adddemographic;
+    return checkDate(form.year_of_birth.value, form.month_of_birth.value, form.date_of_birth.value, i18n.msgInvalidDOB);
 }
 
 function checkDate(yyyy, mm, dd, err_msg) {
-    var typeInOK = false;
-
-    if (checkTypeNum(yyyy) && checkTypeNum(mm) && checkTypeNum(dd)) {
-        var check_date = new Date(yyyy, mm - 1, dd);
-
-        var young = new Date();
-        young.setDate(young.getDate() + 1); // allow to register newborns born today
-        var old = new Date(1900, 0, 1);
-
-        if (check_date.getTime() <= young.getTime() && check_date.getTime() >= old.getTime() && yyyy.length == 4) {
-            typeInOK = true;
-        }
-        if (yyyy == '0000') {
-            typeInOK = false;
-        }
-    }
-
-    if (!isValidDate(dd, mm, yyyy) || !typeInOK) {
-        showAlert(err_msg + '<br>' + i18n.msgWrongDate);
-        typeInOK = false;
-    }
-
-    return typeInOK;
+    if (recordInputs.birthDateAllowed(yyyy, mm, dd, 1900)) return true;
+    showAlert(err_msg + '<br>' + i18n.msgWrongDate);
+    document.adddemographic.inputDOB.focus();
+    return false;
 }
 
 function isValidDate(day, month, year) {
@@ -362,12 +325,6 @@ function checkDateDate(y) {
 }
 
 function checkFormTypeIn() {
-    if (document.getElementById('eform_iframe') != null) {
-        var eformDocument = document.getElementById('eform_iframe').contentWindow.document;
-        if (eformDocument.forms && eformDocument.forms.length > 0) {
-            eformDocument.forms[0].submit();
-        }
-    }
     if (!checkName()) return false;
     if (!checkDob()) return false;
     if (!checkHin()) return false;
@@ -382,18 +339,7 @@ function checkTitleSex(ttl) {
 }
 
 function removeAccents(s) {
-    var r = s.toLowerCase();
-    r = r.replace(new RegExp('\\s', 'g'), '');
-    r = r.replace(new RegExp('[àáâãäå]', 'g'), 'a');
-    r = r.replace(new RegExp('ç', 'g'), 'c');
-    r = r.replace(new RegExp('[èéêë]', 'g'), 'e');
-    r = r.replace(new RegExp('[ìíîï]', 'g'), 'i');
-    r = r.replace(new RegExp('ñ', 'g'), 'n');
-    r = r.replace(new RegExp('[òóôõö]', 'g'), 'o');
-    r = r.replace(new RegExp('[ùúûü]', 'g'), 'u');
-    r = r.replace(new RegExp('[ýÿ]', 'g'), 'y');
-    r = r.replace(new RegExp('\\W', 'g'), '');
-    return r;
+    return recordInputs.foldName(s);
 }
 
 function autoFillHin() {
@@ -424,54 +370,33 @@ function autoFillHin() {
 }
 
 function ignoreDuplicates() {
-    let ignore = true;
-    const lastName = jQuery('#last_name').val().trim();
-    const firstName = jQuery('#first_name').val().trim();
-
-    if (!lastName || !firstName) {
-        return true;
-    }
-    jQuery.ajaxSetup({ async: false });
-    let findDuplicate = jQuery.post(registrationData.contextPath + '/demographicSupport', {
-        method: 'checkForDuplicates',
-        lastName: lastName,
-        firstName: firstName
-    });
-    findDuplicate.done(function (data) {
-        if (data.hasDuplicates) {
-            console.log(data);
-            ignore = confirm(i18n.confirmDuplicatePatient);
+    const form = document.adddemographic;
+    // Keep this legacy submit callback synchronous. Never change the AJAX defaults for other widgets.
+    const result = jQuery.ajax({
+        url: registrationData.contextPath + '/demographicSupport',
+        type: 'POST',
+        async: false,
+        dataType: 'json',
+        data: {
+            method: 'checkForDuplicates',
+            lastName: form.last_name.value.trim(),
+            firstName: form.first_name.value.trim()
         }
     });
-    jQuery.ajaxSetup({ async: true });
-    return ignore;
+    if (result.status !== 200 || typeof result.responseJSON?.hasDuplicates !== 'boolean') {
+        showAlert(registrationData.msgDuplicateUnavailable);
+        return false;
+    }
+    return !result.responseJSON.hasDuplicates || confirm(i18n.confirmDuplicatePatient);
 }
 
 function isPostalCode() {
-    if (isCanadian()) {
-        e = document.adddemographic.postal;
-        postalcode = e.value;
-
-        rePC = new RegExp(/(^s*([a-z](\s)?\d(\s)?){3}$)s*/i);
-
-        if (!rePC.test(postalcode)) {
-            e.focus();
-            alert(i18n.msgInvalidPostalCode);
-            return false;
-        }
-    }
-
-    return true;
+    return !isCanadian() || recordInputs.checkPostal(document.adddemographic.postal, i18n.msgInvalidPostalCode);
 }
 
 function isCanadian() {
-    e = document.adddemographic.province;
-    var province = e.options[e.selectedIndex].value;
-
-    if (province.indexOf('US') > -1 || province == 'OT') {
-        return false;
-    }
-    return true;
+    const province = document.adddemographic.province.value;
+    return !province.includes('US') && province !== 'OT';
 }
 
 function consentClearBtn(radioBtnName) {

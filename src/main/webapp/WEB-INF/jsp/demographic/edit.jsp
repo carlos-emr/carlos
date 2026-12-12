@@ -116,6 +116,7 @@
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-StMZt8yDV5kjGuNhmkGfTleu8cc3UIz74xLVJ7Hj6zF5ukq32gIZzR04Hvkmmvy3"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-9SKmO0UF/0qKChKRxbXTfTmDNOjDlYwFseQamyWIWOKAnkS77FWIflTz4XQ7Fm/4"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-6YHUk/C2Pr7AeEImmAjJzjQ75286pUo/FJ+nbU5r1Vkynp8HGqZHGrH6H/eog1/f"></script>
 
@@ -129,8 +130,9 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-SloEyyt6WJG0AeVzb25Cud7vRB5h+aVTsMTB3mGo+3UWBJIfwN3iWalGZFTWBd5o"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-qu/J8atU8vc+dNRH7s5kQFs8knlaUd6L93ViEV7+e59pYuMW1HqghWX+H3ObLfjc"
                 data-validate-postal="${recordScripts.validatePostal}"
+                data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"
                 data-context-path="${pageContext.request.contextPath}"></script>
 
@@ -158,7 +160,7 @@
                 data-msg-confirm-clear-enrolled-to="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearEnrolledTo")) %>"
                 data-msg-ajax-error="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgAjaxError")) %>"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-validation.js" integrity="sha384-85zHzvmd9/CPqiTMxJLYu2OXM7pEsHuTRWthW1wzZTBkY/wXtXsS4USd/t+kbYRc"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-validation.js" integrity="sha384-oV9JZ/NS78Ik9/HnEqAfrOA9qs/voc5n9eGLFGHvT0LypB+Eq5eQGjkpAlO/R7Fw"
                 data-check-referral="${recordScripts.checkReferral}"></script>
         <security:oscarSec roleName="<%= roleName$ %>" objectName="_eChart" rights="r" reverse="<%= false %>" >
             <script src="${pageContext.request.contextPath}/js/demographic/record-encounter.js" integrity="sha384-TslAlaatTcLcyxmdq6pZgfDzhTLKNfTw6oRevhkeHgcAg61Rk1pS8jVTB7Sg+qv2"

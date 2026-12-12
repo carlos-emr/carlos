@@ -33,6 +33,17 @@ The examples show a fictional patient in a synthetic Ontario fixture. Chromium r
 
 For a search pilot, evaluate [accessible-autocomplete](https://github.com/alphagov/accessible-autocomplete) against the [ARIA combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). A typed label alone must never select a provider. Test duplicate names, inactive assignments, clearing, disabled fields, a failed lookup, stale responses, validation redisplay and the posted IDs. Verify result announcements, Escape, Tab, focus return and mobile zoom with keyboard and screen reader users. Check maintenance, licensing, localization and the linked-script policy before adopting a dependency. No patient or provider directory is sent to a third party.
 
+### Address entry and the limits of validation
+
+Add and Edit share the same Canadian postal syntax check, name check and birth date helper. A changed Canadian postal code accepts compact or spaced input. Unrelated edits preserve an unchanged legacy postal value. Registration checks for duplicates before it submits the optional intake form. A failed or malformed duplicate response leaves the draft on screen for retry. The server independently checks phone values, lengths, consent and duplicate health numbers. Browser checks alone cannot establish identity or insurance coverage.
+
+A well-formed postal code does not establish that mail can be delivered. The current forms use manual address entry. A lookup pilot could use the same jQuery UI pattern as [carlosAutocomplete.js](../src/main/webapp/js/carlosAutocomplete.js), with a dedicated address source and a CARLOS endpoint. An address service should operate independently of patient search.
+
+- For a Canadian pilot, start with the [Statistics Canada National Address Register](https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm). The [OpenAddresses Canada mapping](https://github.com/openaddresses/openaddresses/blob/9955823a24cae84f118a8ccf6d83a7e234ce834d/sources/ca/countrywide.json) identifies the downloadable CSV and maps civic numbers, units, streets, municipality, province and `MAIL_POSTAL_CODE`. Check the current release, attribution, redistribution terms and actual postal coverage for the clinic's area. Keep a versioned local index separate from patient data, with a validated refresh and rollback.
+- Evaluate [Photon](https://github.com/komoot/photon) for OpenStreetMap search if a clinic already runs it. Its index uses a different source. For verified mail delivery, evaluate a licensed postal directory. None of these options is enabled by this change.
+- Keep patient IDs, names, health numbers and chart context out of the request. Treat the partial address itself as sensitive. Use an authorized POST, avoid query logging and shared caches, and keep the feature disabled until the clinic approves its data source.
+- Announce results, no matches and service failure. Cancel outdated requests. Populate the selected mailing or residential fields only after an explicit choice. Preserve a typed unit number and manual entry for rural routes, PO boxes, new builds and international addresses. Test keyboard selection, stale replies, switching country, and the same saved values after reopening.
+
 ## Implementation and migration plan
 
 Follow the [CARLOS MVC script contract](architecture/mvc.md#linked-scripts-and-content-security-policy) across the record, registration, edit and their shared fragments.

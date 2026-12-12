@@ -192,20 +192,7 @@ function referralScriptAttach2(elementName, name2) {
     );
 }
 function removeAccents(s) {
-    var r = s.toLowerCase();
-    r = r.replace(new RegExp('\\s', 'g'), '');
-    r = r.replace(new RegExp('[ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½]', 'g'), 'a');
-    r = r.replace(new RegExp('ï¿½', 'g'), 'ae');
-    r = r.replace(new RegExp('ï¿½', 'g'), 'c');
-    r = r.replace(new RegExp('[ï¿½ï¿½ï¿½ï¿½]', 'g'), 'e');
-    r = r.replace(new RegExp('[ï¿½ï¿½ï¿½ï¿½]', 'g'), 'i');
-    r = r.replace(new RegExp('ï¿½', 'g'), 'n');
-    r = r.replace(new RegExp('[ï¿½ï¿½ï¿½ï¿½ï¿½]', 'g'), 'o');
-    r = r.replace(new RegExp('?', 'g'), 'oe');
-    r = r.replace(new RegExp('[ï¿½ï¿½ï¿½ï¿½]', 'g'), 'u');
-    r = r.replace(new RegExp('[ï¿½ï¿½]', 'g'), 'y');
-    r = r.replace(new RegExp('\\W', 'g'), '');
-    return r;
+    return recordInputs.foldName(s);
 }
 
 function isPostalCode(allowUnchanged) {
@@ -222,48 +209,20 @@ function isPostalCode(allowUnchanged) {
         )
             return true;
 
-        const rePC = /^\s*([a-z]\s?\d\s?){3}\s*$/i;
-
-        if (!rePC.test(postalcode)) {
-            e.focus();
-            alert('The entered Postal Code is not valid');
-            return false;
-        }
-    } //end cdn check
-
+        return recordInputs.checkPostal(e, recordNavigationData.msgInvalidPostalCode);
+    }
     return true;
 }
 
 function isPostalCode2() {
-    if (isCanadian()) {
-        e = document.updatedelete.residentialPostal;
-        postalcode = e.value;
-
-        rePC = new RegExp(/(^s*([a-z](\s)?\d(\s)?){3}$)s*/i);
-
-        if (!rePC.test(postalcode)) {
-            e.focus();
-            alert('The entered residential Postal Code is not valid');
-            return false;
-        }
-    } //end cdn check
-
-    return true;
+    const form = document.updatedelete;
+    if (!form.residentialPostal.value.trim() || !isCanadian(form.residentialProvince)) return true;
+    return recordInputs.checkPostal(form.residentialPostal, recordNavigationData.msgInvalidPostalCode);
 }
 
-function isCanadian() {
-    e = document.updatedelete.province;
-    try {
-        var province = e.options[e.selectedIndex].value;
-
-        if (province.indexOf('US') > -1 || province == 'OT') {
-            //if not canadian
-            return false;
-        }
-        return true;
-    } catch {
-        return false;
-    }
+function isCanadian(field = document.updatedelete.province) {
+    const province = field?.value;
+    return !!province && !province.includes('US') && province !== 'OT';
 }
 
 function updateProvinces(province) {

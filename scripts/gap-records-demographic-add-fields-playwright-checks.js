@@ -81,6 +81,29 @@ async function workflow(s) {
     h.assert(add.url() === url && sql.value(`SELECT COUNT(*) FROM ${row}`) === '0', 'A bad health number was stored');
   });
 
+  await s.step('an unavailable duplicate check keeps the completed draft for a retry', async () => {
+    const form = add.locator('form[name="adddemographic"]');
+    await form.locator('input[name="hin"]').fill(hin);
+    const target = /\/demographicSupport(?:\?|$)/;
+    let requests = 0;
+    const unavailable = route => {
+      if (!route.request().postData()?.includes('checkForDuplicates')) return route.fallback();
+      requests++;
+      return route.fulfill({ json: {} });
+    };
+    await add.route(target, unavailable);
+    try {
+      const dialogs = await h.withExpectedDialogs(add,
+        () => form.locator('input[type="submit"][value="Add Record"]').first().click(), { accept: true });
+      h.assert(requests === 1 && dialogs.length === 1 && dialogs[0].type === 'alert',
+        'A missing duplicate result must stop submission and explain the failure');
+      h.assert(await form.locator('input[name="last_name"]').inputValue() === marker, 'The draft was lost');
+      h.assert(sql.value(`SELECT COUNT(*) FROM ${row}`) === '0', 'A failed duplicate check wrote a patient');
+    } finally {
+      await add.unroute(target, unavailable);
+    }
+  });
+
   await s.step('Add Record stores every section: demographic, extension keys, custom staff, archive, admission, audit', async () => {
     const form = add.locator('form[name="adddemographic"]');
     await form.locator('input[name="hin"]').fill(hin);

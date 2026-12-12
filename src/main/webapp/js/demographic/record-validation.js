@@ -28,18 +28,7 @@ function checkTypeIn() {
 }
 
 function checkName() {
-    var typeInOK = false;
-    if (
-        document.updatedelete.last_name.value != '' &&
-        document.updatedelete.first_name.value != '' &&
-        document.updatedelete.last_name.value != ' ' &&
-        document.updatedelete.first_name.value != ' '
-    ) {
-        typeInOK = true;
-    } else {
-        showAlert(i18n.msgNameRequired);
-    }
-    return typeInOK;
+    return recordInputs.checkNames(document.updatedelete, showAlert, i18n.msgNameRequired);
 }
 
 function checkDate(yyyy, mm, dd, err_msg) {
@@ -78,7 +67,10 @@ function checkDob() {
     var mm = document.updatedelete.month_of_birth.value;
     var dd = document.updatedelete.date_of_birth.value;
 
-    return checkDate(yyyy, mm, dd, i18n.msgWrongDOB);
+    if (recordInputs.birthDateAllowed(yyyy, mm, dd, 1800)) return true;
+    showAlert(i18n.msgWrongDOB + '<br>' + i18n.msgWrongDate);
+    document.updatedelete.dob.focus();
+    return false;
 }
 
 function isValidDate(day, month, year) {
