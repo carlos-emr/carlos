@@ -361,7 +361,8 @@ public class BillingOnHeaderCreationService {
         // Match the interactive submission's exclusive termination date. Only the latest
         // effective fee is eligible, even if an older row still has an open-ended date.
         Date termination = billingService.getTerminationDate();
-        if (termination == null || !termination.after(serviceDate)) {
+        // FeeScheduleImportService.storedTermination also treats a legacy null as open-ended.
+        if (termination != null && !termination.after(serviceDate)) {
             throw new BillingValidationException("Cannot create batch bill: service code not active on service date for code="
                     + LogSafe.sanitizeForDisplay(code));
         }

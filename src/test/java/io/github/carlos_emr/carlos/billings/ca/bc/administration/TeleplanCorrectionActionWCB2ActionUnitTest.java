@@ -314,7 +314,13 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"Submit", "Settle Bill"})
     void shouldKeepTheClinicalCodesAndSeparateEstimateDate_whenCorrectingAnInvoice(String submit) throws Exception {
         var action = postedSave(submit);
-        action.setW_reporttype("F");
+        if ("Submit".equals(submit)) {
+            action.setW_reportype("F");
+        } else {
+            action.setW_reporttype("F");
+            action.setW_reportype("P");
+        }
+        assertThat(action.getW_reportype()).isEqualTo("F");
         action.setW_icd9("780");
         action.setW_bp("011");
         action.setW_noi("022");

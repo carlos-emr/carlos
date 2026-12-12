@@ -97,51 +97,56 @@ public class ReceivePayment2Action
         // paymentReceived is bindable from the request; a forged true would send an error
         // re-render into the confirmation branch, which formats the (possibly malformed) amount.
         this.setPaymentReceived(false);
-        double dblAmount = 0;
+        // Check the form before validation. A confirmed payment remains confirmed
+        // even when the posted fields or the available payment methods have changed.
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(), token,
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, getBillNo() + ":" + getBillingmasterNo(),
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        return switch (attempt.verdict()) {
+            case ALREADY_SAVED -> confirm(attempt.result());
+            case PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    yield recordPayment(claim, token);
+                }
+            }
+            default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
+        };
+    }
+
+    private String recordPayment(FormSubmissionGuard.Claim claim, String token) {
+        double amount = 0;
         String problem = isWellFormed() ? null : "Enter an amount such as 25.00 and choose a payment method.";
         if (problem == null) {
-            dblAmount = Double.parseDouble(this.getAmountReceived());
-            if ("true".equals(this.getIsRefund())) {
-                dblAmount *= -1.0;
+            amount = Double.parseDouble(getAmountReceived());
+            if ("true".equals(getIsRefund())) {
+                amount = -amount;
             }
-            problem = rejection(dblAmount);
+            problem = rejection(amount);
         }
         if (problem != null) {
-            // The original rendering remains available for correction. A validation error
-            // must never mint another payment from an already submitted form.
-            request.setAttribute("formSubmissionToken", request.getParameter(FormSubmissionGuard.PARAMETER));
-            this.setPaymentMethodList(ViewReceivePayment2Action.manualPaymentTypes());
+            // Closing an unstarted claim releases this rendering for correction.
+            request.setAttribute("formSubmissionToken", token);
+            setPaymentMethodList(ViewReceivePayment2Action.manualPaymentTypes());
             addActionError(problem);
             return SUCCESS;
         }
 
-        // Equal instalments on separately opened forms are legitimate. A reload of
-        // the same confirmation must acknowledge only the original payment.
-        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
-                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_BC_PAYMENT,
-                getBillNo() + ":" + getBillingmasterNo(), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
-        String receipt = dblAmount + ":" + getPaymentMethod();
-        switch (attempt.verdict()) {
-            case PROCEED -> {
-                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-                    // Archiving may commit even if settlement then fails. In that case a
-                    // second POST must ask staff to check the invoice before trying again.
-                    claim.storageStarted();
-                    receivePayment(getBillingmasterNo(), dblAmount, getPaymentMethod());
-                    claim.saved(receipt);
-                }
-            }
-            case ALREADY_SAVED -> {
-                if (!receipt.equals(attempt.result())) {
-                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
-                }
-            }
-            default -> {
-                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
-            }
-        }
-        this.setAmountReceived(String.valueOf(dblAmount));
-        this.setPaymentReceived(true);
+        // Archiving may commit even if settlement then fails. Never retry that write.
+        String receipt = amount + ":" + getPaymentMethod();
+        claim.storageStarted();
+        receivePayment(getBillingmasterNo(), amount, getPaymentMethod());
+        claim.saved(receipt);
+        return confirm(receipt);
+    }
+
+    private String confirm(String receipt) {
+        // Only the server creates receipts, from a signed amount and numeric method.
+        int separator = receipt.indexOf(':');
+        setAmountReceived(receipt.substring(0, separator));
+        setPaymentMethod(receipt.substring(separator + 1));
+        setIsRefund(getAmountReceived().startsWith("-") ? "true" : "false");
+        setPaymentReceived(true);
         return SUCCESS;
     }
 

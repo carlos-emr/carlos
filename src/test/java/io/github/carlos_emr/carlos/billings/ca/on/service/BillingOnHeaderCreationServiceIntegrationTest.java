@@ -153,6 +153,17 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldAcceptOpenEndedFees_whenTheLatestRowsHaveNoTerminationDate() throws Exception {
+        persistFees("2025-01-01");
+        persistFee(BASE_CODE, "40.00", null, "2026-01-01").setTerminationDate(null);
+        persistFee(PERCENT_CODE, "", "0.25", "2026-01-01").setTerminationDate(null);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(total(day("2026-05-13"))).isEqualTo("50.00");
+    }
+
+    @Test
     void shouldRefuseExpiredFees_withoutFallingBackToAnOlderOpenRow() throws Exception {
         persistFees("2025-01-01");
         BillingService fee = persistFee(BASE_CODE, "40.00", null, "2026-01-01");

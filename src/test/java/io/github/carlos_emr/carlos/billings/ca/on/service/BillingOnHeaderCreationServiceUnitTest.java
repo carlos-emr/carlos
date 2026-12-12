@@ -164,11 +164,11 @@ class BillingOnHeaderCreationServiceUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"NULL", "2026-04-01", "2026-05-13"}, nullValues = "NULL")
+    @CsvSource({"2026-04-01", "2026-05-13"})
     void shouldRefuseAnInactiveFee_beforePersistingTheClaim(String termination) {
         Date serviceDate = java.sql.Date.valueOf("2026-05-13");
         BillingService fee = stubServiceCode("A007A", "30.00", false, "");
-        fee.setTerminationDate(termination == null ? null : java.sql.Date.valueOf(termination));
+        fee.setTerminationDate(java.sql.Date.valueOf(termination));
         when(billingServiceDao.findLatestFee("A007A", "ON", serviceDate)).thenReturn(fee);
 
         assertThatThrownBy(() -> service.createBill("999998", 1, "A007A", "00001", serviceDate, "999998"))

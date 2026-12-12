@@ -182,6 +182,27 @@ async function workflow(s) {
     h.assert(status() === 'P', 'Reloading the confirmation settled the invoice');
   });
 
+  await s.step('invalid fields on a used form still return the original receipt', async () => {
+    const confirmed = await pay.locator('.msgDisplay').first().innerText();
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/billing/CA/BC/receivePaymentAction'), {
+      method: 'POST', allowPost: true, mutatingPost: true,
+      form: { billNo: billingNo, billingmasterNo, carlosFormSubmission: originalToken,
+        amountReceived: '', paymentMethod: 'invalid' },
+    });
+    try {
+      h.assert(response.status() === 200, 'Replaying the saved payment did not return a confirmation');
+      const replay = await pay.evaluate(html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return doc.querySelector('.msgDisplay')?.textContent;
+      }, await response.text());
+      const normalize = text => text?.replace(/\s+/g, ' ').trim();
+      h.assert(normalize(replay) === normalize(confirmed), 'The payment replay lost the original receipt');
+      h.assert(historyRows() === '1' && status() === 'P', 'A payment replay changed the invoice');
+    } finally {
+      await response.dispose();
+    }
+  });
+
   await s.step('paying the balance marks the bill paid', async () => {
     // The invoice window is still open behind the confirmation, and the popup is still open in front
     // of it; popupPage() reuses the one "attachment" window, so Receive Payment again turns the

@@ -279,6 +279,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
     private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_side = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
     // The earlier JSP omitted unchecked code fields. Keep omitted values, while accepting an
     // explicit edit (including clearing a text field). Extra fee is absent even on the current form.
+    private String legacyReportType;
     private String w_reporttype, w_icd9, w_bp, w_noi, w_extrafeeitem, w_estimatedate;
     private String xml_status;
     private String adjType;
@@ -464,8 +465,19 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         this.dataSeqNo = dataSeqNo;
     }
 
+    // Older correction callers use the original one-t property. Always prefer the
+    // current form field, including an explicit clear, regardless of binding order.
+    public String getW_reportype() {
+        return getW_reporttype();
+    }
+
+    @StrutsParameter
+    public void setW_reportype(String value) {
+        legacyReportType = value;
+    }
+
     public String getW_reporttype() {
-        return w_reporttype;
+        return w_reporttype != null ? w_reporttype : legacyReportType;
     }
 
     @StrutsParameter

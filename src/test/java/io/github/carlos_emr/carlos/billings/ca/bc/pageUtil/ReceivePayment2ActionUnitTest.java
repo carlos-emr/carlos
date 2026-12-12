@@ -222,18 +222,33 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectChangedPaymentOrLine_whenFormWasAlreadyUsed() throws Exception {
+    void shouldReturnOriginalReceipt_whenUsedFormReplaysWithChangedOrInvalidFields() throws Exception {
+        RecordingAction original = postAction("77", "55", "25.50", "3");
+        original.setIsRefund("true");
+        original.execute();
+        when(mockBillingDao.findByBillingMasterNo(77)).thenThrow(new IllegalStateException("must not validate again"));
+        for (RecordingAction replay : List.of(postAction("77", "55", "26", "3"),
+                postAction("77", "55", "25.50", "1"), postAction("77", "55", "", "3"),
+                postAction("77", "55", "25.50", "bad"))) {
+            assertThat(replay.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(replay.saves).isZero();
+            assertThat(replay.isPaymentReceived()).isTrue();
+            assertThat(replay.getAmountReceived()).isEqualTo("-25.5");
+            assertThat(replay.getPaymentMethod()).isEqualTo("3");
+            assertThat(replay.getIsRefund()).isEqualTo("true");
+            assertThat(replay.hasActionErrors()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRefuseAnotherLine_whenFormWasAlreadyUsed() throws Exception {
         postAction("77", "55", "25.50", "3").execute();
         givenBill(78, 55, "Pri");
-        RecordingAction refund = postAction("77", "55", "25.50", "3");
-        refund.setIsRefund("true");
-        for (RecordingAction changed : List.of(refund, postAction("77", "55", "26", "3"),
-                postAction("77", "55", "25.50", "1"), postAction("78", "55", "25.50", "3"))) {
-            assertThat(changed.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(changed.saves).isZero();
-            assertThat(changed.isPaymentReceived()).isFalse();
-        }
+        RecordingAction changed = postAction("78", "55", "25.50", "3");
+        assertThat(changed.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(changed.saves).isZero();
+        assertThat(changed.isPaymentReceived()).isFalse();
     }
 
     @Test
@@ -308,6 +323,8 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should save nothing when the invoice does not own the billing line")
     void shouldNotSave_whenInvoiceDoesNotOwnLine() throws Exception {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, "56:77"));
         RecordingAction action = postAction("77", "56", "10", "3");
 
         action.execute();
