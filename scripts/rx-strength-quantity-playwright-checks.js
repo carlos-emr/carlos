@@ -138,6 +138,7 @@ async function workflow(s) {
     ['Monitor glucose twice weekly; take 1 tablet BID for 7 days', 1, 1, '14', 'BID'],
     ['500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days', 1, 1, '21'],
     ['Take 1 tablet BID, dispense twice weekly for 4 weeks', 1, 1, '56', 'BID', '4', 'W'],
+    ['Take 1 tablet BID x 7 days (check pressure twice weekly)', 1, 1, '14', 'BID', '7'],
     ['Take 1 tablet BID x 7 days and check pressure twice weekly', 1, 1, '14', 'BID', '7'],
     ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
     // Keep those 12 tablets. Only their estimated duration changes with frequency.

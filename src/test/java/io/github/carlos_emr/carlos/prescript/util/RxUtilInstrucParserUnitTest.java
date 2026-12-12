@@ -1350,6 +1350,18 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(amount);
         }
 
+        @Test
+        void shouldKeepTheSevenDayCourse_whenMonitoringIsParenthesized() {
+            String directions = "Take 1 tablet BID x 7 days (check pressure twice weekly)";
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
         @ParameterizedTest
         @CsvSource({"3x day,TID", "4x day,QID", "2x week,2 times weekly", "5 times daily,5 times daily"})
         void shouldLeaveCourseUnspecified_whenOnlyAFrequencyIsWritten(String schedule, String code) {

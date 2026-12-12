@@ -165,7 +165,7 @@ public class RxUtil {
                     + "\\s*+(?:(?:/|per|a)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])");
     // Monitoring instructions are independent of the drug's dose, course and frequency.
     private static final Pattern MONITORING_CLAUSE = Pattern.compile(
-            "(?i)(?:^|[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
+            "(?i)(?:^|[(,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
                     + "(?:recheck|check|review|reassess|monitor|measure|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
     private static final Pattern SUPPLY_CLAUSE = Pattern.compile(
             "(?i)\\b(?:dispense|disp|qty|quantity|supply|mitte)\\b");
@@ -1092,7 +1092,7 @@ public class RxUtil {
                 return directions.substring(0, end - 1).stripTrailing();
             }
             if (count.region(start, directions.length()).lookingAt()
-                    || "and".equalsIgnoreCase(wordBefore(directions, supply.start()))) {
+                    || "and".equals(lowerCase(wordBefore(directions, supply.start())))) {
                 return directions.substring(0, end);
             }
         }
