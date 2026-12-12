@@ -398,11 +398,8 @@ class EpsilonUploadRoutesUnitTest extends CarlosUnitTestBase {
         var receiverRow = new OscarKey();
         receiverRow.setPrivateKey(Base64.getEncoder().encodeToString(receiver.getPrivate().getEncoded()));
         when(createAndRegisterMock(OscarKeyDao.class).find("oscar")).thenReturn(receiverRow);
-        var key = SyntheticLabTransport.newMessageKey();
-        Files.write(file, SyntheticLabTransport.encrypt(key, bytes));
+        LabUpload2ActionUnitTest.writeSignedUpload(request, file, bytes, sender, receiver);
         request.setParameter("service", SERVICE);
-        request.setParameter("key", SyntheticLabTransport.wrap(receiver, key));
-        request.setParameter("signature", SyntheticLabTransport.sign(sender, bytes));
         request.setParameter("use_http_response_code", "true");
         var action = new LabUpload2Action();
         action.withUploadedFiles(List.of(part));

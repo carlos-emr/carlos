@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
-import static io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SyntheticLabTransport.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -54,12 +53,15 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.Signature;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Stream;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -239,17 +241,13 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 });
         handlers = mockStatic(HandlerClassFactory.class);
         handlers.when(() -> HandlerClassFactory.getHandler(anyString())).thenReturn(handler);
-        SecretKey messageKey = newMessageKey();
-        byte[] ciphertext = encrypt(messageKey, MESSAGE);
         // Surefire user properties may update java.io.tmpdir after the JDK's default
         // temp root was cached. Choose the CURRENT validator root explicitly.
         Path uploadRoot = Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
         uploadedPath = Files.createTempFile(uploadRoot, "labupload-unit", ".enc");
         assertThat(uploadedPath.toRealPath().startsWith(uploadRoot)).isTrue();
-        Files.write(uploadedPath, ciphertext);
+        writeSignedUpload(request, uploadedPath, MESSAGE, senderKeys, receiverKeys);
         uploadedFile = uploadedPath.toFile();
-        request.setParameter("key", wrap(receiverKeys, messageKey));
-        request.setParameter("signature", sign(senderKeys, MESSAGE));
     }
 
     static Stream<Arguments> responseCases() {
@@ -480,5 +478,41 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             if (uploadedPath != null) Files.deleteIfExists(uploadedPath);
             for (Path staged : stagedFiles) Files.deleteIfExists(staged);
         }
+    }
+
+    /** Prepare the same synthetic wire format for receiver and EPSILON routing tests. */
+    static void writeSignedUpload(MockHttpServletRequest request, Path path, byte[] message,
+                                  KeyPair sender, KeyPair receiver) throws Exception {
+        SecretKey messageKey = newMessageKey();
+        Files.write(path, encrypt(messageKey, message));
+        request.setParameter("key", wrap(receiver, messageKey));
+        request.setParameter("signature", sign(sender, message));
+    }
+
+    private static SecretKey newMessageKey() throws Exception {
+        KeyGenerator generator = KeyGenerator.getInstance("AES");
+        generator.init(128);
+        return generator.generateKey();
+    }
+
+    private static byte[] encrypt(SecretKey messageKey, byte[] plaintext) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES"); // synthetic legacy transport fixture
+        cipher.init(Cipher.ENCRYPT_MODE, messageKey);
+        return cipher.doFinal(plaintext);
+    }
+
+    private static String wrap(KeyPair receiverKeys, SecretKey messageKey) throws Exception {
+        // Synthetic sender fixture: keep the receiver's existing legacy PKCS1 wire format.
+        // This is test-only usage, not approval or dismissal of a code-scanning finding.
+        Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, receiverKeys.getPublic());
+        return Base64.getEncoder().encodeToString(cipher.doFinal(messageKey.getEncoded()));
+    }
+
+    private static String sign(KeyPair signer, byte[] plaintext) throws Exception {
+        Signature signature = Signature.getInstance("MD5WithRSA"); // synthetic legacy transport fixture
+        signature.initSign(signer.getPrivate());
+        signature.update(plaintext);
+        return Base64.getEncoder().encodeToString(signature.sign());
     }
 }
