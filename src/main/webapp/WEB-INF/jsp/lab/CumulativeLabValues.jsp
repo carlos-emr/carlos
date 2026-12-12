@@ -40,6 +40,8 @@
 --%>
 
 
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.lab.service.LabPatientAccess" %>
 <%@ page import="java.util.Objects" %>
 <%@page
         import="java.util.*, io.github.carlos_emr.carlos.lab.ca.on.*, io.github.carlos_emr.carlos.util.*" %>
@@ -75,7 +77,9 @@
     //int demographic_no = Integer.parseInt(request.getParameter("demographic_no"));
     String demographic_no = request.getParameter("demographic_no");
 
-    ArrayList prevList = CommonLabTestValues.findUniqueLabsForPatient(demographic_no);
+    Map<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>> pendingNotes = new HashMap<>();
+    ArrayList prevList = CommonLabTestValues.findUniqueLabsForPatient(demographic_no, pendingNotes,
+            LabPatientAccess.readableHl7Reports(LoggedInInfo.getLoggedInInfoFromSession(request)));
 
 %>
 
@@ -259,7 +263,15 @@
                                         onclick="addLabToProfile2('<%=labTypeJsAttr%>','<%=prevNameJsAttr%>','<%= identCodeJsAttr %>');">
 
                                      <%=displayNameHtml%>
-                                </button></li>
+                                </button>
+                                <% if ("HL7".equals(labType)) {
+                                    for (var note : pendingNotes.getOrDefault(new CommonLabTestValues.LabTestKey(prevName, identCode), List.of())) { %>
+                                <p class="small mb-1" data-carlos-pending-report="<%=SafeEncode.forHtmlAttribute(note.report())%>"
+                                   data-carlos-observation="<%=SafeEncode.forHtmlAttribute(note.position())%>">
+                                    <carlos:encode value='<%=note.observed()%>' context="html"/> <fmt:message key="lab.measurementHistory.pending"/>
+                                </p>
+                                <% } } %>
+                            </li>
                             <%}%>
                         </ul>
                     </div>

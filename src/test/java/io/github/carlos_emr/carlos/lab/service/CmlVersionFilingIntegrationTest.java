@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,8 +49,14 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /**
@@ -223,6 +232,105 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
     private long archived() {
         return tx.execute(status -> em.createQuery("select count(d) from MeasurementsDeleted d where d.demographicNo=?1", Long.class)
                 .setParameter(1, patient).getSingleResult());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"F", "C"})
+    void shouldKeepPendingInItsSourceAndNoticeButNotHistory_whenTheSameCodeAlsoFilesText(String status) {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+$");
+        int report = ingest("20260310080000", status, "7010=Pending", "7010=Not detected", "7010=5.7");
+        assertThat(filed()).containsExactly("5.7", "Not detected");
+        int other = anotherPatient();
+        tx.executeWithoutResult(transaction -> {
+            var handler = Factory.getHandler(Integer.toString(report));
+            assertThat(handler.getOBXResult(0, 0)).isEqualTo("Pending");
+            String code = handler.getOBXIdentifier(0, 0);
+            String name = handler.getOBXName(0, 0);
+            var key = new CommonLabTestValues.LabTestKey(name, code);
+            var notes = new LinkedHashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(patient), notes, ignored -> true);
+            assertThat(notes).containsOnlyKeys(key);
+            assertThat(notes.get(key)).singleElement().satisfies(note -> {
+                assertThat(note.report()).isEqualTo(Integer.toString(report));
+                assertThat(note.position()).isEqualTo("0-0");
+                assertThat(note.observed()).isNotBlank();
+            });
+            var history = CommonLabTestValues.findValuesForTest("HL7", patient, name, code);
+            assertThat(history).extracting(row -> row.get("result")).containsExactlyInAnyOrder("5.7", "Not detected");
+            assertThat(history).filteredOn(CommonLabTestValues::isTextResult)
+                    .extracting(row -> row.get("result")).containsExactly("Not detected");
+            assertThat(measurements.findFiledLabPositions(patient, Integer.toString(report))).extracting(row -> row[0])
+                    .containsExactlyInAnyOrder("0-1", "0-2");
+            notes.clear();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(other), notes, ignored -> true);
+            assertThat(notes).isEmpty();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void shouldPreserveTheRawReportAndFileNothingForAnInvalidPatient(int owner) {
+        String body = CmlVersionPolicyUnitTest.body(accession, "20260310080000", "F",
+                "7010=Pending", "7010=Not detected", "7010=5.7");
+        int report = ingestBody(body, "F", 3, owner);
+        tx.executeWithoutResult(transaction -> {
+            assertThat(Factory.getHandler(Integer.toString(report)).getOBXResult(0, 0)).isEqualTo("Pending");
+            assertThat(measurements.findFiledLabPositions(owner, Integer.toString(report))).isEmpty();
+        });
+    }
+
+    @Test
+    void shouldFilePreliminaryPendingWhenTheExistingCustomFilterMatches() {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "(?i)pending");
+        ingest("20260310080000", "P", "7010=Pending");
+        assertThat(filed()).containsExactly("Pending");
+        var notes = new LinkedHashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+        CommonLabTestValues.findUniqueLabsForPatientHL7Text(Integer.toString(patient), notes, ignored -> true);
+        assertThat(notes).isEmpty();
+    }
+
+    @Test
+    void shouldRenderPendingBesideItsOwnTestAndRespectAllReportOwners(@TempDir Path directory) throws Exception {
+        int report = ingest("20260310080000", "F", "7010=Pending", "7010=5.7");
+        var handler = Factory.getHandler(Integer.toString(report));
+        String name = handler.getOBXName(0, 0);
+        String code = handler.getOBXIdentifier(0, 0);
+        int locked = anotherPatient();
+        var security = mock(SecurityInfoManager.class);
+        var login = new LoggedInInfo();
+        when(security.isAllowedAccessToPatientRecord(login, patient)).thenReturn(true);
+        JspRenderServer.RequestSetup session = request -> {
+            request.getSession().setAttribute("user", "999998");
+            request.getSession().setAttribute("userrole", "doctor");
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        };
+        String menu = "/WEB-INF/jsp/lab/CumulativeLabValues.jsp";
+        String detail = "/WEB-INF/jsp/lab/DisplayLabValue.jsp";
+        try (var server = JspRenderServer.builder(directory).jsp(menu, detail)
+                .grantRole("doctor", "r", security)
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(Hl7TextMessageDao.class, messages).bean(MeasurementDao.class, measurements)
+                .bean(PatientLabRoutingDao.class, patients).start()) {
+            var page = server.request(menu).parameter("demographic_no", Integer.toString(patient)).render(session).assertOk();
+            var notes = page.document().select("[data-carlos-pending-report]");
+            assertThat(notes).hasSize(1);
+            var note = notes.first();
+            assertThat(note.attr("data-carlos-pending-report")).isEqualTo(Integer.toString(report));
+            assertThat(note.attr("data-carlos-observation")).isEqualTo("0-0");
+            assertThat(note.text()).contains("The lab reported Pending. No measurement was filed.");
+            assertThat(note.parent().selectFirst("button").attr("aria-label")).isEqualTo(name);
+            var history = server.request(detail).parameter("demographicNo", Integer.toString(patient))
+                    .parameter("labType", "HL7").parameter("testName", name).parameter("identCode", code);
+            var filedRows = history.render(session).assertOk().document().select(".preventionProcedure");
+            assertThat(filedRows).hasSize(1);
+            assertThat(filedRows.first().text()).contains("5.7").doesNotContain("Pending");
+
+            tx.executeWithoutResult(transaction -> patients.persist(new PatientLabRouting(report, "HL7", locked)));
+            assertThat(server.request(menu).parameter("demographic_no", Integer.toString(patient)).render(session)
+                    .assertOk().document().select("[data-carlos-pending-report]")).isEmpty();
+            assertThat(history.render(session).assertOk().document().select(".preventionProcedure")).isEmpty();
+        }
     }
 
     @Test

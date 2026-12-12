@@ -293,7 +293,7 @@ require patient-level `_lab` read rights; unmatched history retains its existing
 invalid-demographic message. See the [shipping contract](testing/measurement-integrity-acceptance.md).
 
 A final or corrected lab result that `HL7_LAB_MEASUREMENT_FILTER` does not match, such as
-`Pending` or `Not detected`, is now filed whole as a text measurement and labelled "text" in the
+`Resistant` or `Not detected`, is now filed whole as a text measurement and labelled "text" in the
 cumulative grid, value history and Row Display ([#6122](https://github.com/carlos-emr/carlos/issues/6122)).
 It used to be left unfiled. Like any filed value it reaches flowsheets, the Health Tracker and
 decision support, as in OSCAR 19, so a due-date rule may count a word result as the test done.
@@ -302,7 +302,8 @@ result the filter matches is filed as before. With the stricter stock filter tha
 only as the whole result ([#6121](https://github.com/carlos-emr/carlos/issues/6121)), a final result
 it no longer matches, such as `No organisms seen` or `Negative.`, is filed whole as text by this rule
 instead of being left out. Set `HL7_LAB_FILE_TEXT_RESULTS=false` to file only what the filter
-matches; that does not remove text results already filed.
+matches; that does not remove text results already filed. A standalone final or corrected `Pending` stays
+in the source report. Cumulative Row Display identifies the observation when no measurement was filed.
 
 ## Fixed Jasper report downloads
 

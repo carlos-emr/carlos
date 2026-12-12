@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.function.IntPredicate;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -45,6 +49,22 @@ public final class LabPatientAccess {
         if (demographicNo == null) return false;
         requirePatient(security, info, demographicNo);
         return true;
+    }
+
+    /** Row Display and its detail fragment each require a selected chart and its own lab-read grant. */
+    public static boolean requireCumulativePatient(SecurityInfoManager security, LoggedInInfo info, String rawPatient) {
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(rawPatient);
+        if (patient == null) return false;
+        PatientReadAccess.requirePatient(
+                security, info, Integer.parseInt(patient), "_lab", SecurityInfoManager.READ);
+        return true;
+    }
+
+    /** Applies the report viewer's routing policy to the source of a cumulative result. */
+    public static IntPredicate readableHl7Reports(LoggedInInfo info) {
+        var security = SpringUtils.getBean(SecurityInfoManager.class);
+        var routings = SpringUtils.getBean(PatientLabRoutingDao.class);
+        return report -> isAllowedLab(security, routings, info, report, PatientLabRoutingDao.HL7);
     }
 
     public static boolean isAllowedLab(SecurityInfoManager security, PatientLabRoutingDao routings,

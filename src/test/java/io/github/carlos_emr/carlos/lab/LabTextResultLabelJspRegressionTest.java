@@ -167,7 +167,8 @@ class LabTextResultLabelJspRegressionTest {
 
         assertThat(bundle.getProperty("lab.measurement.textResult")).isNotBlank();
         assertThat(bundle.getProperty("lab.graph.resultsNotShown")).contains("{0}").doesNotContain("'");
-        // Pending is now filed as text, so the notices no longer name it as missing.
+        // Only the source-specific notice names Pending. Generic empty states also cover other results.
+        assertThat(bundle.getProperty("lab.measurementHistory.pending")).contains("Pending");
         assertThat(bundle.getProperty("lab.measurementGrid.scope")).doesNotContain("Pending");
         assertThat(bundle.getProperty("lab.measurementHistory.unavailable")).doesNotContain("Pending");
         // #6142 review: every language says what the label marks (a word result filed whole because the

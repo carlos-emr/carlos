@@ -261,6 +261,9 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      */
     public List<Object[]> findTextResultPositions(Integer demoNo, String identCode);
 
+    /** OBR-OBX position, identifier and filed value for this patient's measurements from one source report. */
+    List<Object[]> findFiledLabPositions(Integer demoNo, String report);
+
     public List<Object> findLabNumbersOrderByObserved(Integer demoNo, String identCode);
 
     /**

@@ -1245,7 +1245,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * #6122: a final or corrected result the filter does not match ({@code Pending}, {@code Not detected}) was not
+     * #6122: a final or corrected result the filter does not match ({@code Not detected}, {@code Resistant}) was not
      * filed, so the cumulative grid and the value history showed nothing for it. It is now filed whole, marked as text.
      */
     @Nested
@@ -1257,13 +1257,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "[{0}] with status {1} is filed as text [{2}]")
         @CsvSource(delimiter = '|', value = {
-                "Pending                   | F | Pending",
+                "Culture pending           | F | Culture pending",
                 "Not detected              | C | Not detected",
                 "Resistant                 | F | Resistant",
                 // Labs send the code in lower case, and many handlers report a word (#6122 review).
-                "Pending                   | f | Pending",
+                "Culture pending           | f | Culture pending",
                 "Not detected              | c | Not detected",
-                "Pending                   | Final | Pending",
+                "Culture pending           | Final | Culture pending",
                 "Not detected              | Corrected | Not detected",
                 "Not detected              | Edited | Not detected",
                 "' Detected '              | F | Detected",
@@ -1278,13 +1278,25 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"Pending | F", "PENDING | C", "' Pending ' | Final", "Pending<br /> | Corrected"})
+        void shouldKeepFinalPendingOnlyInTheReport_evenWithACustomMatchingFilter(String value, String status) {
+            assertThat(fileResult(value, ".*", OBSERVED, ENTERED, status)).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldKeepTheExistingMatchedPreliminaryFilingRule() {
+            assertThat(fileResult("Pending", "pending", OBSERVED, ENTERED, "P").getDataField()).isEqualTo("Pending");
+        }
+
         // A status padded with spaces is not final: only the exact token counts, as in CML's handler
         // and the CDS import (ObxResultStatusUnitTest), so its result stays unfiled as before #6122.
-        @ParameterizedTest(name = "status [{0}] leaves Pending unfiled")
+        @ParameterizedTest(name = "status [{0}] leaves the unmatched word unfiled")
         @ValueSource(strings = {"P", "I", "X", "D", "U", "Preliminary", "Pending", "Partial", "Changed to Final", "",
                 " F ", "F ", " c", "Final "})
         void shouldLeaveTheResultUnfiled_whenItIsNotFinal(String status) throws IOException {
-            assertThat(fileResult("Pending", shippedFilter(), OBSERVED, ENTERED, status)).isNull();
+            assertThat(fileResult("Culture pending", shippedFilter(), OBSERVED, ENTERED, status)).isNull();
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
@@ -1295,10 +1307,10 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         void shouldFileTheWordAsText_whenTheSwitchIsOnOrNotUnderstood(String value) throws IOException {
             textResultsSwitch = value;
 
-            Measurement measurement = fileResult("Pending", shippedFilter(), OBSERVED, ENTERED, "F");
+            Measurement measurement = fileResult("Culture pending", shippedFilter(), OBSERVED, ENTERED, "F");
 
             assertThat(measurement).isNotNull();
-            assertThat(measurement.getDataField()).isEqualTo("Pending");
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
             assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
         }
 
@@ -1330,10 +1342,10 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         void shouldFileAWordTheFilterMatches_whateverTheSwitchSays(String value) throws IOException {
             textResultsSwitch = value;
 
-            Measurement measurement = fileResult("Pending", "pending", OBSERVED, ENTERED, "F");
+            Measurement measurement = fileResult("Culture pending", "culture pending", OBSERVED, ENTERED, "F");
 
             assertThat(measurement).isNotNull();
-            assertThat(measurement.getDataField()).isEqualTo("Pending");
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
             assertThat(filedExtensions()).noneMatch(Hl7textResultsDataUnitTest::isTextMarker);
         }
 
@@ -1437,9 +1449,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldReadTheStatusAndText_whenCalledDirectly() {
-            assertThat(Hl7textResultsData.textResultValue("Pending", "F", null)).isEqualTo("Pending");
-            assertThat(Hl7textResultsData.textResultValue("Pending", "C", null)).isEqualTo("Pending");
-            assertThat(Hl7textResultsData.textResultValue("Pending", "Final", null)).isEqualTo("Pending");
+            assertThat(Hl7textResultsData.textResultValue("Pending", "F", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", "C", null)).isNull();
+            assertThat(Hl7textResultsData.textResultValue("Pending", "Final", null)).isNull();
             assertThat(Hl7textResultsData.textResultValue("Pending", "P", null)).isNull();
             assertThat(Hl7textResultsData.textResultValue("Pending", null, null)).isNull();
             for (String empty : new String[]{null, "", "   ", "<br />", "DNR"}) {
@@ -1460,7 +1472,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         private static final String TIME = "20261009112029";
 
-        @ParameterizedTest(name = "Create Lab (CML) status [{0}] is reported as [{1}]; Pending filed: {2}")
+        @ParameterizedTest(name = "Create Lab (CML) status [{0}] is reported as [{1}]; word filed: {2}")
         @CsvSource({"F,Final,true", "f,Final,true", "C,C,true", "c,c,true", "'',Final,true",
                 "I,Pending,false", "P,P,false", "X,X,false"})
         void shouldFileTheWordResult_whenTheCreateLabReportIsFinal(String stat, String reported, boolean filed)
@@ -1471,7 +1483,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             test.setCode("3767");
             test.setName("Hemoglobin A1C");
             test.setDescription("FAKE A1C");
-            test.setCodeValue("Pending");
+            test.setCodeValue("Culture pending");
             test.setStat(stat);
             io.github.carlos_emr.carlos.commn.model.Lab lab = new io.github.carlos_emr.carlos.commn.model.Lab();
             lab.setLastName("FAKE-Workflow");
@@ -1489,7 +1501,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             expectFiled(fileThrough(handler), filed);
         }
 
-        @ParameterizedTest(name = "CLS status [{0}] is reported as [{1}]; Pending filed: {2}")
+        @ParameterizedTest(name = "CLS status [{0}] is reported as [{1}]; word filed: {2}")
         @CsvSource({"F,Final,true", "C,Corrected,true", "c,Corrected,true", "P,Preliminary,false", "I,I,false"})
         void shouldFileTheWordResult_whenTheClsHandlerSaysFinalOrCorrected(String status, String reported,
                 boolean filed) throws Exception {
@@ -1501,7 +1513,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             expectFiled(fileThrough(handler), filed);
         }
 
-        @ParameterizedTest(name = "MDS status [{0}] is reported as [{1}]; Pending filed: {2}")
+        @ParameterizedTest(name = "MDS status [{0}] is reported as [{1}]; word filed: {2}")
         @CsvSource({"F,Final,true", "f,Final,true", "C,Edited,true", "U,Changed to Final,false",
                 "P,Preliminary,false", "I,Pending,false"})
         void shouldFileTheWordResult_whenTheMdsHandlerSaysFinalOrEdited(String status, String reported,
@@ -1514,7 +1526,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             expectFiled(fileThrough(handler), filed);
         }
 
-        /** A one-result FAKE report: A1C code 3767, result {@code Pending}, the given OBX-11 status. */
+        /** A one-result FAKE report: A1C code 3767, result {@code Culture pending}, the given OBX-11 status. */
         private String message(String sender, String status) {
             String[] obr = new String[26], obx = new String[15];
             java.util.Arrays.fill(obr, "");
@@ -1522,7 +1534,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             obr[0] = "OBR"; obr[1] = "1"; obr[2] = "FAKE-" + sender; obr[4] = "A1C^FAKE PANEL";
             obr[7] = TIME; obr[14] = TIME; obr[20] = "FAKE-ACC"; obr[25] = "F";
             obx[0] = "OBX"; obx[1] = "1"; obx[2] = "ST"; obx[3] = "3767^Hemoglobin A1C^FAKE A1C";
-            obx[5] = "Pending"; obx[11] = status; obx[14] = TIME;
+            obx[5] = "Culture pending"; obx[11] = status; obx[14] = TIME;
             String end = "\r";
             return "MSH|^~\\&|" + sender + "|FAKE-LAB|CARLOS|CLINIC|" + TIME + "||ORU^R01|FAKE-1-2-3|P|2.3" + end
                     + "PID|1||FAKE-HIN||FAKE-Workflow^Synthetic||19800102|F" + end
@@ -1537,7 +1549,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 return;
             }
             assertThat(measurement).isNotNull();
-            assertThat(measurement.getDataField()).isEqualTo("Pending");
+            assertThat(measurement.getDataField()).isEqualTo("Culture pending");
             assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
         }
 

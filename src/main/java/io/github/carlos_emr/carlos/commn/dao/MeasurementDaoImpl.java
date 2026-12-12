@@ -627,6 +627,18 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
+    public List<Object[]> findFiledLabPositions(Integer demoNo, String report) {
+        return entityManager.createQuery("""
+                select distinct pos.val, code.val, m.dataField
+                from Measurement m
+                join MeasurementsExt lab on lab.measurementId = m.id and lab.keyVal = 'lab_no'
+                left join MeasurementsExt code on code.measurementId = m.id and code.keyVal = 'identifier'
+                left join MeasurementsExt pos on pos.measurementId = m.id and pos.keyVal = 'other_id'
+                where m.demographicId = :patient and lab.val = :report
+                """, Object[].class).setParameter("patient", demoNo).setParameter("report", report).getResultList();
+    }
+
+    @Override
     public List<Object> findLabNumbersOrderByObserved(Integer demoNo, String identCode) {
         String sql = "SELECT DISTINCT e2.val FROM Measurement m, MeasurementsExt e1, MeasurementsExt e2 "
                 + "WHERE m.id = e1.measurementId " + "AND e1.keyVal = 'identifier' " + "AND m.id = e2.measurementId "

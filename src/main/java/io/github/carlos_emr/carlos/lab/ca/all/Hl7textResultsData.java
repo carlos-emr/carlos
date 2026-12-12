@@ -418,8 +418,9 @@ public class Hl7textResultsData {
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
                 boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
-                if (result.isEmpty() || "DNR".equals(result) || missingName
-                        || "DNS".equals(h.getOBXResultStatus(i, j))) {
+                String olis_status = h.getOBXResultStatus(i, j);
+                if (result.isEmpty() || "DNR".equals(result) || missingName || "DNS".equals(olis_status)
+                        || isFinalPendingResult(result, olis_status)) {
                     continue;
                 }
 
@@ -436,7 +437,6 @@ public class Hl7textResultsData {
                     observationDate = ((PATHL7Handler) h).getObservationDate(i);
                 }
 
-                String olis_status = h.getOBXResultStatus(i, j);
                 String abnormal = h.getOBXAbnormalFlag(i, j);
                 if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H"))) {
                     abnormal = "A";
@@ -603,6 +603,18 @@ public class Hl7textResultsData {
         return value;
     }
 
+    /** Only final/corrected standalone Pending observations are report-only, regardless of the filter. */
+    public static boolean isFinalPendingResult(String result, String status) {
+        return isPendingResult(result) && ObxResultStatus.isFinal(status);
+    }
+
+    /** Matches only the complete source value, allowing surrounding whitespace and handler line breaks. */
+    public static boolean isPendingResult(String result) {
+        if (result == null) return false;
+        String value = result.indexOf('<') < 0 ? result : result.replaceAll("(?i)<br\\s?/?>", " ");
+        return com.google.common.base.Ascii.equalsIgnoreCase("Pending", value.trim());
+    }
+
     /** A result as {@code HL7_LAB_MEASUREMENT_FILTER} reads it: trimmed, without its line-break markers. */
     private static String filterInput(String result) {
         return StringUtils.trimToEmpty(result).replaceAll("\\<br\\s?/?\\>", "").trim();
@@ -644,7 +656,7 @@ public class Hl7textResultsData {
      * The value a final or corrected result is filed as when {@code HL7_LAB_MEASUREMENT_FILTER} does
      * not match it (#6122): the lab's own words, whole, each line-break marker ({@code <br />}, in any
      * case) read as one space.
-     * Such a result ({@code Pending}, {@code Not detected}, {@code Resistant}) was left unfiled
+     * Such a result ({@code Not detected}, {@code Resistant}) was left unfiled
      * before, so the cumulative grid and the value history showed nothing for it. Final means what
      * {@link ObxResultStatus#isFinal} says, in the handler's own words ({@code F}, {@code Final},
      * {@code Corrected}, ...). A result with any other status (preliminary included) stays unfiled,
@@ -675,7 +687,7 @@ public class Hl7textResultsData {
             start = breaks.end();
         }
         String text = normalized.append(result, start, result.length()).toString().trim();
-        if (text.isEmpty() || "DNR".equals(text)) return null;
+        if (text.isEmpty() || "DNR".equals(text) || isPendingResult(text)) return null;
         int characters = text.codePointCount(0, text.length());
         if (characters > Measurement.DATA_FIELD_MAX_LENGTH) {
             if (context != null) logger.warn("A final text result of {} characters is longer than a measurement holds; original remains in the source report ({})", characters, context);

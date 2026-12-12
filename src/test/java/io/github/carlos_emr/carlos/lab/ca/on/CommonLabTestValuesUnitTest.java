@@ -88,6 +88,57 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         verify(dao).findLabNumbers(0, "FAKE-3007");
     }
 
+    @Test
+    void shouldKeepHistoricalPendingWithoutANote_whenItsPositionWasFiledOrIsAmbiguous() {
+        var dao = createAndRegisterMock(MeasurementDao.class);
+        var routes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        when(routes.findByDemographicAndLabType(17, "HL7")).thenReturn(List.of(
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(100, "HL7", 17),
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(200, "HL7", 17)));
+        when(dao.findLabNumbers(17, "FAKE-3007")).thenReturn(List.of("100", "200"));
+        when(dao.findFiledLabPositions(17, "100")).thenReturn(List.<Object[]>of(new Object[]{"0-0", "FAKE-3007", "Pending"}));
+        when(dao.findFiledLabPositions(17, "200")).thenReturn(List.<Object[]>of(new Object[]{null, "FAKE-3007", "Pending"}));
+        MessageHandler exact = handler("2026-01-01 10:00", "Pending", "Pending");
+        MessageHandler legacy = handler("2026-01-02 10:00", "Pending");
+        for (var report : List.of(exact, legacy)) {
+            when(report.getOBXResultStatus(0, 0)).thenReturn("Final");
+            when(report.getOBXName(0, 0)).thenReturn("FAKE GLUCOSE");
+        }
+        when(exact.getOBXResultStatus(0, 1)).thenReturn("Corrected");
+        when(exact.getOBXName(0, 1)).thenReturn("FAKE GLUCOSE");
+
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler("100")).thenReturn(exact);
+            factory.when(() -> Factory.getHandler("200")).thenReturn(legacy);
+            var notes = new java.util.HashMap<CommonLabTestValues.LabTestKey, List<CommonLabTestValues.PendingObservation>>();
+            CommonLabTestValues.findUniqueLabsForPatientHL7Text("17", notes, ignored -> true);
+            assertThat(notes.values()).singleElement().satisfies(group -> assertThat(group).containsExactly(
+                    new CommonLabTestValues.PendingObservation("100", "0-1", "2026-01-01 10:00")));
+            var history = CommonLabTestValues.findValuesForTest("HL7", 17, "FAKE GLUCOSE", "FAKE-3007");
+            assertThat(history).extracting(row -> row.get("lab_no")).containsExactlyInAnyOrder("100", "200");
+        }
+    }
+
+    @Test
+    void shouldNotProjectLegacyMeasurementsOntoRepeatedPending_whenThePositionIsUnknown() {
+        var dao = createAndRegisterMock(MeasurementDao.class);
+        when(dao.findLabNumbers(17, "FAKE-3007")).thenReturn(List.of("100", "200"));
+        when(dao.findFiledLabPositions(17, "100")).thenReturn(List.<Object[]>of(new Object[]{null, "FAKE-3007", "5.7"}));
+        when(dao.findFiledLabPositions(17, "200")).thenReturn(List.<Object[]>of(new Object[]{null, "FAKE-3007", "Pending"}));
+        MessageHandler mixed = handler("2026-01-01 10:00", "5.7", "Pending");
+        MessageHandler repeated = handler("2026-01-02 10:00", "Pending", "Pending");
+        when(mixed.getOBXResultStatus(0, 1)).thenReturn("Final");
+        when(repeated.getOBXResultStatus(0, 0)).thenReturn("Final");
+        when(repeated.getOBXResultStatus(0, 1)).thenReturn("Final");
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler("100")).thenReturn(mixed);
+            factory.when(() -> Factory.getHandler("200")).thenReturn(repeated);
+            var rows = CommonLabTestValues.findValuesForTest("HL7", 17, "FAKE GLUCOSE", "FAKE-3007");
+            assertThat(rows).singleElement().satisfies(row ->
+                    assertThat(row).containsEntry("lab_no", "100").containsEntry("result", "5.7"));
+        }
+    }
+
     private static Object[] cmlRow(io.github.carlos_emr.carlos.commn.model.PatientLabRouting routing,
                                    String result, String collected) {
         var test = new io.github.carlos_emr.carlos.commn.model.LabTestResults();
