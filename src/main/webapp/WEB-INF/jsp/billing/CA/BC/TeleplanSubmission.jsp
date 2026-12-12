@@ -53,6 +53,7 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
@@ -339,10 +340,7 @@
             <option value="all">All Providers</option>
             <% } %>
             <%
-                ProviderData pd = new ProviderData();
-                List<String> list = pd.getProviderListWithInsuranceNo();
-                for (String provNo : list) {
-                    ProviderData provider = new ProviderData(provNo);
+                for (ProviderData provider : GenerateTeleplanFile2Action.selectedProviders("all")) {
                     // Offer only practitioner numbers the generator accepts for this caller.
                     if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
                         continue;

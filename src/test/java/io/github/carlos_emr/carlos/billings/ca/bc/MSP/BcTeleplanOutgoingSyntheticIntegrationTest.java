@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -52,6 +53,47 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
 
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
     @PersistenceContext private EntityManager em;
+
+    @Test
+    void shouldSelectActivePractitionersRegardlessOfProviderType_forIndividualAndAllExports() {
+        em.createNativeQuery("""
+                INSERT INTO provider (provider_no, provider_type, first_name, last_name, sex, status, ohip_no, specialty)
+                VALUES ('987612','nurse','Test','Nurse','F','1','94212','00'),
+                       ('987613','doctor','Test','Doctor','F','1','94213','00'),
+                       ('987614','doctor','Test','Inactive','F','0','94214','00'),
+                       ('987615','nurse','Test','Unassigned','F','1',' ','00')
+                """).executeUpdate();
+        em.clear();
+
+        assertThat(GenerateTeleplanFile2Action.selectedProviders("94212")).singleElement().satisfies(p -> {
+            assertThat(p.getProviderNo()).isEqualTo("987612");
+            assertThat(p.getLast_name()).isEqualTo("Nurse");
+        });
+        assertThat(GenerateTeleplanFile2Action.selectedProviders("all")).extracting(ProviderData::getOhip_no)
+                .contains("94212", "94213").doesNotContain("94214", " ");
+        assertThat(GenerateTeleplanFile2Action.selectedProviders("94214")).isEmpty();
+    }
+
+    @Test
+    void shouldExportLegacyClaimWithoutRewritingItsNullAppointment() throws Exception {
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+        Billing bill = invoice("91001", LocalDate.of(2026, 4, 1), "MSP", "O");
+        Billingmaster claim = line(bill, 0, 1, 1234, "O");
+        claim.setAppointmentNo(123);
+        int folio = claim.getBillingmasterNo();
+        em.flush();
+        em.clear();
+        assertThat(em.find(Billingmaster.class, folio).getAppointmentNo()).isEqualTo(123);
+        em.clear();
+        em.createNativeQuery("UPDATE billingmaster SET appointment_no = NULL WHERE billingmaster_no = ?1")
+                .setParameter(1, folio).executeUpdate();
+
+        assertThat(export("91001").getNumClaims()).isOne();
+        assertThat(em.find(Billingmaster.class, folio).getAppointmentNo()).isZero();
+        em.flush();
+        assertThat(em.createNativeQuery("SELECT appointment_no FROM billingmaster WHERE billingmaster_no = ?1")
+                .setParameter(1, folio).getSingleResult()).isNull();
+    }
 
     @Test
     // The large CI fixture flushes 16,000 lines in a single rollback transaction.

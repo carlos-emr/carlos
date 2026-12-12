@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -153,10 +152,25 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         return renderPage(loggedInInfo);
     }
 
-    /** The preview and final batch use the same billing physician lookup and writer configuration. */
-    static ProviderData[] selectedProviders(String selection) {
-        List<String> numbers = new ProviderData().getProviderListWithInsuranceNo("all".equals(selection) ? "%" : selection);
-        return numbers.stream().map(ProviderData::new).toArray(ProviderData[]::new);
+    /**
+     * Both Teleplan menus and the writer use the same active billing providers. A practitioner
+     * number can also belong to a non-physician, for example a nurse practitioner.
+     *
+     * @param selection exact practitioner number or {@code all}
+     * @return provider names and practitioner numbers for the menu and the writer
+     */
+    public static ProviderData[] selectedProviders(String selection) {
+        return SpringUtils.getBean(ProviderDataDao.class).findAllBilling("1").stream()
+                .filter(p -> StringUtils.isNotBlank(p.getOhipNo()))
+                .filter(p -> "all".equals(selection) || p.getOhipNo().equals(selection))
+                .map(p -> {
+                    ProviderData provider = new ProviderData();
+                    provider.setProviderNo(p.getId());
+                    provider.setOhip_no(p.getOhipNo());
+                    provider.setFirst_name(p.getFirstName());
+                    provider.setLast_name(p.getLastName());
+                    return provider;
+                }).toArray(ProviderData[]::new);
     }
 
     static TeleplanFileWriter newWriter() {

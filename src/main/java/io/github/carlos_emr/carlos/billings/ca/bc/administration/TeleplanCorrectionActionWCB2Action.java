@@ -36,7 +36,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
-import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
@@ -49,10 +48,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -87,6 +85,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     /** A billingmaster or billing number the correction page and the save parse as an int. */
     private static final Pattern BILL_NUMBER = Pattern.compile("\\d{1,9}");
+    private static final Pattern FEE_ITEM = Pattern.compile("[0-9]{5}");
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -163,14 +162,21 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-character WorkSafeBC ICD-9 code.");
             return NONE;
         }
+        // Older clients can omit a field. A posted blank must not clear a claim's fee.
+        String fee = postedFee("w_feeitem", getW_feeitem());
+        String extra = postedFee("w_extrafeeitem", getW_extrafeeitem());
+        if ((fee != null && !FEE_ITEM.matcher(fee).matches()) || (extra != null && !FEE_ITEM.matcher(extra).matches())) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-digit WorkSafeBC fee item.");
+            return NONE;
+        }
 
         try {
             // The claim, invoice, history and form must all commit before a successful redirect.
             new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                    .executeWithoutResult(transaction -> saveCorrection(serviceDate, icd9));
+                    .executeWithoutResult(transaction -> saveCorrection(serviceDate, icd9, fee, extra));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "Cannot identify the same WorkSafeBC form. Check the invoice and reopen the correction.");
+                    "Check the WorkSafeBC form and reopen the claim for the fee item you want to correct.");
             return NONE;
         } catch (Exception ex) {
             log.error("WCB Teleplan Correction Query Error", ex);
@@ -186,7 +192,12 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         private static final long serialVersionUID = 1L;
     }
 
-    private void saveCorrection(LocalDate serviceDate, String icd9) {
+    private String postedFee(String field, String value) {
+        String code = value == null ? "" : value.strip();
+        return code.isEmpty() && request.getParameter(field) == null ? null : code;
+    }
+
+    private void saveCorrection(LocalDate serviceDate, String icd9, String fee, String extra) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
         BillingmasterDAO masters = SpringUtils.getBean(BillingmasterDAO.class);
@@ -202,6 +213,11 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         // An already-open pre-upgrade page lacks the form ID. It still requires a unique match.
         if (formId == null || (opened != null && !opened.equals(formId.toString()))) {
             throw new FormChanged();
+        }
+        Wcb w = wcbDao.find(formId.intValue());
+        correctFeeItem(w, claim, fee, extra);
+        if (claim.getBillingCode().equals(w.getFeeItem())) {
+            w.setBillAmount(claim.getBillAmount());
         }
         String status = this.getStatus();
 
@@ -243,18 +259,11 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             }
         }
 
-        String feeItem = this.getW_feeitem();
-        String extraFeeItem = this.getW_extrafeeitem();
-        String getItemAmt = this.GetFeeItemAmount(feeItem, extraFeeItem);
-        log.debug("fee " + feeItem + " extra " + extraFeeItem + " item amt " + getItemAmt);
-
         Demographic d = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request),
                 Integer.toString(claim.getDemographicNo()));
-        Wcb w = wcbDao.find(formId.intValue());
         w.setFormEdited(new Date());
         w.setStatus("O");
         w.setReportType(this.getW_reportype());
-        w.setBillAmount(getItemAmt);
         w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
         w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
         w.setmName(this.getW_mname());
@@ -296,11 +305,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setToFollow(this.getW_tofollow());
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
         w.setServiceLocation(this.getServiceLocation());
-        w.setFeeItem(this.getW_feeitem());
-        // The correction page omits the additional fee, which can have its own claim.
-        if (request.getParameter("w_extrafeeitem") != null) {
-            w.setExtraFeeItem(getW_extrafeeitem());
-        }
         ProviderData provider = new ProviderData(getProviderNo());
         w.setProviderNo(Integer.parseInt(getProviderNo()));
         w.setPayeeNo(provider.getBilling_no());
@@ -322,12 +326,26 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
     }
 
 
-    private String GetFeeItemAmount(String fee1, String fee2) {
-        BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
-        List<BillingService> services = dao.findByServiceCode(fee1);
-        for (BillingService service : services)
-            return service.getValue();
-        return "0.00";
+    // A form may cover two claims. Only the selected line can be recoded, and changing
+    // its code must not reprice a historical claim using today's fee schedule.
+    private static void correctFeeItem(Wcb form, Billingmaster claim, String fee, String extra) {
+        boolean changePrimary = fee != null && !fee.equals(form.getFeeItem());
+        boolean changeExtra = extra != null && !extra.equals(form.getExtraFeeItem());
+        if (!changePrimary && !changeExtra) return;
+
+        String oldCode = changePrimary ? form.getFeeItem() : form.getExtraFeeItem();
+        String otherCode = changePrimary ? form.getExtraFeeItem() : form.getFeeItem();
+        String newCode = changePrimary ? fee : extra;
+        if ((changePrimary && changeExtra) || !claim.getBillingCode().equals(oldCode)
+                || claim.getBillingCode().equals(otherCode) || newCode.equals(otherCode)) {
+            throw new FormChanged();
+        }
+        claim.setBillingCode(newCode);
+        if (changePrimary) {
+            form.setFeeItem(newCode);
+        } else {
+            form.setExtraFeeItem(newCode);
+        }
     }
 
     private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_reportype = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_icd9 = "", w_bp = "", w_side = "", w_noi = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_estimatedate = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", w_extrafeeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";

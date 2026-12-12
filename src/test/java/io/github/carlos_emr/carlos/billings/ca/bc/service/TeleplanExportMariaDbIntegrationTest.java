@@ -489,13 +489,15 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(line.substring(41, 44)).isEqualTo("002");
     }
 
-    @Test
-    void shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"19950", "19951"})
+    void shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String fee) throws Exception {
         makeWcbSource();
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingTeleplanCorrectionWCB");
         request.setParameter("id", String.valueOf(MASTER));
         request.setParameter("billingNo", String.valueOf(BILL));
         request.setParameter("correctionFormId", String.valueOf(wcbId));
+        request.setParameter("w_feeitem", fee);
         request.setParameter("submit", "Submit");
         var response = new MockHttpServletResponse();
         var login = mock(LoggedInInfo.class);
@@ -519,7 +521,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setStatus("W");
             action.setProviderNo("91234");
             action.setBillingUnit("2");
-            action.setW_feeitem("19950");
+            action.setW_feeitem(fee);
             action.setW_duration("1");
             action.setW_doi("2026-10-31");
             action.setW_servicedate("2026-11-02");
@@ -532,10 +534,15 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "
                 + "AND w_icd9='724'", Integer.class, wcbId)).isOne();
-        assertThat(build(true).getHtmlFile()).contains("20261102", "724");
+        assertThat(jdbc.queryForObject("SELECT w_feeitem FROM wcb WHERE id=?", String.class, wcbId)).isEqualTo(fee);
+        assertThat(jdbc.queryForObject("SELECT billing_code FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER))
+                .isEqualTo(fee);
+        assertThat(build(true).getHtmlFile()).contains("20261102", "724", fee);
         assertThat(generate(CLINIC_WIDE)).isOne();
         var claim = Files.readAllLines(directory.resolve(FIRST)).get(1);
         assertThat(claim.substring(41, 44)).isEqualTo("002");
+        assertThat(claim.substring(51, 56)).isEqualTo(fee);
+        assertThat(claim.substring(56, 63)).isEqualTo("0001234");
         assertThat(claim.substring(64, 72)).isEqualTo("20261102");
         assertThat(claim.substring(76, 81)).isEqualTo("724  ");
     }

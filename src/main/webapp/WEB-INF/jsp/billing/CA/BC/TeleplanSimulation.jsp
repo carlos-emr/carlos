@@ -49,8 +49,8 @@
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
 %>
 
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.providers.data.ProviderData" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -98,11 +98,7 @@
         <select id="provider" name="providers">
             <option value="all">All Providers</option>
             <%
-                ProviderData pd = new ProviderData();
-                List list = pd.getProviderListWithInsuranceNo();
-                for (int i = 0; i < list.size(); i++) {
-                    String provNo = (String) list.get(i);
-                    ProviderData provider = new ProviderData(provNo);
+                for (ProviderData provider : GenerateTeleplanFile2Action.selectedProviders("all")) {
                     pageContext.setAttribute("practitioner", provider.getOhip_no());
             %>
             <option value="${carlos:forHtmlAttribute(practitioner)}"<c:if test="${param.providers eq practitioner}"> selected</c:if>>
