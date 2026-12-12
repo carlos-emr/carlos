@@ -191,7 +191,7 @@ public class TeleplanFileWriter {
                     c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
                 } else if (billType.equals("WCB")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners);
+                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
                 }
 
                 if (c == null || c.getNumClaims() == 0) {
@@ -239,7 +239,8 @@ public class TeleplanFileWriter {
                 .toList();
     }
 
-    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners) {
+    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners,
+                              boolean preview) {
         List<Billingmaster> openLines = openClaimLines(billing_no);
         if (openLines.isEmpty()) {
             return new Claims();
@@ -252,6 +253,17 @@ public class TeleplanFileWriter {
         WCB wcbForm = billingmasterDAO.getWCBForm(String.valueOf(bm.getWcbId()));
         if (wcbForm == null) {
             throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
+        }
+
+        // Check the first C02 before consuming a sequence or appending any of its WSBC notes.
+        try {
+            ExtractBean.officeFolio(bm.getBillingmasterNo());
+            ExtractBean.roundedClaimUnits(bm.getBillingUnit());
+        } catch (IllegalArgumentException invalid) {
+            if (!preview) throw invalid;
+            appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
+                    TeleplanExportErrors.describe(invalid).message()));
+            return new Claims();
         }
 
         WCBTeleplanSubmission wcbSub = new WCBTeleplanSubmission();
@@ -409,13 +421,7 @@ public class TeleplanFileWriter {
     }
 
     public static String roundUp(String str) {
-        String retval = "1";
-        try {
-            retval = new java.math.BigDecimal(str).setScale(0, BigDecimal.ROUND_UP).toString();
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-        return retval;
+        return ExtractBean.roundedClaimUnits(str);
     }
 
     public String getClaimDetailRecord(Billingmaster bm, String logNo) {

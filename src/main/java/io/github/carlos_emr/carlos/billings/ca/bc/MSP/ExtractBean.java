@@ -229,11 +229,13 @@ public class ExtractBean extends Object implements Serializable {
                                 && !java.util.Objects.equals(form.getExtraFeeItem(), wcbClaim.getBillingCode())) {
                             throw new IllegalArgumentException("WCB form and claim fee codes do not match");
                         }
+                        // WcbSb pads P54 independently. Refuse an ID that it would truncate.
+                        officeFolio(wcbClaim.getBillingmasterNo());
                         amount = claimAmount(wcbClaim.getBillAmount());
                     } catch (IllegalArgumentException | ArithmeticException invalid) {
                         if ("1".equals(eFlag)) throw invalid;
                         htmlContent += checkData.printWarningMsg("WCB invoice " + invNo
-                                + " cannot be exported: check its linked form, fee code and amount.");
+                                + " cannot be exported: check its linked form, fee code, folio and amount.");
                         continue;
                     }
                     for (Wcb form : forms.values()) {
