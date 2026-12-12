@@ -545,6 +545,9 @@ public class CommonLabResultData {
         for (Integer version : versions) {
             providerLabRoutingDao.lockRoutingReport(version);
         }
+        if (LabResultData.HL7TEXT.equals(labType)) {
+            Hl7textResultsData.retainReviewedPatient(labNo, versions, SpringUtils.getBean(PatientLabRoutingDao.class));
+        }
         int clearedFromNew = 0;
         for (Integer version : versions) {
             char destination = version == labNo ? status : 'F';
@@ -569,9 +572,8 @@ public class CommonLabResultData {
      * Resolves the versions of {@code labNo} that are OLDER than it, oldest first.
      *
      * <p>For labs the chain is ALWAYS derived server side from the accession number and the
-     * posted {@code multiID} is ignored. That is the same source the view used to build
-     * {@code multiID}, so the result is identical for an honest client — but a forged or stale
-     * chain can no longer name unrelated labs and have them filed. A chain is not a hint here;
+     * posted {@code multiID} is ignored. The display can sort generic HL7 reports by final
+     * result count, whereas review requires the source's clinical ordering. A chain is not a hint here;
      * every id in it becomes a write to another lab's routing row.
      *
      * <p>The shared lookup also supports MDS, CML and BC PathNet. Documents and HRM reports
@@ -583,6 +585,9 @@ public class CommonLabResultData {
      * same lab_type string, so accepting a spelling the lookup would miss buys nothing.
      */
     static List<Integer> olderVersionsOf(int labNo, String labType, String multiId) {
+        if (LabResultData.HL7TEXT.equals(labType)) {
+            return LabVersionChain.olderThan(labNo, Hl7textResultsData.getMatchingLabsForReview(String.valueOf(labNo)));
+        }
         String chain = labType == null ? null
                 : new CommonLabResultData().getMatchingLabsForWrite(String.valueOf(labNo), labType);
         return LabVersionChain.olderThan(labNo, chain);

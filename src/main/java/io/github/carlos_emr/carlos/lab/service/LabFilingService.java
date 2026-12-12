@@ -22,7 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -101,6 +101,7 @@ public class LabFilingService {
                     throw new SecurityException("access to patient record is restricted");
                 }
             }
+            Hl7textResultsData.retainReviewedPatient(labNo, versions, patientRoutingDao);
             List<Provider> providers = new ArrayList<>();
             for (String target : targets) {
                 Provider provider = providerDao.getProvider(target);
@@ -144,6 +145,6 @@ public class LabFilingService {
 
     List<Integer> olderVersions(int labNo) {
         return LabVersionChain.olderThan(labNo,
-                new CommonLabResultData().getMatchingLabs(String.valueOf(labNo), "HL7"));
+                Hl7textResultsData.getMatchingLabsForReview(String.valueOf(labNo)));
     }
 }

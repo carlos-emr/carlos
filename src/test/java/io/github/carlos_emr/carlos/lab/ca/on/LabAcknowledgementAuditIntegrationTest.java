@@ -90,7 +90,7 @@ class LabAcknowledgementAuditIntegrationTest extends CarlosTestBase {
                     org.mockito.ArgumentMatchers.anyString()))
                     .thenReturn(org.mockito.Mockito.mock(
                             io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class));
-            hl7.when(() -> Hl7textResultsData.getMatchingLabs(String.valueOf(REVIEWED)))
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForReview(String.valueOf(REVIEWED)))
                     .thenReturn(OLDER + "," + MIDDLE + "," + REVIEWED + "," + NEWER);
             assertThat(CommonLabResultData.acknowledgeReport(REVIEWED, "REVIEWER", "New review", "HL7", false, null))
                     .isEqualTo(3);

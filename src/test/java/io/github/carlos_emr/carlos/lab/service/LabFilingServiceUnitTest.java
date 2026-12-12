@@ -3,6 +3,10 @@ package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.List;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -35,6 +39,12 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void fixture() {
+        // The legacy HL7 reader can be initialized here when this suite runs on its own.
+        createAndRegisterMock(ConsultDocsDao.class);
+        createAndRegisterMock(ConsultResponseDocDao.class);
+        createAndRegisterMock(EFormDocsDao.class);
+        createAndRegisterMock(Hl7TextInfoDao.class);
+        registerMock(PatientLabRoutingDao.class, patients);
         var ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:labFilingUnit");
         service = spy(new LabFilingService(routes, patients, properties, providers, security, new DataSourceTransactionManager(ds)));
@@ -45,6 +55,8 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("100001");
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
         when(patients.findByLabNoAndLabType(30, "HL7")).thenReturn(List.of(new PatientLabRouting(30, "HL7", 321)));
+        when(patients.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenAnswer(call ->
+                List.of(new PatientLabRouting(call.getArgument(0, Integer.class), "HL7", 321)));
         when(security.hasPrivilege(info, "_lab", "w", "321")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(info), anyInt())).thenReturn(true);
         Provider target = new Provider(); target.setFirstName("Target"); target.setLastName("Test");
@@ -140,6 +152,16 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         verify(routes, never()).transitionNewRoutingRows(eq(90), anyString(), anyString(), anyChar());
         assertThat(acknowledged.getStatus()).isEqualTo("A"); assertThat(filed.getComment()).isEqualTo("Earlier filing");
     }
+    @Test
+    void shouldLeaveOtherChartNew_whenOlderVersionWasReassignedBeforeTheLock() {
+        when(patients.findByLabNoAndLabTypeForUpdate(90, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(90, "HL7", 654)));
+        when(routes.findRoutingForUpdate(90, "HL7", "100002")).thenReturn(List.of(row("N", "")));
+
+        assertThat(file(List.of("100002"))).isEqualTo(1);
+        verify(routes, never()).transitionNewRoutingRows(eq(90), anyString(), anyString(), anyChar());
+    }
+
     @Test
     void shouldFileByVersionOrderAndKeepComments_whenFilingReviewedResult() {
         var older = row("N", "Existing clinical comment");
