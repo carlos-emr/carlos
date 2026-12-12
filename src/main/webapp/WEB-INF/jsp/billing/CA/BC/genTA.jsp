@@ -67,6 +67,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanRemittanceFields" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -132,7 +133,7 @@
             t_balancefwd = nextline.substring(78, 87);
             t_cheque = nextline.substring(87, 96);
             t_newbalance = nextline.substring(96, 105);
-            t_filler = nextline.substring(105, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
             raNo = "";
 
@@ -199,7 +200,7 @@
             t_paidrate = nextline.substring(125, 127);
             t_icbcwcb = nextline.substring(127, 135);
             t_insurercode = nextline.substring(135, 137);
-            t_filler = nextline.substring(137, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
             if (recFlag > 0) {
 
@@ -317,7 +318,7 @@
             t_previouspaiddate = nextline.substring(219, 227);
             t_insurercode = nextline.substring(227, 229);
             t_icbcwcb = nextline.substring(229, 237);
-            t_filler = nextline.substring(237, 267);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
             if (recFlag > 0) {
                 recFlag = recFlag + 1;
@@ -409,7 +410,7 @@
             t_exp7 = nextline.substring(67, 69);
             t_icbcwcb = nextline.substring(69, 77);
             t_insurercode = nextline.substring(77, 79);
-            t_filler = nextline.substring(79, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
             if (recFlag > 0) {
 
@@ -496,7 +497,7 @@
             t_balancefwd = nextline.substring(107, 116);
             t_adjmade = nextline.substring(116, 125);
             t_adjoutstanding = nextline.substring(125, 134);
-            t_filler = nextline.substring(134, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
 
             if (recFlag > 0) {
@@ -538,7 +539,7 @@
             t_mspctlno = nextline.substring(29, 35);
             t_practitionerno = nextline.substring(35, 40);
             t_message = nextline.substring(40, 120);
-            t_filler = nextline.substring(120, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
 
             if (recFlag > 0) {
@@ -573,7 +574,7 @@
             t_practitionername = nextline.substring(40, 65);
             t_amtbilled = nextline.substring(65, 74);
             t_amtpaid = nextline.substring(74, 83);
-            t_filler = nextline.substring(83, 165);
+            t_filler = TeleplanRemittanceFields.filler(nextline);
 
 
             if (recFlag > 0) {

@@ -522,7 +522,7 @@ class S21 {
         t_balancefwd = nextline.substring(78, 87);
         t_cheque = nextline.substring(87, 96);
         t_newbalance = nextline.substring(96, 105);
-        t_filler = nextline.substring(105, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
 
     }
 
@@ -669,7 +669,7 @@ class S01 {
         t_paidrate = nextline.substring(125, 127);
         t_icbcwcb = nextline.substring(127, 135);
         t_insurercode = nextline.substring(135, 137);
-        t_filler = nextline.substring(137, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
     public String getBillingMasterNo() {
@@ -851,7 +851,7 @@ class S02 {//{") == 0 || header.compareTo("S00") == 0 || header.compareTo("S03")
         t_previouspaiddate = nextline.substring(219, 227);
         t_insurercode = nextline.substring(227, 229);
         t_icbcwcb = nextline.substring(229, 237);
-        t_filler = nextline.substring(237, 267);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
     public String getBillingMasterNo() {
@@ -972,7 +972,7 @@ class S04 {
         t_exp7 = nextline.substring(67, 69);
         t_icbcwcb = nextline.substring(69, 77);
         t_insurercode = nextline.substring(77, 79);
-        t_filler = nextline.substring(79, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
 
         MiscUtils.getLogger().debug("held " + MSPReconcile.HELD + " office no " + getBillingMasterNo());
 
@@ -1113,7 +1113,7 @@ class S23 { //S24
         t_balancefwd = nextline.substring(107, 116);
         t_adjmade = nextline.substring(116, 125);
         t_adjoutstanding = nextline.substring(125, 134);
-        t_filler = nextline.substring(134, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 
@@ -1186,7 +1186,7 @@ class S25 {
         t_mspctlno = nextline.substring(29, 35);
         t_practitionerno = nextline.substring(35, 40);
         t_message = nextline.substring(40, 120);
-        t_filler = nextline.substring(120, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 
@@ -1253,7 +1253,7 @@ class S22 {
         t_practitionername = nextline.substring(40, 65);
         t_amtbilled = nextline.substring(65, 74);
         t_amtpaid = nextline.substring(74, 83);
-        t_filler = nextline.substring(83, 165);
+        t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
 

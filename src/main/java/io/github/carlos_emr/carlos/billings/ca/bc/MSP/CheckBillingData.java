@@ -171,18 +171,16 @@ public class CheckBillingData {
     }
 
     public String checkSrvUnits(String m) {
-        String ret = "C02:P20 Billed Srv Units Wrong! ";
-        if (m != null) ret = "";
-        return ret;
+        try {
+            ExtractBean.roundedClaimUnits(m);
+            return "";
+        } catch (IllegalArgumentException invalid) {
+            return "C02:P20 Billed Srv Units Wrong! ";
+        }
     }
 
     public String checkAfterHourIndicator(String m) {
-        String ret = "C02:P24 After Hours Service Indicator Wrong! ";
-        if (m != null && m.length() == 1) {
-            if (m.matches("[0ENW]")) ret = "";
-        }
-
-        return ret;
+        return m != null && m.matches("[0ENW ]?") ? "" : "C02:P24 After Hours Service Indicator Wrong! ";
     }
 
     public String checkFeeCode(String m) {
@@ -204,11 +202,8 @@ public class CheckBillingData {
     }
 
     public String checkDxCode1(String m) {
-        String ret = "C02:P36 Diagnostic Code 1 Wrong! ";
-        if (m != null && m.length() > 2) {
-            if (m.matches("\\w+")) ret = "";
-        }
-        return ret;
+        return m != null && m.length() <= 5 && m.matches("[A-Za-z0-9]{3,5} *")
+                ? "" : "C02:P36 Diagnostic Code 1 Wrong! ";
     }
 
     public String checkSrvLocation(String m) {
@@ -261,7 +256,7 @@ public class CheckBillingData {
 
     public String checkMVACode(String m) {
         String ret = "C02:P60 MVA Claim Code Wrong! ";
-        if (m != null && m.matches("[YN]")) {
+        if (m != null && m.matches("[YN0]")) {
             ret = "";
         }
         return ret;
@@ -271,7 +266,7 @@ public class CheckBillingData {
         String ret = "C02:P100 OIN Insurer Code Wrong! ";
         if (m != null
                 && (m.equals("") || m
-                .matches("AB|SK|MB|ON|NS|PE|NF|NL|NT|NB|YT|IN|PP|WC"))) {
+                .matches("AB|SK|MB|ON|NS|PE|NF|NL|NT|NB|YT|NU|IN|PP|WC"))) {
             ret = "";
         }
         return ret;

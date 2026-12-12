@@ -413,7 +413,7 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(bm.getPhn(), 10));                             //p14  10
         dLine.append(Misc.forwardSpace(bm.getNameVerify(), 4));                      //p16   4
         dLine.append(Misc.forwardSpace(bm.getDependentNum(), 2));                    //p18   2
-        dLine.append(Misc.forwardZero(roundUp(bm.getBillingUnit()), 3));             //p20   3
+        dLine.append(Misc.forwardZero(ExtractBean.roundedClaimUnits(bm.getBillingUnit()), 3)); //p20   3
         dLine.append(Misc.forwardZero(bm.getClarificationCode(), 2));               //p22   2
         dLine.append(Misc.forwardSpace(bm.getAnatomicalArea(), 2));                 //p23   2
         dLine.append(Misc.forwardSpace(bm.getAfterHour(), 1));                       //p24   1
@@ -448,18 +448,7 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(bm.getFacilityNo(), 5));                      //p70   5
         dLine.append(Misc.forwardZero(bm.getFacilitySubNo(), 5));                   //p72   5
         dLine.append(Misc.space(58));                                               //p80  58
-        dLine.append(Misc.backwardSpace(bm.getOinInsurerCode(), 2));                 //p100  2
-        dLine.append(Misc.forwardZero(bm.getOinRegistrationNo(), 12));               //p102 12
-        dLine.append(Misc.backwardSpace(bm.getOinBirthdate(), 8));                   //p104  8
-        dLine.append(Misc.backwardSpace(bm.getOinFirstName(), 12));                  //p106 12
-        dLine.append(Misc.backwardSpace(bm.getOinSecondName(), 1));                  //p108  1
-        dLine.append(Misc.backwardSpace(bm.getOinSurname(), 18));                    //p110 18
-        dLine.append(Misc.backwardSpace(bm.getOinSexCode(), 1));                     //p112  1
-        dLine.append(Misc.backwardSpace(bm.getOinAddress(), 25));                    //p114 25
-        dLine.append(Misc.backwardSpace(bm.getOinAddress2(), 25));                   //p116 25
-        dLine.append(Misc.backwardSpace(bm.getOinAddress3(), 25));                   //p118 25
-        dLine.append(Misc.backwardSpace(bm.getOinAddress4(), 25));                   //p120 25
-        dLine.append(Misc.backwardSpace(bm.getOinPostalcode(), 6));                  //p122  6
+        dLine.append(ExtractBean.otherInsurerFields(bm));
         return dLine.toString();
     }
 

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.utility.DateRange;
@@ -470,14 +471,19 @@ public class ExtractBean extends Object implements Serializable {
     }
 
     public String roundUp(String value) {
-        if (value == null || value.isBlank()) {
+        return roundedClaimUnits(value);
+    }
+
+    /** Teleplan 4.8 P20 allows 001–999. Check the quantity before left padding can discard digits. */
+    static String roundedClaimUnits(String value) {
+        BigDecimal units = TeleplanAmount.knownDecimal(value == null ? null : value.strip());
+        if (units == null) {
             throw new IllegalArgumentException("A valid Teleplan billing unit is required");
         }
-        try {
-            return new BigDecimal(value.strip()).setScale(0, java.math.RoundingMode.UP).toPlainString();
-        } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException("A valid Teleplan billing unit is required");
+        if (units.signum() <= 0 || units.compareTo(BigDecimal.valueOf(999)) > 0) {
+            throw new IllegalArgumentException("Teleplan billing units must be between 1 and 999");
         }
+        return units.setScale(0, java.math.RoundingMode.UP).toPlainString();
     }
 
     /** Validate decimal dollars before the legacy fixed-width formatter can truncate or mis-scale them. */
@@ -499,10 +505,10 @@ public class ExtractBean extends Object implements Serializable {
         return Misc.forwardZero(claimAmount(dollars).movePointRight(2).toBigIntegerExact().toString(), 7);
     }
 
-    public String getClaimDetailRecord(Billingmaster bm, String LogNo) {
+    public String getClaimDetailRecord(Billingmaster bm, String sequence) {
         String dataLine = Misc.forwardSpace(bm.getClaimcode(), 3)            //p00   3
                 + Misc.forwardSpace(bm.getDatacenter(), 5)           //p02   5
-                + Misc.forwardZero(logNo, 7)                                  //p04   7
+                + Misc.forwardZero(sequence, 7)                               //p04   7
                 + Misc.forwardSpace(bm.getPayeeNo(), 5)             //p06   5
                 + Misc.forwardSpace(bm.getPractitionerNo(), 5)      //p08   5
                 + Misc.forwardZero(bm.getPhn(), 10)                  //p14  10
@@ -543,7 +549,16 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.forwardZero(bm.getFacilityNo(), 5)          //p70   5
                 + Misc.forwardZero(bm.getFacilitySubNo(), 5)      //p72   5
                 + Misc.space(58)                                             //p80  58
-                + Misc.backwardSpace(bm.getOinInsurerCode(), 2)    //p100  2
+                + otherInsurerFields(bm);
+        return dataLine;
+    }
+
+    /** Teleplan 4.8 §2.4.1, p. 61. Keep the full 424-column layout for regular MSP claims. */
+    static String otherInsurerFields(Billingmaster bm) {
+        if (bm.getOinInsurerCode().isBlank()) {
+            return " ".repeat(160);
+        }
+        return Misc.backwardSpace(bm.getOinInsurerCode(), 2)    //p100  2
                 + Misc.forwardZero(bm.getOinRegistrationNo(), 12)  //p102 12
                 + Misc.backwardSpace(bm.getOinBirthdate(), 8)       //p104  8
                 + Misc.backwardSpace(bm.getOinFirstName(), 12)     //p106 12
@@ -555,7 +570,6 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.backwardSpace(bm.getOinAddress3(), 25)       //p118 25
                 + Misc.backwardSpace(bm.getOinAddress4(), 25)       //p120 25
                 + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
-        return dataLine;
     }
 
     public boolean hasNoteRecord(Billingmaster bm) {
