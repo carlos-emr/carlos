@@ -29,8 +29,10 @@ const views = [
     'casemgmt/rightColumn.jsp',
     'chartspace/chartSpace.jsp',
     'encounter/Index2.jsp',
+    'encounter/close.jsp',
     'includes/global-head.jspf',
     'includes/spinner.jspf',
+    'provider/cpp_preferences.jsp',
     'provider/providerpreference.jsp'
   ].map(name => web + 'WEB-INF/jsp/' + name),
   web + 'WEB-INF/jspf/carlos-phone-input.jspf',
@@ -49,7 +51,7 @@ function asset(view, src) {
   const url = src.split('?')[0].replace(/^(?:\$\{[^}]+\}|<%=.*?%>)/, '');
   if (dynamic.has(url)) return null;
   if (view.endsWith('.html')) return path.join(path.dirname(view), url);
-  if (!/^\/(?:library|js|share)\/[\w./-]+\.js$/.test(url)) throw Error(view + ' has an unknown script ' + src);
+  if (!/^\/(?:library|js|share|form)\/[\w./-]+\.js$/.test(url)) throw Error(view + ' has an unknown script ' + src);
   return web + url.slice(1);
 }
 

@@ -210,7 +210,22 @@ test('the legacy chart refresh uses encounterConfig and rejects conflicting conf
 
 test('the generic Save and Exit page supplies either legacy or BC-AR patient parameter to the shared completion helper', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/close.jsp'), 'utf8');
-  assert.match(page, /completeEncounterForm\(window,/);
+  assert.match(page, /defer src="[^"]+\/js\/completeEncounterPopup\.js"/);
+  assert.match(page, /data-demographic-no="\$\{carlos:forHtmlAttribute\(/);
+  const f = fixture();
+  const listeners = {};
+  const addEventListener = (event, fn) => { listeners[event] = fn; };
+  const button = {dataset: {demographicNo: '123'}, addEventListener};
+  Object.assign(f.popup, {completeEncounterForm, addEventListener});
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/completeEncounterPopup.js'), 'utf8');
+  require('node:vm').runInNewContext(script, {
+    document: {getElementById: id => id === 'closeEncounterPopup' ? button : null}, window: f.popup,
+  });
+  assert.deepEqual(f.actions, [], 'wait for linked scripts before closing');
+  listeners.load();
+  assert.deepEqual(f.actions.map(action => action[0]), ['refresh', 'refresh', 'close']);
+  listeners.click();
+  assert.deepEqual(f.actions.at(-1), ['close']);
   assert.match(page, /not empty param\.demographic_no \? param\.demographic_no : param\.demographicNo/);
   assert.doesNotMatch(page, /window\.opener\.location\.reload\(/);
 });
