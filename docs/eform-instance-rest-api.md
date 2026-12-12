@@ -31,7 +31,8 @@ cut, since a cut name could not be read back or sent back.
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
 owned by the submitted form. Disabled controls are excluded, including controls disabled by their fieldset.
 Names shared by several enabled controls are writable only for radio and checkbox groups. A radio
-or select value must match one of its choices. A single `<select>`
+or select value must match one of its choices. A new nonblank select value must match an enabled
+option outside any disabled option group. A single `<select>`
 accepts `""` when one of its options has an empty value. An unselected single-select listbox
 contributes no chart value. For a `<select multiple>`, `""` clears all selections. A checked
 checkbox or radio submits its `value` attribute, or `"on"` when the attribute is absent.
@@ -42,8 +43,9 @@ fills by inserting text into its markup, a checkbox value other than the box's o
 value the form never shows.
 
 `values` holds one value per field. A `<select multiple>` is stored, as in the browser save, with
-its first choice as its value; a PUT that sends that value back unchanged keeps every choice the
-revised instance had, and a PUT that changes it selects that one choice.
+its first choice as its value. An unchanged PUT restores the enabled selections from the saved
+form if the control still allows multiple choices. A changed value selects just that choice.
+If the template now allows only one choice, the submitted value takes precedence.
 
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank
 template default (a radio group whose checked choice has a blank value and a single `<select>` whose
@@ -56,8 +58,12 @@ the field's control is still on the template, the revision shows the carried val
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
 template was edited) leaves every choice unchecked. For boxes sharing a name and a value,
 the revision preserves the checked choices by their authored IDs, or by position on a matching
-group. If an unchanged choice cannot be identified after a template edit, PUT returns 409 and
-the source stays current.
+group. Removing the checked box cannot transfer its check to another box with the same value.
+
+PUT returns **409** when the checked boxes can no longer be identified or when a removed dropdown
+option would make the browser display a different nonblank choice. This dropdown check applies even
+if the caller omits the stored value. The source stays current and no chart entry is written.
+Review the form in the chart or explicitly submit an available choice.
 
 ## What a save does
 
@@ -65,8 +71,8 @@ A save through the API does what the browser save does, apart from the handoffs 
 
 - **Prefill (POST).** Fields the template fills from the database (`oscarDB=`, such as the
   patient's name or the provider) get those values for every field the caller leaves out, as the
-  new-form page shows them before the clinician submits, and they get value rows like any submitted
-  value. A value the caller sends replaces the prefill. Appointment-based prefills are blank: the
+  new-form page shows them before the clinician submits. Only enabled controls belonging to the
+  saved form get value rows, including external controls associated through the `form` attribute. A value the caller sends replaces the prefill. Appointment-based prefills are blank: the
   API has no appointment. A PUT does not refresh them, as a browser re-save does not; GET returns
   them as stored values to send back.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
@@ -147,7 +153,7 @@ The authentication layer and the instance service can return these HTTP errors.
 | **401** | authentication is missing or invalid |
 | **403** | the OAuth client lacks the required scope (`insufficient_scope`) or the endpoint requires scoped mode (`restricted_endpoint`) |
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter or ambiguous checkbox group requires revision in the chart |
+| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter, ambiguous checkbox group or conflicting dropdown choice requires revision in the chart |
 
 The instance service also returns HTTP **200** with `"status": "ERROR"` and a message for
 `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons

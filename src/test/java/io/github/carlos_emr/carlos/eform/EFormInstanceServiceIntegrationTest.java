@@ -174,6 +174,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         demographic.setFirstName(firstName);
         demographic.setLastName(lastName);
         demographic.setSex("U");
+        demographic.setPrefName("");
         demographic.setProviderNo(PROVIDER_NO);
         entityManager.persist(demographic);
         entityManager.flush();
@@ -268,6 +269,28 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isFalse();
             auditedForms.add(revised.getId().toString());
             assertThat(service.get(caller, revised.getId()).data().isCurrent()).isFalse();
+        }
+
+        @Test
+        void shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice() {
+            EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of("status", "Normal"), CONTEXT);
+            EForm template = eFormDao.findById(activeTemplateId);
+            template.setFormHtml(TEMPLATE_HTML.replace("<option>Normal</option>", "<option>Abnormal</option>"));
+            eFormDao.merge(template);
+            entityManager.flush();
+            entityManager.clear();
+
+            int fdid = original.getId();
+            Map<String, String> values = Map.of("status", "Normal");
+            assertThatThrownBy(() -> service.revise(caller, fdid, null, values, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(error -> ((EFormInstanceException) error).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(eFormDataDao.find(fdid).isCurrent()).isTrue();
+            assertThat(eFormValueDao.findByFormDataId(fdid)).extracting(v -> v.getVarValue()).containsExactly("Normal");
+            assertThat(eFormDataDao.latestCurrentIdForUpdate(patient, activeTemplateId)).isEqualTo(fdid);
         }
 
         @Test

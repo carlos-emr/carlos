@@ -454,7 +454,7 @@ public final class EFormSelectMarkup {
     }
 
     /** Whether a browser treats the option as disabled: its own {@code disabled}, or that of its option group. */
-    static boolean isDisabled(Element option, Element select) {
+    public static boolean isDisabled(Element option, Element select) {
         Element group = ancestorNamed(option, "optgroup", select);
         return option.hasAttr(DISABLED_ATTRIBUTE) || group != null && group.hasAttr(DISABLED_ATTRIBUTE);
     }

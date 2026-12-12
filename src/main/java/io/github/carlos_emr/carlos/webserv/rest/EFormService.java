@@ -461,7 +461,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * {@code values} is required, so a body without it cannot reset the form. Send {@code {}} to
 	 * restore the template defaults on purpose; that resets the fields the template can show, and
 	 * keeps a stored value the current template cannot show (one with no control, or no longer one
-	 * of its control's choices), as every revision does. {@code fid} and {@code demographicNo} cannot be changed and
+	 * of its control's choices). If a removed option would cause the browser to display another
+	 * nonblank choice, the revision is refused. {@code fid} and {@code demographicNo} cannot be changed and
 	 * are ignored in the body. For a template that shows only its latest form, a revision of a row
 	 * that a newer form of the same template has replaced in the chart is refused with HTTP 409.</p>
 	 *
@@ -471,8 +472,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * @param request {@link EFormInstanceTo1} with {@code values} (required) and optionally
 	 *                {@code subject} (defaults to the old instance's)
 	 * @return {@link RestResponse} with the new {@link EFormInstanceTo1} (without HTML); HTTP 404
-	 *         when no instance has this id, HTTP 409 when it was already deleted or revised, or a
-	 *         newer form replaced it in the chart
+	 *         when no instance has this id, HTTP 409 when the row was retired or superseded, a
+	 *         template edit makes the selection ambiguous, or the form requires review in the chart
 	 */
 	@PUT
 	@Path("/instance/{fdid}")
@@ -586,7 +587,7 @@ public class EFormService extends AbstractServiceImpl {
 	private <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
 		Response.Status status = switch (e.getReason()) {
 			case NOT_FOUND -> Response.Status.NOT_FOUND;
-			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
+			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
 			default -> null;
 		};
 		if (status == null) {

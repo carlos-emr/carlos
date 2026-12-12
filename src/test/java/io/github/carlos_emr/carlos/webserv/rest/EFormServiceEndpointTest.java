@@ -343,6 +343,20 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.readEntity(String.class)).contains("A newer form of this template exists");
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(value = EFormInstanceException.Reason.class,
+                names = {"SELECT_CONFLICT", "AMBIGUOUS_CHECKBOXES"})
+        void shouldReturn409_whenTheTemplateCannotPreserveAChoice(EFormInstanceException.Reason reason) {
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+                    .thenThrow(new EFormInstanceException(reason));
+
+            Response response = request().path("/eform/instance/5")
+                    .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.readEntity(String.class)).contains(reason.message());
+        }
+
         @Test
         @DisplayName("should pass a body without values to the service as missing, not as an empty map")
         void shouldPassMissingValues_whenBodyNamesNone() {

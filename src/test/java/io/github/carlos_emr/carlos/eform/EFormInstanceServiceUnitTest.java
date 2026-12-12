@@ -50,6 +50,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -250,6 +252,30 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("create")
     class Create {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<option disabled>IV</option>",
+                "<optgroup disabled><option>IV</option></optgroup>"})
+        void shouldRejectNewSelection_whenOnlyDisabledOptionsMatch(String option) {
+            EForm template = template(true, null);
+            template.setFormHtml("<select name=route>" + option + "<option>PO</option></select>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            Map<String, String> values = Map.of("route", "IV");
+            assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            verifyNoInteractions(eformDataManager);
+        }
+
+        @Test
+        void shouldUseEnabledMatch_whenDuplicateIsDisabled() {
+            EForm template = template(true, null);
+            template.setFormHtml("<select name=route><option disabled>IV</option><option>IV</option></select>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("route", "IV"), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("option[selected]:not([disabled])").eachText()).containsExactly("IV");
+        }
+
 
         @Test
         @DisplayName("should fill the template and store nonblank values when the template is active")
@@ -552,11 +578,12 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should fill oscarDB fields the caller leaves out, as the new-form page does, and store their values")
         void shouldPrefillDatabaseFields_whenCallerLeavesThemOut() {
             EForm template = template(true, null);
-            template.setFormHtml("<html><body><form>"
+            template.setFormHtml("<html><body><form id=save>"
                     + "<input type=\"text\" name=\"visit\" oscarDB=today>"
                     + "<input type=\"text\" name=\"seen\" oscarDB=today>"
                     + "<input type=\"text\" name=\"bp\" value=\"\">"
-                    + "</form></body></html>");
+                    + "</form><form><input name=outside type=text oscarDB=today></form>"
+                    + "<input form=save type=text name=external oscarDB=today></body></html>");
             when(eFormDao.findById(FID)).thenReturn(template);
 
             try (org.mockito.MockedStatic<EFormUtil> util = org.mockito.Mockito.mockStatic(EFormUtil.class,
@@ -572,10 +599,11 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 assertThat(html.selectFirst("input[name=visit]").attr("value")).isEqualTo("2026-11-26");
                 // The caller's value replaces the prefill rather than sitting beside it.
                 assertThat(html.selectFirst("input[name=seen]").attr("value")).isEqualTo("2026-11-01");
-                assertThat(saved.getFormData().split("2026-11-26", -1)).hasSize(2);
+                assertThat(html.selectFirst("input[name=external]").attr("value")).isEqualTo("2026-11-26");
                 assertThat(persistedValues()).extracting(EFormValue::getVarName, EFormValue::getVarValue)
                         .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("seen", "2026-11-01"),
                                 org.assertj.core.groups.Tuple.tuple("bp", "120/80"),
+                                org.assertj.core.groups.Tuple.tuple("external", "2026-11-26"),
                                 org.assertj.core.groups.Tuple.tuple("visit", "2026-11-26"));
             }
         }
@@ -684,6 +712,116 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("revise")
     class Revise {
+
+        private EFormData storedChoice(String name, String value, String html, String currentTemplate) {
+            EForm template = template(true, null);
+            template.setFormHtml(currentTemplate);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData previous = instance(5, true);
+            previous.setFormData(html);
+            when(eFormDataDao.find(5)).thenReturn(previous);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            EFormValue stored = new EFormValue();
+            stored.setVarName(name);
+            stored.setVarValue(value);
+            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+            return previous;
+        }
+
+        @Test
+        void shouldKeepSourceCurrent_whenCheckedDuplicateIsRemoved() {
+            String other = "<input type=checkbox name=consent id=B>";
+            EFormData previous = storedChoice("consent", "on",
+                    "<input type=checkbox name=consent id=A checked>" + other, other);
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, echo, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.AMBIGUOUS_CHECKBOXES);
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+        }
+
+        @Test
+        void shouldRestoreTheCheckedBox_whenOnlyTheUncheckedDuplicateIsRemoved() {
+            String box = "<input type=checkbox name=consent id=A>";
+            storedChoice("consent", "on", box.replace(">", " checked>") + "<input type=checkbox name=consent id=B>", box);
+            EFormData saved = service.revise(loggedInInfo, 5, null, Map.of("consent", "on"), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("input[checked]"))
+                    .extracting(org.jsoup.nodes.Element::id).containsExactly("A");
+        }
+
+        @Test
+        void shouldKeepSourceCurrent_whenAStoredRouteWouldFallBackToAnotherRoute() {
+            EFormData previous = storedChoice("route", "IV", "<select name=route><option selected>IV</option></select>",
+                    "<select name=route><option disabled>Other</option><option>PO</option><option>IM</option></select>");
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                for (Map<String, String> values : List.of(NO_VALUES, echo)) {
+                    assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                            .isInstanceOf(EFormInstanceException.class)
+                            .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+                }
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString()), never());
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<select name=route><option disabled>IV</option><option>PO</option></select>",
+                "<select size=3 name=route><option>PO</option></select>"})
+        void shouldCarryHistoricalValue_whenNoNewRouteWouldBeSubmitted(String template) {
+            storedChoice("route", "IV", "<select name=route><option selected>IV</option></select>", template);
+            EFormData saved = service.revise(loggedInInfo, 5, null, Map.of("route", "IV"), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("option[selected]").eachText()).doesNotContain("PO");
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("IV");
+        }
+
+        @Test
+        void shouldKeepHistoricalRoute_whenTheRemainingPlaceholderIsBlank() {
+            storedChoice("route", "IV", "<select name=route><option selected>IV</option></select>",
+                    "<select name=route><option value=''>Choose</option><option selected>PO</option></select>");
+            EFormData saved = service.revise(loggedInInfo, 5, null, NO_VALUES, CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("option[selected]")).isEmpty();
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("IV");
+        }
+
+        @Test
+        void shouldUseTheEchoedValue_whenMultipleSelectBecomesSingle() {
+            // An earlier edit removed A, so only B survived in the old HTML. Both are now available again.
+            storedChoice("sites", "A", "<select multiple name=sites><option selected>B</option></select>",
+                    "<select name=sites><option>B</option><option>A</option></select>");
+            EFormData saved = service.revise(loggedInInfo, 5, null, Map.of("sites", "A"), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("option[selected]").eachText()).containsExactly("A");
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("A");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"disabled", "form=other"})
+        void shouldPreserveOnlySubmittedChoices_whenRevisingTwice(String excluded) {
+            String other = "<select multiple name=sites " + excluded + "><option selected>C</option></select>";
+            String choices = "<select multiple name=sites><option selected>A</option><option selected>B</option>"
+                    + "<option selected disabled>D</option><optgroup disabled><option selected>E</option></optgroup></select>";
+            String before = "<form id=save>" + other + choices + "</form><form id=other></form>";
+            String after = "<form><select multiple name=sites><option>A</option><option>B</option>"
+                    + "<option>C</option><option>D</option><option>E</option></select></form>";
+            storedChoice("sites", "A", before, after);
+            int fdid = 5;
+            for (int i = 0; i < 2; i++) {
+                Map<String, String> echo = service.get(loggedInInfo, fdid).values();
+                EFormData revision = service.revise(loggedInInfo, fdid, null, echo, CONTEXT);
+                assertThat(Jsoup.parse(revision.getFormData()).select("option[selected]").eachText()).containsExactly("A", "B");
+                fdid = revision.getId();
+                when(eFormDataDao.lockForAttachmentSync(fdid)).thenReturn(revision);
+                EFormValue current = persistedValues().getLast();
+                when(eFormValueDao.findByFormDataId(fdid)).thenReturn(List.of(current));
+            }
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("A", "A");
+        }
+
 
         @Test
         @DisplayName("should save a new revision and retire the old row when the instance is current")
