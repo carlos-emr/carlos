@@ -266,7 +266,7 @@
                                 </button>
                                 <% if ("HL7".equals(labType)) {
                                     for (var note : pendingNotes.getOrDefault(new CommonLabTestValues.LabTestKey(prevName, identCode), List.of())) { %>
-                                <p class="small mb-1" data-carlos-pending-report="<%=SafeEncode.forHtmlAttribute(note.report())%>"
+                                <p class="small mb-1 text-wrap text-break" data-carlos-pending-report="<%=SafeEncode.forHtmlAttribute(note.report())%>"
                                    data-carlos-observation="<%=SafeEncode.forHtmlAttribute(note.position())%>">
                                     <carlos:encode value='<%=note.observed()%>' context="html"/> <fmt:message key="lab.measurementHistory.pending"/>
                                 </p>
