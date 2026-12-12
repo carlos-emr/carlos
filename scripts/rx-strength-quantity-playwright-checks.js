@@ -226,6 +226,18 @@ async function workflow(s) {
     h.assert(await rx.locator(`#instructions_${card}`).inputValue() === conflict, 'The disputed allocation changed');
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'The disputed allocation retained a quantity');
 
+    const single = '1 drop into the right eye BID x 7 days, do not use in left eye';
+    await enterInstructions(rx, card, single);
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OD', 'A warning changed the treated eye');
+    h.assert(await rx.locator(`#instructions_${card}`).inputValue() === single, 'The eye warning was lost');
+    const wrongTotal = await enterInstructions(rx, card, '1 drop OD BID x 7 days (28 drops total) then stop');
+    h.assert(wrongTotal.clearCalculatedQuantity === true && wrongTotal.calQuantity === '',
+      'A conflicting course total must clear the previous calculation');
+    await enterInstructions(rx, card, '1 drop OD BID x 7 days (14 drops total), then stop');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OD', 'The course total changed the treated eye');
+
     // Exercise each placement of the shared eye label, including an implied second drop unit.
     for (const paired of [
       'Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days',
