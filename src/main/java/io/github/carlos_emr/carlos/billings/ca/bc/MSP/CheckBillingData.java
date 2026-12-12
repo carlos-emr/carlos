@@ -103,8 +103,10 @@ public class CheckBillingData {
                 if (checkOldPHN(m)) ret = "";
             }
         }
-        if (m != null && m.equals("") && ins != null && !ins.equals(""))
+        // Other insurers use P102. The form saves ten zeros and the formatter pads an empty P14.
+        if (ins != null && !ins.isBlank() && ("".equals(m) || "0000000000".equals(m))) {
             ret = "";
+        }
         return ret;
     }
 
