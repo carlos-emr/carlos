@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b382f3d5df9a6374a26839c4cba2b11a84f435bc",
+  "comparisonSha256": "fa77c25f28a754c49488d780de59ca469deec61ae8bb4285b25dc547f02f53de",
+  "baselineCommit": "8cf6e7fff1543551e8b7c06ee8612139427eb926",
+  "baselineSourceTree": "b382f3d5df9a6374a26839c4cba2b11a84f435bc",
+  "baselineReportSha256": "a56a003ec591173e2ffb151b87080c400b7d2d28ddfaa5f32142f07b6415b896",
+  "baselineLane": "Focused JDK 25.0.5.1, JUnit 6.1.3 and JaCoCo 0.8.16 run for #7177. Temporal values, report ranges and clinical session checks only.",
+  "baselineTestCounts": {
+    "tests": 56,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "feb6d1a4f4c250ca919f4dd4dae558da01d72fe2440f354d8abedfa9f94b7d36",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.service.FieldNoteDateRangeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicZoneUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ClinicalDateUnitTest",
+    "io.github.carlos_emr.carlos.temporal.EpsilonTimestampParserUnitTest",
+    "io.github.carlos_emr.carlos.temporal.ScheduledTimeUnitTest",
+    "io.github.carlos_emr.carlos.temporal.TemporalFieldsContractUnitTest",
+    "io.github.carlos_emr.carlos.temporal.UtcDateTimeUnitTest",
+    "io.github.carlos_emr.carlos.utility.TemporalSessionValidatorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "96deea62d3ab094f8610386e3fd2cc05bea69c6d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a930895772e1c8c61b73e0099e860c50695c0606"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicZone.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dda4bcb8d3c7164a1dc0e56e6a61529533f0214e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalMoment.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e37d147fcb780c08dd393fa10669c4d732837022"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ScheduledTime.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a78892c245b759edda8754ce44969a2703ad4b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b0d0dac11b7941cfcb0200162b281a8884ea722b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalDate.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e7d30736d93c3dfedb621f15feb42c5a01f1826c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/UtcDateTime.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "56d419efb6ec5a7362da9d0faf10700dd4bbb97b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRange.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "31a6e03fdfec34abbc64f2c7972222fc80eb0850"
+    }
+  }
+}
