@@ -114,7 +114,7 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
                     org.mockito.ArgumentMatchers.eq(patient.toString()), org.mockito.ArgumentMatchers.anyString()))
                     .thenThrow(new IllegalStateException("synthetic audit failure"));
             Measurement measurement = reading(new Date());
-            assertThatThrownBy(() -> manager.recordMeasurement(caller, measurement))
+            assertThatThrownBy(() -> manager.addMeasurement(caller, measurement))
                     .isInstanceOf(IllegalStateException.class).hasMessage("synthetic audit failure");
         }
         List<Measurement> stored = transaction.execute(status ->
@@ -129,12 +129,13 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         MeasurementManager manager = transactionalManager();
         LoggedInInfo caller = mock(LoggedInInfo.class);
         Date observed = new Date(1_770_000_000_000L);
+        when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
         var original = manager.addMeasurementUnlessStored(caller, reading(observed));
         var replacement = reading(observed);
         replacement.setDataField("FAKE revised");
-        var revised = manager.correctMeasurement(caller, original.getId(), replacement);
+        var revised = manager.correctMeasurement(caller, patient, original.getId(), ignored -> replacement);
         assertThatThrownBy(() -> manager.addMeasurementUnlessStored(caller, reading(observed)))
-                .isInstanceOf(MeasurementCorrectionException.class).hasMessage("ARCHIVED");
+                .isInstanceOf(MeasurementManager.ArchivedReadingConflict.class);
         List<Measurement> active = transaction.execute(status -> measurementDao.findByType(patient, List.of("ECGT")));
         assertThat(active).extracting(Measurement::getId).containsExactly(revised.getId());
     }
@@ -146,7 +147,7 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         MeasurementManager manager = transactionalManager();
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-        Measurement original = manager.recordMeasurement(caller, reading(new Date()));
+        Measurement original = manager.addMeasurement(caller, reading(new Date()));
         Measurement replacement = reading(new Date());
         replacement.setDataField("FAKE corrected report");
         try (var audit = org.mockito.Mockito.mockStatic(LogAction.class)) {
@@ -155,7 +156,7 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
                     org.mockito.ArgumentMatchers.eq("measurement"), org.mockito.ArgumentMatchers.anyString(),
                     org.mockito.ArgumentMatchers.eq(patient.toString()), org.mockito.ArgumentMatchers.anyString()))
                     .thenThrow(new IllegalStateException("synthetic correction audit failure"));
-            assertThatThrownBy(() -> manager.correctMeasurement(caller, original.getId(), replacement))
+            assertThatThrownBy(() -> manager.correctMeasurement(caller, patient, original.getId(), ignored -> replacement))
                     .isInstanceOf(IllegalStateException.class).hasMessage("synthetic correction audit failure");
         }
         assertThat(replacement.getId()).isNotNull();
@@ -173,15 +174,15 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         MeasurementManager manager = transactionalManager();
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-        int id = manager.recordMeasurement(caller, reading(new Date())).getId();
+        int id = manager.addMeasurement(caller, reading(new Date())).getId();
         var ready = new java.util.concurrent.CyclicBarrier(2);
         java.util.concurrent.Callable<String> correct = () -> {
             ready.await(10, java.util.concurrent.TimeUnit.SECONDS);
             try {
-                manager.correctMeasurement(caller, id, reading(new Date()));
+                manager.correctMeasurement(caller, patient, id, ignored -> reading(new Date()));
                 return "CORRECTED";
-            } catch (MeasurementCorrectionException refused) {
-                return refused.getReason().name();
+            } catch (MeasurementManager.CorrectionConflict refused) {
+                return "ARCHIVED";
             }
         };
         try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {

@@ -145,27 +145,30 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
      */
     public List<Integer> findFdidsForDemographic(Integer demographicNo, Collection<Integer> fdids);
 
-    /**
-     * Looks up the patient without loading the instance into the persistence context.
-     * The revision can then lock the patient before reading the current instance for update.
-     *
-     * @param fdid saved instance ID
-     * @return patient number, or null when no such patient form exists
-     */
-    Integer findPatientForRevision(Integer fdid);
+    /** Locks the patient row until the caller's write transaction completes the browser or REST save.
+     * @param demographicNo patient whose form is being saved */
+    void lockPatientForSave(int demographicNo);
+
+    /** Locks the source patient before the instance, throughout the caller's revision transaction.
+     * @param fdid saved instance to revise */
+    void lockPatientForRevision(int fdid);
+
+    /** Reads the latest current instance in chart order while holding the patient lock in the same write transaction.
+     * @param demographicNo patient whose chart is locked
+     * @param fid template identifier
+     * @return latest current instance id, or null when there are no current rows */
+    Integer latestCurrentIdForUpdate(int demographicNo, int fid);
 
     EFormData lockForAttachmentSync(Integer id);
 
-    /**
-     * The patient's current rows of one template, read and locked ({@code PESSIMISTIC_WRITE}) in id
-     * order. A locking read sees rows committed after the transaction's first plain read, which a
-     * check made after taking a serializing lock needs. Requires an active transaction.
-     *
-     * @param demographicNo the patient
-     * @param fid the template id
-     * @return the current rows, ordered by id; never {@code null}
-     * @since 2026-11-30
-     */
-    List<EFormData> findCurrentByDemographicIdAndFormIdForUpdate(Integer demographicNo, Integer fid);
+    /** Retires only the current row, leaving a concurrent revision and its predecessor intact.
+     * @param fdid instance shown in the browser
+     * @return false if the row is missing or already retired */
+    boolean retireCurrent(int fdid);
+
+    /** Restores a soft deletion under the same row lock as revision and attachment changes.
+     * @param fdid requested instance
+     * @return false if absent, replaced or linked to an invalid eForm revision chain */
+    boolean restoreDeleted(int fdid);
 
 }

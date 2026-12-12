@@ -38,7 +38,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -60,6 +59,7 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 @Service
@@ -72,9 +72,6 @@ public class EformDataManagerImpl implements EformDataManager {
 
     @Autowired
     EFormDataDao eFormDataDao;
-
-    @Autowired
-    DemographicDao demographicDao;
 
     @Autowired
     DocumentManager documentManager;
@@ -105,24 +102,23 @@ public class EformDataManagerImpl implements EformDataManager {
     // }
 
     @Override
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public Integer saveEformData(LoggedInInfo loggedInInfo, EForm eform) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
-        EFormData eFormData = EFormUtil.toEFormData(eform);
-        // The browser may have loaded the template before latest-only was enabled.
-        // Serialize every patient save with revisions, regardless of that snapshot.
-        if (eFormData.getDemographicId() != null && eFormData.getDemographicId() > 0
-                && demographicDao.findForUpdate(eFormData.getDemographicId()) == null) {
-            throw new IllegalArgumentException("The eForm patient no longer exists");
+        int patient = Integer.parseInt(eform.getDemographicNo());
+        if (patient > 0) {
+            eFormDataDao.lockPatientForSave(patient);
         }
+        // The chart orders by the save timestamp, then fdid. Assign both under the patient lock.
+        EFormData eFormData = EFormUtil.toEFormData(eform);
         eFormDataDao.persist(eFormData);
-        Integer formid = java.util.Objects.requireNonNull(eFormData.getId(), "Missing saved eForm ID");
-        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, "eform", formid.toString(),
-                eform.getDemographicNo(), "Saved eform: " + eform.getFormName());
+        Integer formid = eFormData.getId();
 
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, "eform", formid.toString(),
+                Integer.toString(patient), "Saved eform: " + eform.getFormName());
         return formid;
     }
 

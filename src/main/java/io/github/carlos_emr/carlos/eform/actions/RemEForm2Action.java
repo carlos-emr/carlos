@@ -34,7 +34,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -63,12 +62,14 @@ public class RemEForm2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
-        String fdid = request.getParameter("fdid");
-        if (!(fdid == null)) {
-            EFormDataDao eFormDataDao = (EFormDataDao) SpringUtils.getBean(EFormDataDao.class);
-            EFormData eFormData = eFormDataDao.find(Integer.parseInt(fdid));
-            eFormData.setCurrent(false);
-            eFormDataDao.merge(eFormData);
+        int fdid = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("fdid"));
+        if (fdid <= 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (!SpringUtils.getBean(EFormDataDao.class).retireCurrent(fdid)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         return SUCCESS;

@@ -66,8 +66,8 @@ import java.util.function.Supplier;
  * twice: under {@code /ws/services}, which requires a signed OAuth 1.0a access token with the
  * {@code eform.read} or {@code eform.write} scope, and under {@code /ws/rs}, which requires a
  * signed-in browser session. On both, reads require {@code _eform} read and template writes
- * require {@link EFormLibraryAccess}. Instance endpoints require the applicable {@code _eform}
- * privilege via {@link SecurityInfoManager}, and also check that privilege for the instance's
+ * require {@link EFormLibraryAccess}; instance endpoints require the applicable {@code _eform}
+ * privilege via {@link SecurityInfoManager} and also check that privilege for the instance's
  * patient. eForm HTML content may be large; callers should handle responses accordingly.</p>
  *
  * <p>Instance endpoints keep the web UI's rule that a saved instance is never rewritten: a
@@ -438,9 +438,9 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		try {
 			EFormData saved = eFormInstanceService.create(getLoggedInInfo(), request.getFid(),
-					request.getDemographicNo(), request.getSubject(), request.getValues(), contextPath());
+					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
-		} catch (SecurityException e) {
+		} catch (SecurityException _) {
 			return RestResponse.errorResponse("Access Denied");
 		} catch (EFormInstanceException e) {
 			return instanceErrorResponse(e);
@@ -456,9 +456,10 @@ public class EFormService extends AbstractServiceImpl {
 	 * {@code values} is required, so a body without it cannot reset the form. Send {@code {}} to
 	 * restore the template defaults on purpose; that resets the fields the template can show, and
 	 * keeps a stored value the current template cannot show (one with no control, or no longer one
-	 * of its control's choices), as every revision does. {@code fid} and {@code demographicNo} cannot be changed and
-	 * are ignored in the body. HTTP 409 protects a newer copy that the revision would hide
-	 * from the chart because the saved copy carries the latest-only flag.</p>
+	 * of its control's choices). If a removed option would cause the browser to display another
+	 * nonblank choice, the revision is refused. {@code fid} and {@code demographicNo} cannot be changed and
+	 * are ignored in the body. HTTP 409 protects superseded latest-only copies and newer
+	 * copies that the revision would hide from the chart.</p>
 	 *
 	 * <p>HTTP: {@code PUT /eform/instance/{fdid}} — consumes and produces {@code application/json}</p>
 	 *
@@ -466,8 +467,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * @param request {@link EFormInstanceTo1} with {@code values} (required) and optionally
 	 *                {@code subject} (defaults to the old instance's)
 	 * @return {@link RestResponse} with the new {@link EFormInstanceTo1} (without HTML); HTTP 404
-	 *         when no instance has this id, HTTP 409 when it was already deleted or revised, or a
-	 *         newer form replaced it in the chart
+	 *         when no instance has this id, HTTP 409 when the row was retired or superseded, a
+	 *         template edit makes the selection ambiguous, or the form requires review in the chart
 	 */
 	@PUT
 	@Path("/instance/{fdid}")
@@ -484,7 +485,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		return existingInstanceResponse(() -> {
 			EFormData saved = eFormInstanceService.revise(getLoggedInInfo(), fdid, request.getSubject(),
-					request.getValues(), contextPath());
+					request.getValues(), applicationUrl());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
 		});
 	}
@@ -516,14 +517,15 @@ public class EFormService extends AbstractServiceImpl {
 		});
 	}
 
-	/** The application's context path, for the links a template's chart writes put in notes. */
-	private String contextPath() {
+	/** The application base URL used in links added to patient notes. */
+	private String applicationUrl() {
 		// No current CXF message outside a REST request; getHttpServletRequest() assumes one.
 		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
 			return "";
 		}
 		jakarta.servlet.http.HttpServletRequest request = getHttpServletRequest();
-		return request == null ? "" : request.getContextPath();
+		return request == null ? "" : jakarta.ws.rs.core.UriBuilder.fromUri(request.getRequestURL().toString())
+				.replacePath(request.getContextPath()).build().toString();
 	}
 
 	private static EFormInstanceTo1 toInstanceTransferObject(EFormData data) {
@@ -570,7 +572,8 @@ public class EFormService extends AbstractServiceImpl {
 	private static <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
 		return switch (e.getReason()) {
 			case NOT_FOUND -> throw instanceHttpError(Response.Status.NOT_FOUND, e.getReason());
-			case RETIRED, SUPERSEDED -> throw instanceHttpError(Response.Status.CONFLICT, e.getReason());
+			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT,
+					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> throw instanceHttpError(Response.Status.CONFLICT, e.getReason());
 			default -> RestResponse.errorResponse(e.getReason().message());
 		};
 	}

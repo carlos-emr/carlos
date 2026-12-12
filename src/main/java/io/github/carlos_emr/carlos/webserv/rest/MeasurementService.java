@@ -37,10 +37,10 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.base.Ascii;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
-import io.github.carlos_emr.carlos.managers.MeasurementCorrectionException;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -65,6 +64,7 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.InternalServerErrorException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -83,15 +83,16 @@ import jakarta.ws.rs.core.Response;
  *   <li><strong>Data recording</strong>: Adding a new measurement without changing existing clinical history</li>
  *   <li><strong>Security enforcement</strong>: Session/OAuth authentication and patient-scoped authorization</li>
  *   <li><strong>Data transformation</strong>: Converting internal models to API-friendly formats</li>
+ *   <li>Corrections archive an immutable reading and record a validated replacement</li>
  *   <li><strong>Type filtering</strong>: Selective measurement retrieval by clinical type</li>
  * </ul>
  * 
  * <p>Security model:</p>
  * <ul>
  *   <li>All endpoints require an authenticated UI session or OAuth 1.0a authentication</li>
- *   <li>Users must have "_measurement" read privileges</li>
+ *   <li>Reads require "_measurement" read privileges</li>
+ *   <li>Corrections additionally require delete privileges alongside the normal write checks</li>
  *   <li>New measurements require "_measurement" write privileges and patient-record access</li>
- *   <li>Corrections also require delete privileges and retain the original in the archive</li>
  *   <li>Patient demographic access is validated per request</li>
  *   <li>Audit logging tracks all API access</li>
  * </ul>
@@ -146,7 +147,8 @@ public class MeasurementService extends AbstractServiceImpl {
     /** A plain decimal number: optional sign, digits, optional fraction; no exponent, hex or suffix. */
     private static final java.util.regex.Pattern PLAIN_DECIMAL = java.util.regex.Pattern.compile("[-+]?(\\d+(\\.\\d*)?|\\.\\d+)");
 
-    /** Request fields accepted by {@link #addMeasurement}. */
+    /** Common request fields plus the original id required only for a correction. */
+    private static final String FIELD_ID = "id";
     private static final String FIELD_TYPE = "type";
     private static final String FIELD_DATA = "dataField";
     private static final String FIELD_COMMENTS = "comments";
@@ -155,6 +157,8 @@ public class MeasurementService extends AbstractServiceImpl {
     private static final Set<String> ACCEPTED_FIELDS =
             Set.of(FIELD_TYPE, FIELD_DATA, FIELD_COMMENTS, FIELD_INSTRUCTION, FIELD_DATE_OBSERVED);
     private static final int TYPE_MAX_LENGTH = 50;
+    // Live and archived readings use MEDIUMTEXT. Keep the native-entry limit unchanged.
+    static final int API_DATA_FIELD_MAX_LENGTH = 4_000;
     /** Width of the comments and measuringInstruction columns. */
     private static final int TEXT_COLUMN_MAX_LENGTH = 255;
     private static final String INVALID_DATE_OBSERVED = "INVALID_DATE_OBSERVED";
@@ -224,7 +228,7 @@ public class MeasurementService extends AbstractServiceImpl {
      * @param json ObjectNode containing array of measurement type codes to retrieve
      * @param demoId Integer the patient's demographic ID from the URL path
      * @return MeasurementResponse containing matching measurements and metadata
-     * @throws BadRequestException (HTTP 400) if the patient identifier or measurement type list is invalid
+     * @throws BadRequestException (HTTP 400) if the patient identifier is missing or nonpositive
      * @throws ForbiddenException if measurement or patient-record access is denied
      * 
      * @see MeasurementResponse
@@ -247,38 +251,25 @@ public class MeasurementService extends AbstractServiceImpl {
         }
         projections.requireRestSupported(demoId, Set.of("CareElements"));
         MeasurementResponse response = new MeasurementResponse();
-        if (json == null || !(json.get("types") instanceof ArrayNode jsonArray)) {
-            throw badRequest("INVALID_TYPES", "An array of measurement types is required");
-        }
+        ArrayNode jsonArray = (ArrayNode) json.get("types");
         List<String> typesList = new ArrayList<>();
-        for (var type : jsonArray) {
-            if (!type.isTextual() || type.textValue().isBlank() || characterCount(type.textValue()) > TYPE_MAX_LENGTH) {
-                throw badRequest("INVALID_TYPES", "Each measurement type must be a nonblank string of up to 50 characters");
-            }
-            typesList.add(type.textValue());
+        for (int i = 0; i < jsonArray.size(); i++) {
+            typesList.add(jsonArray.get(i).asText());
         }
-        if (typesList.isEmpty()) {
+        String[] types = typesList.toArray(new String[0]);
+        if (types.length < 1) {
             return response;
         }
 
-        List<Measurement> measurements = measurementManager.getMeasurementByType(loggedInInfo, demoId, typesList);
+        List<Measurement> measurements = measurementManager.getMeasurementByType(loggedInInfo, demoId, new ArrayList<String>(Arrays.asList(types)));
         response.addMeasurements(measurements);
         return response;
     }
 
     /**
-     * The longest {@code dataField} the API accepts, in characters, whatever the type's rule says.
-     * {@code measurements.dataField} is MEDIUMTEXT, so this is a sanity ceiling rather than a column
-     * limit: it fits a free-text result such as an OCR'd ECG, echocardiogram, Holter or stress-test
-     * report, and refuses a pasted document. A type's own {@code maxLength} rule still applies
-     * beneath it.
-     */
-    static final int API_DATA_FIELD_MAX_LENGTH = 4_000;
-
-    /**
      * Records a new measurement for a patient without changing any existing measurement.
      *
-     * <p>{@code dataField} may be up to {@link #API_DATA_FIELD_MAX_LENGTH} characters, further
+     * <p>{@code dataField} may be up to {@value #API_DATA_FIELD_MAX_LENGTH} characters, further
      * limited by the type's configured validation rule; {@code comments} and
      * {@code measuringInstruction} are limited to 255, the width of their columns.</p>
      *
@@ -292,17 +283,17 @@ public class MeasurementService extends AbstractServiceImpl {
      * A value more than five minutes ahead of the server clock is refused with
      * {@code DATE_OBSERVED_IN_FUTURE}, since it would rank as the current reading until that time.
      * It is stored to the whole second, the precision of its column. A request that repeats a
-     * reading already stored with the same patient, provider, type, instruction, value, comments and
-     * {@code dateObserved} returns that reading instead of storing it twice, so a client that sends
-     * {@code dateObserved} can safely retry.</p>
+     * reading with the same patient, provider, type, instruction, value, comments and
+     * {@code dateObserved} returns the active reading. A match found only in the archive
+     * returns HTTP 409 with the JSON code {@code MEASUREMENT_ARCHIVED}.</p>
      *
      * <p>An optional field sent as JSON {@code null} is treated as left out. {@code type} and
      * {@code dataField} are required and are refused when {@code null}.</p>
      *
-     * <p>A 400 refusal is answered with a JSON body {@code {"code": ..., "message": ...}}. The other
-     * refusals do not use that shape: 403 (privilege, patient access or provider identity), 404
-     * (patient) and 500 (invalid validation configuration) use the server's standard error response,
-     * and 409 (the patient's structured care cannot be projected) a plain-text explanation.</p>
+     * <p>A 400 refusal or archived retry has a JSON body {@code {"code": ..., "message": ...}}.
+     * HTTP 403 (privilege, patient access or provider identity), 404 (patient) and 500
+     * (invalid validation configuration) use the server's standard error response.
+     * A structured care projection conflict returns HTTP 409 with a plain-text explanation.</p>
      *
      * @param json measurement fields: required {@code type} and {@code dataField}, and optional
      *             {@code comments}, {@code measuringInstruction}, and epoch-millisecond
@@ -316,103 +307,133 @@ public class MeasurementService extends AbstractServiceImpl {
     @Path("/{demographicNo}/new")
     @Produces(MediaType.APPLICATION_JSON)
     @Consumes(MediaType.APPLICATION_JSON)
-    public EmbeddedMeasurementTo1 addMeasurement(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
-        LoggedInInfo caller = getLoggedInInfo();
-        Measurement measurement = prepareReading(json, demoId, caller, false);
+    public EmbeddedMeasurementTo1 addMeasurement(JsonNode json, @PathParam("demographicNo") Integer demoId) {
+        // Order matters: the request shape is refused before any privilege check or lookup, and the
+        // caller's rights are checked before the patient's existence is revealed.
+        ObjectNode fields = requireWellFormedRequest(json, demoId, false);
+        String comments = optionalText(fields, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
+        String instruction = optionalText(fields, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
+        Long observedAt = optionalDateObserved(fields);
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        String providerNo = requireWriteAccess(loggedInInfo, demoId);
+        projections.requireRestSupported(demoId, Set.of("CareElements"));
+        Measurement measurement = buildReading(demoId, providerNo, fields.get(FIELD_TYPE).textValue(),
+                fields.get(FIELD_DATA).textValue(), instruction, comments == null ? "" : comments,
+                new Date(truncateToSecond(observedAt == null ? System.currentTimeMillis() : observedAt)));
+        // A retry of a request whose response was lost repeats its dateObserved, so only a dated
+        // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
+        // overlapping identical requests still store one reading.
+        Measurement saved;
         try {
-            Measurement saved = measurement.getDateObserved() == null
-                    ? recordNow(caller, measurement)
-                    : measurementManager.addMeasurementUnlessStored(caller, measurement);
-            return EmbeddedRecordSnapshots.measurement(caller, saved);
-        } catch (MeasurementCorrectionException refused) {
-            throw measurementRefusal(refused);
+            saved = observedAt == null
+                    ? measurementManager.addMeasurement(loggedInInfo, measurement)
+                    : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
+        } catch (MeasurementManager.ArchivedReadingConflict conflict) {
+            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "MEASUREMENT_ARCHIVED",
+                            "message", "This reading has been archived. Reload the measurement history.")).build());
         }
+        return EmbeddedRecordSnapshots.measurement(loggedInInfo, saved);
     }
 
-    private Measurement recordNow(LoggedInInfo caller, Measurement measurement) {
-        measurement.setDateObserved(new Date(truncateToSecond(System.currentTimeMillis())));
-        return measurementManager.recordMeasurement(caller, measurement);
+    /** The archived id is the original measurement id, not the archive table's surrogate key. */
+    public record CorrectionResponse(int archivedId, EmbeddedMeasurementTo1 measurement) { }
+
+    /** Correct a reading by replacing it atomically. The original type and patient cannot change. */
+    @PUT
+    @Path("/{demographicNo}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    public CorrectionResponse correctMeasurement(JsonNode json, @PathParam("demographicNo") Integer demoId) {
+        ObjectNode fields = requireWellFormedRequest(json, demoId, true);
+        JsonNode id = fields.path(FIELD_ID);
+        if (!id.isIntegralNumber() || !id.canConvertToInt() || id.intValue() <= 0) {
+            throw badRequest("INVALID_ID", "A positive measurement id is required");
+        }
+        String comments = optionalText(fields, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
+        String instruction = optionalText(fields, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
+        Long observed = optionalDateObserved(fields);
+        LoggedInInfo caller = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(caller, "_measurement", "d", null)
+                || !securityInfoManager.hasPrivilege(caller, "_measurement", "d", demoId.toString())) {
+            throw new ForbiddenException("Measurement correction requires delete access");
+        }
+        String provider = requireWriteAccess(caller, demoId);
+        projections.requireRestSupported(demoId, Set.of("CareElements"));
+        Measurement saved;
+        try {
+            saved = measurementManager.correctMeasurement(caller, demoId, id.intValue(), original -> {
+                if (fields.has(FIELD_TYPE) && !original.getType().equals(fields.get(FIELD_TYPE).textValue())) {
+                    throw badRequest("TYPE_MISMATCH", "A correction cannot change measurement type");
+                }
+                return buildReading(demoId, provider, original.getType(), fields.get(FIELD_DATA).textValue(),
+                        instruction == null ? original.getMeasuringInstruction() : instruction,
+                        comments == null ? original.getComments() : comments,
+                        observed == null ? original.getDateObserved() : new Date(truncateToSecond(observed)));
+            });
+        } catch (MeasurementManager.CorrectionConflict conflict) {
+            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "CORRECTION_CONFLICT",
+                            "message", "Measurement already archived or requires correction at its source")).build());
+        }
+        if (saved == null) throw new NotFoundException("Measurement not found");
+        return new CorrectionResponse(id.intValue(), EmbeddedRecordSnapshots.measurement(caller, saved));
     }
 
-    /** A new immutable observation and the original measurement id retained in the archive. */
-    public record Correction(int archivedMeasurementId, EmbeddedMeasurementTo1 measurement) { }
-
-    /** Correct an existing observation without overwriting its clinical history (#6136). */
+    /** The id-in-path spelling uses the same correction transaction and permissions as PUT. */
     @POST
     @Path("/{demographicNo}/{measurementId}/correct")
     @Produces(MediaType.APPLICATION_JSON)
     @Consumes(MediaType.APPLICATION_JSON)
-    public Correction correctMeasurement(ObjectNode json, @PathParam("demographicNo") Integer demoId,
+    public Correction correctMeasurement(JsonNode body, @PathParam("demographicNo") Integer demoId,
                                          @PathParam("measurementId") int originalId) {
-        if (originalId <= 0) {
-            throw badRequest("INVALID_MEASUREMENT", "Invalid measurement identifier");
-        }
-        LoggedInInfo caller = getLoggedInInfo();
-        Measurement replacement = prepareReading(json, demoId, caller, true);
-        try {
-            Measurement saved = measurementManager.correctMeasurement(caller, originalId, replacement);
-            return new Correction(originalId, EmbeddedRecordSnapshots.measurement(caller, saved));
-        } catch (MeasurementCorrectionException refused) {
-            throw measurementRefusal(refused);
-        }
+        ObjectNode fields = requireWellFormedRequest(body, demoId, false);
+        CorrectionResponse result = correctMeasurement(fields.deepCopy().put(FIELD_ID, originalId), demoId);
+        return new Correction(result.archivedId(), result.measurement());
     }
 
-    private static WebApplicationException measurementRefusal(MeasurementCorrectionException refused) {
-        return switch (refused.getReason()) {
-            case NOT_FOUND -> new NotFoundException("Measurement not found");
-            case TYPE_CHANGED -> badRequest("TYPE_CHANGED", "A correction must retain the original measurement type");
-            case ARCHIVED, SOURCE_LINKED -> new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.APPLICATION_JSON_TYPE)
-                    .entity(java.util.Map.of("code", refused.getReason().name(), "message",
-                            "The measurement is archived or managed by its source")).build());
-        };
-    }
+    public record Correction(int archivedMeasurementId, EmbeddedMeasurementTo1 measurement) { }
 
-    private Measurement prepareReading(ObjectNode json, Integer demoId, LoggedInInfo loggedInInfo, boolean correction) {
-        // Order matters: the request shape is refused before any privilege check or lookup, and the
-        // caller's rights are checked before the patient's existence is revealed.
-        requireWellFormedRequest(json, demoId);
-        String comments = optionalText(json, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
-        String instruction = optionalText(json, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
-        Long observedAt = optionalDateObserved(json);
-        String providerNo = requireWriteAccess(loggedInInfo, demoId, correction);
-        projections.requireRestSupported(demoId, Set.of("CareElements"));
-        String value = json.get(FIELD_DATA).textValue();
-        MeasurementType configured = resolveType(json.get(FIELD_TYPE).textValue(), instruction);
+    private Measurement buildReading(int demoId, String providerNo, String type, String value,
+                                     String instruction, String comments, Date observed) {
+        MeasurementType configured = resolveType(type, instruction);
         validateMeasurementValue(configured, value);
-
         Measurement measurement = new Measurement();
         measurement.setType(configured.getType());
         measurement.setDemographicId(demoId);
         measurement.setProviderNo(providerNo);
         measurement.setDataField(value);
-        measurement.setComments(comments == null ? "" : comments);
-        measurement.setMeasuringInstruction(configured.getMeasuringInstruction() == null
-                ? "" : configured.getMeasuringInstruction());
-        // Null lets a new reading default to now and a correction retain the original observation time.
-        measurement.setDateObserved(observedAt == null ? null : new Date(truncateToSecond(observedAt)));
+        measurement.setComments(comments);
+        measurement.setMeasuringInstruction(Objects.toString(configured.getMeasuringInstruction(), ""));
+        measurement.setDateObserved(observed);
         return measurement;
     }
 
-    /** Refuses a bad patient id, a non-object body, an unknown field, or a missing type or value. */
-    private static void requireWellFormedRequest(ObjectNode json, Integer demoId) {
+    /** Both writes require a value. Only corrections can inherit the original type or supply an id. */
+    private static ObjectNode requireWellFormedRequest(JsonNode body, Integer demoId, boolean correction) {
         if (demoId == null || demoId <= 0) {
             throw badRequest("INVALID_PATIENT", "Invalid demographic identifier");
         }
-        if (json == null || !json.isObject()) {
+        if (!(body instanceof ObjectNode json)) {
             throw badRequest("INVALID_REQUEST", "Measurement data is required");
         }
         for (var field = json.fieldNames(); field.hasNext();) {
-            if (!ACCEPTED_FIELDS.contains(field.next())) {
+            String name = field.next();
+            if (!ACCEPTED_FIELDS.contains(name) && !(correction && FIELD_ID.equals(name))) {
                 throw badRequest("UNSUPPORTED_FIELD", "Unsupported measurement field");
             }
         }
-        if (!isNonBlankText(json, FIELD_TYPE, TYPE_MAX_LENGTH)) {
+        if ((!correction || json.has(FIELD_TYPE)) && !isNonBlankText(json, FIELD_TYPE, TYPE_MAX_LENGTH)) {
             throw badRequest("INVALID_TYPE", "A valid measurement type is required");
         }
         if (!isNonBlankText(json, FIELD_DATA, API_DATA_FIELD_MAX_LENGTH)) {
             throw badRequest("INVALID_VALUE", "A valid measurement dataField is required");
         }
+        return json;
+    }
+
+    private static int characterCount(String text) {
+        return text.codePointCount(0, text.length());
     }
 
     private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
@@ -420,14 +441,6 @@ public class MeasurementService extends AbstractServiceImpl {
         String value = json.get(field).textValue();
         // Legacy validation treats trim-empty input as optional and skips its rule.
         return !value.trim().isBlank() && characterCount(value) <= maxLength;
-    }
-
-    /**
-     * Length in Unicode characters (code points), as the utf8mb4 columns and the documented limits
-     * count it: a supplementary character such as an emoji is one character, not two UTF-16 units.
-     */
-    private static int characterCount(String text) {
-        return text.codePointCount(0, text.length());
     }
 
     /** The caller's dateObserved in epoch milliseconds, or {@code null} when it was left out. */
@@ -454,9 +467,8 @@ public class MeasurementService extends AbstractServiceImpl {
      *
      * @return the caller's provider number
      */
-    private String requireWriteAccess(LoggedInInfo loggedInInfo, Integer demoId, boolean correction) {
+    private String requireWriteAccess(LoggedInInfo loggedInInfo, Integer demoId) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demoId.toString())
-                || (correction && !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "d", demoId.toString()))
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoId)) {
             throw new ForbiddenException("Access Denied: measurement or patient-record access is restricted");
         }
@@ -488,7 +500,7 @@ public class MeasurementService extends AbstractServiceImpl {
             return null;
         }
         if (!json.get(field).isTextual() || characterCount(json.get(field).textValue()) > maxLength) {
-            throw badRequest("INVALID_" + field.toUpperCase(java.util.Locale.ROOT), "Invalid measurement " + field);
+            throw badRequest("INVALID_" + Ascii.toUpperCase(field), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
     }
@@ -497,6 +509,9 @@ public class MeasurementService extends AbstractServiceImpl {
      * Finds the one configured type a request names. Rows that agree on instruction and validation
      * rule are the same type configured twice (the seeds carry LMP twice) and count as one.
      */
+    // FindSecBugs IMPROPER_UNICODE: clinic-authored measuring instructions are display text used to group configured rows.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "Locale-independent grouping of clinical instructions, not an access decision")
     private MeasurementType resolveType(String type, String instruction) {
         List<MeasurementType> rows = instruction == null
                 ? measurementTypeDao.findByType(type)
@@ -551,8 +566,6 @@ public class MeasurementService extends AbstractServiceImpl {
                     || !ectValidation.maxLength(maxLength, value)
                     || !ectValidation.minLength(minLength, value)
                     || !ectValidation.matchRegExp(regex, value)
-                    // The systolic/diastolic check reads any value with a "/" as a pressure, so it
-                    // applies only to a blood-pressure rule; a free-text report may contain "1/2".
                     || (isBloodPressureRule(configured, rule) && !ectValidation.isValidBloodPressure(regex, value))
                     || !ectValidation.isNumeric(numeric, value)
                     // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
@@ -573,7 +586,7 @@ public class MeasurementService extends AbstractServiceImpl {
      * path decides it) or any type using the seeded "Blood Pressure" rule.
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive match of a configured type code and rule name; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of a configured type code and rule name; not a security or authorization decision")
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of a configured type code and rule name; not a security or authorization decision")
     private static boolean isBloodPressureRule(MeasurementType configured, Validations rule) {
         return "BP".equalsIgnoreCase(configured.getType())
                 || (rule.getName() != null && "Blood Pressure".equalsIgnoreCase(rule.getName().strip()));

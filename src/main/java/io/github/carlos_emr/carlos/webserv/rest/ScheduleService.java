@@ -32,12 +32,10 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
 import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -516,6 +514,35 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Read-only free/busy snapshot for a single clinic-local day. The historical path spelling is intentional. */
+    @GET
+    @Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response checkProviderAvailability(@PathParam("appDate") String date,
+                                              @PathParam("providerId") String provider,
+                                              @PathParam("startTime") String start,
+                                              @PathParam("endTime") String end) {
+        requireAppointmentRead(getLoggedInInfo());
+        if (provider == null || !provider.matches("[A-Za-z0-9_-]{1,6}")
+                || date == null || !date.matches("[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}")
+                || start == null || end == null || start.length() != 5 || end.length() != 5) {
+            throw new BadRequestException("Expected a provider, yyyy-MM-dd date and HH:mm times");
+        }
+        LocalDate day;
+        LocalTime from;
+        LocalTime until;
+        try {
+            day = LocalDate.parse(date);
+            from = LocalTime.parse(start);
+            until = LocalTime.parse(end);
+        } catch (DateTimeException invalid) {
+            throw new BadRequestException("Invalid appointment date or time");
+        }
+        if (!from.isBefore(until)) throw new BadRequestException("End must be after start");
+        return Response.ok(Map.of("available", scheduleManager.isProviderAvailable(provider, day, from, until)))
+                .header("Cache-Control", "no-store").build();
+    }
+
 	/*
 	 * These are some method from the ERO branch which I didn't get to.
 	 * 
@@ -540,37 +567,6 @@ public class ScheduleService extends AbstractServiceImpl {
 		return Response.status(Status.OK).build();
 	}
 */
-
-    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("HH:mm")
-            .withResolverStyle(ResolverStyle.STRICT);
-
-    /** Read-only availability for a single clinic day. The historic path spelling is intentional. */
-    @GET
-    @Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Map<String, Boolean> checkProviderAvailability(@PathParam("appDate") String appDate,
-            @PathParam("providerId") String provider, @PathParam("startTime") String startTime,
-            @PathParam("endTime") String endTime) {
-        requireAppointmentRead(getLoggedInInfo());
-        if (provider == null || !provider.matches("[A-Za-z0-9]{1,6}") || appDate == null
-                || !appDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || startTime == null || endTime == null) {
-            throw new BadRequestException("Invalid provider or appointment interval");
-        }
-        LocalDate day;
-        LocalTime start;
-        LocalTime end;
-        try {
-            day = LocalDate.parse(appDate);
-            start = LocalTime.parse(startTime, CLINIC_TIME);
-            end = LocalTime.parse(endTime, CLINIC_TIME);
-        } catch (DateTimeException invalid) {
-            throw new BadRequestException("Expected a valid yyyy-MM-dd date and HH:mm times");
-        }
-        if (day.getYear() < 1000 || !start.isBefore(end)) {
-            throw new BadRequestException("Expected a valid interval within one clinic day");
-        }
-        return Map.of("available", scheduleManager.isProviderAvailable(provider, day, start, end));
-    }
 
     /** Lists appointment types for callers with {@code _appointment} read. */
     @GET

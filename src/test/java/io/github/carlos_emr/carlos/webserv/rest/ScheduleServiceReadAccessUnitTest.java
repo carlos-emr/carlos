@@ -63,7 +63,7 @@ class ScheduleServiceReadAccessUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> readRoutes() {
         return Stream.of(
                 Arguments.of("availability", (Consumer<ScheduleService>) s ->
-                        s.checkProviderAvailability("2026-08-12", "101", "09:00", "09:30")),
+                        s.checkProviderAvailability("2026-08-01", "101", "09:00", "09:30")),
                 Arguments.of("statuses", (Consumer<ScheduleService>) ScheduleService::getAppointmentStatuses),
                 Arguments.of("types", (Consumer<ScheduleService>) ScheduleService::getAppointmentTypes),
                 Arguments.of("codes", (Consumer<ScheduleService>) ScheduleService::getScheduleTemplateCodes),

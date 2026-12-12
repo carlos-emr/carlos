@@ -151,6 +151,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
     void shouldRollBackAllRecipients_whenMidBatchPersistFails() throws IOException {
         transactionTemplate.executeWithoutResult(status -> {
             FaxConfig config = new FaxConfig();
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
             config.setFaxNumber(SENDER_FAX_LINE);
             config.setFaxUser("tx-test-user");
             config.setActive(true);
@@ -197,6 +198,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
     private void seedFailedInternationalFax() {
         transactionTemplate.executeWithoutResult(status -> {
             FaxConfig config = new FaxConfig();
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
             config.setFaxNumber(SENDER_FAX_LINE);
             config.setFaxUser("tx-test-user");
             config.setProviderType(FaxConfig.ProviderType.SRFAX);

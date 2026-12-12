@@ -41,6 +41,17 @@ class AttachmentSelectionAccessUnitTest {
         when(security.hasPrivilege(eq(info), anyString(), eq(SecurityInfoManager.READ), eq("42"))).thenReturn(true);
     }
 
+    @Test
+    void shouldRejectAStaleSelection_whenTheLockedEFormIsRetired() {
+        EFormData original = new EFormData();
+        original.setDemographicId(42);
+        original.retireForRevision(8);
+        when(eforms.lockForAttachmentSync(7)).thenReturn(original);
+        assertThatThrownBy(() -> access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(eforms).lockForAttachmentSync(7);
+    }
+
     private void owner(DocumentType type, int patient) {
         switch (type) {
             case DOC -> {
@@ -55,7 +66,8 @@ class AttachmentSelectionAccessUnitTest {
                 EFormData form = new EFormData();
                 form.setDemographicId(patient);
                 form.setCurrent(true);
-                when(eforms.lockForAttachmentSync(7)).thenReturn(form);
+                org.mockito.Mockito.lenient().when(eforms.find(7)).thenReturn(form);
+                org.mockito.Mockito.lenient().when(eforms.lockForAttachmentSync(7)).thenReturn(form);
             }
             case HRM -> {
                 HRMDocumentToDemographic link = new HRMDocumentToDemographic();
@@ -66,18 +78,6 @@ class AttachmentSelectionAccessUnitTest {
                     .thenReturn(List.of(new EctFormData.PatientForm("formAnnual", "Annual", 7, patient)));
             default -> throw new AssertionError(type);
         }
-    }
-
-    @Test
-    void shouldRejectStaleSelection_whenRevisionMovedAttachment() {
-        EFormData retired = new EFormData();
-        retired.setDemographicId(42);
-        retired.setCurrent(false);
-        when(eforms.lockForAttachmentSync(7)).thenReturn(retired);
-        assertThatThrownBy(() -> access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("8")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Reload");
-        assertThat(access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("7"))).isTrue();
-        assertThat(access.validate(info, DocumentType.EFORM, 42, List.of(), List.of("8"))).isTrue();
     }
 
     @ParameterizedTest

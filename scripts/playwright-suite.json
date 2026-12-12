@@ -5415,7 +5415,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax-typed fax_config activated only around the mutating steps; files never exist, so nothing is transmitted."
+      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax account activated only around mutating steps. Temporarily mark it retired to check local-only cancellation. No documents exist."
     },
     {
       "name": "billing-on-correction-delete",
@@ -6454,8 +6454,8 @@
       "env": [
         "CONSULT_FAX_DOCUMENT_STORE"
       ],
-      "notes": "Issue #5278. Letterhead ▸ Fax Account with two owned active senders and one inactive: the selector offers the active ones by number and name; Submit And Fax with the non-default sender opens the cover page on that sender (release/2026.08 compared the posted number with the account id and fell back to another sender, finding 327) and saves one referral; Send queues one job from exactly that sender's line and user, to the consultant, for the owned patient, logged against the referral, with a PDF of this referral in the document store; Update And Fax with the other sender does the same without a second referral; Cancel queues nothing; a sender deactivated after it was chosen is not replaced (no account selected) and Send is refused with an alert; two windows at once (E-Chart and clinic list) keep their own senders and patients. The senders are MIDDLEWARE accounts on an unroutable loopback relay with no inbound polling, so nothing leaves the host (a running scheduler fails the job at the provider boundary); consultation-fax-account-transport drives the relay call. Skips without consultation fax or the _fax right, and where any other fax sender account is active. Needs pdftotext and read access to the document store (CONSULT_FAX_DOCUMENT_STORE, default the packaged path).",
-      "fixtures": "Owned FAKE patient, service, consultant (lib/consultation-referral-fixture.js) and service link seeded by SQL; the service and consultant are in the clinic-wide pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). A second owned patient with a referral; three owned fax_config rows (MIDDLEWARE, unroutable loopback relay, download off), which are clinic-wide while the run lasts. Cleanup removes the owned fax jobs with their FaxClientLog rows and PDFs, the accounts and every owned referral row, and asserts them gone.",
+      "notes": "Choose an active SRFax sender and verify the consultation, cover, queued destination, cancellation and unavailable-sender behavior. A retired sender must never be selectable.",
+      "fixtures": "Owned synthetic patients, referrals, senders without credentials, queued jobs and PDFs. Use an isolated installation with the scheduler idle. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "consultationServices",
         "professionalSpecialists",
@@ -6476,17 +6476,10 @@
         "all"
       ],
       "timeoutSec": 900,
-      "env": [
-        "CONSULT_FAX_DOCUMENT_STORE",
-        "FAX_TRANSPORT_STUB",
-        "FAX_TRANSPORT_STUB_PORT"
-      ],
-      "notes": "Issue #5278, transport. A local relay stub on 127.0.0.1 (FAX_TRANSPORT_STUB_PORT, default 18096) stands in for the fax provider: after Update And Fax ▸ Send from sender A, the fax scheduler (started from Configure Fax when stopped) calls the stub once, as A only (A's site credentials, fax user and fax password, the consultant as destination, A's fax line) with a document byte-identical to the PDF the job names, and the job is SENT with the stub's job id; a send from B, which the stub refuses with HTTP 500, leaves B's job in ERROR (Problem communicating with fax service) and is never retried through A. Manual: needs the operator prerequisite below; SKIPs without FAX_TRANSPORT_STUB=on. Needs pdftotext.",
-      "fixtures": "Operator prerequisite: add -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 to CARLOS_JAVA_OPTS in /etc/carlos-emr/carlos-emr.env, carlos-ctl restart, export FAX_TRANSPORT_STUB=on; afterwards remove the option and restart again. Owned FAKE patient, service, consultant (lib/consultation-referral-fixture.js) and service link seeded by SQL; the service and consultant are in the clinic-wide pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Two owned MIDDLEWARE fax_config rows pointed at the stub (download off), clinic-wide while the run lasts. If the fax scheduler was stopped the check starts it, as an administrator would; once the accounts are removed its cycles have nothing to send. Cleanup removes the owned jobs with their FaxClientLog rows and PDFs, the accounts and every owned referral row, and asserts them gone.",
+      "env": [],
+      "notes": "Check the disabled-account report in Configure Fax. Observe two successive scheduler completions to cover a full cycle after setup and verify queued, sent and error rows stay unchanged.",
+      "fixtures": "A retired account without credentials or endpoint and four owned synthetic jobs without documents. Requires a disposable installation with no other active accounts. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
-        "consultationServices",
-        "professionalSpecialists",
-        "serviceSpecialists",
         "fax_config",
         "faxes"
       ]
@@ -20235,8 +20228,8 @@
       "mutates": [
         "fax_config"
       ],
-      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table; the owned account and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
+      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table. Both owned accounts and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip, then creates and edits a separate account without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
     },
     {
       "name": "consultation-health-care-team",
@@ -21119,6 +21112,11 @@
     {
       "name": "oauth-clinical-api",
       "script": "scripts/oauth-clinical-api-playwright-checks.js",
+      "strictReleaseRequires": ["LAB_UPLOAD_DOCUMENT_STORE"],
+      "strictReleaseSelector": {
+        "name": "OAUTH_CLINICAL_API_ONLY",
+        "full": "all"
+      },
       "tiers": [
         "extended"
       ],
@@ -21130,25 +21128,23 @@
       "timeoutSec": 900,
       "env": [
         "OAUTH_CLINICAL_API_ONLY",
+        "CARLOS_PROPERTIES_FILE",
         "CARLOS_DISPOSABLE_HOST",
         "EXPECT_OAUTH_MODE",
-        "LAB_UPLOAD_DOCUMENT_STORE"
+        "LAB_UPLOAD_DOCUMENT_STORE",
+        "REQUIRE_LAB_UPLOAD_VERIFICATION"
       ],
       "envSet": {
         "EXPECT_OAUTH_MODE": "scoped"
       },
-      "strictReleaseRequires": ["LAB_UPLOAD_DOCUMENT_STORE"],
-      "strictReleaseSelector": {
-        "name": "OAUTH_CLINICAL_API_ONLY",
-        "full": "all"
-      },
       "mutates": [
+        "file:document-dir",
         "eform",
         "measurementType",
         "ServiceClient"
       ],
-      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, one uniquely named blank-validation measurementType, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates, a temporary measurementType and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (read and the measurement.write create), labs, Rx lookup and prescribing, schedule, eForm templates and saved eForm instances, each with scope refusals and database read-after-write. Runbook: docs/ui-tests/oauth-clinical-api.md."
+      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one temporary free-text measurement type, one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (create, read, correct, retry and 4,000-character text in history and eChart), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
     }
   ]
 }

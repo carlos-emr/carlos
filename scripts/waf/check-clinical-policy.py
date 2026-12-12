@@ -172,6 +172,7 @@ class Case:
     response_budget_seconds: float | None = None
     headers: tuple[tuple[str, str], ...] = ()
     forbidden_rules: tuple[str, ...] = ()
+    request_content_type: str = "application/x-www-form-urlencoded"
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -1036,31 +1037,77 @@ def build_cases(phrases, corpus, repo=ROOT):
                             ("key", lab_upload_body(lab_boundary, quiet, value))):
             cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
                               expect="inbound", signatures=signatures, headers=lab_headers))
-    # Exclusions 1070 and 1076: REST eForm template JSON (POST/PUT /ws/(rs|services)/eform/(<id>/)?json)
-    # and saved eForm instance revision (PUT /ws/(rs|services)/eform/instance/<fdid>) carry HTML in
-    # ARGS:json.formHtml. Only json.formHtml on those exact routes/methods is exempt; other JSON fields
-    # (formName, subject) and other methods (POST /instance) stay fully inspected.
-    eform_html = '<!doctype html><html><body><form action="../eform/addEForm"><input name="a" value="1"></form></body></html>'
-    json_headers = (("Content-Type", "application/json"),)
-    for prefix in ("rs", "services"):
-        cases.append(Case(f"eform-json-create-{prefix}", 6337, "POST", f"/carlos/ws/{prefix}/eform/json",
-                          json.dumps({"formName": "Template", "formHtml": eform_html}),
-                          headers=json_headers))
-        cases.append(Case(f"eform-json-update-{prefix}", 6337, "PUT", f"/carlos/ws/{prefix}/eform/7/json",
-                          json.dumps({"formName": "Template", "formHtml": eform_html}),
-                          headers=json_headers))
-        cases.append(Case(f"eform-instance-revise-{prefix}", 6337, "PUT", f"/carlos/ws/{prefix}/eform/instance/5",
-                          json.dumps({"subject": "Revised", "formHtml": eform_html, "values": {"a": "ok"}}),
-                          headers=json_headers))
-    cases.append(Case("eform-json-formname-xss-inspected", 6337, "POST", "/carlos/ws/services/eform/json",
-                      json.dumps({"formName": XSS, "formHtml": eform_html}),
-                      expect="inbound", signatures=("941100", "941110"), headers=json_headers))
-    cases.append(Case("eform-instance-revise-subject-xss-inspected", 6337, "PUT", "/carlos/ws/services/eform/instance/5",
-                      json.dumps({"subject": XSS, "formHtml": eform_html, "values": {"a": "ok"}}),
-                      expect="inbound", signatures=("941100", "941110"), headers=json_headers))
-    cases.append(Case("eform-instance-create-formhtml-still-inspected", 6337, "POST", "/carlos/ws/services/eform/instance",
-                      json.dumps({"fid": 7, "demographicNo": 1, "formHtml": eform_html, "values": {"a": "ok"}}),
-                      expect="inbound", signatures=("941100", "941140"), headers=json_headers))
+
+    # Exclusions 1070 and 1076: eForm JSON template saves (/ws/(rs|services)/eform[/<fid>]/json)
+    # and instance revisions (PUT /ws/(rs|services)/eform/instance/<fdid>) where callers echo GET's
+    # read-only `formHtml` field back. Only `ARGS:json.formHtml` is exempt on those routes/methods;
+    # every other JSON field (formName, subject, values.*), POST /instance, wrong routes, and RFI
+    # stay inspected.
+    html_doc = (
+        '<html><head><title>Fixture</title></head><body>'
+        '<form method="post" action="../eform/addEForm?efmfid=1">'
+        '<input type="text" name="bp" value="120/80"></form></body></html>'
+    )
+    json_ct = "application/json"
+    html_sigs = ("921130", "941140", "941160")
+    for mount in ("rs", "services"):
+        for name, method, route in (
+            (f"eform-json-{mount}-create", "POST", f"/carlos/ws/{mount}/eform/json"),
+            (f"eform-json-{mount}-update", "PUT", f"/carlos/ws/{mount}/eform/12/json"),
+        ):
+            cases.append(Case(name, 6334, method, route,
+                              json.dumps({"formName": "Template", "formHtml": html_doc}),
+                              request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{mount}-formname-xss-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/json",
+                          json.dumps({"formName": XSS, "formHtml": html_doc}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{mount}-rfi-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/json",
+                          json.dumps({"formName": "Template", "formHtml": RFI}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-echoed-html", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"fdid": 12, "subject": "Follow-up", "formHtml": html_doc,
+                                      "values": {"bp": "120/80"}}),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-json-suffix-echoed-html", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.json",
+                          json.dumps({"fdid": 12, "subject": "Follow-up", "formHtml": html_doc,
+                                      "values": {"bp": "120/80"}}),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-json-suffix-subject-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.json",
+                          json.dumps({"subject": XSS, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-subject-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"subject": XSS, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-values-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": XSS}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-post-html-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/instance",
+                          json.dumps({"fid": 1, "demographicNo": 1, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-wrong-route", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12Evil",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-xml-suffix-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.xml",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
 
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
@@ -1399,8 +1446,9 @@ def perform_request(port, case, token, timeout):
     has_custom_ct = any(name.lower() == "content-type" for name, _ in case.headers)
     if case.method != "GET":
         if not has_custom_ct:
-            header_list.append(("Content-Type", "application/x-www-form-urlencoded"))
-        payload = case.body.encode("ascii")
+            header_list.append(("Content-Type", case.request_content_type))
+        encoding = "utf-8" if case.request_content_type.startswith("application/json") else "ascii"
+        payload = case.body.encode(encoding)
         header_list.append(("Content-Length", str(len(payload))))
     header_list.extend(case.headers)
     try:

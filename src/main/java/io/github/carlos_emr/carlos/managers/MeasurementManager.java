@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -162,29 +163,7 @@ public interface MeasurementManager {
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
     /**
-     * Adds a new measurement and its patient audit entry in one transaction. Unlike
-     * {@link #addMeasurement(LoggedInInfo, Measurement)}, a failure to write the audit entry is not
-     * swallowed: it rolls the insert back and propagates, so no reading is stored without its audit.
-     *
-     * @param loggedInInfo the caller, for the audit row
-     * @param measurement the reading to add
-     * @return the persisted measurement
-     * @throws RuntimeException if the insert or its audit entry cannot be written
-     */
-    public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
-
-    /**
-     * Archive one reading and file its validated replacement under a single patient audit.
-     * The caller must authorize both writing and deleting on the replacement's chart.
-     * An omitted observation date preserves the original. Source-linked readings require
-     * correction in their originating workflow.
-     *
-     * @throws MeasurementCorrectionException when the original is unavailable or cannot be replaced
-     */
-    Measurement correctMeasurement(LoggedInInfo caller, int originalId, Measurement replacement);
-
-    /**
-     * Adds the measurement unless the provider already filed an identical reading for this patient: the same type,
+     * Adds the measurement unless the patient already has an identical reading: the same provider, type,
      * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
      * reading and adds nothing. The lookup and the insert run in one transaction under the patient's
      * row lock, so overlapping identical requests (a client retrying a request whose response it lost)
@@ -195,8 +174,33 @@ public interface MeasurementManager {
      *                    (whole-second) precision so the lookup can match it
      * @return the added measurement, or the identical one already stored
      * @throws IllegalArgumentException when the measurement's patient does not exist
+     * @throws ArchivedReadingConflict when the identical reading exists only in the archive
      */
     public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /** A dated retry must not recreate a retired reading. */
+    final class ArchivedReadingConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** The requested reading was already archived or has associated data requiring source-specific correction. */
+    final class CorrectionConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Prepare a validated replacement under the patient and reading locks, then archive, replace and audit atomically.
+     * @param caller authorized clinician making the correction
+     * @param patient authorized patient
+     * @param id original reading id
+     * @param prepare constructs a new reading from the original without mutating it
+     * @return the replacement or null if the original does not belong to this patient
+     * @throws CorrectionConflict if the reading is already retired or linked to external data
+     */
+    default Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        throw new UnsupportedOperationException("This manager cannot correct measurements atomically");
+    }
 
     public List<Measurement> getMeasurementsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo,
                                                                              Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive,
@@ -313,7 +317,8 @@ public interface MeasurementManager {
      * @return String the property value, or null if property not found
      */
     public static String getPropertyValue(String prop) {
-        Property property = SpringUtils.getBean(PropertyDao.class).checkByName(prop);
-        return property == null ? null : property.getValue();
+        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
+        Property p = propertyDao.checkByName(prop);
+        return p == null ? null : p.getValue();
     }
 }

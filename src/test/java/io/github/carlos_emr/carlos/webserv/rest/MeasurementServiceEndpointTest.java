@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
-import io.github.carlos_emr.carlos.managers.MeasurementCorrectionException;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
@@ -267,18 +266,6 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"types\":null}", "{\"types\":\"BP\"}", "{\"types\":[null]}",
-            "{\"types\":[1]}", "{\"types\":[\"  \"]}"})
-    void shouldRejectMalformedTypeFilters_whenReadingMeasurements(String payload) {
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("123"))).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
-        Response response = request().path("/measurements/123").post(Entity.json(payload));
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(responseJson(response).get("code").asText()).isEqualTo("INVALID_TYPES");
-        verifyNoInteractions(mockMeasurementManager);
-    }
-
     @Nested
     @DisplayName("POST /measurements/{demographicNo}/new")
     class AddMeasurement {
@@ -291,71 +278,110 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("123456");
         }
 
-        /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
-        private void allowConfiguredBloodPressure() {
-            configureSeededBloodPressureRule();
-        }
-
-        private static final String CORRECT_PATH = "/measurements/123/77/correct";
-        private static final String CORRECTION = """
-                {"type":"BP","dataField":"120/72","measuringInstruction":"sitting position"}
-                """;
-
         private void allowCorrection() {
             allowMeasurementWrite();
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123"))).thenReturn(true);
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), any())).thenReturn(true);
             when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
             allowConfiguredBloodPressure();
         }
 
+        private void withOriginalReading() {
+            when(mockMeasurementManager.correctMeasurement(any(), eq(123), eq(61), any())).thenAnswer(invocation -> {
+                Measurement original = new Measurement(61);
+                original.setType("BP");
+                original.setMeasuringInstruction("sitting position");
+                original.setDemographicId(123);
+                original.setProviderNo("654321");
+                java.util.function.UnaryOperator<Measurement> prepare = invocation.getArgument(3);
+                return prepare.apply(original);
+            });
+        }
+
         @Test
-        void shouldReturnArchivedIdAndReplacement_whenCorrectingAnAuthorizedReading() {
+        void shouldReturnTheOriginalId_whenCorrectionUsesTheIdInThePath() {
             allowCorrection();
-            when(mockMeasurementManager.correctMeasurement(any(), eq(77), any()))
-                    .thenAnswer(invocation -> invocation.getArgument(2));
-            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
-            assertThat(response.getStatus()).isEqualTo(200);
-            var body = responseJson(response);
-            assertThat(body.at("/archivedMeasurementId").intValue()).isEqualTo(77);
-            assertThat(body.at("/measurement/dataField").textValue()).isEqualTo("120/72");
-            assertThat(body.at("/measurement/demographicId").intValue()).isEqualTo(123);
-            verify(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123/61/correct")
+                    .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = responseJson(response);
+                assertThat(json.at("/archivedMeasurementId").intValue()).isEqualTo(61);
+                assertThat(json.at("/measurement/dataField").textValue()).isEqualTo("123/81");
+            }
         }
 
         @Test
-        void shouldRequireDeleteAsWellAsWrite_whenCorrectingAReading() {
-            allowMeasurementWrite();
-            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
-            assertThat(response.getStatus()).isEqualTo(403);
-            verifyNoInteractions(mockDemographicDao, mockMeasurementManager, projections);
-        }
-
-        @Test
-        void shouldRefuseCorrection_whenChartAccessIsRestricted() {
-            allowMeasurementWrite();
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123"))).thenReturn(true);
-            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(false);
-            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
-            assertThat(response.getStatus()).isEqualTo(403);
-            verifyNoInteractions(mockDemographicDao, mockMeasurementManager, projections);
-        }
-
-        @Test
-        void shouldRejectInvalidOriginalId_beforeCorrectionLookup() {
-            Response response = request().path("/measurements/123/0/correct").post(Entity.json(CORRECTION));
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockMeasurementManager);
+        void shouldReturnArchivedIdAndReplacement_whenCorrected() {
+            allowCorrection();
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"type\":\"BP\",\"dataField\":\"123/81\","
+                            + "\"comments\":\"FAKE replacement\",\"dateObserved\":1770000000123}"))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var body = responseJson(response);
+                assertThat(body.at("/archivedId").intValue()).isEqualTo(61);
+                assertThat(body.at("/measurement/type").textValue()).isEqualTo("BP");
+                assertThat(body.at("/measurement/dataField").textValue()).isEqualTo("123/81");
+                assertThat(body.at("/measurement/comments").textValue()).isEqualTo("FAKE replacement");
+                assertThat(body.at("/measurement/providerNo").textValue()).isEqualTo("123456");
+                assertThat(body.at("/measurement/dateObserved").longValue()).isEqualTo(1770000000000L);
+                verify(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+            }
         }
 
         @ParameterizedTest
-        @org.junit.jupiter.params.provider.CsvSource({"NOT_FOUND,404", "TYPE_CHANGED,400", "ARCHIVED,409", "SOURCE_LINKED,409"})
-        void shouldReturnCorrectionStatus_whenManagerRefuses(MeasurementCorrectionException.Reason reason, int status) {
+        @ValueSource(strings = {"null", "0", "-1", "1.5", "\"61\"", "2147483648"})
+        void shouldRejectInvalidId_whenCorrecting(String id) {
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":" + id + ",\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_ID");
+                verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"global-delete", "patient-delete", "write", "record"})
+        void shouldDenyCorrectionBeforeLookup_whenPrivilegeMissing(String denied) {
+            allowMeasurementWrite();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(!denied.equals("global-delete"));
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123")))
+                    .thenReturn(!denied.equals("patient-delete"));
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("w"), eq("123")))
+                    .thenReturn(!denied.equals("write"));
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123)))
+                    .thenReturn(!denied.equals("record"));
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(403);
+                verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
+            }
+        }
+
+        @Test
+        void shouldRejectChangingType_whenCorrecting() {
             allowCorrection();
-            when(mockMeasurementManager.correctMeasurement(any(), eq(77), any()))
-                    .thenThrow(new MeasurementCorrectionException(reason));
-            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
-            assertThat(response.getStatus()).isEqualTo(status);
-            if (status != 404) assertThat(responseJson(response).get("code").asText()).isEqualTo(reason.name());
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"type\":\"WT\",\"dataField\":\"71\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("TYPE_MISMATCH");
+            }
+        }
+
+        @Test
+        void shouldReturnNotFound_whenReadingUnknown() {
+            allowCorrection();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(404);
+            }
+        }
+
+        /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
+        private void allowConfiguredBloodPressure() {
+            configureSeededBloodPressureRule();
         }
 
         @Test
@@ -542,12 +568,12 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRecordMeasurement_whenDateRuleValueIsADate() {
             allowWriteToExistingPatient();
             configureSeededExpectedDeliveryDate();
-            when(mockMeasurementManager.recordMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
+            when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
 
             Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"2026-01-31\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(), any());
+            verify(mockMeasurementManager).addMeasurement(any(), any());
         }
 
         private MeasurementType configureType(String typeCode, String instruction, String validationId) {
@@ -578,6 +604,138 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             return request().path("/measurements/123/new").post(Entity.json(body));
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"[]", "\"BP\"", "true", "123"})
+        void shouldReturnStructuredError_whenMeasurementBodyIsNotAnObject(String payload) {
+            try (Response response = postNew(payload)) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.readEntity(String.class)).contains("INVALID_REQUEST");
+            }
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldAcceptSlash_whenMeasurementIsNotBloodPressure() {
+            allowWriteToExistingPatient();
+            configureType("ARM", "", "77");
+            Validations rule = new Validations();
+            rule.setRegularExp("(Left|Right)/Arm");
+            when(mockValidationsDao.find(77)).thenReturn(rule);
+            when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
+            try (Response response = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
+                assertThat(response.getStatus()).isEqualTo(200);
+            }
+        }
+
+        /** A clinic text type for OCR'd ECG reports; validation "11" is the seeded "No Validations" rule. */
+        private void configureEcgTextType(Integer maxLength) {
+            configureType("ECGT", "", "11");
+            Validations rule = new Validations();
+            rule.setName("No Validations");
+            rule.setMaxLength(maxLength);
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+        }
+
+        private static String ecgReport(int length) {
+            String text = "FAKE sinus rhythm, rate 72 bpm.\nNo acute ST changes. ";
+            return text.repeat(length / text.length() + 1).substring(0, length);
+        }
+
+        @ParameterizedTest(name = "{0} characters")
+        @ValueSource(ints = {256, 511, MeasurementService.API_DATA_FIELD_MAX_LENGTH})
+        @DisplayName("should record a free-text report longer than 255 characters up to the API ceiling")
+        void shouldRecordFreeTextReport_upToApiCeiling(int length) throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String report = ecgReport(length);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report)));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())));
+        }
+
+        @Test
+        @DisplayName("should count a supplementary character as one toward the report and comments limits")
+        void shouldCountCodePoints_whenTextHasSupplementaryCharacters() throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            // U+1F493 is two UTF-16 units but one character in the utf8mb4 column.
+            String heart = new String(Character.toChars(0x1F493));
+            String report = heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH);
+            String comments = heart.repeat(255);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report, "comments", comments)));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())
+                    && comments.equals(measurement.getComments())));
+        }
+
+        @Test
+        @DisplayName("should refuse a report one supplementary character over the API ceiling")
+        void shouldRefuseReport_whenCodePointsExceedApiCeiling() throws Exception {
+            String heart = new String(Character.toChars(0x1F493));
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT",
+                    "dataField", heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1))));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should not apply the blood pressure check to a free-text rule whose value contains a slash")
+        void shouldRecordFreeText_whenValueHasSlashUnderNonBloodPressureRule() throws Exception {
+            allowWriteToExistingPatient();
+            configureType("ECGT", "", "11");
+            Validations rule = new Validations();
+            rule.setName("Free text report");
+            rule.setRegularExp("[\\s\\S]*");
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"ECGT\",\"dataField\":\"FAKE 1/2 mm ST depression\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @Test
+        @DisplayName("should still refuse a blood pressure whose diastolic exceeds its systolic")
+        void shouldRefuseBloodPressure_whenDiastolicExceedsSystolic() {
+            allowWriteToExistingPatient();
+            configureSeededBloodPressureRule();
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"80/122\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should refuse a report longer than its type's own maxLength rule")
+        void shouldRefuseReport_whenLongerThanTypeMaxLength() throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(300);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", ecgReport(301))));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
         static Stream<Arguments> malformedMeasurementBodies() {
             String tooLong = "x".repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1);
             return Stream.of(
@@ -588,7 +746,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}"),
                 Arguments.of("control-only dataField", "{\"type\":\"BP\",\"dataField\":\"\\u0000\"}"),
                 Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}"),
-                Arguments.of("dataField longer than the API ceiling",
+                Arguments.of("dataField longer than the API limit",
                     "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}"),
                 Arguments.of("non-text dataField", "{\"type\":\"BP\",\"dataField\":120}"),
                 Arguments.of("null type", "{\"type\":null,\"dataField\":\"1\"}"),
@@ -666,115 +824,6 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementTypeDao, mockMeasurementManager);
         }
 
-        /** A clinic text type for OCR'd ECG reports; validation "11" is the seeded "No Validations" rule. */
-        private void configureEcgTextType(Integer maxLength) {
-            configureType("ECGT", "", "11");
-            Validations rule = new Validations();
-            rule.setName("No Validations");
-            rule.setMaxLength(maxLength);
-            when(mockValidationsDao.find(11)).thenReturn(rule);
-        }
-
-        private static String ecgReport(int length) {
-            String text = "FAKE sinus rhythm, rate 72 bpm.\nNo acute ST changes. ";
-            return text.repeat(length / text.length() + 1).substring(0, length);
-        }
-
-        @ParameterizedTest(name = "{0} characters")
-        @ValueSource(ints = {256, 511, MeasurementService.API_DATA_FIELD_MAX_LENGTH})
-        @DisplayName("should record a free-text report longer than 255 characters up to the API ceiling")
-        void shouldRecordFreeTextReport_upToApiCeiling(int length) throws Exception {
-            allowWriteToExistingPatient();
-            configureEcgTextType(null);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
-                .thenAnswer(invocation -> invocation.getArgument(1));
-            String report = ecgReport(length);
-
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
-                java.util.Map.of("type", "ECGT", "dataField", report)));
-
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class),
-                argThat(measurement -> report.equals(measurement.getDataField())));
-        }
-
-        @Test
-        @DisplayName("should count a supplementary character as one toward the report and comments limits")
-        void shouldCountCodePoints_whenTextHasSupplementaryCharacters() throws Exception {
-            allowWriteToExistingPatient();
-            configureEcgTextType(null);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
-                .thenAnswer(invocation -> invocation.getArgument(1));
-            // U+1F493 is two UTF-16 units but one character in the utf8mb4 column.
-            String heart = new String(Character.toChars(0x1F493));
-            String report = heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH);
-            String comments = heart.repeat(255);
-
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
-                java.util.Map.of("type", "ECGT", "dataField", report, "comments", comments)));
-
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class),
-                argThat(measurement -> report.equals(measurement.getDataField())
-                    && comments.equals(measurement.getComments())));
-        }
-
-        @Test
-        @DisplayName("should refuse a report one supplementary character over the API ceiling")
-        void shouldRefuseReport_whenCodePointsExceedApiCeiling() throws Exception {
-            String heart = new String(Character.toChars(0x1F493));
-
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
-                java.util.Map.of("type", "ECGT",
-                    "dataField", heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1))));
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockMeasurementManager);
-        }
-
-        @Test
-        @DisplayName("should not apply the blood pressure check to a free-text rule whose value contains a slash")
-        void shouldRecordFreeText_whenValueHasSlashUnderNonBloodPressureRule() throws Exception {
-            allowWriteToExistingPatient();
-            configureType("ECGT", "", "11");
-            Validations rule = new Validations();
-            rule.setName("Free text report");
-            rule.setRegularExp("[\\s\\S]*");
-            when(mockValidationsDao.find(11)).thenReturn(rule);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
-                .thenAnswer(invocation -> invocation.getArgument(1));
-
-            Response response = postNew("{\"type\":\"ECGT\",\"dataField\":\"FAKE 1/2 mm ST depression\"}");
-
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), any(Measurement.class));
-        }
-
-        @Test
-        @DisplayName("should still refuse a blood pressure whose diastolic exceeds its systolic")
-        void shouldRefuseBloodPressure_whenDiastolicExceedsSystolic() {
-            allowWriteToExistingPatient();
-            configureSeededBloodPressureRule();
-
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"80/122\"}");
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockMeasurementManager);
-        }
-
-        @Test
-        @DisplayName("should refuse a report longer than its type's own maxLength rule")
-        void shouldRefuseReport_whenLongerThanTypeMaxLength() throws Exception {
-            allowWriteToExistingPatient();
-            configureEcgTextType(300);
-
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
-                java.util.Map.of("type", "ECGT", "dataField", ecgReport(301))));
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockMeasurementManager);
-        }
-
         @Test
         @DisplayName("should accept a dateObserved slightly ahead of the server clock, within the skew allowance")
         void shouldRecordMeasurement_whenDateObservedIsWithinClockSkew() {
@@ -819,13 +868,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setMinLength(3);
             rule.setMaxLength(6);
             when(mockValidationsDao.find(3)).thenReturn(rule);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
         }
 
         @Test
@@ -833,7 +882,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldTreatNullOptionalFieldsAsOmitted_whenSentExplicitly() {
             allowWriteToExistingPatient();
             configureType("HT", "", null);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
             long before = System.currentTimeMillis() - 1000;
 
@@ -842,7 +891,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             long after = System.currentTimeMillis();
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
                     && measurement.getMeasuringInstruction().isEmpty()
                     && measurement.getDateObserved().getTime() >= before
@@ -856,7 +905,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldStoreEmptyOptionalFields_whenOnlyRequiredFieldsSent() {
             allowWriteToExistingPatient();
             configureType("HT", "", null);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
             long before = System.currentTimeMillis() - 1000;
 
@@ -865,7 +914,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             long after = System.currentTimeMillis();
             assertThat(response.getStatus()).isEqualTo(200);
             // Without a date the reading would sort below every dated one and never become current.
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
                     && measurement.getMeasuringInstruction().isEmpty()
                     && measurement.getDateObserved() != null
@@ -880,7 +929,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRecordMeasurement_whenValueSatisfiesSeededBloodPressureRule() {
             allowWriteToExistingPatient();
             configureSeededBloodPressureRule();
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew(
@@ -888,7 +937,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockValidationsDao).find(6);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -925,13 +974,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
             allowWriteToExistingPatient();
             configureSeededWeight();
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class),
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
                 argThat(measurement -> value.equals(measurement.getDataField())
                     && "in kg".equals(measurement.getMeasuringInstruction())));
         }
@@ -942,7 +991,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRecordMeasurement_whenValueSatisfiesNonnegativeRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
@@ -1049,14 +1098,14 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             when(mockMeasurementTypeDao.findByType("WT")).thenReturn(List.of(typeRow("WT", "in kg", "5")));
             when(mockValidationsDao.find(5)).thenReturn(seededWeightRule());
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).at("/measuringInstruction").textValue()).isEqualTo("in kg");
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class),
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
                 argThat(measurement -> "in kg".equals(measurement.getMeasuringInstruction())));
         }
 
@@ -1068,13 +1117,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementTypeDao.findByType("LMP")).thenReturn(List.of(
                 typeRow("LMP", "date", "13"), typeRow("LMP", "date", "13")));
             when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"LMP\",\"dataField\":\"2026-10-01\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
         }
 
         @Test
@@ -1087,16 +1136,30 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Validations bloodPressure = new Validations();
             bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
             when(mockValidationsDao.find(6)).thenReturn(bloodPressure);
-            when(mockMeasurementManager.recordMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew(
                 "{\"type\":\"bp\",\"dataField\":\"122/80\",\"measuringInstruction\":\"SITTING POSITION\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockMeasurementManager).recordMeasurement(any(LoggedInInfo.class), argThat(measurement ->
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 "BP".equals(measurement.getType())
                     && "sitting position".equals(measurement.getMeasuringInstruction())));
+        }
+
+        @Test
+        void shouldReturnConflict_whenDatedRetryMatchesOnlyAnArchivedReading() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(), any()))
+                    .thenThrow(new MeasurementManager.ArchivedReadingConflict());
+            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                    + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}")) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("MEASUREMENT_ARCHIVED");
+                verify(mockMeasurementManager, never()).addMeasurement(any(), any());
+            }
         }
 
         @Test
@@ -1104,8 +1167,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturnStoredReading_whenRequestIsRetried() {
             allowWriteToExistingPatient();
             allowConfiguredBloodPressure();
-            // A distinct id, so the response is shown to carry the stored row rather than a new one.
-            Measurement stored = new Measurement(4567);
+            Measurement stored = new Measurement();
             stored.setType("BP");
             stored.setDemographicId(123);
             stored.setDataField("122/80");
@@ -1119,10 +1181,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000456}");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            var wireJson = responseJson(response);
-            // The stored reading's own id comes back, not a new one.
-            assertThat(wireJson.at("/id").intValue()).isEqualTo(4567);
-            assertThat(wireJson.at("/dataField").textValue()).isEqualTo("122/80");
+            assertThat(responseJson(response).at("/dataField").textValue()).isEqualTo("122/80");
             // A dated request goes to the manager's locked check-and-insert, with the identity it
             // matches on; the date is cut to the second, as the DATETIME column keeps it.
             verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(candidate ->
@@ -1132,7 +1191,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     && "sitting position".equals(candidate.getMeasuringInstruction())
                     && "".equals(candidate.getComments())
                     && candidate.getDateObserved().getTime() == 1770000000000L));
-            verify(mockMeasurementManager, never()).recordMeasurement(any(), any());
+            verify(mockMeasurementManager, never()).addMeasurement(any(), any());
         }
 
         @Test

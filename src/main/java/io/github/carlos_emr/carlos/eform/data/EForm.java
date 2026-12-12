@@ -41,8 +41,10 @@ import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
 import org.jsoup.select.Elements;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -104,6 +106,7 @@ public class EForm extends EFormBase {
     private static final String NAME_ATTRIBUTE = "name";
     /** The named elements a save writes submitted values into, as it always has. */
     private static final String VALUE_FIELDS = "input[name], select[name], textarea[name], div[name]";
+    private static final String CHECKED_ATTRIBUTE = "checked";
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
@@ -382,7 +385,9 @@ public class EForm extends EFormBase {
      * <p>{@code values} carries one value per name, which is all a text input, textarea, radio
      * group or single select can hold. A {@code <select multiple>} submits one value per chosen
      * option under the same name, so the caller may also pass every value it received in
-     * {@code submittedValues}; a name missing from that map falls back to its single value.</p>
+     * {@code submittedValues}; a name missing from that map falls back to its single value. An
+     * empty list clears every option of a {@code <select multiple>}; a single select given an
+     * empty list still takes its single value.</p>
      *
      * <p>The form is parsed once, every value is written into the parsed document, and the
      * document becomes text again once, at the end. A field is an {@code input}, {@code select},
@@ -404,6 +409,21 @@ public class EForm extends EFormBase {
      * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, false);
+    }
+
+    /**
+     * Renders REST instance fields against the controls submitted by the chart's save form.
+     * @param names exact field names in submission order
+     * @param values parallel list of field values
+     * @param submittedValues all selected values for multiple-select controls
+     */
+    public void setInstanceValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, true);
+    }
+
+    private void writeValues(ArrayList<String> names, ArrayList<String> values,
+                             Map<String, List<String>> submittedValues, boolean submittedOnly) {
         if (names.size() != values.size()) return;
         // Edits an earlier step left in the parsed document become text first, so that a form
         // with nothing to write can be put back exactly as it was.
@@ -417,7 +437,8 @@ public class EForm extends EFormBase {
         try {
             List<Element> fields = new ArrayList<>();
             Map<String, Element> firstFieldByName = new HashMap<>();
-            for (Element field : getDocument().select(VALUE_FIELDS)) {
+            List<Element> eligible = submittedOnly ? EFormSelectMarkup.submittedControls(getDocument()) : getDocument().select(VALUE_FIELDS);
+            for (Element field : eligible) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 if (!valueByName.containsKey(fieldName)) continue;
                 fields.add(field);
@@ -428,10 +449,17 @@ public class EForm extends EFormBase {
                 super.setFormHtml(unsaved);
                 return;
             }
+            if (submittedOnly) {
+                Set<String> radios = new HashSet<>();
+                for (Element field : fields) {
+                    if ("radio".equals(submittedFieldType(field))) radios.add(field.attr(NAME_ATTRIBUTE));
+                }
+                EFormSelectMarkup.clearDisabledRadioDefaults(getDocument(), radios);
+            }
             for (Element field : fields) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
-                        valueByName.get(fieldName));
+                        valueByName.get(fieldName), eligible);
             }
             // Back to text: the steps that follow a save edit the text, not the document.
             super.getFormHtml();
@@ -441,109 +469,38 @@ public class EForm extends EFormBase {
     }
 
     /**
-     * Writes values into the controls named exactly as given, typed the way a caller that validated
-     * them against the parsed document typed them, such as the REST API: the first element of each
-     * name, with the same input type normalization as the browser save. Each value is written as {@link #setValues}
-     * writes it (the first control of the name, or every radio of it); a name with no input,
-     * textarea or select is skipped.
-     *
-     * @param names field names, matched case-sensitively
-     * @param values the value of each name, in the same order
-     * @param submittedValues every submitted value by field name, for {@code <select multiple>}
+     * Apply explicit clears and restore carried checkbox groups to the rendered form in one pass.
+     * Group names use exact HTML submission semantics. Indices count only eligible checkboxes of that name.
+     * Serializes the updated document into the saved form HTML.
+     * @param clears groups to clear
+     * @param values unique carried values by field name
+     * @param checkedIndices positions to check in each group, taking precedence over values and clears
      */
-    public void setValuesByControlName(List<String> names, List<String> values, Map<String, List<String>> submittedValues) {
-        setControlValues(names, values, submittedValues, Map.of());
-    }
-
-    /** Replays saved selections on an unchanged multiple control, including duplicate values. */
-    public void setRevisionValues(List<String> names, List<String> values, Map<String, Element> unchanged) {
-        setControlValues(names, values, Map.of(), unchanged);
-    }
-
-    private void setControlValues(List<String> names, List<String> values,
-            Map<String, List<String>> submittedValues, Map<String, Element> unchanged) {
-        if (names.size() != values.size()) return;
-        this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
-        try {
-            Map<String, Element> controls = new HashMap<>();
-            Document document = getDocument();
-            if (document == null) return;
-            for (Element control : document.select(VALUE_FIELDS)) {
-                controls.putIfAbsent(control.attr(NAME_ATTRIBUTE), control);
-            }
-            for (int i = 0; i < names.size(); i++) {
-                Element control = controls.get(names.get(i));
-                if (control == null) continue;
-                Element saved = unchanged.get(names.get(i));
-                if (saved != null && "select".equals(control.normalName())) {
-                    restoreSelectedOptions(control, saved);
-                    continue;
-                }
-                switch (control.normalName()) {
-                    case "textarea", "select", INPUT_TAG ->
-                            writeSubmittedValue(control, names.get(i), submittedFieldType(control), values.get(i));
-                    default -> throw new IllegalArgumentException("Expected a form control");
-                }
-            }
-        } finally {
-            this.submittedSelectValues = Map.of();
-        }
-        // Flush the edited DOM to formHtml now, as uncheckCheckboxes does: the later string-level
-        // steps (setAction, setNowDateTime) read the field directly.
-        getFormHtml();
-    }
-
-    /**
-     * Unchecks every checkbox with this name. For callers that send an explicit clear, such as
-     * the REST API: {@link #setValues} checks a box for any submitted value, because a browser
-     * leaves an unchecked box out of its submission and so never needs to clear one.
-     *
-     * @param fieldName the checkbox name
-     */
-    public void uncheckCheckboxes(String fieldName) {
+    public void applyCheckboxSelections(Set<String> clears, Map<String, String> values,
+                                        Map<String, Set<Integer>> checkedIndices) {
+        if (clears.isEmpty() && values.isEmpty() && checkedIndices.isEmpty()) return;
         Document document = getDocument();
         if (document == null) return;
-        for (Element box : checkboxesNamed(document, fieldName)) {
-            box.removeAttr("checked");
-        }
-        // Flush the edited DOM to formHtml now: the later string-level steps (setAction,
-        // setNowDateTime) read the field directly and would otherwise be overwritten by it.
-        getFormHtml();
-    }
-
-    /**
-     * Checks exactly the checkbox of this name whose submitted value is {@code value} (its
-     * {@code value} attribute, or {@code "on"} without one, as a browser submits it) and unchecks the
-     * other boxes of that name. For the REST API, which carries a stored value into a revision:
-     * {@link #setValues} checks only the first box of a name, which is wrong for any other box of a
-     * group. A value that names no box leaves every box of the name unchecked.
-     *
-     * @param fieldName the checkbox name
-     * @param value the value of the box to check
-     */
-    public void checkCheckboxWithValue(String fieldName, String value) {
-        Document document = getDocument();
-        if (document == null) return;
-        for (Element box : checkboxesNamed(document, fieldName)) {
-            String submitted = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
-            if (submitted.equals(value)) {
-                box.attr("checked", "checked");
+        Map<String, Integer> ordinals = new HashMap<>();
+        for (Element box : EFormSelectMarkup.submittedControls(document)) {
+            if (!"checkbox".equals(submittedFieldType(box))) continue;
+            String name = box.attr(NAME_ATTRIBUTE);
+            boolean checked;
+            if (checkedIndices.containsKey(name)) {
+                int index = ordinals.merge(name, 1, Integer::sum) - 1;
+                checked = checkedIndices.get(name).contains(index);
+            } else if (values.containsKey(name)) {
+                String value = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
+                checked = value.equals(values.get(name));
+            } else if (clears.contains(name)) {
+                checked = false;
             } else {
-                box.removeAttr("checked");
+                continue;
             }
+            box.attr(CHECKED_ATTRIBUTE, checked);
         }
+        // Later save steps edit the HTML string directly.
         getFormHtml();
-    }
-
-    /**
-     * The checkboxes named exactly {@code fieldName}. Not a {@code [name="..."]} selector: jsoup
-     * compares attribute values ignoring case and surrounding space, so it would also take boxes of a
-     * differently cased name, which a browser submits as a different field.
-     */
-    private static List<Element> checkboxesNamed(Document document, String fieldName) {
-        return document.select("input[type=checkbox][name]").stream()
-                .filter(box -> box.attr("name").equals(fieldName))
-                .toList();
     }
 
     // ------------------Saving the Form (inserting fdid$value= statements)---------------------
@@ -1149,28 +1106,38 @@ public class EForm extends EFormBase {
     }
 
     public String getTemplate() {
-        // Get content between "<!-- <template>" & "</template> -->"
+        // Extract <template>...</template> blocks from actual HTML comment nodes only, never from
+        // attribute values or textarea text populated with submitted field values.
         if (StringUtils.isBlank(formHtml)) return "";
 
-        String sTemplateBegin = "<template>";
-        String sTemplateEnd = "</template>";
-        String sCommentBegin = "<!--", sCommentEnd = "-->";
-        String text = "";
+        Document parsed = ConvertToEdoc.parseDocument(formHtml);
+        if (parsed == null) return "";
 
-        int templateBegin = -1, templateEnd = -1;
-        boolean searching = true;
-        while (searching) {
-            templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, formHtml, templateBegin + 1);
-            templateEnd = EFormUtil.findIgnoreCase(sTemplateEnd, formHtml, templateBegin);
-            int commentBegin = formHtml.lastIndexOf(sCommentBegin, templateBegin);
-            int commentEnd = formHtml.indexOf(sCommentEnd, commentBegin);
-            if (templateBegin == -1 || templateEnd == -1 || commentBegin == -1 || commentEnd == -1) {
-                searching = false;
-            } else if (commentEnd > templateEnd) {
-                text += formHtml.substring(templateBegin + sTemplateBegin.length(), templateEnd);
+        StringBuilder text = new StringBuilder();
+        collectCommentTemplates(parsed, text);
+        return text.toString();
+    }
+
+    private static void collectCommentTemplates(Node node, StringBuilder out) {
+        if (node instanceof Comment comment) {
+            String data = comment.getData();
+            String sTemplateBegin = "<template>";
+            String sTemplateEnd = "</template>";
+            int from = 0;
+            while (true) {
+                int templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, data, from);
+                if (templateBegin == -1) break;
+                int contentStart = templateBegin + sTemplateBegin.length();
+                int templateEnd = EFormUtil.findIgnoreCase(sTemplateEnd, data, contentStart);
+                if (templateEnd == -1) break;
+                out.append(data, contentStart, templateEnd);
+                from = templateEnd + sTemplateEnd.length();
             }
+            return;
         }
-        return text;
+        for (Node child : node.childNodes()) {
+            collectCommentTemplates(child, out);
+        }
     }
 
     // ----------------------------------private
@@ -1307,9 +1274,8 @@ public class EForm extends EFormBase {
      * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
      * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
      * treat as that kind.
-     *
-     * @param field input, select or textarea from the template
-     * @return normalized type for validation and rendering
+     * @param field HTML control whose submitted type is needed
+     * @return normalized control type as a String
      */
     public static String submittedFieldType(Element field) {
         String tag = field.normalName();
@@ -1326,7 +1292,7 @@ public class EForm extends EFormBase {
      * @param type the kind of control being written; a kind not listed here is left alone
      * @param value the submitted value
      */
-    private void writeSubmittedValue(Element field, String fieldName, String type, String value) {
+    private void writeSubmittedValue(Element field, String fieldName, String type, String value, List<Element> eligible) {
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1343,9 +1309,9 @@ public class EForm extends EFormBase {
                 break;
             case "radio":
                 // The group is every radio of that name: check the submitted one, clear the rest.
-                for (Element radio : field.ownerDocument().select("input[type=radio]")) {
-                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
-                    if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
+                for (Element radio : eligible) {
+                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE)) || !"radio".equals(submittedFieldType(radio))) continue;
+                    if (value.equals(radio.hasAttr(VALUE_ATTRIBUTE) ? radio.attr(VALUE_ATTRIBUTE) : "on")) {
                         radio.attr("checked", "checked");
                     } else {
                         radio.removeAttr("checked");
@@ -1354,7 +1320,10 @@ public class EForm extends EFormBase {
                 break;
             case "select":
                 List<String> submitted = submittedSelectValues.get(fieldName);
-                selectSubmittedOptions(field, submitted == null || submitted.isEmpty() ? List.of(value) : submitted);
+                // An empty list clears a <select multiple>: the REST API sends one to clear every
+                // choice. A single select still takes its single value, as the browser save has (#6284).
+                boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr("multiple"));
+                selectSubmittedOptions(field, singleValue ? List.of(value) : submitted);
                 break;
             default:
                 // Do nothing for unknown types
@@ -1386,26 +1355,6 @@ public class EForm extends EFormBase {
             } else {
                 option.removeAttr("selected");
             }
-        }
-    }
-
-    private static void restoreSelectedOptions(Element control, Element saved) {
-        List<Element> previous = EFormSelectMarkup.ownedOptions(saved);
-        List<Element> current = EFormSelectMarkup.ownedOptions(control);
-        // When a template has changed, replay the values it still offers in document order.
-        boolean sameOptions = control.hasAttr("multiple") && previous.size() == current.size();
-        for (int i = 0; sameOptions && i < current.size(); i++) {
-            Element old = previous.get(i);
-            Element now = current.get(i);
-            sameOptions = submittedOptionValue(old).equals(submittedOptionValue(now)) && old.text().equals(now.text());
-        }
-        if (!sameOptions) {
-            selectSubmittedOptions(control, previous.stream().filter(o -> o.hasAttr("selected"))
-                    .map(EForm::submittedOptionValue).toList());
-            return;
-        }
-        for (int i = 0; i < current.size(); i++) {
-            current.get(i).attr("selected", previous.get(i).hasAttr("selected"));
         }
     }
 

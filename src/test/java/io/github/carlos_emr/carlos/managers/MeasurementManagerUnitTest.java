@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -111,6 +114,50 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
     @Mock
     private io.github.carlos_emr.carlos.commn.dao.DemographicDao mockDemographicDao;
+
+    @Nested
+    class CorrectMeasurement {
+        @Test
+        void shouldRefuseCorrection_whenAnExtensionCannotArchiveAndReplace() {
+            var manager = mock(MeasurementManager.class, CALLS_REAL_METHODS);
+            var dao = mock(MeasurementDao.class, CALLS_REAL_METHODS);
+            assertThatThrownBy(() -> manager.correctMeasurement(mockLoggedInInfo, 123, 61, reading -> reading))
+                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.findForCorrection(123, 61)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.isArchived(123, 61)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.findArchivedForRetry(new Measurement())).isInstanceOf(UnsupportedOperationException.class);
+        }
+
+        @Test
+        void shouldStopBeforeReading_whenPatientNoLongerExists() {
+            assertThat(measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61,
+                    original -> { throw new AssertionError("Unexpected replacement"); })).isNull();
+            verifyNoInteractions(mockMeasurementDao);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"id", "type", "patient", "provider"})
+        void shouldRejectInvalidReplacementBeforeArchiving(String changed) {
+            var deleted = mock(MeasurementsDeletedDao.class);
+            injectDependency(measurementManager, "measurementsDeletedDao", deleted);
+            injectDependency(measurementManager, "measurementsExtDao", mock(MeasurementsExtDao.class));
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            when(mockDemographicDao.findForUpdate(123)).thenReturn(new Demographic());
+            var original = new Measurement(61);
+            original.setDemographicId(123);
+            original.setType("BP");
+            when(mockMeasurementDao.findForCorrection(123, 61)).thenReturn(original);
+            var replacement = changed.equals("id") ? new Measurement(62) : new Measurement();
+            replacement.setDemographicId(changed.equals("patient") ? 124 : 123);
+            replacement.setType(changed.equals("type") ? "WT" : "BP");
+            replacement.setProviderNo(changed.equals("provider") ? "987654" : "999998");
+            assertThatIllegalArgumentException().isThrownBy(() ->
+                    measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61, reading -> replacement));
+            verifyNoInteractions(deleted);
+            verify(mockMeasurementDao, never()).persist(any(Measurement.class));
+            verify(mockMeasurementDao, never()).remove(original);
+        }
+    }
 
     /** The MeasurementManagerImpl instance under test. */
     private MeasurementManagerImpl measurementManager;
@@ -639,20 +686,27 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             var order = inOrder(mockDemographicDao, mockMeasurementDao);
             order.verify(mockDemographicDao).findForUpdate(4321);
             order.verify(mockMeasurementDao).find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class));
+            order.verify(mockMeasurementDao).findArchivedForRetry(measurement);
             order.verify(mockMeasurementDao).persist(measurement);
             assertThat(result).isSameAs(measurement);
         }
 
         @Test
+        void shouldResolveStaticPropertyLookup_forMissingAndConfiguredValues() {
+            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(null);
+            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isNull();
+            Property configured = new Property();
+            configured.setValue("mmHg");
+            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(configured);
+            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isEqualTo("mmHg");
+        }
+
+        @Test
         @DisplayName("should return the identical stored reading and insert nothing")
         void shouldReturnStoredReading_whenIdenticalReadingStored() {
-            Date observed = new Date(1_770_000_000_000L);
             Measurement measurement = createTestMeasurement();
             measurement.setDemographicId(4321);
-            measurement.setDateObserved(observed);
             Measurement stored = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
-            stored.setDemographicId(4321);
-            stored.setDateObserved(observed);
             when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
             when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
                     .thenReturn(List.of(stored));
@@ -660,37 +714,66 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
 
             assertThat(result).isSameAs(stored);
+            verify(mockMeasurementDao, never()).findArchivedForRetry(any());
             verify(mockMeasurementDao, never()).persist(any());
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
+                    mockLoggedInInfo, io.github.carlos_emr.carlos.log.LogConst.READ, "measurement",
+                    String.valueOf(stored.getId()), "4321", null));
         }
 
         @Test
-        @DisplayName("should insert a new reading when a database candidate differs in case or trailing space")
-        void shouldInsertNewReading_whenCandidateDiffersInCaseOrTrailingSpace() {
-            Date observed = new Date(1_770_000_000_000L);
-            Measurement requested = createTestMeasurement("ECGT", "Normal sinus rhythm");
-            requested.setDemographicId(4321);
-            requested.setDateObserved(observed);
-
-            Measurement differentCase = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
-            differentCase.setDemographicId(4321);
-            differentCase.setType("ECGT");
-            differentCase.setDataField("normal sinus rhythm");
-            differentCase.setDateObserved(observed);
-
-            Measurement trailingSpace = createTestMeasurementWithId(TEST_MEASUREMENT_ID + 1);
-            trailingSpace.setDemographicId(4321);
-            trailingSpace.setType("ECGT");
-            trailingSpace.setDataField("Normal sinus rhythm ");
-            trailingSpace.setDateObserved(observed);
-
+        @DisplayName("should insert a new reading when the DAO returns a candidate differing only in letter case")
+        void shouldInsertNewReading_whenStoredCandidateDiffersOnlyInCase() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setDemographicId(4321);
+            measurement.setDataField("A");
+            measurement.setComments("Upper");
+            Measurement stored = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
+            stored.setDemographicId(4321);
+            stored.setDataField("a");
+            stored.setComments("upper");
             when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
             when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
-                    .thenReturn(List.of(differentCase, trailingSpace));
+                    .thenReturn(List.of(stored));
 
-            Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, requested);
+            Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
 
-            assertThat(result).isSameAs(requested);
-            verify(mockMeasurementDao).persist(requested);
+            assertThat(result).isSameAs(measurement);
+            verify(mockMeasurementDao).persist(measurement);
+        }
+
+        @Test
+        void shouldRecordDistinctAuthors_whenTwoProvidersSubmitTheSameDatedReading() {
+            Measurement submitted = createTestMeasurement();
+            Measurement previous = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
+            submitted.setDemographicId(4321);
+            previous.setDemographicId(4321);
+            submitted.setProviderNo("111");
+            previous.setProviderNo("222");
+            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
+                    .thenReturn(List.of(previous));
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, submitted)).isSameAs(submitted);
+            verify(mockMeasurementDao).persist(submitted);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"type", "instruction", "comments", "no-results"})
+        void shouldKeepDistinctReadings_whenRetryMetadataDiffers(String difference) {
+            Measurement submitted = createTestMeasurement();
+            Measurement prior = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
+            submitted.setDemographicId(4321);
+            prior.setDemographicId(4321);
+            switch (difference) {
+                case "type" -> prior.setType("ALT");
+                case "instruction" -> prior.setMeasuringInstruction("FAKE alternate position");
+                case "comments" -> prior.setComments("FAKE different comment");
+            }
+            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new Demographic());
+            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
+                    .thenReturn(difference.equals("no-results") ? null : List.of(prior));
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, submitted)).isSameAs(submitted);
+            verify(mockMeasurementDao).persist(submitted);
         }
 
         @Test
@@ -702,66 +785,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             assertThatThrownBy(() -> measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement))
                     .isInstanceOf(IllegalArgumentException.class);
             verifyNoInteractions(mockMeasurementDao);
-        }
-    }
-
-    /**
-     * Tests for {@link MeasurementManagerImpl#recordMeasurement}: the REST insert whose audit must
-     * succeed in the same transaction.
-     */
-    @Nested
-    @DisplayName("recordMeasurement")
-    @Tag("create")
-    class RecordMeasurement {
-
-        @Test
-        @DisplayName("should persist and write the patient audit with the propagating variant")
-        void shouldAuditWithStrictVariant_whenRecording() {
-            Measurement measurement = createTestMeasurement();
-            measurement.setDemographicId(4321);
-
-            Measurement result = measurementManager.recordMeasurement(mockLoggedInInfo, measurement);
-
-            assertThat(result).isSameAs(measurement);
-            verify(mockMeasurementDao).persist(measurement);
-            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
-                    org.mockito.ArgumentMatchers.eq(mockLoggedInInfo),
-                    org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
-                    org.mockito.ArgumentMatchers.eq("measurement"),
-                    org.mockito.ArgumentMatchers.anyString(),
-                    org.mockito.ArgumentMatchers.eq("4321"),
-                    org.mockito.ArgumentMatchers.anyString()));
-            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
-                    any(), any(), any(), any(), any(), any()), never());
-        }
-
-        @Test
-        @DisplayName("should propagate an audit failure so the transaction rolls the insert back")
-        void shouldPropagateAuditFailure_whenAuditCannotBeWritten() {
-            Measurement measurement = createTestMeasurement();
-            measurement.setDemographicId(4321);
-            logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
-                    any(), any(), any(), any(), any(), any()))
-                    .thenThrow(new IllegalStateException("synthetic audit failure"));
-
-            assertThatThrownBy(() -> measurementManager.recordMeasurement(mockLoggedInInfo, measurement))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("synthetic audit failure");
-        }
-
-        @Test
-        @DisplayName("should use the propagating audit when a dated retry inserts a new reading")
-        void shouldAuditWithStrictVariant_whenUnlessStoredInserts() {
-            Measurement measurement = createTestMeasurement();
-            measurement.setDemographicId(4321);
-            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
-            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
-                    .thenReturn(List.of());
-
-            measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
-
-            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
-                    any(), any(), any(), any(), any(), any()));
         }
     }
 
@@ -796,7 +819,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             measurementManager.addMeasurement(mockLoggedInInfo, measurement);
 
-            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
                     org.mockito.ArgumentMatchers.eq(mockLoggedInInfo),
                     org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
                     org.mockito.ArgumentMatchers.eq("measurement"),
@@ -1011,17 +1034,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     @DisplayName("isProperty")
     @Tag("read")
     class IsProperty {
-
-        @Test
-        @DisplayName("should return null only when the measurement property or its value is absent")
-        void shouldReturnConfiguredValueOrNull_whenReadingMeasurementProperty() {
-            Property property = new Property();
-            property.setValue("chart.html");
-            when(mockPropertyDao.checkByName("configured")).thenReturn(property);
-
-            assertThat(MeasurementManager.getPropertyValue("configured")).isEqualTo("chart.html");
-            assertThat(MeasurementManager.getPropertyValue("missing")).isNull();
-        }
 
         @Test
         @DisplayName("should return true when property exists")

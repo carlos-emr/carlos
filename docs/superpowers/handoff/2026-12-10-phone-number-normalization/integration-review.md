@@ -53,7 +53,7 @@ Source freshness passed. The selected runs were below the pre-existing threshold
 - The full application database contained 10,000 synthetic patients. Conversion took 36.164 seconds. The startup loader took 231 ms. The signed-in review page loaded from the Administration menu in 1.293 seconds, then 495 ms and 348 ms. All 14 tabs loaded. Following the browser workflow and fixture cleanup, the CLI found zero unconverted values and zero skipped fields. A separate scan of 27,257 nonempty cells across 46 fields found zero stars.
 - A second fixture created by `scripts/phone-synthetic-load.py` used 10,000 synthetic patients and 20 tables. Dry run and write both counted 32,000 physical changes including 2,000 added notes. There were 1,000 new preference rows. The post-write check reported zero remaining and zero skipped fields. A second conversion changed zero values.
 - A randomized 50,000-value MariaDB stress run including long and mixed-script strings had zero residual values and changed zero on its second pass. The loader and JPA mapping handled no run, pending values, then active mapping using temporary database tables.
-- The BC comparison used 16,132 ordinary directory values. SRFax dial digits were unchanged. Newly submitted middleware numbers lost an optional leading 1 in 236 cases. Unchanged queued and retried jobs preserve that prefix, including seven-digit 310 numbers. The middleware XML check used a local mock transport.
+- The BC comparison used 16,132 ordinary directory values. SRFax dial digits were unchanged. The earlier middleware comparison predates the retirement of that transport.
 
 ## Follow-up on PR #7174
 
@@ -86,7 +86,7 @@ The Chromium phone fixture passed 160 observed assertions. The release plan vali
 
 ## Checks still required for release
 
-1. Confirm the intended middleware dialing policy with the release owner and affected installations. The external eForm preset figures in the proposed PR text come from the earlier handoff. No live fax was sent.
+1. Before upgrading, reconcile queues, delivery status and inboxes and stop all old fax workers. After upgrading, check the blocked accounts in Configure Fax before resuming service. The external eForm preset figures in the proposed PR text come from the earlier handoff. No live fax was sent.
 2. The package workflow and Debian floor use the reviewed 1.5.0 source candidate. Have the release maintainer verify and publish the matching tag and package. Run the privileged Debian fresh-install, upgrade, adoption, resume and package verification jobs with the published artifact.
 3. Run the migration and conversion integration scripts against the real application image on a disposable Podman host. The local host lacked Podman and the required root context.
 4. Run the complete release test matrix, including the full login suite, remaining individual pages and send-time surfaces, shared browser/API dataset, cold restarts and previous-version comparison. The focused suites and temporary-table loader checks do not establish all of those results.

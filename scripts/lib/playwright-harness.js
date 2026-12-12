@@ -1348,8 +1348,10 @@ const MFA_CODE_INPUT = '#otpInput, input[name="code"][autocomplete="one-time-cod
  * the facility chooser for a provider in more than one facility.
  */
 async function login(context, config, recorder, options = {}) {
+  options.throwIfCancelled?.();
   const page = await context.newPage();
   wireStrictPage(page, options.label || 'login', recorder, options);
+  options.throwIfCancelled?.();
   await gotoApp(page, config.baseUrl, '/');
   await page.waitForLoadState('load', { timeout: 30000 });
   await page.locator('#username').fill(config.testUser);
@@ -1361,6 +1363,7 @@ async function login(context, config, recorder, options = {}) {
   }
   assert(await page.locator('#username').inputValue() === config.testUser, 'login username field changed before submit');
   assert(await page.locator('#password').inputValue() === config.testPassword, 'login password field changed before submit');
+  options.throwIfCancelled?.();
   await settleOperations([
     // Login2Action renders the MFA challenge as a forward, not a redirect, so it
     // arrives at the form's own /login address: that landing counts too, and the
@@ -1404,8 +1407,10 @@ async function login(context, config, recorder, options = {}) {
       // are typed; any other code field (and a code that is not six digits) needs
       // Verify pressed. Never both, so the one-time challenge is posted once.
       const autoSubmits = await codeInput.evaluate(input => input.id === 'otpInput');
+      options.throwIfCancelled?.();
       await codeInput.fill(code);
       if (!autoSubmits || !/^\d{6}$/.test(code)) {
+        options.throwIfCancelled?.();
         await page.locator('#verifyButton, input[type="submit"], button[type="submit"]').first().click();
       }
       await landed;
@@ -1432,6 +1437,7 @@ async function login(context, config, recorder, options = {}) {
       // mfa_otp_handler.jsp in place, so the challenge sits at
       // /forcepasswordresetSubmit and a URL list would time out. The next turn of
       // this loop recognises the challenge by its code field.
+      options.throwIfCancelled?.();
       await settleOperations([
         page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame(), timeout: 30000 }),
         page.locator('input[type="submit"], button[type="submit"]').first().click(),
@@ -1455,6 +1461,7 @@ async function login(context, config, recorder, options = {}) {
     + 'credentials or the OTP are being refused rather than the flow having more steps');
 
   if (/select_facility/i.test(page.url())) {
+    options.throwIfCancelled?.();
     await settleOperations([
       page.waitForURL(/providercontrol|appointment/i, { timeout: 30000 }),
       page.locator('input[type="submit"], button[type="submit"], a').first().click(),
@@ -1778,8 +1785,6 @@ async function runCheck(options) {
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
     }
-    // A signal can arrive during the final await or cleanup, after the last cancellation check.
-    // Keep the machine-readable outcome, console summary and signal exit code consistent.
     if (cancellation.exitCode !== undefined) {
       outcome = 'FAIL';
       failedStep = undefined;

@@ -211,7 +211,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         if (template == null || !coversInterval(template.getTimecode(), start, end)) return false;
 
         return !crossesClockGap(day.atTime(start), day.atTime(end))
-                && isUnoccupied(providerNo, date, start, end.minusNanos(1));
+                && !oscarAppointmentDao.hasBooking(providerNo, date, java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
     }
 
     private static boolean crossesClockGap(LocalDateTime start, LocalDateTime end) {

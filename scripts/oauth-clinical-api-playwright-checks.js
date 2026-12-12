@@ -17,8 +17,8 @@
  * local-transport tests cannot verify the OAuth handshake, scope enforcement,
  * database persistence, or deployed routing.
  *
- * The check owns one synthetic patient, BP readings and their correction archive,
- * a temporary schedule and booking, one synthetic
+ * The check owns one synthetic patient, two BP measurements (a SQL fixture and,
+ * when the measurement-write group runs, the API reading), one synthetic
  * medication/prescription, two eForm templates and the patient's saved eForm
  * instances, OAuth clients, and their issued credentials. Cleanup removes only rows keyed by the unique run markers,
  * including when a request fails part-way through or the run is interrupted
@@ -35,16 +35,15 @@
  * saved form opened in the browser, and the deleted-eForms list.
  */
 const crypto = require('node:crypto');
-const { setTimeout: delay } = require('node:timers/promises');
-const { initialRoutingLocks } = require('./lab-upload-playwright-checks');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  SkipCheck, appUrl, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
-  gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage,
+  SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
+  appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage, withExpectedDialogs,
 } = require('./lib/playwright-harness');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { parseProperties } = require('./lib/java-properties');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
 
 const EXPECT_OAUTH_MODE = process.env.EXPECT_OAUTH_MODE || 'scoped';
@@ -90,6 +89,7 @@ async function expectInsufficientScope(response, label) {
 async function expectInstanceRefusal(response, expected, message, label) {
   await expectStatus(response, expected, label);
   const text = await response.text();
+  if (expected === 200) assert(JSON.parse(text).status === 'ERROR', `${label}: expected a refused write`);
   assert(text.includes(message), `${label}: the HTTP ${expected} answer did not say "${message}"`);
 }
 
@@ -136,20 +136,6 @@ function removeOwnedLabFile(state) {
   assert(ownedFiles().length === 0, 'The owned synthetic HL7 upload file was not removed');
 }
 
-// A lost response can precede the commit. Poll only after a create attempt with no returned ID.
-async function cleanupPatientId({ sql, patientNo, patientCreateStarted, marker, providerNo }, wait = delay) {
-  if (patientNo) return patientNo;
-  if (!patientCreateStarted) return null;
-  for (let attempt = 0; attempt < 11; attempt += 1) {
-    if (attempt) await wait(500);
-    const id = sql.value(`SELECT demographic_no FROM demographic
-      WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
-        AND provider_no=?`, [marker, providerNo]);
-    if (id) return id;
-  }
-  return null;
-}
-
 // Bare lab numbers are shared across lab types. Keep every pre-existing or still-referenced lock.
 function removeNewRoutingLocks(sql, labIds, initialLocks) {
   if (!initialLocks) return;
@@ -159,6 +145,14 @@ function removeNewRoutingLocks(sql, labIds, initialLocks) {
     WHERE lab_no IN (${introduced.map(() => '?').join(',')})
       AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
         WHERE r.lab_no = providerLabRoutingLock.lab_no)`, introduced);
+}
+
+function removeFreeTextType({ sql, freeTextMeasurementType: type, marker }) {
+  if (!type) return;
+  const description = 'OAuth clinical API OCR ECG fixture ' + marker;
+  sql.execute('DELETE FROM measurementType WHERE type=? AND typeDescription=?', [type, description]);
+  assert(sql.value('SELECT COUNT(*) FROM measurementType WHERE type=?', [type]) === '0',
+    'The owned synthetic free-text measurementType was not removed');
 }
 
 async function cleanup(state) {
@@ -173,8 +167,33 @@ async function cleanup(state) {
   }
   if (sql) {
     try {
+      if (state.labUploadUnsettled) {
+        // A transport failure can precede the server commit. The import receipt and lab row are
+        // written by the same transaction. Without that receipt, keep its patient and archive intact.
+        const deadline = Date.now() + 60000;
+        let committed;
+        do {
+          committed = sql.value(`SELECT COUNT(*) FROM hl7TextInfo i JOIN hl7TextMessage m ON m.lab_id=i.lab_no
+            JOIN fileUploadCheck f ON f.id=m.fileUploadCheck_id WHERE i.accessionNum=? AND f.filename LIKE ?`,
+          [state.labAccession, `%${state.labRunMarker}%`]) === '1';
+          if (!committed) await new Promise((resolve) => setTimeout(resolve, 500));
+        } while (!committed && Date.now() < deadline);
+        assert(committed, 'Upload outcome is unknown. Retained its marked patient and archive for reconciliation');
+      }
       if (marker && providerNo) {
-        const patient = await cleanupPatientId(state);
+        const findPatient = () => sql.value(`SELECT demographic_no FROM demographic
+          WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
+            AND provider_no=?`, [marker, providerNo]);
+        let patient = state.patientNo || findPatient();
+        if (state.patientCreateUnsettled) {
+          // A gateway or transport failure can precede the create transaction's commit.
+          const deadline = Date.now() + 60000;
+          while (!patient && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            patient = findPatient();
+          }
+          assert(patient, `Demographic create outcome is unknown. Reconcile the synthetic marker ${marker}`);
+        }
         if (patient) {
           const id = sqlId(patient, 'owned synthetic demographic id');
           const ownedRows = sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=?
@@ -255,7 +274,9 @@ async function cleanup(state) {
                     WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
                   labIds,
                 );
-                removeNewRoutingLocks(sql, labIds, state.initialLabLocks);
+                // Several lab types share this numeric key. Preserve every pre-upload lock,
+                // including locks with no surviving route and the same timestamp as our upload.
+                removeNewRoutingLocks(sql, labIds, state.priorLabLocks);
                 sql.execute(
                   `DELETE FROM patientLabRouting
                     WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
@@ -306,7 +327,6 @@ async function cleanup(state) {
                     );
                   }
                 }
-                removeOwnedLabFile(state);
               }
 
               assert(
@@ -319,6 +339,14 @@ async function cleanup(state) {
             }
           } catch (error) {
             labCleanupError = error;
+          } finally {
+            if (!labCleanupError && state.labFilePrefix) {
+              try {
+                removeOwnedLabFile(state);
+              } catch (fileError) {
+                labCleanupError = fileError;
+              }
+            }
           }
           // Saved eForm instances (current and retired revisions) for the owned patient.
           sql.execute('DELETE FROM eform_values WHERE demographic_no=?', [id]);
@@ -332,19 +360,6 @@ async function cleanup(state) {
             (SELECT id FROM measurements WHERE demographicNo=?)`, [id]);
           sql.execute('DELETE FROM measurements WHERE demographicNo=?', [id]);
           sql.execute('DELETE FROM measurementsDeleted WHERE demographicNo=?', [id]);
-          // Opening the patient's eChart during free-text measurement checks can create chart rows.
-          sql.execute(`DELETE FROM casemgmt_issue_notes WHERE note_id IN
-            (SELECT note_id FROM casemgmt_note WHERE demographic_no=?)`, [id]);
-          sql.execute(`DELETE FROM casemgmt_note_ext WHERE note_id IN
-            (SELECT note_id FROM casemgmt_note WHERE demographic_no=?)`, [id]);
-          sql.execute(`DELETE FROM casemgmt_note_link WHERE note_id IN
-            (SELECT note_id FROM casemgmt_note WHERE demographic_no=?)`, [id]);
-          sql.execute('DELETE FROM casemgmt_note WHERE demographic_no=?', [id]);
-          sql.execute('DELETE FROM casemgmt_issue WHERE demographic_no=?', [id]);
-          sql.execute('DELETE FROM casemgmt_cpp WHERE demographic_no=?', [id]);
-          sql.execute('DELETE FROM casemgmt_note_lock WHERE demographic_no=?', [id]);
-          sql.execute('DELETE FROM casemgmt_tmpsave WHERE demographic_no=?', [id]);
-          sql.execute('DELETE FROM eChart WHERE demographicNo=?', [id]);
           sql.execute('DELETE FROM demographicExtArchive WHERE demographic_no=?', [id]);
           sql.execute('DELETE FROM demographicExt WHERE demographic_no=?', [id]);
           sql.execute('DELETE FROM demographicArchive WHERE demographic_no=?', [id]);
@@ -364,25 +379,17 @@ async function cleanup(state) {
               + (SELECT COUNT(*) FROM measurements WHERE demographicNo=?)
               + (SELECT COUNT(*) FROM measurementsDeleted WHERE demographicNo=?)
               + (SELECT COUNT(*) FROM eform_data WHERE demographic_no=?)
-              + (SELECT COUNT(*) FROM eform_values WHERE demographic_no=?)
-              + (SELECT COUNT(*) FROM eChart WHERE demographicNo=?)
-              + (SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=?)`,
-          [id, id, id, id, id, id, id, id]) === '0',
+              + (SELECT COUNT(*) FROM eform_values WHERE demographic_no=?)`,
+          [id, id, id, id, id, id]) === '0',
           'Owned clinical test rows remain after cleanup');
           if (labCleanupError) throw labCleanupError;
         }
       }
     } finally {
       try {
-        if (state.freeTextMeasurementType) {
-          sql.execute('DELETE FROM measurementType WHERE type=?', [state.freeTextMeasurementType]);
-          assert(
-            sql.value('SELECT COUNT(*) FROM measurementType WHERE type=?', [state.freeTextMeasurementType]) === '0',
-            'The owned synthetic free-text measurementType was not removed',
-          );
-        }
-      } finally {
         try {
+          removeFreeTextType(state);
+        } finally {
           if (formName && providerNo) {
             // Template names must be unique, so the instance template has its own owned name.
             const ownedNames = [formName, `${formName} instances`];
@@ -413,7 +420,8 @@ async function cleanup(state) {
               'The owned synthetic eForm template was not removed',
             );
           }
-        } finally {
+        }
+      } finally {
         try {
           if (consumerKey) {
             const clientIds = sql.rows(
@@ -453,7 +461,6 @@ async function cleanup(state) {
           }
         } finally {
           sql.dispose();
-        }
         }
       }
     }
@@ -610,9 +617,7 @@ function createSignedRequest({
         token: token.oauth_token, tokenSecret: token.oauth_token_secret,
       }),
     };
-    // A signed request must not follow a redirect: Playwright would resend the body to the new
-    // location. A 3xx is reported as the status instead.
-    const options = { method, headers, maxRedirects: 0 };
+    const options = { method, headers };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       options.data = JSON.stringify(body);
@@ -626,7 +631,14 @@ function createSignedRequest({
     };
     endpointResults.push(result);
     try {
+      // A dispatched write can still commit after a network timeout or gateway failure.
+      const importingLab = state.labAccession && method === 'POST' && requestPath === '/ws/services/labs/hl7LabUpload';
+      const creatingPatient = method === 'POST' && requestPath === '/ws/services/demographics/';
+      if (creatingPatient) state.patientCreateUnsettled = true;
+      if (importingLab) state.labUploadUnsettled = true;
       const response = await anon.fetch(url, options);
+      if (creatingPatient && response.status() < 500) state.patientCreateUnsettled = false;
+      if (importingLab && response.status() < 500) state.labUploadUnsettled = false;
       result.status = response.status();
       endpointRecords.set(response, result);
       return response;
@@ -662,10 +674,11 @@ async function setUpRun(state) {
   const config = readConfig();
   const sql = createSqlRunner(config.mysql);
   state.sql = sql;
-  // The harness builder joins root-relative paths onto root-context and nested deployments alike.
-  const app = (appPath) => appUrl(config.baseUrl, appPath);
+  const base = new URL(config.baseUrl);
+  base.hash = '';
+  const app = (appPath) => appUrl(base, appPath);
   const runMarker = crypto.randomUUID().replace(/-/g, '');
-  const marker = `PWAI${runMarker.slice(0, 12)}`;
+  const marker = `FAKE-PW${runMarker.slice(0, 12)}`;
   const today = new Date();
   const isoDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const tomorrow = new Date(today);
@@ -680,7 +693,6 @@ async function setUpRun(state) {
   );
   if (!providerNo) throw new SkipCheck(`${config.testUser} has no security row; a real provider login is required`);
   // IncomingEncounter checks the patient's admission against the signed-in provider's programs.
-  // The first program on a seeded install can be an unrelated community service.
   const admissionProgramId = sql.value(
     'SELECT p.id FROM program p JOIN program_provider pp ON pp.program_id=p.id'
       + ' WHERE pp.provider_no=? ORDER BY p.id LIMIT 1',
@@ -711,7 +723,9 @@ async function setUpRun(state) {
   const anon = anonContext.request;
   const sessionContext = await newContext(state.browser, config);
   state.throwIfCancelled?.();
-  await login(sessionContext, config, recorder, { label: 'oauth-clinical-api-login' });
+  await login(sessionContext, config, recorder, {
+    label: 'oauth-clinical-api-login', throwIfCancelled: state.throwIfCancelled,
+  });
 
   const authorize = createAuthorizer({
     state, app, anon, sessionContext, recorder, consumerKey, consumerSecret, recordEndpoint,
@@ -752,7 +766,6 @@ async function createPatientFixture(ctx) {
   // patient; later fixtures that identify the patient by name (the HL7 PID segment) read this
   // instead of assuming that rename ran, so a focused run (OAUTH_CLINICAL_API_ONLY=labs) matches too.
   let patientFirstName = 'FAKE-OAuth';
-  state.patientCreateStarted = true;
   const createDemographicResponse = await signedRequest('POST', '/ws/services/demographics/', fullToken, {
     firstName: patientFirstName,
     lastName: marker,
@@ -804,7 +817,8 @@ async function checkDemographics(ctx) {
   await expectStatus(allDemographicsResponse, 200, 'OAuth paginated demographic list');
   const allDemographics = await allDemographicsResponse.json();
   const demographicPage = allDemographics.Item || allDemographics.content || [];
-  assert(Array.isArray(demographicPage) && Number(allDemographics.total) >= 1,
+  const readableTotal = Number(allDemographics.total);
+  assert(Array.isArray(demographicPage) && Number.isSafeInteger(readableTotal) && readableTotal >= 1,
     'Paginated demographic list did not return a result page');
   recordEndpoint('GET', '/ws/services/demographics/', allDemographicsResponse,
     'paginated patient-list response returned');
@@ -814,7 +828,7 @@ async function checkDemographics(ctx) {
   const offsetBound = Number(sql.value(`SELECT COUNT(*) FROM demographic
     WHERE demographic_no < ? AND patient_status = 'AC'`, [patientNo]));
   const pageSize = 50;
-  let pageEnd = offsetBound;
+  let pageEnd = Math.min(offsetBound, readableTotal - 1);
   let patientPageResponse;
   let found = false;
   while (!found && pageEnd >= 0) {
@@ -952,70 +966,20 @@ async function checkMeasurementRead({
     'limited token (demographic.read measurement.read) accepted for the measurement read');
 }
 
-async function checkMeasurementCorrection({
-  sql, signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo,
-}, originalId, original) {
-  const path = '/ws/services/measurements/{demographicNo}/{measurementId}/correct';
-  const route = '/ws/services/measurements/' + patientNo + '/' + originalId + '/correct';
-  const payload = { ...original, dataField: '123/81', comments: original.comments + ' corrected' };
-  delete payload.dateObserved;
-  const denied = await signedRequest('POST', route, limitedToken, payload);
-  await expectInsufficientScope(denied, 'OAuth measurement correction without measurement.write');
-  recordEndpoint('POST', path, denied, 'measurement.read cannot correct a reading');
-  const bad = await signedRequest('POST', route, fullToken, { ...payload, dataField: 'invalid' });
-  await expectStatus(bad, 400, 'OAuth invalid BP correction');
-  assert((await bad.json()).code === 'VALUE_REJECTED', 'Invalid correction must fail BP validation');
-  assert(sql.value('SELECT dataField FROM measurements WHERE id=? AND demographicNo=?',
-    [originalId, patientNo]) === original.dataField && sql.value(
-    'SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=? AND demographicNo=?', [originalId, patientNo]) === '0',
-  'A refused correction changed the active or archived reading');
-  recordEndpoint('POST', path, bad, 'invalid BP and insufficient scope left the original intact');
-
-  const corrected = await signedRequest('POST', route, fullToken, payload);
-  await expectStatus(corrected, 200, 'OAuth measurement correction');
-  const body = await corrected.json();
-  const replacementId = sqlId(body.measurement?.id, 'corrected measurement id');
-  assert(String(body.archivedMeasurementId) === originalId && replacementId !== originalId
-    && String(body.measurement.demographicId) === patientNo && body.measurement.dataField === payload.dataField
-    && body.measurement.dateObserved === Math.floor(original.dateObserved / 1000) * 1000,
-  'Correction returned the wrong identity, value, or observation time');
-  const repeated = await signedRequest('POST', route, fullToken, payload);
-  await expectStatus(repeated, 409, 'Repeated correction');
-  assert((await repeated.json()).code === 'ARCHIVED', 'Repeated correction must identify the archived original');
-  const replay = await signedRequest('POST', '/ws/services/measurements/' + patientNo + '/new', fullToken, original);
-  await expectStatus(replay, 409, 'Replay of corrected dated reading');
-  assert((await replay.json()).code === 'ARCHIVED'
-    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
-      [patientNo, original.comments]) === '0', 'A stale retry must not recreate the retired value');
-  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', replay,
-    'dated retry refused after correction without restoring the retired value');
-  assert(sql.value('SELECT COUNT(*) FROM measurements WHERE id=?', [originalId]) === '0'
-    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
-      [patientNo, payload.comments]) === '1' && sql.value(
-    'SELECT COUNT(*) FROM measurements m JOIN measurementsDeleted d ON d.demographicNo=m.demographicNo'
-      + ' WHERE m.demographicNo=? AND m.id=? AND d.originalId=? AND m.dateObserved=d.dateObserved'
-      + ' AND m.dataField=? AND d.dataField=? AND d.comments=? AND m.providerNo=? AND m.type=d.type',
-    [patientNo, replacementId, originalId, payload.dataField, original.dataField, original.comments, providerNo]) === '1',
-  'Correction must archive the original and retain exactly one active replacement');
-  assert(sql.value('SELECT COUNT(*) FROM log WHERE action=? AND demographic_no=? AND contentId=? AND data=?',
-    ['MeasurementManager.correctMeasurement', patientNo, replacementId,
-      'originalId=' + originalId + ' replacementId=' + replacementId]) === '1',
-  'Correction audit did not identify both measurements under the patient');
-  recordEndpoint('POST', path, corrected, 'original archived, replacement saved and both IDs audited');
-  recordEndpoint('POST', path, repeated, 'retired ID refused without a second replacement');
-
-  const read = await signedRequest('POST', '/ws/services/measurements/' + patientNo, fullToken, { types: ['BP'] });
-  await expectStatus(read, 200, 'OAuth read after correction');
-  const rows = (await read.json()).measurements?.BP;
-  assert(Array.isArray(rows) && rows.some((row) => String(row.id) === replacementId && row.dataField === payload.dataField)
-    && !rows.some((row) => String(row.id) === originalId), 'Measurement read did not reflect the correction');
-  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', read, 'only the replacement remains current');
+/** Let both requests settle before inspecting the database or cleaning up the patient. */
+async function concurrentWrites(submit) {
+  const attempts = await Promise.allSettled([submit(), submit()]);
+  return attempts.map(attempt => {
+    if (attempt.status === 'rejected') throw attempt.reason;
+    return attempt.value;
+  });
 }
 
-async function checkMeasurementWrite({
-  state, sql, config, recorder, sessionContext, signedRequest, fullToken, limitedToken,
-  recordEndpoint, runMarker, marker, providerNo, patientNo, measurementComment, measurementId,
-}) {
+async function checkMeasurementWrite(ctx) {
+  const {
+    sql, signedRequest, fullToken, limitedToken, recordEndpoint, runMarker, patientNo,
+    measurementComment, measurementId,
+  } = ctx;
   const newMeasurementComment = `OAuth clinical API new measurement ${runMarker}`;
   const newMeasurementPayload = {
     type: 'BP',
@@ -1032,24 +996,20 @@ async function checkMeasurementWrite({
   );
   await expectInsufficientScope(limitedMeasurementCreate,
     'OAuth new measurement without measurement.write');
+  assert(
+    sql.value(
+      'SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, newMeasurementComment],
+    ) === '0',
+    'The refused measurement.write request should not have written a measurement row',
+  );
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', limitedMeasurementCreate,
     'missing measurement.write refused with insufficient_scope');
-  // The refusal must not have stored the reading: read back before the full-token request does.
-  const afterRefusalResponse = await signedRequest(
-    'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
-  );
-  await expectStatus(afterRefusalResponse, 200, 'OAuth measurement read after insufficient_scope refusal');
-  const afterRefusal = await afterRefusalResponse.json();
-  const bpRowsAfterRefusal = afterRefusal.measurements && afterRefusal.measurements.BP;
-  assert(Array.isArray(bpRowsAfterRefusal)
-    && !bpRowsAfterRefusal.some((row) => row.comments === newMeasurementComment),
-  'The measurement.write refusal stored the reading anyway');
-  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', afterRefusalResponse,
-    'no reading stored by the refused measurement.write request');
 
-  const newMeasurementResponse = await signedRequest(
+  const submitReading = () => signedRequest(
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, newMeasurementPayload,
   );
+  const [newMeasurementResponse, retryResponse] = await concurrentWrites(submitReading);
   await expectStatus(newMeasurementResponse, 200, 'OAuth new measurement create');
   const newMeasurement = await newMeasurementResponse.json();
   const newMeasurementId = sqlId(newMeasurement.id, 'created new measurement id');
@@ -1061,6 +1021,17 @@ async function checkMeasurementWrite({
   'OAuth new measurement did not return the saved patient reading');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', newMeasurementResponse,
     'new BP measurement recorded for the patient');
+  await expectStatus(retryResponse, 200, 'OAuth dated measurement retry');
+  const retry = await retryResponse.json();
+  const observed = Math.floor(newMeasurementPayload.dateObserved / 1000) * 1000;
+  assert(String(retry.id) === newMeasurementId && retry.dateObserved === observed
+    && newMeasurement.dateObserved === observed, 'The two dated submissions returned different readings or dates');
+  const matching = sql.rows('SELECT id FROM measurements WHERE demographicNo=? AND comments=?',
+    [patientNo, newMeasurementComment]);
+  assert(matching.length === 1 && matching[0][0] === newMeasurementId,
+    'Concurrent dated submissions must store one row matching both response IDs');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryResponse,
+    'overlapping dated requests returned the same ID and stored one reading');
 
   const newMeasurementReadResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
@@ -1077,10 +1048,66 @@ async function checkMeasurementWrite({
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', newMeasurementReadResponse,
     'new reading persisted and previous reading retained on read-after-write');
 
-  await checkMeasurementCorrection({
-    sql, signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo,
-  }, newMeasurementId, newMeasurementPayload);
+  const route = '/ws/services/measurements/{demographicNo}';
+  const correct = (token, dataField) => signedRequest('PUT', `/ws/services/measurements/${patientNo}`, token,
+    { id: Number(newMeasurementId), dataField });
+  const denied = await correct(limitedToken, '123/81');
+  await expectInsufficientScope(denied, 'OAuth measurement correction with read-only token');
+  recordEndpoint('PUT', route, denied, 'measurement.read cannot correct a reading');
+  const invalid = await correct(fullToken, 'high');
+  await expectStatus(invalid, 400, 'OAuth invalid replacement');
+  assert((await invalid.json()).code === 'VALUE_REJECTED'
+    && sql.value('SELECT dataField FROM measurements WHERE id=? AND demographicNo=?',
+      [newMeasurementId, patientNo]) === newMeasurementPayload.dataField,
+  'Invalid correction must leave the original intact');
+  recordEndpoint('PUT', route, invalid, 'invalid replacement refused and original retained');
 
+  const attempts = await concurrentWrites(() => correct(fullToken, '123/81'));
+  const accepted = attempts.find(response => response.status() === 200);
+  const conflict = attempts.find(response => response.status() === 409);
+  assert(accepted && conflict,
+    `Concurrent corrections must return 200 and 409, got ${attempts.map(r => r.status()).join(', ')}`);
+  assert((await conflict.json()).code === 'CORRECTION_CONFLICT', 'Wrong correction conflict response');
+  recordEndpoint('PUT', route, conflict, 'overlapping correction refused');
+  const { archivedId, measurement } = await accepted.json();
+  const replacementId = sqlId(measurement?.id, 'Replacement id');
+  assert(String(archivedId) === newMeasurementId && replacementId !== newMeasurementId
+    && String(measurement.demographicId) === patientNo && measurement.type === 'BP'
+    && measurement.dataField === '123/81' && measurement.dateObserved === observed
+    && measurement.comments === newMeasurementComment, 'Wrong replacement or archived id');
+  assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted
+    WHERE originalId=? AND demographicNo=? AND dataField=? AND comments=?`,
+  [newMeasurementId, patientNo, newMeasurementPayload.dataField, newMeasurementComment]) === '1',
+  'The original reading must be archived exactly once');
+  assert(sql.value('SELECT COUNT(*) FROM measurements WHERE id=?', [newMeasurementId]) === '0'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, newMeasurementComment]) === '1', 'Expected only one active replacement');
+  assert(sql.value(`SELECT COUNT(*) FROM log WHERE action='MeasurementManager.correctMeasurement'
+    AND demographic_no=? AND contentId=? AND data=?`,
+  [patientNo, replacementId, `originalId=${newMeasurementId}, replacementId=${replacementId}`]) === '1',
+  'Missing or duplicate correction audit entry');
+  recordEndpoint('PUT', route, accepted, 'original archived and replacement audited under the patient');
+  const replay = await submitReading();
+  await expectStatus(replay, 409, 'Replay of a corrected dated reading');
+  assert((await replay.json()).code === 'MEASUREMENT_ARCHIVED'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, newMeasurementComment]) === '1', 'A stale retry must not recreate the retired value');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', replay,
+    'delayed retry refused without restoring the corrected reading');
+  const readback = await signedRequest('POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] });
+  await expectStatus(readback, 200, 'OAuth read after correction');
+  const corrected = (await readback.json()).measurements?.BP;
+  assert(Array.isArray(corrected) && corrected.some(row => String(row.id) === replacementId && row.dataField === '123/81')
+    && corrected.some(row => String(row.id) === measurementId && row.dataField === '121/79')
+    && !corrected.some(row => String(row.id) === newMeasurementId), 'Incorrect patient history after correction');
+  recordEndpoint('POST', route, readback, 'corrected BP visible and earlier reading retained');
+  await checkFreeTextMeasurement(ctx);
+}
+
+async function checkFreeTextMeasurement({
+  state, sql, config, recorder, sessionContext, signedRequest, fullToken, limitedToken,
+  recordEndpoint, runMarker, marker, providerNo, patientNo,
+}) {
   // Free-text measurement (up to 4,000 chars) on an uncached blank-validation type, verified
   // over OAuth REST (exact retry idempotency, case-sensitive MariaDB retry distinction, 4,001-char
   // refusal) and in the provider browser (DisplayHistory and eChart Measurements box).
@@ -1092,7 +1119,7 @@ async function checkMeasurementWrite({
   sql.execute(`INSERT INTO measurementType
       (type, typeDisplayName, typeDescription, measuringInstruction, validation, createDate)
     VALUES (?, ?, ?, '', '', NOW())`,
-  [freeTextType, freeTextDisplayName, `OAuth clinical API OCR ECG fixture ${runMarker}`]);
+  [freeTextType, freeTextDisplayName, `OAuth clinical API OCR ECG fixture ${marker}`]);
 
   const freeTextPrefix = 'NSR\n\n  <b id="pw-meas-xss">72</b> ';
   const freeTextSuffix = ` end-report-${marker}`;
@@ -1241,13 +1268,18 @@ async function checkMeasurementWrite({
 
   const changedReport = freeTextReport.replace('end-report-', 'new-report-');
   assert(changedReport.length === 4000 && changedReport !== freeTextReport, 'Missing replacement text fixture');
-  const correctedReport = await signedRequest('POST',
-    '/ws/services/measurements/' + patientNo + '/' + freeTextId + '/correct', fullToken,
+  const correctionPath = '/ws/services/measurements/' + patientNo + '/' + freeTextId + '/correct';
+  const denied = await signedRequest('POST', correctionPath, limitedToken, { dataField: changedReport });
+  await expectInsufficientScope(denied, 'Read-only correction of a free-text report');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/{measurementId}/correct', denied,
+    'read-only token cannot replace the original report');
+  const correctedReport = await signedRequest('POST', correctionPath, fullToken,
     { ...freeTextPayload, dataField: changedReport });
   await expectStatus(correctedReport, 200, 'OAuth correction of a 4,000-character report');
   const correctedBody = await correctedReport.json();
   const replacementId = sqlId(correctedBody.measurement?.id, 'replacement report id');
-  assert(correctedBody.measurement.dataField === changedReport && replacementId !== freeTextId
+  assert(String(correctedBody.archivedMeasurementId) === freeTextId
+    && correctedBody.measurement.dataField === changedReport && replacementId !== freeTextId
     && sql.value('SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=? AND demographicNo=?'
       + ' AND type=? AND BINARY dataField=BINARY ?', [freeTextId, patientNo, freeTextType, freeTextReport]) === '1'
     && sql.value('SELECT COUNT(*) FROM measurements WHERE id=? AND demographicNo=? AND BINARY dataField=BINARY ?',
@@ -1288,9 +1320,17 @@ async function checkLabs(ctx) {
       verification: 'valid HL7 import requires LAB_UPLOAD_DOCUMENT_STORE so cleanup can remove its archived file',
     });
   } else {
+    const properties = parseProperties(fs.readFileSync(process.env.CARLOS_PROPERTIES_FILE || '/etc/carlos-emr/carlos.properties'));
+    const baseDocuments = properties.get('BASE_DOCUMENT_DIR');
+    const configured = properties.get('DOCUMENT_DIR')
+      ?? (baseDocuments && path.join(baseDocuments, 'document'));
+    assert(configured && path.isAbsolute(configured), 'The installed document directory could not be determined');
+    const serverStore = fs.statSync(configured, { bigint: true });
+    const archive = fs.statSync(documentStore, { bigint: true });
+    assert(archive.isDirectory() && archive.dev === serverStore.dev && archive.ino === serverStore.ino,
+      'LAB_UPLOAD_DOCUMENT_STORE must identify the installed DOCUMENT_DIR');
+    fs.accessSync(documentStore, fs.constants.W_OK | fs.constants.X_OK);
     state.documentStore = fs.realpathSync(documentStore);
-    assert(fs.statSync(state.documentStore).isDirectory(),
-      'LAB_UPLOAD_DOCUMENT_STORE must point to the running server document directory');
     // Local until the preflight passes: cleanup deletes by state.labAccession, so recording an
     // accession that already existed would hand it lab rows this run does not own.
     const labAccession = `PWAI-${runMarker}`;
@@ -1298,12 +1338,11 @@ async function checkLabs(ctx) {
       sql.value('SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?', [labAccession]) === '0',
       'The synthetic lab accession already exists',
     );
-    // Recorded before the upload, so cleanup still removes the rows if the write succeeds but its
-    // response is lost.
+    // Snapshot before claiming cleanup ownership or issuing any upload.
+    state.priorLabLocks = new Set(sql.rows('SELECT lab_no FROM providerLabRoutingLock').map(([id]) => id));
     state.labRunMarker = runMarker;
     state.labAccession = labAccession;
     state.labFilePrefix = `LabUpload.oauth-clinical-${runMarker}.xml.`;
-    state.initialLabLocks = new Set(initialRoutingLocks(sql));
 
     const hl7Timestamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     const hl7Segments = [
@@ -1333,9 +1372,8 @@ async function checkLabs(ctx) {
     assert(path.basename(savedLabFile) === savedLabFile && savedLabFile.startsWith(state.labFilePrefix)
       && /^LabUpload\.oauth-clinical-[A-Fa-f0-9]+\.xml\.\d+$/.test(savedLabFile),
     'HL7 lab upload returned a saved file name outside this run\'s owned prefix');
-    const savedLabPath = path.join(state.documentStore, savedLabFile);
-    assert(fs.existsSync(savedLabPath) && fs.lstatSync(savedLabPath).isFile(),
-      'The uploaded lab file is not a regular file in LAB_UPLOAD_DOCUMENT_STORE; point it at the server document directory');
+    assert(fs.existsSync(path.join(state.documentStore, savedLabFile)),
+      'The uploaded lab file is not in LAB_UPLOAD_DOCUMENT_STORE; point it at the server document directory');
     const labNo = sqlId(
       sql.value('SELECT lab_no FROM hl7TextInfo WHERE accessionNum=?', [state.labAccession]),
       'stored synthetic HL7 lab id',
@@ -1352,6 +1390,7 @@ async function checkLabs(ctx) {
     assert(Array.isArray(importedLabRead.messages)
       && importedLabRead.messages.some((message) => String(message.id) === labNo),
     'The uploaded synthetic lab was not returned for the owned patient');
+    state.verifiedLabUpload = true;
     recordEndpoint('GET', '/ws/services/labs/hl7LabsByDemographicNo', importedLabReadResponse,
       'uploaded synthetic result is linked to and retrievable for the owned patient');
   }
@@ -1493,6 +1532,7 @@ async function checkMedicationLifecycle(ctx) {
   const addedDrug = addedDrugBody.drug;
   recordEndpoint('POST', '/ws/services/rx/new', addDrugResponse,
     'synthetic medication created for the owned patient');
+
   const createdDrugId = sqlId(addedDrug.drugId, 'created drug id');
   await checkRxReads(ctx, createdDrugId, false);
 
@@ -1520,11 +1560,21 @@ async function checkMedicationLifecycle(ctx) {
     && String(updatedDrugBody.drug.drugId) !== String(addedDrug.drugId),
   'Medication update did not return the replacement drug row');
   const updatedMedicationRow = updatedDrugBody.drug;
+  const replacementId = sqlId(updatedMedicationRow.drugId, 'replacement synthetic drug id');
+  const readReplacement = await signedRequest('POST', `/ws/services/rx/drug/${replacementId}`, fullToken, {});
+  await expectStatus(readReplacement, 200, 'OAuth replacement medication lookup');
+  const replacement = (await readReplacement.json()).drug;
+  assert(String(replacement?.drugId) === String(replacementId)
+    && replacement.frequency === updatedMedication.frequency
+    && replacement.instructions === updatedMedication.instructions,
+  'Stored replacement medication does not contain the updated frequency and instructions');
+  recordEndpoint('POST', '/ws/services/rx/drug/{drugId}', readReplacement,
+    'replacement read back with the updated frequency and instructions');
   recordEndpoint('POST', '/ws/services/rx/update', updateDrugResponse,
     'updated medication saved as a replacement row');
-  const updatedDrugId = sqlId(updatedMedicationRow.drugId, 'updated drug id');
+
   const replacedIds = [createdDrugId];
-  await checkRxReads(ctx, updatedDrugId, false, replacedIds);
+  await checkRxReads(ctx, replacementId, false, replacedIds);
 
   const prescribeResponse = await signedRequest(
     'POST', `/ws/services/rx/prescribe?demographicNo=${patientNo}`, fullToken, [updatedMedicationRow],
@@ -1539,7 +1589,7 @@ async function checkMedicationLifecycle(ctx) {
   recordEndpoint('POST', '/ws/services/rx/prescribe', prescribeResponse,
     'prescription created for the synthetic patient');
 
-  if (latestDrugId !== updatedDrugId) replacedIds.push(updatedDrugId);
+  if (latestDrugId !== replacementId) replacedIds.push(replacementId);
   await checkRxReads(ctx, latestDrugId, false, replacedIds);
   const discontinueResponse = await signedRequest(
     'POST',
@@ -1585,33 +1635,31 @@ async function checkMedicationLifecycle(ctx) {
     'patient prescription list includes the prescription created in this run');
 }
 
-async function checkSchedule(ctx) {
-  const { signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate } = ctx;
-  // Each route's parsed body must have the shape its ScheduleService method returns before the
-  // route counts as passed: an empty list is fine, null or another shape is not.
-  const isObject = (body) => body !== null && typeof body === 'object' && !Array.isArray(body);
-  const isArrayBody = (body) => Array.isArray(body);
-  const isSearchResponse = (body) => isObject(body) && Array.isArray(body.content);
+function requireAvailability(body, expected) {
+  assert(body && Object.keys(body).length === 1 && body.available === expected,
+    'Expected only the provider availability boolean for the requested interval');
+}
+
+async function checkSchedule({
+  signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo, today, isoDate, sql, marker,
+}) {
   const scheduleRoutes = [
-    ['/schedule/day/today', 'daily appointment list', isArrayBody, 'an array'],
-    ['/schedule/statuses', 'appointment statuses', isSearchResponse, 'a search response with a content array'],
+    ['/schedule/day/today', 'daily appointment list', null],
+    ['/schedule/statuses', 'appointment statuses', 'content'],
   ];
   const year = today.getFullYear();
   const month = today.getMonth() + 1;
   scheduleRoutes.push(
-    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list',
-      (body) => isObject(body) && Array.isArray(body.appointments), 'an appointments array'],
-    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period',
-      (body) => isObject(body) && Array.isArray(body.ProviderPeriodApps), 'a ProviderPeriodApps array'],
-    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider',
-      (body) => isObject(body) && Array.isArray(body.appointmentExt), 'an appointmentExt array'],
+    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list', 'appointments'],
+    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period', 'ProviderPeriodApps'],
+    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider', 'appointmentExt'],
   );
-  for (const [route, description, hasExpectedShape, shapeName] of scheduleRoutes) {
+  for (const [route, description, field] of scheduleRoutes) {
     const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
     await expectStatus(response, 200, `OAuth ${description}`);
     const body = await response.json();
-    assert(hasExpectedShape(body), `OAuth ${description} did not return ${shapeName}`);
-    recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned as ${shapeName}`);
+    assert(Array.isArray(field ? body?.[field] : body), `OAuth ${description} did not return the expected ${field || "top-level"} array`);
+    recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
   }
 
   const existingAppointmentsResponse = await signedRequest(
@@ -1623,71 +1671,63 @@ async function checkSchedule(ctx) {
   recordEndpoint('POST', '/ws/services/schedule/{demographicNo}/appointmentHistory',
     existingAppointmentsResponse, 'patient appointment history returned');
 
-  await checkProviderAvailability(ctx);
-}
-
-function requireAvailability(body, expected) {
-  assert(body && Object.keys(body).length === 1 && body.available === expected,
-    'Expected only the provider availability boolean for the requested interval');
-}
-
-async function checkProviderAvailability({ sql, marker, providerNo, fullToken, limitedToken, signedRequest, recordEndpoint }) {
-  // Use an otherwise unused provider day. Never replace, disable or delete an existing schedule.
-  const offset = 3650 + (Number.parseInt(marker.slice(-4), 16) % 3650);
-  const day = sql.value('SELECT DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL ? DAY),?)', [offset, '%Y-%m-%d']);
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(day), 'Missing fixture schedule date');
-  assert(sql.value('SELECT (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND sdate=?)'
-    + ' + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date=?)'
-    + ' + (SELECT COUNT(*) FROM scheduleholiday WHERE sdate=?)'
-    + ' + (SELECT COUNT(*) FROM scheduletemplate WHERE provider_no=? AND name=?)',
-  [providerNo, day, providerNo, day, day, providerNo, marker]) === '0', 'Fixture schedule day or template is in use');
-  const route = '/ws/services/schedule/' + day + '/' + providerNo + '/09%3A00/09%3A30/checkProvAvali';
-  const path = '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali';
-  const codes = '_'.repeat(36) + '11' + '_'.repeat(58);
-  try {
-    sql.execute('INSERT INTO scheduletemplate (provider_no,name,summary,timecode) VALUES (?,?,?,?)',
-      [providerNo, marker, marker, codes]);
-    sql.execute("INSERT INTO scheduledate (provider_no,sdate,available,priority,hour,creator,status) VALUES (?,?,'1','c',?,?,'A')",
-      [providerNo, day, marker, marker]);
-    const denied = await signedRequest('GET', route, limitedToken);
-    await expectInsufficientScope(denied, 'Provider availability without schedule.read');
-    recordEndpoint('GET', path, denied, 'missing schedule.read refused with insufficient_scope');
-    const free = await signedRequest('GET', route, fullToken);
-    await expectStatus(free, 200, 'Scheduled provider availability');
-    requireAvailability(await free.json(), true);
-    recordEndpoint('GET', path, free, 'both scheduled slots available');
-
-    sql.execute('INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,demographic_no,creator,status)'
-      + " VALUES (?,?,'09:15:00','09:29:00',0,?,'t')", [providerNo, day, marker]);
-    const busy = await signedRequest('GET', route, fullToken);
-    await expectStatus(busy, 200, 'Provider availability with a conflicting booking');
-    requireAvailability(await busy.json(), false);
-    recordEndpoint('GET', path, busy, 'overlapping booking blocks the interval without disclosing appointment data');
-    for (const status of ['CS', 'NV']) {
-      sql.execute('UPDATE appointment SET status=? WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0',
-        [status, providerNo, day, marker]);
-      const released = await signedRequest('GET', route, fullToken);
-      await expectStatus(released, 200, 'Provider availability after status ' + status);
-      requireAvailability(await released.json(), true);
-      recordEndpoint('GET', path, released, 'status ' + status + ' releases the slot');
+  const route = '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali';
+  const availability = (token, end, date = isoDate) => signedRequest('GET',
+    `/ws/services/schedule/${date}/${providerNo}/09%3A00/${end}/checkProvAvali`, token);
+  const denied = await availability(limitedToken, '09%3A30');
+  await expectInsufficientScope(denied, 'OAuth availability without schedule.read');
+  recordEndpoint('GET', route, denied, 'schedule.read required');
+  const invalid = await availability(fullToken, '09%3A00');
+  await expectStatus(invalid, 400, 'OAuth empty availability interval');
+  recordEndpoint('GET', route, invalid, 'empty interval refused');
+  // Use an unused day on the disposable installation. Never change a pre-existing schedule or booking.
+  let date;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = new Date(Date.UTC(2040, 0, 1 + crypto.randomInt(15000))).toISOString().slice(0, 10);
+    const occupied = sql.value(`SELECT (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND sdate=?)
+        + (SELECT COUNT(*) FROM scheduleholiday WHERE sdate=?)
+        + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date=?)`,
+    [providerNo, candidate, candidate, providerNo, candidate]);
+    if (occupied === '0') {
+      date = candidate;
+      break;
     }
-    sql.execute("UPDATE appointment SET status='t', start_time='08:30:00', end_time='08:59:00'"
-      + ' WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0', [providerNo, day, marker]);
-    const adjacent = await signedRequest('GET', route, fullToken);
-    await expectStatus(adjacent, 200, 'Availability immediately after a booking');
-    requireAvailability(await adjacent.json(), true);
-    recordEndpoint('GET', path, adjacent, 'the previous booking leaves the adjacent slot available');
+  }
+  assert(date, 'No unused schedule date found for the availability fixture');
+  const verifyAvailability = async (expected, label) => {
+    const response = await availability(fullToken, '09%3A30', date);
+    await expectStatus(response, 200, 'OAuth provider availability');
+    const result = await response.json();
+    requireAvailability(result, expected);
+    assert(response.headers()['cache-control']?.includes('no-store'),
+      `Expected no-store for ${label}`);
+    recordEndpoint('GET', route, response, label);
+  };
+  try {
+    await verifyAvailability(false, 'no work schedule');
+    sql.execute('INSERT INTO scheduletemplate(provider_no,name,summary,timecode) VALUES(?,?,?,?)',
+      [providerNo, marker, marker, '_'.repeat(36) + '11' + '_'.repeat(58)]);
+    sql.execute(`INSERT INTO scheduledate(sdate,provider_no,available,priority,reason,hour,creator,status)
+        VALUES(?,?,'1','c',?,?,?,'A')`, [date, providerNo, marker, marker, providerNo]);
+    await verifyAvailability(true, 'two consecutive open quarter hours');
+    sql.execute(`INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,name,demographic_no,status)
+        VALUES(?,?,'09:15:00','09:44:00',?,?,'t')`, [providerNo, date, marker, patientNo]);
+    await verifyAvailability(false, 'booking overlaps the second quarter hour');
+    for (const status of ['CS', 'CV', 'N', 'NS', 'NV', 'c']) {
+      sql.execute('UPDATE appointment SET status=? WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
+        [status, providerNo, date, marker, patientNo]);
+      await verifyAvailability(status !== 'c', `overlapping appointment with status ${status}`);
+    }
+    sql.execute(`UPDATE appointment SET status='t', start_time='09:30:00'
+        WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?`,
+    [providerNo, date, marker, patientNo]);
+    await verifyAvailability(true, 'the next appointment starts at the exclusive end');
   } finally {
-    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND creator=? AND demographic_no=0',
-      [providerNo, day, marker]);
-    sql.execute('DELETE FROM scheduledate WHERE provider_no=? AND sdate=? AND hour=? AND creator=?',
-      [providerNo, day, marker, marker]);
-    sql.execute('DELETE FROM scheduletemplate WHERE provider_no=? AND name=? AND summary=?',
-      [providerNo, marker, marker]);
-    assert(sql.value('SELECT (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND creator=?)'
-      + ' + (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND creator=?)'
-      + ' + (SELECT COUNT(*) FROM scheduletemplate WHERE provider_no=? AND name=?)',
-    [providerNo, marker, providerNo, marker, providerNo, marker]) === '0', 'Owned provider schedule was not removed');
+    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
+      [providerNo, date, marker, patientNo]);
+    sql.execute('DELETE FROM scheduledate WHERE provider_no=? AND sdate=? AND reason=? AND hour=?',
+      [providerNo, date, marker, marker]);
+    sql.execute('DELETE FROM scheduletemplate WHERE provider_no=? AND name=? AND summary=?', [providerNo, marker, marker]);
   }
 }
 
@@ -1794,11 +1834,12 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     // Visible labels, like a real eForm: a page of bare fields has no body text, which the
     // harness rightly treats as a blank (failed) render.
     + '<h1>OAuth clinical API instance fixture</h1>'
-    + '<label>Summary <INPUT type="TEXT" name="ais_summary" value="template summary"></label>'
+    + '<label>Summary <input type="text" name="ais_summary" value="template summary"></label>'
     + '<label>Plan <textarea name="ais_plan">template plan</textarea></label>'
     + '<label>Kept <input type="text" name="ais_kept" value="template kept"></label>'
-    + '<label>Sites <select multiple name="ais_sites"><option selected value="">First</option>'
-    + '<option value="">Second</option><option selected value="">Third</option></select></label>'
+    + '<label>Status <select name="ais_status"><option>Normal</option><option value="">Not assessed</option></select></label>'
+    + '<label>Route <select name="ais_route"><option>PO</option><option>IV</option>'
+    + '<optgroup disabled label="Retired"><option>IM</option></optgroup></select></label>'
     + '</form></body></html>';
   const instanceTemplateResponse = await signedRequest('POST', '/ws/services/eform/json', fullToken, {
     formName: instanceFormName,
@@ -1811,13 +1852,13 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
   assert(sql.value('SELECT status FROM eform WHERE fid=?', [instanceFid]) === '1',
     'The instance template was not stored as an active template');
   recordEndpoint('POST', '/ws/services/eform/json', instanceTemplateResponse,
-    'active template with text, textarea and default-only fields created for instances');
-  return { instanceFid, instanceFormName };
+    'active template with text, textarea, select and default-only fields created for instances');
+  return { instanceFid, instanceFormName, instanceTemplateHtml };
 }
 
 /**
- * Returns openProviderPage(label, appPath) for opening browser pages in the signed-in provider
- * session while honoring cooperative SIGINT/SIGTERM cancellation and closing the page on failure.
+ * Database and browser probes for the instance checks. Browser pages are opened in the provider's
+ * signed-in session, as a clinician would open them.
  */
 function createProviderPageOpener({ state = {}, config, recorder, sessionContext }) {
   return async (label, appPath) => {
@@ -1839,24 +1880,23 @@ function createProviderPageOpener({ state = {}, config, recorder, sessionContext
   };
 }
 
-/**
- * Database and browser probes for the instance checks. Browser pages are opened in the provider's
- * signed-in session, as a clinician would open them.
- */
-function createInstanceProbes({ state = {}, sql, config, recorder, sessionContext, recordEndpoint, patientNo }) {
+function createInstanceProbes({ state, sql, config, recorder, sessionContext, recordEndpoint, patientNo }) {
   const instanceRow = (fdid) => {
-    const rows = sql.rows(`SELECT status, fid, demographic_no, form_provider, subject
+    const rows = sql.rows(`SELECT status, fid, demographic_no, form_provider, subject, replaced_by_fdid
       FROM eform_data WHERE fdid=?`, [fdid]);
     assert(rows.length === 1, `eform_data row ${fdid} was not found`);
-    const [status, fid, demographicNo, provider, subject] = rows[0];
-    return { status, fid, demographicNo, provider, subject };
+    const [status, fid, demographicNo, provider, subject, replacedBy] = rows[0];
+    return { status, fid, demographicNo, provider, subject, replacedBy };
   };
-  const instanceValueRows = (fdid) => Object.fromEntries(
-    sql.rows('SELECT var_name, var_value FROM eform_values WHERE fdid=? ORDER BY var_name', [fdid]),
-  );
+  const instanceValueRows = (fdid) => {
+    const rows = sql.rows('SELECT var_name, var_value FROM eform_values WHERE fdid=? ORDER BY var_name', [fdid]);
+    assert(new Set(rows.map(([name]) => name)).size === rows.length, 'Saved eForm contains duplicate field values');
+    return Object.fromEntries(rows);
+  };
   const patientInstanceCount = () => sql.value(
     'SELECT COUNT(*) FROM eform_data WHERE demographic_no=?', [patientNo]);
 
+  // Browser pages are opened in the provider's signed-in session, as a clinician would.
   const openProviderPage = createProviderPageOpener({ state, config, recorder, sessionContext });
   const listPath = `/eform/efmpatientformlist?demographic_no=${patientNo}`;
   const deletedListPath = `/eform/efmpatientformlistdeleted?demographic_no=${patientNo}`;
@@ -1884,9 +1924,6 @@ function createInstanceProbes({ state = {}, sql, config, recorder, sessionContex
         assert(shown === expected,
           `${label}: ${name} shows ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
       }
-      const selectedSites = await page.locator('select[name="ais_sites"] option:checked').allTextContents();
-      assert(JSON.stringify(selectedSites) === JSON.stringify(['First', 'Third']),
-        label + ': saved multiple-selection positions changed when option values were identical');
       // Submitted text must stay text: none of the markup in the values may become an element.
       assert(await page.locator('#ais-inject-1, #ais-inject-2').count() === 0,
         `${label}: markup submitted as a field value became part of the page`);
@@ -1909,13 +1946,29 @@ async function checkInstanceCreate(run) {
     checkFormInBrowser,
   } = run;
   const summary = `OAuth clinical API summary ${runMarker}: BP < 140 & "stable" <b id="ais-inject-1">bold</b>`;
-  const plan = `Plan ${runMarker}</textarea><i id="ais-inject-2">x</i>`;
+  const plan = `Plan ${runMarker}\nReview tomorrow</textarea><i id="ais-inject-2">x</i>`;
   const instanceSubject = `OAuth clinical API instance ${runMarker}`;
+  const disabled = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
+    fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_route: 'IM' },
+  });
+  await expectStatus(disabled, 200, 'OAuth disabled eForm option');
+  const refusal = await disabled.json();
+  assert(refusal.status === 'ERROR' && JSON.stringify(refusal).includes('cannot be set through the API')
+    && run.patientInstanceCount() === '0', 'A disabled option was not refused before saving');
+  recordEndpoint('POST', '/ws/services/eform/instance', disabled, 'disabled route refused without storing a form');
+
+  const multiline = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
+    fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_summary: '1\n2' },
+  });
+  await expectInstanceRefusal(multiline, 200, 'cannot be set through the API', 'OAuth multiline text input');
+  assert(run.patientInstanceCount() === '0', 'An invalid single-line reading was stored');
+  recordEndpoint('POST', '/ws/services/eform/instance', multiline, 'single-line input rejected an embedded LF');
+
   const createInstanceResponse = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
     fid: Number(instanceFid),
     demographicNo: Number(patientNo),
     subject: instanceSubject,
-    values: { ais_summary: summary, ais_plan: plan, ais_kept: null },
+    values: { ais_summary: summary, ais_plan: plan, ais_kept: null, ais_status: '', ais_route: 'IV' },
   });
   const createdInstance = await expectSuccessJson(createInstanceResponse, 'OAuth eForm instance create');
   const firstFdid = sqlId(createdInstance.fdid, 'created eForm instance fdid');
@@ -1930,23 +1983,24 @@ async function checkInstanceCreate(run) {
     && createdRow.provider === String(providerNo) && createdRow.subject === instanceSubject,
   'The created eForm instance was not stored as a current row for the patient and the token\'s provider');
   const createdValues = instanceValueRows(firstFdid);
-  assert(JSON.stringify(createdValues) === JSON.stringify({ ais_plan: plan, ais_summary: summary }),
-    'eform_values for the created instance do not hold exactly the two submitted values');
+  assert(JSON.stringify(createdValues) === JSON.stringify({ ais_plan: plan, ais_route: 'IV', ais_summary: summary }),
+    'eform_values for the created instance do not hold exactly the three nonblank submitted values');
   recordEndpoint('POST', '/ws/services/eform/instance', createInstanceResponse,
-    'instance stored as current eform_data row with only the submitted eform_values');
+    'instance stored as current eform_data row with only the nonblank submitted eform_values');
 
   const readInstanceResponse = await signedRequest('GET', `/ws/services/eform/instance/${firstFdid}`, fullToken);
   const readInstance = await expectSuccessJson(readInstanceResponse, 'OAuth eForm instance read');
   assert(String(readInstance.fdid) === firstFdid && readInstance.current === true
     && readInstance.values?.ais_summary === summary && readInstance.values?.ais_plan === plan
-    && readInstance.values?.ais_sites === '' && !('ais_kept' in (readInstance.values || {})),
-  'OAuth eForm instance read did not return the stored values');
+    && readInstance.values?.ais_status === '' && readInstance.values?.ais_route === 'IV'
+    && !('ais_kept' in (readInstance.values || {})),
+  'OAuth eForm instance read did not return the stored values and cleared implicit select default');
   assert(typeof readInstance.formHtml === 'string' && readInstance.formHtml.includes(runMarker)
     && !readInstance.formHtml.includes('<b id="ais-inject-1">')
     && !readInstance.formHtml.includes('<i id="ais-inject-2">'),
   'The stored eForm HTML is missing the values or carries submitted markup unescaped');
   recordEndpoint('GET', '/ws/services/eform/instance/{fdid}', readInstanceResponse,
-    'instance read returns stored values and escaped HTML');
+    'instance read returns stored values, cleared implicit select, and escaped HTML');
 
   {
     const { page, response } = await openProviderPage('oauth-clinical-api-eform-list-created', listPath);
@@ -1964,9 +2018,31 @@ async function checkInstanceCreate(run) {
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-created', firstFdid,
-    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept' },
-    'saved form opens with API values, kept default, and no injected elements');
+    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept', ais_status: '', ais_route: 'IV' },
+    'saved form opens with API values, cleared implicit select, kept default, and no injected elements');
   return { summary, firstFdid, createdValues, readInstance };
+}
+
+/** Remove the saved route from this run's template and check that an unchanged PUT cannot substitute PO. */
+async function checkRemovedRoute(run, { firstFdid, readInstance, createdValues }) {
+  const { signedRequest, fullToken, recordEndpoint, instanceFid, instanceFormName, instanceTemplateHtml } = run;
+  const edited = await signedRequest('PUT', `/ws/services/eform/${instanceFid}/json`, fullToken, {
+    formName: instanceFormName,
+    formHtml: instanceTemplateHtml.replace('<option>IV</option>', ''),
+    formSubject: 'OAuth clinical API updated routes',
+  });
+  const template = await expectSuccessJson(edited, 'OAuth remove saved route');
+  assert(String(template.id) === instanceFid, 'Route change updated the wrong template');
+  recordEndpoint('PUT', '/ws/services/eform/{id}/json', edited, 'removed IV from the owned instance template');
+
+  const conflict = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, readInstance);
+  await expectInstanceRefusal(conflict, 409, 'previous selection', 'OAuth unavailable route');
+  assert(run.patientInstanceCount() === '1' && run.instanceRow(firstFdid).status === '1'
+    && JSON.stringify(run.instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
+  'A refused route substitution changed the original or added a revision');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', conflict, 'refused route substitution without changing IV');
+  await run.checkFormInBrowser('oauth-clinical-api-eform-original-route', firstFdid,
+    { ais_route: 'IV' }, 'original still shows IV after template change and refused revision');
 }
 
 /** The GET response sent back with new values, as the API doc allows. */
@@ -1976,23 +2052,41 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     instanceValueRows, patientInstanceCount, openProviderPage, listPath, listedFdids,
     checkFormInBrowser,
   } = run;
+  const invalidEdit = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
+    ...readInstance, values: { ais_summary: '1\r2', ais_route: 'PO' },
+  });
+  await expectInstanceRefusal(invalidEdit, 200, 'cannot be set through the API', 'OAuth multiline text edit');
+  assert(instanceRow(firstFdid).status === '1' && patientInstanceCount() === '1'
+    && JSON.stringify(instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
+  'An invalid single-line edit changed or retired the original');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', invalidEdit, 'refused an embedded CR without revising');
+
   const revisedSummary = `OAuth clinical API revised ${runMarker}`;
   const revisedSubject = `OAuth clinical API instance revised ${runMarker}`;
-  const reviseResponse = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
+  const submitRevision = () => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
     ...readInstance,
     subject: revisedSubject,
-    values: { ais_summary: revisedSummary, ais_plan: '', ais_sites: readInstance.values.ais_sites },
+    values: { ...readInstance.values, ais_summary: revisedSummary, ais_plan: '', ais_route: 'PO' },
   });
+  const responses = await concurrentWrites(submitRevision);
+  const reviseResponse = responses.find(response => response.status() === 200);
+  const conflict = responses.find(response => response.status() === 409);
+  assert(reviseResponse && conflict,
+    `Concurrent eForm revisions returned HTTP ${responses.map(response => response.status()).join(' and ')}`);
+  await expectInstanceRefusal(conflict, 409, 'no longer current', 'OAuth competing eForm revision');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', conflict,
+    'two simultaneous saves of the same revision accept one write and return a conflict for the other');
   const revised = await expectSuccessJson(reviseResponse, 'OAuth eForm instance revise');
   const revisedFdid = sqlId(revised.fdid, 'revised eForm instance fdid');
   assert(revisedFdid !== firstFdid && revised.current === true
     && String(revised.demographicNo) === patientNo && String(revised.fid) === instanceFid
     && revised.subject === revisedSubject,
   'OAuth eForm instance revise did not return a new current revision for the same patient and template');
-  assert(instanceRow(firstFdid).status === '0' && instanceRow(revisedFdid).status === '1'
+  const predecessor = instanceRow(firstFdid);
+  assert(predecessor.status === '0' && predecessor.replacedBy === revisedFdid && instanceRow(revisedFdid).status === '1'
     && patientInstanceCount() === '2',
   'Revising did not retire the old row and store exactly one new current row');
-  assert(JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_summary: revisedSummary })
+  assert(JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_route: 'PO', ais_summary: revisedSummary })
     && JSON.stringify(instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
   'The revision\'s eform_values are wrong, or the old row\'s values were changed');
   recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', reviseResponse,
@@ -2026,8 +2120,8 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-revised', revisedFdid,
-    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept' },
-    'revision opens with new value, cleared field, and template default for the omitted field');
+    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept', ais_status: '', ais_route: 'PO' },
+    'revision opens with new value, cleared textarea and select, and template default for the omitted field');
   return { revisedFdid, revisedSummary };
 }
 
@@ -2082,7 +2176,7 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
   const deletedFdid = await expectSuccessJson(deleteInstanceResponse, 'OAuth eForm instance delete');
   assert(String(deletedFdid) === revisedFdid, 'OAuth eForm instance delete returned a different fdid');
   assert(instanceRow(revisedFdid).status === '0' && patientInstanceCount() === '2'
-    && JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_summary: revisedSummary }),
+    && JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_route: 'PO', ais_summary: revisedSummary }),
   'Delete did not retire the row while keeping it and its values');
   recordEndpoint('DELETE', '/ws/services/eform/instance/{fdid}', deleteInstanceResponse,
     'instance retired (status=0), row and values kept for restore');
@@ -2107,16 +2201,58 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
   {
     const { page, response } = await openProviderPage('oauth-clinical-api-eform-deleted-list', deletedListPath);
     try {
-      const restorable = await page.locator('a[onclick*="efmshowform_data?fdid="]').evaluateAll(
-        (links) => links.map((link) => (link.getAttribute('onclick').match(/fdid=(\d+)/) || [])[1]));
+      const restorable = await page.locator('table tr a[onclick*="unRemoveEForm("]').evaluateAll(
+        (links) => links.map((link) => link.getAttribute('onclick').match(/unRemoveEForm\('(\d+)'/)?.[1]));
       assert(restorable.includes(revisedFdid),
         'The deleted-eForms list does not offer the instance deleted through the API');
-      // Not asserted: a revision retired by PUT also lands here, which the browser re-save
-      // (which leaves the old row current) never produces. Reported so the behaviour is visible.
-      const retiredRevisionListed = restorable.includes(firstFdid);
+      assert(!restorable.includes(firstFdid),
+        'The deleted-eForms list would restore a superseded revision');
+      const history = page.locator(`table#efmTable a[onclick*="efmshowform_data?fdid=${firstFdid}'"]`);
+      assert(await history.count() === 1, 'The predecessor must remain readable in the chart');
+      const restore = page.locator(`table#efmTable a[onclick*="unRemoveEForm('${revisedFdid}'"]`);
+      const dialogs = await withExpectedDialogs(page, async () => {
+        run.state.throwIfCancelled?.();
+        const [post] = await Promise.all([
+          page.waitForResponse((item) => item.request().method() === 'POST'
+              && new URL(item.url()).pathname.endsWith('/eform/unRemoveEForm')),
+          restore.click(),
+        ]);
+        assert([302, 303].includes(post.status()), 'Restore did not redirect back to the chart');
+      });
+      assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Restore must ask for confirmation');
+      assert(instanceRow(firstFdid).status === '0' && instanceRow(revisedFdid).status === '1',
+        'Chart restore must reactivate only the deleted successor');
       recordEndpoint('WEB', '/eform/efmpatientformlistdeleted', response,
-        'deleted-eForms list offers the API-deleted instance for restore'
-          + (retiredRevisionListed ? '; note: the PUT-retired revision is listed too' : ''));
+        'predecessor remains history and only the API-deleted successor can be restored');
+    } finally {
+      await page.close();
+    }
+  }
+  {
+    const { page } = await openProviderPage('oauth-clinical-api-eform-restored', listPath);
+    try {
+      const current = await listedFdids(page);
+      assert(current.includes(revisedFdid) && !current.includes(firstFdid),
+        'Restore did not return only the successor to the active list');
+      const remove = page.locator('form[action$="/eform/removeEForm"]', {
+        has: page.locator(`input[name="fdid"][value="${revisedFdid}"]`),
+      }).locator('a[onclick]');
+      const dialogs = await withExpectedDialogs(page, async () => {
+        run.state.throwIfCancelled?.();
+        const [post] = await Promise.all([
+          page.waitForResponse((item) => item.request().method() === 'POST'
+              && new URL(item.url()).pathname.endsWith('/eform/removeEForm')),
+          remove.click(),
+        ]);
+        assert([302, 303].includes(post.status()), 'Delete did not redirect back to the chart');
+        const predecessor = instanceRow(firstFdid);
+        assert(predecessor.status === '0' && predecessor.replacedBy === revisedFdid
+          && instanceRow(revisedFdid).status === '0',
+        'Browser delete changed the predecessor or failed to retire the restored successor');
+        recordEndpoint('WEB', '/eform/removeEForm', post,
+          'browser delete retires only the restored successor and leaves the revision link intact');
+      });
+      assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Delete must ask for confirmation');
     } finally {
       await page.close();
     }
@@ -2132,17 +2268,24 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
 async function checkEformInstances(ctx) {
   const run = { ...ctx, ...await createInstanceTemplate(ctx), ...createInstanceProbes(ctx) };
   const created = await checkInstanceCreate(run);
+  await checkRemovedRoute(run, created);
   const revised = await checkInstanceRevise(run, created);
   await checkInstanceRefusals(run, revised);
   await checkInstanceDelete(run, { firstFdid: created.firstFdid, ...revised });
 }
 
 /** Fails the run if the browser pages or any endpoint check failed; otherwise returns the summary. */
-function finishRun({ recorder, endpointResults }, summary) {
+function finishRun({ recorder, endpointResults, state }, summary) {
   assertStrictPage(recorder);
-  const failedEndpoints = endpointResults.filter((row) => row.outcome === 'FAIL');
+  const failedEndpoints = endpointResults.filter(({ outcome }) => !['PASS', 'UNVERIFIED'].includes(outcome));
   assert(failedEndpoints.length === 0,
-    `${failedEndpoints.length} endpoint validation(s) failed; see the endpoint results table`);
+    `${failedEndpoints.length} endpoint validation(s) failed or remained incomplete. See the endpoint results table.`);
+  if (process.env.REQUIRE_LAB_UPLOAD_VERIFICATION === 'true') {
+    assert(state?.verifiedLabUpload === true, 'REQUIRE_LAB_UPLOAD_VERIFICATION=true requires a successful upload and patient readback');
+    const unverifiedEndpoints = endpointResults.filter((row) => row.outcome === 'UNVERIFIED');
+    assert(unverifiedEndpoints.length === 0,
+      `${unverifiedEndpoints.length} endpoint validation(s) remained UNVERIFIED while REQUIRE_LAB_UPLOAD_VERIFICATION=true; set LAB_UPLOAD_DOCUMENT_STORE and verify HL7 upload`);
+  }
   return summary;
 }
 
@@ -2152,6 +2295,7 @@ async function main(state = {}) {
   if (shouldRun('measurements') || shouldRun('measurements.read')) await checkMeasurementRead(ctx);
   if (shouldRun('measurements') || shouldRun('measurements.write')) await checkMeasurementWrite(ctx);
   if (API_ONLY.startsWith('measurements')) {
+    state.throwIfCancelled?.();
     return finishRun(ctx, {
       oauthMode: 'scoped',
       selected: API_ONLY,
@@ -2169,6 +2313,7 @@ async function main(state = {}) {
   if (shouldRun('eforms') || shouldRun('eforms.instances')) await checkEformInstances(ctx);
   // Last, so every other group runs against the patient before the API deletes it.
   if (shouldRun('demographics')) await checkDemographicDelete(ctx);
+  state.throwIfCancelled?.();
   return finishRun(ctx, {
     oauthMode: 'scoped',
     selected: API_ONLY || 'all',
@@ -2187,9 +2332,7 @@ if (require.main === module) {
       // checks this before each request so an interrupted run stops early instead of finishing.
       state.throwIfCancelled = throwIfCancelled;
       try {
-        const result = await main(state);
-        throwIfCancelled();
-        return result;
+        return await main(state);
       } catch (error) {
         state.failureMessage = error.message || 'check failed';
         // A skip (missing opt-in or provider) is reported by runCheck as a skip, not as a FAIL row.
@@ -2238,18 +2381,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  main,
-  cleanup,
-  cleanupPatientId,
-  removeNewRoutingLocks,
-  checkRxReads,
-  requireAvailability,
-  createAuthorizer,
-  createEndpointRecorder,
-  createInstanceProbes,
-  createProviderPageOpener,
-  createSignedRequest,
-  handshakeStep,
-  removeOwnedLabFile,
-  requestFailure,
+  main, cleanup, finishRun, checkRxReads, createAuthorizer, createEndpointRecorder, createInstanceProbes,
+  createProviderPageOpener, createSignedRequest, handshakeStep, removeNewRoutingLocks, removeOwnedLabFile,
+  requestFailure, requireAvailability,
 };

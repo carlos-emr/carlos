@@ -287,6 +287,16 @@ public final class EFormSelectMarkup {
         return submitted;
     }
 
+    /** Named input, textarea and select controls eligible for submission with the chart's save form. */
+    public static List<Element> submittedControls(Document document) {
+        FormElement form = firstLiveForm(document);
+        Set<Element> controls = formControlSet(form);
+        return document.select("input[name], textarea[name], select[name]").stream()
+                .filter(control -> submittedWith(control, document, form, controls))
+                .filter(control -> form != null || !isDisabledControl(control))
+                .toList();
+    }
+
     /** Caches parser-associated controls of {@code form} once per read in an identity set for O(1) membership checks. */
     private static Set<Element> formControlSet(FormElement form) {
         if (form == null) return Set.of();
@@ -310,36 +320,30 @@ public final class EFormSelectMarkup {
     }
 
     /**
-     * Returns the first value a select would submit, including an implicit dropdown selection.
-     *
-     * @param select the parsed control
-     * @return the selected value, or null when no option is submitted
+     * Reads the selection of an eligible control. Callers first check form ownership and disabled state.
+     * @param select select element to read
+     * @return submitted value, including the first enabled option for an unselected dropdown, or null
+     *         for a listbox with no selection or when the selected option cannot be submitted
      */
     public static String effectiveValue(Element select) {
-        if (isDisabledControl(select)) return null;
-        return selectedValue(select, true);
-    }
-
-    /** First displayed selection, even when the control or its selected option is disabled. */
-    public static String displayedValue(Element select) {
-        return selectedValue(select, false);
-    }
-
-    private static String selectedValue(Element select, boolean submitting) {
         List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
-            for (Element option : options) {
-                if (option.hasAttr(SELECTED_ATTRIBUTE) && (!submitting || !isDisabled(option, select))) {
-                    return submittedValue(option);
-                }
-            }
-            return null;
+            return firstSelectedEnabledValue(options, select);
         }
         Element shown = lastSelectedOption(options);
         if (shown == null) {
             shown = isDropDown(select) ? firstEnabledOption(options, select) : null;
         }
-        return shown == null || (submitting && isDisabled(shown, select)) ? null : submittedValue(shown);
+        return shown == null || isDisabled(shown, select) ? null : submittedValue(shown);
+    }
+
+    private static String firstSelectedEnabledValue(List<Element> options, Element select) {
+        for (Element option : options) {
+            if (option.hasAttr(SELECTED_ATTRIBUTE) && !isDisabled(option, select)) {
+                return submittedValue(option);
+            }
+        }
+        return null;
     }
 
     private static Element lastSelectedOption(List<Element> options) {
@@ -368,9 +372,27 @@ public final class EFormSelectMarkup {
      */
     private static boolean submittedWith(Element select, Document document, FormElement savedForm,
             Set<Element> savedFormControls) {
+        return (savedForm == null || !isDisabledControl(select))
+                && belongsToForm(select, document, savedForm, savedFormControls);
+    }
+
+    // Disabled radios still compete for checkedness within the same browser radio group.
+    static void clearDisabledRadioDefaults(Document document, Set<String> names) {
+        if (names.isEmpty()) return;
+        FormElement form = firstLiveForm(document);
+        Set<Element> controls = formControlSet(form);
+        for (Element radio : document.select("input[name][checked]")) {
+            if (names.contains(radio.attr("name")) && "radio".equals(EForm.submittedFieldType(radio))
+                    && isDisabledControl(radio) && belongsToForm(radio, document, form, controls)) {
+                radio.removeAttr("checked");
+            }
+        }
+    }
+
+    private static boolean belongsToForm(Element select, Document document, FormElement savedForm,
+            Set<Element> savedFormControls) {
         if (isInert(select)) return false;
         if (savedForm == null) return true;
-        if (isDisabledControl(select)) return false;
         if (select.hasAttr(FORM_TAG)) {
             return targetsForm(document, select.attr(FORM_TAG), savedForm);
         }
@@ -429,7 +451,7 @@ public final class EFormSelectMarkup {
      * Whether a browser treats the control as disabled, and so submits nothing for it: its own {@code disabled}, or a
      * disabled fieldset around it, unless the control is inside that fieldset's first legend.
      */
-    private static boolean isDisabledControl(Element control) {
+    public static boolean isDisabledControl(Element control) {
         if (control.hasAttr(DISABLED_ATTRIBUTE)) return true;
         Element below = control;
         for (Element ancestor = control.parent(); ancestor != null; below = ancestor, ancestor = ancestor.parent()) {
@@ -450,7 +472,7 @@ public final class EFormSelectMarkup {
     }
 
     /** Whether a browser treats the option as disabled: its own {@code disabled}, or that of its option group. */
-    static boolean isDisabled(Element option, Element select) {
+    public static boolean isDisabled(Element option, Element select) {
         Element group = ancestorNamed(option, "optgroup", select);
         return option.hasAttr(DISABLED_ATTRIBUTE) || group != null && group.hasAttr(DISABLED_ATTRIBUTE);
     }
@@ -459,11 +481,8 @@ public final class EFormSelectMarkup {
      * Whether a browser shows the select as a drop-down, which always has an option selected: no {@code multiple},
      * and a {@code size} that is absent, unreadable or at most 1 when read as HTML reads a non-negative integer
      * (leading white space and a "+" skipped, then the digits up to the first other character), as Chromium does.
-     *
-     * @param select select control
-     * @return true if the browser shows a single-line drop-down
      */
-    public static boolean isDropDown(Element select) {
+    private static boolean isDropDown(Element select) {
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) return false;
         String size = select.attr("size");
         int p = skipHtmlSpace(size, 0);
@@ -478,9 +497,6 @@ public final class EFormSelectMarkup {
     /**
      * The value a browser submits for an option: its {@code value} attribute when it has one (a bare
      * {@code value} is an explicit empty string), otherwise its text (see {@link #optionText}).
-     *
-     * @param option option from a select control
-     * @return the submitted value, preserving nonbreaking spaces
      */
     public static String submittedValue(Element option) {
         return option.hasAttr(VALUE_ATTRIBUTE) ? option.attr(VALUE_ATTRIBUTE) : optionText(option);
@@ -622,7 +638,7 @@ public final class EFormSelectMarkup {
     }
 
     /** Options in tree order that this select owns, skipping nested selects and inert content. */
-    static List<Element> ownedOptions(Element select) {
+    public static List<Element> ownedOptions(Element select) {
         List<Element> owned = new ArrayList<>();
         for (Element option : select.getElementsByTag("option")) {
             if (isOwnedOption(option, select)) owned.add(option);

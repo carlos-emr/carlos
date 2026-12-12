@@ -63,8 +63,15 @@ public interface ScheduleManager {
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
 
-    /** Whether the full clinic-local interval [start, end) is scheduled and free. Does not reserve it. */
-    boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end);
+    /** Check and insert under the selected provider lock. Refuse unsupported bookings explicitly. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment) {
+        throw new UnsupportedOperationException("This manager cannot reserve appointments");
+    }
+
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    default boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        throw new UnsupportedOperationException("This manager cannot check provider availability");
+    }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 
@@ -73,9 +80,6 @@ public interface ScheduleManager {
     public List<ScheduleTemplateCode> getScheduleTemplateCodes();
 
     public List<AppointmentType> getAppointmentTypes();
-
-    /** Checks the selected provider's appointments and inserts a conflict-free SOAP booking atomically. */
-    boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment);
 
     public void addAppointment(LoggedInInfo loggedInInfo, Security security, Appointment appointment);
 

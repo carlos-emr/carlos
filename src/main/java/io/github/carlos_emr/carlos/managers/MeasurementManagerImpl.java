@@ -36,6 +36,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -44,10 +46,9 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
-import io.github.carlos_emr.carlos.managers.MeasurementCorrectionException.Reason;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
@@ -61,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 
 @Service
@@ -170,56 +172,15 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
         measurementDao.persist(measurement);
-        // Filed under the patient, so the write appears in that patient's access audit.
-        LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
-                String.valueOf(measurement.getId()), java.util.Objects.toString(measurement.getDemographicId(), null),
+        // Filed under the patient, so the write appears in that patient's access audit. The
+        // release/2026.08 overload takes the patient as text; a null id leaves the column empty.
+        LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
+                String.valueOf(measurement.getId()), Objects.toString(measurement.getDemographicId(), null),
                 "id=" + measurement.getId());
         return (measurement);
-    }
-
-    @Override
-    @Transactional
-    public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
-        measurementDao.persist(measurement);
-        // The strict audit joins this transaction, so an audit failure rolls the insert back.
-        LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
-                String.valueOf(measurement.getId()), java.util.Objects.toString(measurement.getDemographicId(), null),
-                "id=" + measurement.getId());
-        return measurement;
-    }
-
-    @Override
-    @Transactional
-    public Measurement correctMeasurement(LoggedInInfo caller, int originalId, Measurement replacement) {
-        int patient = replacement.getDemographicId();
-        if (demographicDao.findForUpdate(patient) == null) {
-            throw new MeasurementCorrectionException(Reason.NOT_FOUND);
-        }
-        Measurement original = measurementDao.lockForCorrection(patient, originalId);
-        if (original == null) {
-            throw new MeasurementCorrectionException(measurementDao.isArchived(patient, originalId)
-                    ? Reason.ARCHIVED : Reason.NOT_FOUND);
-        }
-        if (!replacement.getType().equals(original.getType())) {
-            throw new MeasurementCorrectionException(Reason.TYPE_CHANGED);
-        }
-        // Source metadata, including lab linkage, must stay attached to its original observation.
-        if (!measurementsExtDao.getMeasurementsExtByMeasurementId(originalId).isEmpty()) {
-            throw new MeasurementCorrectionException(Reason.SOURCE_LINKED);
-        }
-        if (replacement.getDateObserved() == null) {
-            replacement.setDateObserved(original.getDateObserved());
-        }
-        replacement.setAppointmentNo(original.getAppointmentNo());
-        measurementsDeletedDao.persist(new MeasurementsDeleted(original));
-        measurementDao.remove(original);
-        measurementDao.persist(replacement);
-        LogAction.addLogStrict(caller, "MeasurementManager.correctMeasurement", "measurement",
-                replacement.getId().toString(), Integer.toString(patient),
-                "originalId=" + originalId + " replacementId=" + replacement.getId());
-        return replacement;
     }
 
     @Override
@@ -238,37 +199,68 @@ public class MeasurementManagerImpl implements MeasurementManager {
         criteria.setMeasuringInstrc(measurement.getMeasuringInstruction());
         criteria.setComments(measurement.getComments());
         criteria.setDateObserved(measurement.getDateObserved());
+        ReadingText submitted = new ReadingText(measurement);
         List<Measurement> stored = measurementDao.find(criteria);
         if (stored != null) {
-            for (Measurement candidate : stored) {
-                // MariaDB measurements columns use utf8mb4_general_ci, which compares text
-                // case-insensitively and ignores trailing spaces; verify exact equality in Java.
-                if (isExactRetryMatch(measurement, candidate)) {
-                    return candidate;
+            for (Measurement existing : stored) {
+                if (submitted.equals(new ReadingText(existing))) {
+                    LogAction.addLogStrict(loggedInInfo, LogConst.READ, "measurement", String.valueOf(existing.getId()),
+                            String.valueOf(measurement.getDemographicId()), null);
+                    return existing;
                 }
             }
         }
-        if (measurementDao.isArchivedRetry(measurement)) {
-            throw new MeasurementCorrectionException(Reason.ARCHIVED);
+        // A correction locks the same patient and moves the original out of the active table.
+        // Prefer an active match, but never recreate an archived reading on a delayed retry.
+        for (MeasurementsDeleted archived : measurementDao.findArchivedForRetry(measurement)) {
+            if (submitted.equals(new ReadingText(archived))) {
+                throw new ArchivedReadingConflict();
+            }
         }
-        return recordMeasurement(loggedInInfo, measurement);
+        return addMeasurement(loggedInInfo, measurement);
     }
 
-    private static boolean isExactRetryMatch(Measurement requested, Measurement candidate) {
-        return java.util.Objects.equals(requested.getDemographicId(), candidate.getDemographicId())
-                && java.util.Objects.equals(requested.getProviderNo(), candidate.getProviderNo())
-                && java.util.Objects.equals(requested.getType(), candidate.getType())
-                && java.util.Objects.equals(requested.getDataField(), candidate.getDataField())
-                && java.util.Objects.equals(requested.getMeasuringInstruction(), candidate.getMeasuringInstruction())
-                && java.util.Objects.equals(requested.getComments(), candidate.getComments())
-                && sameObservedSecond(requested.getDateObserved(), candidate.getDateObserved());
+    @Override
+    @Transactional
+    public Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        if (demographicDao.findForUpdate(patient) == null) return null;
+        Measurement original = measurementDao.findForCorrection(patient, id);
+        if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
+        if (original == null) return null;
+        // The native archive has no place for lab provenance or other extension fields.
+        if (!measurementsExtDao.getMeasurementsExtByMeasurementId(id).isEmpty()) throw new CorrectionConflict();
+        MeasurementsDeleted archive = new MeasurementsDeleted(original);
+        Measurement replacement = prepare.apply(original);
+        if (replacement.getId() != null || !Objects.equals(archive.getType(), replacement.getType())
+                || !Objects.equals(patient, replacement.getDemographicId())
+                || !Objects.equals(caller.getLoggedInProviderNo(), replacement.getProviderNo())) {
+            throw new IllegalArgumentException("Invalid measurement replacement");
+        }
+        replacement.setAppointmentNo(original.getAppointmentNo());
+        measurementsDeletedDao.persist(archive);
+        measurementDao.remove(original);
+        // A correction has its own identity, even when the same value occurs in another reading.
+        measurementDao.persist(replacement);
+        LogAction.addLogStrict(caller, "MeasurementManager.correctMeasurement", "measurement",
+                String.valueOf(replacement.getId()), String.valueOf(patient),
+                "originalId=" + id + ", replacementId=" + replacement.getId());
+        return replacement;
     }
 
-    private static boolean sameObservedSecond(Date requested, Date candidate) {
-        if (requested == null || candidate == null) {
-            return requested == candidate;
+    /**
+     * Exact comparison on the reading's text columns so case-insensitive or pad-space database
+     * collations (such as MariaDB {@code utf8mb4_general_ci}) do not treat readings differing
+     * only in case or trailing whitespace as retries of one another.
+     */
+    private record ReadingText(String provider, String type, String data, String instruction, String comments) {
+        ReadingText(Measurement row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
         }
-        return Math.floorDiv(requested.getTime(), 1000L) == Math.floorDiv(candidate.getTime(), 1000L);
+
+        ReadingText(MeasurementsDeleted row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
+        }
     }
 
     /**

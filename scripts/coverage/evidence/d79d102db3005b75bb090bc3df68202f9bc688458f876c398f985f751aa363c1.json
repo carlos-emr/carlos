@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "414db32b21dd6ceba0f0b8eb1f5ef5c33225e7d5",
+  "comparisonSha256": "a9524b4a344409a3be3fb1414e44e1c39c633f3ed667d128e769c4f7c6c89cc2",
+  "baselineCommit": "eac4078554c45ece30520c7fee2bd0305d62dab9",
+  "baselineSourceTree": "414db32b21dd6ceba0f0b8eb1f5ef5c33225e7d5",
+  "baselineReportSha256": "8c8ba2659db4b8bd7070827f38c153117be69a628afea6b560e23d19bfa5f108",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the criteria-based eForm template listing on eac4078554c. Maven compiled the production and test sources, ran the eForm DAO, API, clinical writer, grouped listings, provider preference caller, and authorization suites, and generated a fresh JaCoCo report. The selection lists 7 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 82,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "b20d523c4d3e3c07c0e20467ff7231ec0eb9ece1560c5231eb7a5f61404626b4",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "eac4078554c45ece30520c7fee2bd0305d62dab9",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.19354838709677,
+      "branches": 91.66666666666667,
+      "sourceBlob": "9796aca4d4eacc5597dc19d7599bdde5298e180b"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

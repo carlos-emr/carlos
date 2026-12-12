@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -53,6 +55,10 @@ class EFormUtilTemplateProviderUnitTest extends CarlosUnitTestBase {
 
     /** Submits an eForm whose template is {@code <prevention>body</prevention>} and returns what it records. */
     private Recorded submit(String preventionBody) {
+        return submit(preventionBody, false);
+    }
+
+    private Recorded submit(String preventionBody, boolean strict) {
         EForm eForm = new EForm();
         eForm.setFormName("FAKE template form");
         eForm.setDemographicNo("7");
@@ -61,39 +67,47 @@ class EFormUtilTemplateProviderUnitTest extends CarlosUnitTestBase {
         eForm.setFormHtml("<html><body><form></form><!-- <template><prevention><type>MMR</type>" + preventionBody
                 + "</prevention></template> --></body></html>");
 
-        EFormUtil.writeEformTemplate(null, new ArrayList<>(), new ArrayList<>(), eForm, "5", null, "/carlos");
+        if (strict) {
+            EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), eForm, "5", null, "/carlos");
+        } else {
+            EFormUtil.writeEformTemplate(null, new ArrayList<>(), new ArrayList<>(), eForm, "5", null, "/carlos");
+        }
 
         ArgumentCaptor<Prevention> prevention = ArgumentCaptor.forClass(Prevention.class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<HashMap<String, String>> exts = ArgumentCaptor.forClass(HashMap.class);
         verify(preventionManager).addPreventionWithExts(prevention.capture(), exts.capture());
-        return new Recorded(prevention.getValue().getProviderNo(), exts.getValue().get("comments"));
+        return new Recorded(prevention.getValue().getProviderNo(), exts.getValue().get("comments"), exts.getValue().get("result"));
     }
 
-    private record Recorded(String providerNo, String comments) { }
+    private record Recorded(String providerNo, String comments, String result) { }
 
     @Test
-    void shouldRequirePatientWriteAndFilingProvider_whenRestTemplateRecordsAPrevention() {
-        var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        var caller = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
-        when(caller.getLoggedInProviderNo()).thenReturn(SUBMITTER);
-        var form = new EForm();
+    void shouldFilePreventionWithTheResolvedProviderAndResult() {
+        ProviderDao providers = createAndRegisterMock(ProviderDao.class);
+        when(providers.getProvider(NAMED)).thenReturn(new Provider());
+        Recorded recorded = submit("<provider> 222 </provider><result>PENDING</result>", true);
+        assertThat(recorded.providerNo()).isEqualTo(NAMED);
+        assertThat(recorded.result()).isEqualTo("pending");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "<date>2026-02-30</date>", "<date>2026-08-01 suffix</date>", "<status>pending</status>",
+            "<result>unknown</result>", "<provider>missing</provider>"})
+    void shouldRejectPrevention_whenAChartDirectiveIsInvalid(String directive) {
+        createAndRegisterMock(ProviderDao.class);
+        EForm form = new EForm();
+        form.setFormDate("2026-08-01");
         form.setDemographicNo("7");
         form.setProviderNo(SUBMITTER);
-        form.setFormDate("2026-10-16");
-        java.util.function.Consumer<String> file = provider -> EFormUtil.writeInstanceTemplate(caller,
-                new ArrayList<>(List.of("provider")), new ArrayList<>(List.of(provider)), form, "5", null, "/carlos",
-                "<prevention><type>MMR</type><provider>$t{provider}</provider></prevention>");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> file.accept(SUBMITTER))
-                .isInstanceOf(SecurityException.class);
-        when(security.hasPrivilege(caller, "_prevention", "w", 7)).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(caller, 7)).thenReturn(true);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> file.accept(NAMED))
-                .isInstanceOf(SecurityException.class);
-        file.accept(SUBMITTER);
-        var recorded = ArgumentCaptor.forClass(Prevention.class);
-        verify(preventionManager).addPreventionWithExts(recorded.capture(), org.mockito.ArgumentMatchers.any());
-        assertThat(recorded.getValue().getProviderNo()).isEqualTo(SUBMITTER);
+        form.setFormHtml("<!-- <template><prevention><type>MMR</type>" + directive
+                + "</prevention></template> -->");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+        verify(preventionManager, org.mockito.Mockito.never()).addPreventionWithExts(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

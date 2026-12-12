@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 
@@ -83,6 +84,21 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
  */
 public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatientTableReadDao {
 
+    /** Lock an active reading on this patient for the duration of a correction. */
+    default Measurement findForCorrection(int patient, int id) {
+        throw new UnsupportedOperationException("This DAO cannot lock readings for correction");
+    }
+
+    /** Whether this patient already has an archive row for the supplied original id. */
+    default boolean isArchived(int patient, int id) {
+        throw new UnsupportedOperationException("This DAO cannot check the measurement archive");
+    }
+
+    /** Archive candidates for a dated retry. The caller checks text exactly after database comparison. */
+    default List<MeasurementsDeleted> findArchivedForRetry(Measurement reading) {
+        throw new UnsupportedOperationException("This DAO cannot check dated retries against the archive");
+    }
+
     /**
      * CDS export only: this patient's HL7 results filed as measurements (a {@code lab_no}
      * extension) whose report is not routed to the patient as an HL7 lab, so the
@@ -95,15 +111,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      */
     java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportUnlinkedLaboratoryReadingDto>
             findCdsExportUnlinkedLaboratoryReadings(int patient);
-
-    /** Lock a current reading for correction, without looking up another patient's data. */
-    Measurement lockForCorrection(int patient, int id);
-
-    /** A retired id is a conflict only on the chart that owns the archive. */
-    boolean isArchived(int patient, int id);
-
-    /** Checks a dated create against retired readings while the patient's row is locked. */
-    boolean isArchivedRetry(Measurement requested);
 
     /**
      * Corrects only the patient ownership of a managed, source-linked lab measurement.

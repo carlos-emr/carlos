@@ -102,6 +102,12 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
         return results;
     }
 
+    @Override
+    public List<EFormDocs> findByFdidForUpdate(int fdid) {
+        return entityManager.createQuery("select x from EFormDocs x where x.fdid=:id and x.deleted is null order by x.id", EFormDocs.class)
+                .setParameter("id", fdid).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
     public List<Object[]> findLabs(Integer fdid) {
         Query q = entityManager.createQuery("SELECT cd, plr FROM EFormDocs cd, PatientLabRouting plr WHERE plr.labNo = cd.documentNo AND plr.labType = cd.labType AND EXISTS (select owner.id from EFormData owner where owner.id = cd.fdid and owner.demographicId = plr.demographicNo) AND cd.fdid = ?1 AND cd.docType = ?2 AND cd.deleted IS NULL ORDER BY cd.documentNo");
         q.setParameter(1, fdid);
@@ -118,41 +124,13 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
     @Override
     public List<EFormDocs> findActiveByAttachedDocumentForUpdate(String docType, Integer documentNo) {
         // Ordered by id, so concurrent callers lock the rows in the same order.
+        // Only current owning eForms follow a revision; retired eForms stay pinned to historical rows.
         return entityManager.createQuery("select x from EFormDocs x where x.docType = :docType"
-                        + " and x.documentNo = :documentNo and x.deleted is null order by x.id", EFormDocs.class)
+                        + " and x.documentNo = :documentNo and x.deleted is null"
+                        + " and exists (select owner.id from EFormData owner where owner.id = x.fdid and owner.current = true)"
+                        + " order by x.id", EFormDocs.class)
                 .setParameter("docType", docType).setParameter("documentNo", documentNo)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
-    }
-
-    @Override
-    public void copyActiveAttachmentsToRevision(Integer sourceFdid, Integer targetFdid) {
-        if (sourceFdid == null || targetFdid == null || sourceFdid.equals(targetFdid)) {
-            throw new IllegalArgumentException("Revision attachment copy requires two distinct eForm instance ids");
-        }
-        EFormData source = entityManager.find(EFormData.class, sourceFdid);
-        EFormData target = entityManager.find(EFormData.class, targetFdid);
-        if (source == null || target == null || source.getDemographicId() == null
-                || !source.getDemographicId().equals(target.getDemographicId())) {
-            throw new IllegalArgumentException("Revision attachment copy requires two eForm instances for the same patient");
-        }
-        // Locked as findByFdidIdDocTypeForUpdate locks them, so a concurrent attachment change or
-        // revision of the same source waits for this copy and the copy reads committed rows.
-        List<EFormDocs> attachments = entityManager.createQuery(
-                        "select x from EFormDocs x where x.fdid = :fdid and x.deleted is null order by x.id",
-                        EFormDocs.class)
-                .setParameter("fdid", sourceFdid)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
-                .getResultList();
-        for (EFormDocs attached : attachments) {
-            EFormDocs copy = new EFormDocs(targetFdid, attached.getDocumentNo(), attached.getDocType(),
-                    attached.getProviderNo());
-            copy.setLabType(attached.getLabType());
-            copy.setAttachDate(attached.getAttachDate());
-            // Copy existing historical attachment rows verbatim without calling LabAttachmentReference.resolve:
-            // findLabs() still filters by current patientLabRouting when reading labs, while revising an
-            // eForm whose lab was later reassigned to another patient must still succeed.
-            super.persist(copy);
-        }
     }
 
 }

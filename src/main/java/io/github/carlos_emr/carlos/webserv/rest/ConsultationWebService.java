@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
@@ -811,7 +812,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         // for SRFax this is the API access_id) is a credential-adjacent value no consultation
         // client needs; expose the fax number only (mirrors FaxManagerImpl.getFaxGatewayAccounts).
         List<FaxConfigTo1> faxList = new ArrayList<FaxConfigTo1>();
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         for (FaxConfig faxConfig : faxConfigList) {
             if (!faxConfig.isActive()) {
                 continue;

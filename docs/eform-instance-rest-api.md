@@ -29,32 +29,54 @@ width of `eform_values.var_name`) and the subject at most 255; longer ones are r
 cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
-on the template, and a radio or select value must be one of its choices. Field
-names are case-sensitive. Input types follow the browser save rules. An option
-without a value attribute uses its submitted text, including nonbreaking spaces. A checkbox takes the
-value a browser submits for it when checked: its `value` attribute, or `"on"` when it has none.
-`""` unchecks it. A name shared by several checkboxes is refused, because the form can only check
-the first of them. Any other value (a name not on the template, `type="number"`, a control the form
+owned by the submitted form. Disabled controls are excluded, including controls disabled by their fieldset.
+Text inputs, including inputs without a type, reject carriage returns and line feeds.
+Use a textarea for multiline content. Browsers would silently remove the breaks in a text input.
+Dates must be real calendar dates in `yyyy-MM-dd` format or an empty string to clear the field.
+Names shared by several enabled controls are writable only for radio and checkbox groups. A radio
+or select value must match one of its choices. A new nonblank select value must match an enabled
+option outside any disabled option group. A single `<select>`
+accepts `""` when one of its options has an empty value. An unselected single-select listbox
+contributes no chart value. For a `<select multiple>`, `""` clears all selections except when echoing a blank first choice as described below. A checked
+checkbox or radio submits its `value` attribute, or `"on"` when the attribute is absent.
+An empty value unchecks every box of that name. A new nonempty value needs a unique checkbox
+name. A revision can also echo a stored group selection as described below. Any other value (a name not on the template, `type="number"`, a control the form
 fills by inserting text into its markup, a checkbox value other than the box's own) is refused with
 `"EForm field is not on the template or cannot be set through the API"`, rather than stored as a
 value the form never shows.
 
 `values` holds one value per field. A `<select multiple>` is stored, as in the browser save, with
-its first choice as its value. GET returns `""` when that choice is blank and other choices
-were selected. Sending the first value back unchanged keeps all selected positions, including
-duplicate values, when the option list is unchanged. If an administrator changes that list, the
-revision replays the values still offered in document order. Sending a different
-value selects that one choice. A dropdown with no explicit selection shows the first enabled option.
+its first choice as its value. An unchanged PUT restores the enabled selections from the saved
+form if the control still allows multiple choices. A changed value selects just that choice.
+If the first of several selected choices has an empty value, GET returns `""`.
+Echoing that value retains the other choices. To clear that particular combination, use the chart.
+An empty selection remains empty if an old option reappears. PUT returns **409** if duplicate
+values make the prior choice ambiguous, reordering would change the first submitted value,
+or a removed first choice would cause the chart to record a different one. With no chart actions,
+the historical value and surviving selections remain available after a removal.
+If the template now allows only one choice, the submitted value takes precedence.
 
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank
-template default (a radio group whose checked choice has a blank value included), so sending the
-`values` back keeps those fields as they were. A GET response can always be sent back as a PUT: a
+template default (a radio group whose checked choice has a blank value and a single `<select>` whose
+implicit first enabled option is nonblank included), so sending the
+`values` back keeps those fields as they were. For an ordinary revision, send the GET values back in the PUT. A
 stored value the current template cannot show (a browser save also stores values such as a
 `type="number"` field) is carried forward to the new revision unchanged, whether it is sent back or
 left out. It cannot be changed through the API; a different value for such a field is refused. When
 the field's control is still on the template, the revision shows the carried value the way a browser
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
-template was edited) leaves every choice unchecked, and a checkbox group's value checks the box.
+template was edited) leaves every choice unchecked. The revision checks authored checkbox IDs even for a unique value.
+Anonymous boxes with duplicate values require a matching group in the same order. Removing the checked box cannot transfer its check to another box with the same value.
+If the saved group is unchecked or absent, echoing a historical value keeps the group unchecked
+even if a later template restores that choice as a default. When the only checked box disagrees
+with the stored value, the API refuses the echo with **409**.
+
+PUT returns **409** when the checked boxes can no longer be identified, when reordering them
+would change the first submitted answer, or when the current template would display a different
+nonblank answer for a carried value. For example, changing a text field to a numeric input
+with a default of `1` cannot replace a saved dose of `2`. This check also applies to removed
+dropdown options and to values the caller omits. The source stays current and no chart entry is written.
+Review the form in the chart or explicitly submit an available choice.
 
 ## What a save does
 
@@ -62,37 +84,48 @@ A save through the API does what the browser save does, apart from the handoffs 
 
 - **Prefill (POST).** Fields the template fills from the database (`oscarDB=`, such as the
   patient's name or the provider) get those values for every field the caller leaves out, as the
-  new-form page shows them before the clinician submits, and they get value rows like any submitted
-  value. A value the caller sends replaces the prefill. Appointment-based prefills are blank: the
+  new-form page shows them before the clinician submits. Only enabled controls belonging to the
+  saved form get value rows, including external controls associated through the `form` attribute. A value the caller sends replaces the prefill. Appointment-based prefills are blank: the
   API has no appointment. A PUT does not refresh them, as a browser re-save does not; GET returns
   them as stored values to send back.
-- **Chart actions.** Only the original template defines actions. Field values and the
-  subject are literal text in those actions. The server escapes them in HTML bodies
-  and keeps plain-text fields such as tickler messages readable. Patient documents
-  must belong to this patient and provider documents to the filing provider. A consultation
-  action requires patient-scoped consultation write access and must name the filing provider
-  as the referrer. Moving a revision into an existing consultation request or response
-  also requires consultation write access for the patient. Ticklers require patient-scoped
-  tickler write access. Preventions require patient-scoped prevention write access and
-  must name the filing provider. A failed mutation audit rolls
-  back the save. A failed read audit prevents GET from returning the instance.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
-  The API rejects an incomplete action such as a tickler without an assignee, an
-  unknown prevention type or a consultation with an invalid specialist or referral date.
-  Notes are filed under the provider's default program, and their link to the form is relative to
-  the application's context path.
+  Before filing the form or any chart entries, the API checks write access for every
+  directive the template declares. Documents, preventions and messages require `_edoc`,
+  `_prevention` and `_msg` respectively. Preventions also require patient-scoped write access.
+  Consultation requests and changes to attached consultation requests or responses require
+  `_con` write access for the patient.
+  Ticklers require `_tickler` both globally and for the patient. Encounter and CPP notes
+  require `_eChart` and `_casemgmt.notes` for the patient. CPP notes also require
+  `_casemgmt.issues` for the patient.
+  A template may name another provider for a prevention or referral. Provider numbers
+  derived from submitted fields must match the signed-in provider.
+  Notes use the provider's default program and link to the form at the application's base URL.
+  The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
+  and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
+  consultation directives also abort the save, as do messages with unresolved recipients.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
-  consultation requests, responses and other eForms that attached the old row now attach the revision.
-  The old row keeps its own attachments as history. Without this, a consultation packet would list the
-  retired eForm as unavailable and leave it out. The links are copied as the old row has them and
-  are not checked again: a lab re-matched to another patient after the form was saved keeps the
-  link the old row already has, and the revision is allowed. A browser re-save checks each
-  attachment it submits and refuses one that no longer belongs to the patient.
+  consultation packets and other current eForms that attached the old row attach the revision
+  instead (retired eForms keep their historical links unchanged). The old row keeps its own
+  attachments as history. Without this, a consultation packet would list the
+  retired eForm as unavailable and leave it out. Lab attachments are validated by `EFormDocsDao`
+  against `patientLabRouting` for the owning patient, matching the browser save: if a lab attached
+  to the old row was re-matched to another patient or has an unresolved/ambiguous source, the
+  revision is refused with `ATTACHMENT_UNAVAILABLE` and rolled back so the form can be revised in
+  the chart instead of carrying an invalid lab link. Non-lab attachment links are copied as the old
+  row has them.
 - Not part of this API: new attachments, fax, e-mail, PDF and eDoc handoffs.
+
+### Database upgrade
+
+Apply the common Flyway migration `V1.0.59.73` before running this version. It adds a nullable
+`eform_data.replaced_by_fdid` column. The migration can retry if the column was already added
+before an interruption. PUT records the successor there within the revision
+transaction. Existing rows retain a null value because a historical deletion alone cannot
+establish that a successor exists. The REST response shape is unchanged.
 
 ## A saved instance is never rewritten
 
@@ -101,7 +134,11 @@ that rule:
 
 - **PUT stores a new revision and retires the old row** (`current=false`), in one transaction. The
   response's `fdid` is the new one; keep it. The old `fdid` stays readable as history; a second
-  PUT or a DELETE on it answers **409**.
+  PUT or a DELETE on it answers **409**. The patient's deleted list keeps the predecessor
+  readable without offering Restore. A stale browser delete or Restore request returns **409**
+  and leaves the successor link intact. An ordinary DELETE
+  remains reversible. Attachment edits on a retired parent and new links to retired instances are
+  refused, so a stale picker cannot undo the handoff.
 - **`values` is required on PUT.** A body without it is refused, so a client cannot reset the form by
   sending only a subject. Send `{}` to save the template defaults on purpose.
 - **A 409 does not say what replaced the row.** A GET on a retired `fdid` returns that row itself
@@ -112,23 +149,24 @@ that rule:
   eForm list in the chart.
 - **A browser re-save is not visible as a retirement.** The browser stores a new row and leaves the
   opened one current, so a PUT built from an older read can still succeed and replace a clinician's
-  later edit. The API returns **409** if the revision would hide a newer copy in the eChart
-  eForms box. The newest current copy's saved `showLatestFormOnly` flag controls this check.
-  Changing the template affects future saves. Earlier copies retain their original flags.
+  later edit. The API returns **409** for a superseded latest-only copy or if a revision
+  would hide a newer copy from the eChart eForms box. The flags on the saved copies govern
+  this check. A template edit only changes the flag applied to future saves.
   The chart compares form date, form time and then `fdid`. Missing dates and times sort before
-  known ones, and the higher `fdid` wins a tie.
-  When both forms stay visible, re-read the chart before revising a form another clinician may be editing.
+  known ones. When both copies stay visible, re-read the chart before revising a form another
+  clinician may be editing.
 - The revision is rebuilt from the template **as it is now** plus the submitted `values`, the same
-  way a browser re-save works. PUT replaces all values: a field left out gets the template default,
-  not its earlier value. To change one field, GET the instance and send back all of its `values`
-  with the change. `fid` and `demographicNo` cannot be changed; server-set fields in the body are
+  way a browser re-save works. PUT replaces all values the current template can show: leaving such a
+  field out gives it the template default, not its earlier value (stored values the current template
+  cannot show — such as a removed option or a `type="number"` field — are carried forward unchanged
+  even when left out). To change one field, GET the instance and send back all of its `values` with
+  the change. `fid` and `demographicNo` cannot be changed; server-set fields in the body are
   ignored, so a GET response can be sent back as is.
 - **DELETE only retires the row**, the same as the eForm list's delete button. It can be restored
-  from the deleted-eForms list. A row retired by a PUT also appears in that list (see
-  `docs/ui-tests/oauth-clinical-api.md`); restoring it there makes it current next to its newer
-  revision, because nothing stored marks it as replaced, and a PUT on the restored row is then
-  accepted and starts a second line of revisions. This is a known limit: refusing it needs a schema
-  change that records which row replaced which. Until then, do not restore a row a PUT replaced.
+  from the deleted-eForms list. If an attached eForm was revised while the owner was deleted,
+  Restore follows the recorded revisions to the last successor for that patient. A separate
+  ordinary deletion of an attached eForm remains reversible. Missing targets, cycles and links
+  to another patient prevent Restore and leave the owner and all its links unchanged.
 
 ## Content and safety
 
@@ -136,27 +174,27 @@ Callers send values, never HTML. The server fills the stored template with the s
 path the browser save uses. Values are escaped, so they cannot add markup to the chart. Only
 nonblank values get `eform_values` rows, the contract that measurement and chart readers rely on.
 
-**Signed forms and Rich Text Letters** are a known limit. GET returns a signature pad's image as the
-data URI the browser save stored, and a letter's body as HTML. The packaged ModSecurity rules exempt
-those values only on the browser save (`carlos-data-uri` and `Letter` on `/eform/addEForm`), so on a
-packaged install a PUT that sends them back is likely refused with **403** by the WAF before it
-reaches CARLOS (from the shipped rules; not checked against a live WAF). A PUT that leaves such a
-field out gives it the template default, like any other field, so the revision is unsigned and the
-signed row is retired. Revise signed forms and letters in the browser.
+**Signed forms and Rich Text Letters.** Revise a signed form in the chart. PUT returns **409**
+when the source contains a stored signature, so a changed form cannot inherit an old attestation
+or silently lose it. PUT also returns **409** when it would discard an omitted nonblank `Letter`
+field. The packaged WAF can refuse an echoed rich-text or image value before the request reaches CARLOS.
+In each case the original stays current.
 
 ## Status codes
 
-Only these are HTTP errors:
+The authentication layer and the instance service can return these HTTP errors.
 
 | Status | When |
 |--------|------|
+| **401** | authentication is missing or invalid |
+| **403** | the OAuth client lacks the required scope (`insufficient_scope`) or the endpoint requires scoped mode (`restricted_endpoint`) |
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or a PUT would hide a newer latest-only copy |
+| **409** | the instance was already deleted or revised, or a PUT would displace a latest-only copy, or a signature, letter, ambiguous checkbox group or conflicting field value requires revision in the chart |
 
-Every other refusal is HTTP **200** with `"status": "ERROR"` and a message, this service's usual
-convention: `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons
+The instance service also returns HTTP **200** with `"status": "ERROR"` and a message for
+`"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons
 `TEMPLATE_UNAVAILABLE`, `PATIENT_NOT_FOUND`, `INVALID_FIELD_NAME`, `INVALID_SUBJECT`,
-`UNSUPPORTED_FIELD`, `INVALID_CHART_ACTION` and `VALUES_REQUIRED` (their messages are in
+`UNSUPPORTED_FIELD`, `VALUES_REQUIRED`, `CHART_WRITE_FAILED` and `ATTACHMENT_UNAVAILABLE` (their messages are in
 `EFormInstanceService.EFormInstanceException.Reason`). Check `status`, not only the HTTP status.
 
 ## Authorization
@@ -186,9 +224,10 @@ content, with the patient).
 
 ## Tests
 
-`EFormInstanceServiceUnitTest`, `EFormServiceEndpointTest`, `OAuthScopesUnitTest`,
-`RestPrivilegeGuardContractUnitTest`, `RestTransferObjectDateShapeContractUnitTest`,
-`JaxbImplementationCompatibilityUnitTest`. Against a deployed, scoped-OAuth server,
+`EFormInstanceServiceUnitTest`, `EFormInstanceServiceIntegrationTest`, `EFormServiceEndpointTest`,
+`OAuthScopesUnitTest`, `RestPrivilegeGuardContractUnitTest`,
+`RestTransferObjectDateShapeContractUnitTest`, `JaxbImplementationCompatibilityUnitTest`. Against a
+deployed, scoped-OAuth server,
 `OAUTH_CLINICAL_API_ONLY=eforms.instances node scripts/oauth-clinical-api-playwright-checks.js` (manifest entry
 `oauth-clinical-api`) checks the endpoints end to end and how their results look to a provider in
 the browser (see `docs/ui-tests/oauth-clinical-api.md`).

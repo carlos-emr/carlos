@@ -49,10 +49,9 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 public interface EformDataManager {
 
     /**
-     * Stores the form as a new current {@code eform_data} row and writes its ADD audit row. For a
-     * template that shows only its latest form, the patient row is locked first, so the save
-     * serializes with {@code EFormInstanceService.revise}'s newer-form check; the caller must
-     * therefore be inside a transaction.
+     * Stores a new current {@code eform_data} row and its ADD audit entry in one transaction.
+     * Patient forms acquire the patient lock before assigning the save timestamp and ID.
+     * This keeps browser saves and REST revisions in chart order even if a template flag changes.
      *
      * @param loggedInInfo the caller; needs {@code _eform} update access
      * @param eform the filled form

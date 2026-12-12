@@ -263,7 +263,14 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should create the instance from the template id, patient and values")
         void shouldCreateInstance_fromTemplatePatientAndValues() {
-            when(mockInstanceService.create(any(), eq(3), eq(42), eq("Follow-up"), eq(Map.of("bp", "120/80")), any()))
+            String contextPath = "/clinic/cafe%CC%81";
+            mockServletRequest.setScheme("https");
+            mockServletRequest.setServerName("clinic.example");
+            mockServletRequest.setServerPort(8443);
+            mockServletRequest.setContextPath(contextPath);
+            mockServletRequest.setRequestURI(contextPath + "/ws/rs/eform/instance");
+            when(mockInstanceService.create(any(), eq(3), eq(42), eq("Follow-up"), eq(Map.of("bp", "120/80")),
+                    eq("https://clinic.example:8443" + contextPath)))
                 .thenReturn(instanceRow(77, true));
 
             String json = "{\"fid\":3,\"demographicNo\":42,\"subject\":\"Follow-up\",\"values\":{\"bp\":\"120/80\"}}";
@@ -347,6 +354,20 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains("A newer form of this template exists");
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(value = EFormInstanceException.Reason.class,
+                names = {"SELECT_CONFLICT", "AMBIGUOUS_CHECKBOXES", "VALUE_CONFLICT"})
+        void shouldReturn409_whenTheTemplateCannotPreserveAnAnswer(EFormInstanceException.Reason reason) {
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+                    .thenThrow(new EFormInstanceException(reason));
+
+            Response response = request().path("/eform/instance/5")
+                    .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.readEntity(String.class)).contains(reason.message());
         }
 
         @Test
@@ -559,6 +580,22 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
                 .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
 
             assertThat(responseJson(response).at("/error/message").textValue()).isEqualTo("Access Denied");
+        }
+
+        @Test
+        @DisplayName("PUT should report the attachment refusal reason when a lab link can no longer be carried")
+        void shouldReportReason_whenLabAttachmentUnavailable() {
+            when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
+                .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.ATTACHMENT_UNAVAILABLE));
+
+            Response response = request().path("/eform/instance/5")
+                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+
+            var wireJson = responseJson(response);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");
+            assertThat(wireJson.at("/error/message").textValue())
+                .isEqualTo(EFormInstanceException.Reason.ATTACHMENT_UNAVAILABLE.message());
         }
 
         @Test

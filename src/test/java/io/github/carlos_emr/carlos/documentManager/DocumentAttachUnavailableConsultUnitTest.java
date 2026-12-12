@@ -95,7 +95,8 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         form.setDemographicId(1);
         form.setCurrent(true);
         when(forms.lockForAttachmentSync(7)).thenReturn(form);
-        stored(DocumentType.EFORM);
+        // New selections require an instance lock. Retained links can refer to historical rows.
+        when(docs.findByRequestIdDocTypeForUpdate(42, DocumentType.EFORM.getType())).thenReturn(List.of());
         attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42);
         var order = inOrder(patients, parents, docs, forms);
         order.verify(patients).findForUpdate(1);

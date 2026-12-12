@@ -304,6 +304,12 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} {1} with {2} -> allowed={3}")
     @org.junit.jupiter.params.provider.CsvSource({
+        "POST,/services/measurements/123/456/correct,measurement.read,false",
+        "POST,/services/measurements/123/456/correct,measurement.write,true",
+        "PUT,/services/measurements/123,measurement.read,false",
+        "PUT,/services/measurements/123,measurement.write,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,schedule.read,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,demographic.read,false",
         "POST,/services/measurements/123,measurement.read,true",
         "POST,/services/measurements/123.json,measurement.read,true",
         "POST,/services/measurements/123/new,measurement.read,false",
@@ -314,7 +320,7 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         "POST,/services/measurements/123/new,measurement.write,true",
         "POST,/services/measurements/123/new,demographic.write,false"
     })
-    @DisplayName("should require measurement.write for a new measurement and keep the patient read on measurement.read")
+    @DisplayName("should enforce separate scopes for measurement reads, writes and schedule availability")
     void shouldEnforceMeasurementScopes_whenMeasurementEndpointRequested(String method, String pathInfo, String scope,
             boolean allowed) {
         enableEnforcement();
