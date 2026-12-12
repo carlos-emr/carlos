@@ -356,24 +356,27 @@ class FaxSenderTest extends CarlosUnitTestBase {
             FaxJob missing = createWaitingFaxJob(12, "second.pdf");
             FaxJob incomplete = createWaitingFaxJob(13, "third.pdf");
             FaxJob wrapped = createWaitingFaxJob(15, "wrapped.pdf");
+            FaxJob untrackable = createWaitingFaxJob(16, "untrackable.pdf");
+            FaxJob missingId = new FaxJob();
+            missingId.setStatus(FaxJob.STATUS.SENT);
             FaxJob accepted = createWaitingFaxJob(14, "fourth.pdf");
             FaxJob sent = new FaxJob();
             sent.setStatus(FaxJob.STATUS.SENT);
             sent.setJobId(456L);
             FaxClientLog clientLog = createFaxClientLog(11);
             when(faxConfigDao.findAll(null, null)).thenReturn(List.of(config));
-            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, wrapped, accepted));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, untrackable, wrapped, accepted));
             when(faxClientLogDao.findClientLogbyFaxId(11)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
             when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class)))
                     .thenThrow(new IllegalArgumentException("unreadable provider reply"))
-                    .thenReturn(null, new FaxJob())
+                    .thenReturn(null, new FaxJob(), missingId)
                     .thenThrow(FaxProviderException.unconfirmedSend("empty reply", null))
                     .thenReturn(sent);
 
             faxSender.send();
 
-            for (FaxJob job : List.of(unreadable, missing, incomplete)) {
+            for (FaxJob job : List.of(unreadable, missing, incomplete, untrackable)) {
                 assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
                 assertThat(job.getStatusString()).contains("check before resending");
                 verify(faxJobDao).merge(job);

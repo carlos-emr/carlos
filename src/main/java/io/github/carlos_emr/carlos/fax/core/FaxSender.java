@@ -212,7 +212,8 @@ public class FaxSender {
             faxStatus = STATUS.UNKNOWN;
             try {
                 FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
-                if (sentFax == null || sentFax.getStatus() == null) {
+                if (sentFax == null || sentFax.getStatus() == null
+                        || (sentFax.getStatus() == STATUS.SENT && sentFax.getJobId() == null)) {
                     throw new IllegalStateException("Missing fax provider outcome");
                 }
                 faxJob.setJobId(sentFax.getJobId());
