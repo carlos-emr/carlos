@@ -658,9 +658,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         stored.setId(1);
         stored.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
         stored.setUrl("https://203.0.113.10/relay");
-        stored.setSiteUser("SyntheticSite");
         stored.setFaxUser("123456");
-        stored.setPasswd("synthetic-site-password");
         stored.setFaxPasswd("synthetic-fax-password");
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
 
@@ -687,8 +685,8 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should require HTTPS for a new middleware account with fresh passwords and save HTTPS once")
-    void shouldRequireHttpsRelay_whenConfiguringNewMiddlewareAccount() throws Exception {
+    @DisplayName("should reject new relay accounts for both HTTP and HTTPS")
+    void shouldRejectBothSchemes_whenConfiguringRetiredAccount() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of());
@@ -709,7 +707,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
             var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
             assertThat(httpJson.get("success").asBoolean()).isFalse();
-            assertThat(httpJson.get("message").asText()).contains("HTTPS");
+            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
             verify(faxConfigDao, never()).saveEntity(any());
 
             response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -718,10 +716,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             new ConfigureFax2Action().execute();
 
             var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(httpsJson.get("success").asBoolean()).isTrue();
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao, org.mockito.Mockito.times(1)).saveEntity(savedCaptor.capture());
-            assertThat(savedCaptor.getValue().getUrl()).isEqualTo("https://203.0.113.10/relay");
+            assertThat(httpsJson.get("success").asBoolean()).isFalse();
+            assertThat(httpsJson.get("message").asText()).contains("Only SRFax");
+            verify(faxConfigDao, never()).saveEntity(any());
         }
     }
 
@@ -763,13 +760,11 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should default the provider type to SRFAX when none is submitted")
-    void shouldDefaultProviderType_toSrfaxWhenNoneSubmitted() throws Exception {
+    @DisplayName("should prevent an implicit migration when the submitted provider is absent")
+    void shouldKeepRetiredAccount_whenNoProviderSubmitted() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
 
-        // A stored MIDDLEWARE row saved through the (SRFax-only) admin UI: the form posts no
-        // usable MIDDLEWARE option any more, so the resolve fallback decides the stored value.
         FaxConfig stored = new FaxConfig();
         stored.setId(1);
         stored.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
@@ -790,11 +785,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
             new ConfigureFax2Action().execute();
 
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            // SRFAX is the documented default: a MIDDLEWARE row re-saved through the UI migrates.
-            assertThat(savedCaptor.getValue().getProviderType()).isEqualTo(FaxConfig.ProviderType.SRFAX);
-            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
+            assertThat(response.getContentAsString()).contains("\"success\":false", "manual migration");
         }
     }
 
@@ -1142,15 +1135,15 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String body = response.getContentAsString();
             assertThat(body)
                     .contains("\"success\":false")
-                    .contains("Connection test is not supported for provider MIDDLEWARE");
+                    .contains("Only SRFax");
             assertThat(body).doesNotContain("test-secret-pw");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
     }
 
     @Test
-    @DisplayName("should validate submitted middleware relay URL during testConnection before unsupported-provider response")
-    void shouldValidateMiddlewareRelayUrl_whenTestingConnection() throws Exception {
+    @DisplayName("should reject the retired provider regardless of the relay URL")
+    void shouldRejectRetiredProvider_whenTestingConnectionWithEitherScheme() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
         stubProviderClient();
@@ -1168,7 +1161,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
             var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
             assertThat(httpJson.get("success").asBoolean()).isFalse();
-            assertThat(httpJson.get("message").asText()).contains("HTTPS");
+            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
             verifyNoInteractions(providerClientFactory, providerClient);
 
             response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -1180,7 +1173,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
             assertThat(httpsJson.get("success").asBoolean()).isFalse();
             assertThat(httpsJson.get("message").asText())
-                    .contains("Connection test is not supported for provider MIDDLEWARE");
+                    .contains("Only SRFax");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
     }
@@ -1209,7 +1202,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String body = response.getContentAsString();
             assertThat(body)
                     .contains("\"success\":false")
-                    .contains("Invalid provider type. Valid values are");
+                    .contains("Invalid provider type. Only SRFax");
             assertThat(body).doesNotContain("<script>").doesNotContain("null");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
@@ -1350,7 +1343,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             "1,true,SRFAX,123456,FAKE-probed-password,true",
             "1,true,SRFAX,123456,FAKE-stored-password,false",
             "1,true,SRFAX,654321,FAKE-probed-password,false",
-            "1,true,MIDDLEWARE,123456,FAKE-probed-password,false",
+            "1,false,MIDDLEWARE,123456,FAKE-probed-password,false",
             "1,true,,,,false",
             "1,false,SRFAX,123456,FAKE-probed-password,false",
             "0,true,,,,false"
@@ -1371,7 +1364,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             stored.setFaxPasswd(storedPassword);
             when(faxConfigDao.find(1)).thenReturn(stored);
         }
-        if (!success) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE provider refusal"))
+        if (!success && storedProvider != FaxConfig.ProviderType.MIDDLEWARE) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE provider refusal"))
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams(account, "123456", "FAKE-probed-password");
@@ -1380,6 +1373,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
+            if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
             if (clearsBackoff) assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
             else assertThat(importer.getPollingFailures()).isEqualTo(original);
             assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
@@ -1448,7 +1442,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         stubProviderClient();
         var importer = importerWithCappedBackoff();
         var original = importer.getPollingFailures();
-        when(faxConfigDao.find(1)).thenThrow(new IllegalStateException("FAKE lookup failure"));
+        FaxConfig stored = new FaxConfig();
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        when(faxConfigDao.find(1)).thenReturn(stored).thenThrow(new IllegalStateException("FAKE lookup failure"));
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -1545,4 +1541,23 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(importer.getPollingFailures()).containsOnlyKeys(1);
     }
 
+    @Test
+    void shouldRefuseLineReuse_whenAnInactiveRetiredAccountOwnsTheNumber() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig retired = new FaxConfig();
+        retired.setId(12);
+        retired.setFaxNumber("4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(retired));
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "1-416-555-0100", "test-only");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
+            verify(faxConfigDao, never()).saveEntity(any());
+        }
+    }
 }

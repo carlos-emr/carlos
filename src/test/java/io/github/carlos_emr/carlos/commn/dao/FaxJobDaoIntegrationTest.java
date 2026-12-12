@@ -150,4 +150,17 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         assertThat(job.getId()).isPositive();
         return job;
     }
+
+    @Test
+    void shouldSeparatePendingFromUnconfirmedJobs_whenReportingRetiredLines() {
+        persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 51L);
+        persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 52L);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 53L);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 54L).setDirection(FaxJob.Direction.IN);
+        persistFaxJob(FaxJob.STATUS.COMPLETE, FAX_LINE, 55L);
+        persistFaxJob(FaxJob.STATUS.WAITING, "9055550112", null);
+        assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(1, 2, 1));
+        assertThat(faxJobDao.countBlockedWork(" ")).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0));
+    }
 }

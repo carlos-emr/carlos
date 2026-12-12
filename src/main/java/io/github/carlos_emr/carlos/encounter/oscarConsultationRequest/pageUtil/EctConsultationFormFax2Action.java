@@ -14,6 +14,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -214,7 +215,7 @@ public class EctConsultationFormFax2Action extends ActionSupport {
         request.setAttribute("reqId", reqId);
         request.setAttribute("demographicId", demoNo);
         Path pdfToFax;
-        List<FaxConfig> faxConfigs = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigs = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         List<FaxRecipient> copies = FaxCoverForm.nativeCopies(request);
         List<FaxRecipient> faxRecipients = new java.util.ArrayList<>();
         try {

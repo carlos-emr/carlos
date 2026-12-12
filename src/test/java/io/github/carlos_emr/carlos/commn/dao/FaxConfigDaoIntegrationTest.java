@@ -129,4 +129,14 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
         assertThat(config.getId()).isPositive();
         return config;
     }
+
+    @Test
+    void shouldExcludeRetiredLines_evenWhenAnActiveSrfaxAccountSharesTheLine() {
+        FaxConfig retired = persistFaxConfig("4165550103", false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        persistFaxConfig("4165550103", true);
+        assertThat(faxConfigDao.getActiveConfigByNumber("14165550103")).isNull();
+        assertThat(faxConfigDao.getConfigByNumber("4165550103").getId()).isEqualTo(retired.getId());
+        assertThat(retired.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
+    }
 }

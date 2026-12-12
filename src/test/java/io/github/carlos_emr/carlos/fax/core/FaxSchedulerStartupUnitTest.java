@@ -63,7 +63,8 @@ class FaxSchedulerStartupUnitTest extends CarlosUnitTestBase {
     @BeforeEach void setup() {
         job = new FaxSchedulerJob(importer, sender, status, configurations, blocked::get,
                 name -> { timers.incrementAndGet(); return timer; });
-        var account = new FaxConfig(); account.setActive(true);
+        var account = new FaxConfig();
+        account.setProviderType(FaxConfig.ProviderType.SRFAX); account.setActive(true);
         doReturn(List.of(account)).when(configurations).findAll(null, null);
     }
 
@@ -137,7 +138,8 @@ class FaxSchedulerStartupUnitTest extends CarlosUnitTestBase {
                 "CDS maintenance or an incomplete chart hold blocks clinical access", "45000")));
         assertThatThrownBy(job::retryDeferredInitialization).hasMessage("FAX_STARTUP_DEFERRED");
         assertThat(job.isRunning()).isFalse(); assertThat(timers).hasValue(0);
-        var account = new FaxConfig(); account.setActive(true);
+        var account = new FaxConfig();
+        account.setProviderType(FaxConfig.ProviderType.SRFAX); account.setActive(true);
         doReturn(List.of(account)).when(configurations).findAll(null, null);
         job.retryDeferredInitialization();
         assertThat(job.isRunning()).isTrue(); assertThat(timers).hasValue(1);
@@ -182,7 +184,8 @@ class FaxSchedulerStartupUnitTest extends CarlosUnitTestBase {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         when(configurations.findAll(null, null)).thenAnswer(call -> {
             entered.countDown(); assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
-            var account = new FaxConfig(); account.setActive(true); return List.of(account);
+            var account = new FaxConfig();
+            account.setProviderType(FaxConfig.ProviderType.SRFAX); account.setActive(true); return List.of(account);
         });
         try (var pool = Executors.newFixedThreadPool(2)) {
             var initializing = pool.submit(job::initialize);

@@ -26,6 +26,7 @@
 package io.github.carlos_emr.carlos.fax.core;
 
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import java.io.File;
 import java.io.IOException;
@@ -251,7 +252,7 @@ public class FaxImporter {
         log.info("CHECKING REMOTE FOR INCOMING FAXES");
 
         long pollCheckpoint = pollBackoff.checkpoint();
-        List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
+        List<FaxConfig> faxConfigList = FaxRouting.supportedAccounts(faxConfigDao.findAll(null, null));
         pollBackoff.retainAccounts(faxConfigList.stream()
                 .filter(fc -> fc.isActive() && fc.isDownload())
                 .map(FaxConfig::getId).collect(java.util.stream.Collectors.toSet()));
@@ -331,17 +332,6 @@ public class FaxImporter {
                             log.warn("Failed to mark already-imported fax as read - will retry next poll (HTTP {}, type={})",
                                     e.getHttpStatus(), e.getClass().getSimpleName());
                         }
-                        // Acknowledge per provider policy, mirroring the main import path: SRFax
-                        // acknowledges via mark-as-read (deleteFax is its no-op) while the middleware
-                        // relay acknowledges via delete (markFaxAsRead is ITS no-op). Retrying only
-                        // mark-as-read here would leave a middleware fax whose relay delete once
-                        // failed re-listed - and skipped - forever.
-                        try {
-                            providerClient.deleteFax(faxConfig, receivedFax);
-                        } catch (FaxProviderException e) {
-                            log.warn("Failed to acknowledge already-imported fax at provider - will retry next poll (HTTP {}, type={})",
-                                    e.getHttpStatus(), e.getClass().getSimpleName());
-                        }
                         continue;
                     }
 
@@ -404,21 +394,11 @@ public class FaxImporter {
                                     e.getClass().getSimpleName());
                             receivedFax.setStatus(FaxJob.STATUS.ERROR);
                             receivedFax.setStatusString("Imported but routing failed - manual assignment required");
-                            // Fall through to deleteFax - content is imported, routing is a separate concern
                         } catch (RuntimeException e) {
                             log.error("Provider routing failed - document exists but not in provider inbox ({})",
                                     e.getClass().getSimpleName());
                             receivedFax.setStatus(FaxJob.STATUS.ERROR);
                             receivedFax.setStatusString("IMPORTED BUT ROUTING FAILED - NEEDS MANUAL ASSIGNMENT");
-                            // Fall through to deleteFax
-                        }
-
-                        // Acknowledge remote fax per provider policy
-                        try {
-                            providerClient.deleteFax(faxConfig, receivedFax);
-                        } catch (FaxProviderException e) {
-                            log.error("Failed to delete remote fax - duplicate may occur on next poll (HTTP {}, type={})",
-                                    e.getHttpStatus(), e.getClass().getSimpleName());
                         }
                     } else {
                         // Import failed but file is safe in incoming directory for retry
@@ -829,7 +809,7 @@ public class FaxImporter {
 
                 FaxConfig faxConfig = configMap.get(configId);
                 if (faxConfig == null) {
-                    log.warn("Pending fax files in incoming/{} but no matching FaxConfig - skipping", configId);
+                    log.warn("Pending fax files in incoming/{} but no eligible SRFax configuration - manual review required", configId);
                     continue;
                 }
 
@@ -891,6 +871,43 @@ public class FaxImporter {
             }
         } catch (IOException e) {
             log.error("Error scanning incoming fax directory for retry ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Local evidence only. A retired remote inbox must be checked separately by its operator. */
+    public record BlockedAccount(int accountId, FaxJobDao.BlockedWork work, Long pendingFiles) {}
+
+    public List<BlockedAccount> blockedAccounts(List<FaxConfig> accounts) {
+        List<FaxConfig> supported = FaxRouting.supportedAccounts(accounts);
+        List<BlockedAccount> blocked = new ArrayList<>();
+        for (FaxConfig account : accounts) {
+            if (supported.contains(account)) continue;
+            Long pending = pendingFileCount(account.getId());
+            String line = account.getFaxNumber();
+            // Fresh installations include a blank, inactive seed row. Never reuse its ID.
+            if (!account.isActive() && blank(line) && blank(account.getFaxUser()) && blank(account.getUrl())
+                    && Long.valueOf(0).equals(pending)) continue;
+            blocked.add(new BlockedAccount(account.getId(), faxJobDao.countBlockedWork(line), pending));
+        }
+        return blocked;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private Long pendingFileCount(int accountId) {
+        if (faxIncomingDir == null || !Files.isDirectory(faxIncomingDir)) return null;
+        Path directory = faxIncomingDir.resolve(Integer.toString(accountId));
+        if (Files.notExists(directory)) return 0L;
+        if (Files.isSymbolicLink(directory)) return null;
+        try (var files = Files.list(directory)) {
+            return files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".pdf") && !name.startsWith("fax-tmp-")).count();
+        } catch (IOException | java.io.UncheckedIOException | SecurityException failure) {
+            log.warn("Could not count pending faxes for disabled account {} ({})", accountId,
+                    failure.getClass().getSimpleName());
+            return null;
         }
     }
 

@@ -47,6 +47,11 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
     public List<FaxJob> getFaxStatusByDateDemographicProviderStatusTeam(String demographic_no, String provider_no,
                                                                         String status, String team, Date beginDate, Date endDate);
 
+    /** Counts only. No patient, destination or document data is needed for manual migration. */
+    record BlockedWork(long waiting, long unconfirmed, long errors) {}
+
+    BlockedWork countBlockedWork(String line);
+
     public List<FaxJob> getReadyToSendFaxes(String number);
 
     public List<FaxJob> getInprogressFaxesByJobId();

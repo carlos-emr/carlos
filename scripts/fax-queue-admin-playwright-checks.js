@@ -169,11 +169,8 @@ async function workflow(s) {
         `Seeded ${seed.key} row rendered a different type, status or message`);
       h.assert(row.date === sql.value(`SELECT DATE_FORMAT(stamp,'%Y-%m-%d %H:%i:%s') FROM faxes WHERE id=${seed.id}`),
         `Seeded ${seed.key} row rendered a different timestamp than it stores`);
-      // Resend renders only while some fax account is active; the owned one is not, but a
-      // clinic account left active by an operator (or fax-configure) still counts.
-      const resend = sql.value('SELECT COUNT(*) FROM fax_config WHERE active=1') !== '0' ? ['resend'] : [];
-      const expected = {WAITING: ['view', 'cancel'], SENT: ['view', 'cancel'], ERROR: ['view', ...resend, 'resolve'],
-        COMPLETE: ['view', ...resend], RECEIVED: ['view']}[seed.status];
+      // Only the account that owns the line can cancel or resend. It is inactive here.
+      const expected = seed.status === 'ERROR' ? ['view', 'resolve'] : ['view'];
       h.assert(JSON.stringify(row.actions) === JSON.stringify(expected),
         `Seeded ${seed.key} row offers ${row.actions.join('/')}; expected ${expected.join('/')}`);
     }
@@ -213,6 +210,16 @@ async function workflow(s) {
     }
   } finally { await probe.dispose(); }
   console.log(`  fax scheduler running: ${schedulerRunning === null ? 'unknown' : schedulerRunning}`);
+  await s.step('a retired line offers no transport actions even with the active flag set', async () => {
+    sql.execute("UPDATE fax_config SET providerType='MIDDLEWARE',active=1 WHERE id=? AND faxNumber=?", [Number(account.id), faxNumber]);
+    try {
+      const rows = await ownedRendered(await fetchQueue());
+      h.assert(rows.length === seeds.length && rows.every(row => !row.actions.includes('cancel') && !row.actions.includes('resend')),
+        'The retired account was offered for delivery or cancellation');
+    } finally {
+      sql.execute("UPDATE fax_config SET providerType='SRFAX',active=0 WHERE id=? AND faxNumber=?", [Number(account.id), faxNumber]);
+    }
+  });
   setActive(true);
   let table = await fetchQueue();
   const maxSeeded = Math.max(...seeds.map(seed => Number(seed.id)));

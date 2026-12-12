@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
@@ -221,6 +222,20 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockLoggedInInfo.getLoggedInProviderNo())
                 .thenReturn("999001");
 
+            FaxConfig retired = new FaxConfig();
+            retired.setActive(true);
+            retired.setFaxNumber("6045550111");
+            retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+            FaxConfig shared = new FaxConfig();
+            shared.setActive(true);
+            shared.setFaxNumber(retired.getFaxNumber());
+            shared.setProviderType(FaxConfig.ProviderType.SRFAX);
+            FaxConfig sender = new FaxConfig();
+            sender.setActive(true);
+            sender.setFaxNumber("6045550112");
+            sender.setProviderType(FaxConfig.ProviderType.SRFAX);
+            when(mockFaxConfigDao.findAll(null, null)).thenReturn(List.of(retired, shared, sender));
+
             var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
             clinic.setClinicName("Synthetic Clinic");
             when(mockClinicDAO.getClinic()).thenReturn(clinic);
@@ -237,6 +252,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var wireJson = responseJson(response);
                 assertThat(wireJson.at("/demographicId").intValue()).isEqualTo(1);
+                assertThat(wireJson.at("/faxList")).hasSize(1);
+                assertThat(wireJson.at("/faxList/0/faxNumber").textValue()).isEqualTo(sender.getFaxNumber());
                 assertThat(wireJson.at("/providerNo").textValue()).isEqualTo("999001");
             }
 

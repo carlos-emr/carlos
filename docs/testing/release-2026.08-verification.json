@@ -20088,17 +20088,178 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
-      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDao.java": {
+      "reason": "Count queued, unconfirmed and failed outbound jobs separately for manual reconciliation.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "reason": "Count queued, unconfirmed and failed outbound jobs separately for manual reconciliation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxConfig.java": {
+      "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java": {
+      "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerJob.java": {
+      "reason": "Exclude retired accounts when deciding whether to start the fax scheduler.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerStartupUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerJobUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "reason": "Preserve unconfirmed jobs on retired accounts without contacting SRFax.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdaterTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDocumentEntity.java": {
+      "reason": "Verify form escaping, backup decoding and constant-memory uploads after removing the XML request format.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDocumentStreamingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxStreamingMemoryIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/BoundedResponseReader.java": {
+      "reason": "Exercise bounded SRFax responses and early aborts after retiring the XML client.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/BoundedResponseReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxResponseAbortIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactory.java": {
+      "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "scripts/consultation-fax-account-transport-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "manual-consultation-fax-account-transport"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/resources/applicationContextFax.xml": {
+      "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "scripts/consultation-fax-account-transport-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "manual-consultation-fax-account-transport"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java": {
+      "reason": "Keep retired and shared lines out of the consultation response.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf": {
+      "reason": "Offer resend and cancel only on supported active lines while preserving access to history.",
+      "tests": [
+        "scripts/fax-queue-admin-playwright-checks.js",
+        "scripts/fax-resend.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "jsp-compile",
+        "java-all",
+        "node-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp": {
+      "reason": "Render blocked work for manual migration and keep retired accounts out of the editor.",
+      "tests": [
+        "scripts/consultation-fax-account-transport-playwright-checks.js",
+        "scripts/fax-configuration-save-playwright-checks.js"
+      ],
+      "checks": [
+        "jsp-compile",
+        "manual-consultation-fax-account-transport",
+        "manual-fax-configuration-save"
       ],
       "workstreams": [
         "T15"

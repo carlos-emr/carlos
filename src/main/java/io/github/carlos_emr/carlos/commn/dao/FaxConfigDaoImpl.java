@@ -32,7 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
-import jakarta.persistence.Query;
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import org.springframework.stereotype.Repository;
@@ -45,23 +45,24 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
     }
 
 
+    @Override
     public FaxConfig getConfigByNumber(String number) {
-        Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number");
-
         String accountNumber = FaxDestination.accountNumber(number);
         if (accountNumber == null) return null;
-        query.setParameter("number", accountNumber);
-
-        return getSingleResultOrNull(query);
+        var accounts = entityManager.createQuery(
+                "select config from FaxConfig config where config.faxNumber = :number", FaxConfig.class)
+                .setParameter("number", accountNumber).getResultList();
+        // Status and cancellation must see the retired account even when an SRFax row
+        // was added for the same line outside Configure Fax.
+        for (FaxConfig account : accounts) {
+            if (!FaxRouting.supported(account)) return account;
+        }
+        return accounts.size() == 1 ? accounts.getFirst() : null;
     }
 
+    @Override
     public FaxConfig getActiveConfigByNumber(String number) {
-        Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number and config.active = true");
-
-        String accountNumber = FaxDestination.accountNumber(number);
-        if (accountNumber == null) return null;
-        query.setParameter("number", accountNumber);
-
-        return getSingleResultOrNull(query);
+        FaxConfig account = getConfigByNumber(number);
+        return FaxRouting.supported(account) && account.isActive() ? account : null;
     }
 }

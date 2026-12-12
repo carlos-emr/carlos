@@ -130,6 +130,27 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         return faxJobList;
     }
 
+    @Override
+    public BlockedWork countBlockedWork(String line) {
+        if (line == null || line.isBlank()) return new BlockedWork(0, 0, 0);
+        // A provider ID means delivery may already be in progress, even for WAITING.
+        Object[] counts = entityManager.createQuery("""
+                select count(case when j.status = :waiting and j.jobId is null then 1 end),
+                       count(case when j.status = :sent or (j.status = :waiting and j.jobId is not null) then 1 end),
+                       count(case when j.status = :error then 1 end)
+                from FaxJob j where (j.fax_line = :line or j.fax_line = :longLine)
+                and (j.direction is null or j.direction <> :incoming)
+                """, Object[].class)
+                .setParameter("waiting", FaxJob.STATUS.WAITING)
+                .setParameter("sent", FaxJob.STATUS.SENT)
+                .setParameter("error", FaxJob.STATUS.ERROR)
+                .setParameter("line", line)
+                .setParameter("longLine", line.length() == 10 ? "1" + line : line)
+                .setParameter("incoming", FaxJob.Direction.IN)
+                .getSingleResult();
+        return new BlockedWork((Long) counts[0], (Long) counts[1], (Long) counts[2]);
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getReadyToSendFaxes(String number) {
