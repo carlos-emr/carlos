@@ -97,18 +97,22 @@ for correction. The file carries its own sequence in P04.
 The BC Flyway tests also import synthetic C12 replies. A refusal belongs to a
 local claim only if its folio, payee and practitioner match. A renamed file
 must leave a corrected claim alone. Separate pre-edit explanations on one
-submission remain available, while a later logged C02 can reuse the same
-seven-digit sequence.
+submission remain available. A reused sequence at a different originating
+centre still identifies a distinct claim.
 
-The importer records the C12 row ID and the matching outbound log ID in
-`teleplan_response_log` in the rejection transaction. It stores no copy of
-the claim in this receipt. Without a matching outbound log, identical
-refusals are treated as replays. After a later C02 reuses a sequence, the
-same explanation set could be a delayed copy of the earlier refusal. The
-import stops with HTTP 409 because C12 does not carry the outbound log ID.
-A legacy refusal for an eligible claim without an archived rejection for
-that sequence also stops the import. Check the claim history before
-retrying. Earlier records may already have committed.
+Each upload runs in one database transaction. The importer records the C12
+row ID and the matching outbound log ID in `teleplan_response_log` without
+copying the claim. Without a matching log, identical refusals are treated
+as replays. If multiple C02 submissions match all the C12 identifiers, an
+extra explanation can still belong to the older submission. This ambiguity
+and an eligible legacy refusal without evidence of a completed rejection
+both return HTTP 409. No payment header, detail, status change, receipt or
+history entry from that attempt commits.
+
+Check the submission and claim history before retrying. The original staged
+file stays in the document directory. Once the conflict is reconciled, use a
+fresh filename for the corrected upload. The BC Flyway test checks that
+records before and after a conflict import once on retry.
 
 The upload requires billing administration write access. An existing filename
 also returns HTTP 409 and leaves the original file untouched. Verify which

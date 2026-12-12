@@ -61,6 +61,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,6 +102,8 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     private MockedConstruction<MSPReconcile> mspReconcileConstruction;
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
     private SecurityInfoManager securityInfoManager;
+    private PlatformTransactionManager transactions;
+    private TransactionStatus transaction;
     private TeleplanS21Dao s21Dao;
     private TeleplanS00Dao s00Dao;
     private TeleplanS22Dao s22Dao;
@@ -112,6 +116,9 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws IOException {
+        transactions = createAndRegisterMock(PlatformTransactionManager.class);
+        transaction = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(transaction);
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
         s21Dao = createAndRegisterMock(TeleplanS21Dao.class);
@@ -192,7 +199,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         if (type.equals("S00")) {
             verifyNoInteractions(reconciliation);
         } else {
-            verify(reconciliation).updateStat(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123");
+            verify(reconciliation).applyRemittanceStatus(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123");
         }
     }
 
@@ -298,6 +305,14 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRollBackAndPropagateTheReadFailure_whenTheStagedFileIsMissing() {
+        request.setAttribute("filename", FILE_NAME);
+        assertThatThrownBy(() -> new GenTa2Action().execute()).isInstanceOf(IOException.class);
+        verify(transactions).rollback(transaction);
+        verifyNoInteractions(s21Dao, s00Dao, c12Dao);
+    }
+
+    @Test
     void shouldStopForManualReview_whenLegacyRefusalHasNoConfirmedHistory() throws Exception {
         trackSummaries();
         var response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -306,7 +321,9 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
                 .when(c12Dao).applyRefusal(any());
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).contains("Review the claim history");
+        assertThat(response.getErrorMessage()).contains("Review the claim history", "No records from this file");
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
         verify(c12Dao).applyRefusal(any());
     }
 
@@ -372,9 +389,9 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         verify(c12Dao, times(2)).applyRefusal(rejection.capture());
         assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
         MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
-        verify(reconciliation).updateStat(MSPReconcile.SETTLED, "123");
-        verify(reconciliation).updateStat(MSPReconcile.HELD, "124");
-        verify(reconciliation).updateStat(MSPReconcile.PAIDWITHEXP, "125");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.SETTLED, "123");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.HELD, "124");
+        verify(reconciliation).applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, "125");
         verifyNoMoreInteractions(reconciliation);
         verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
     }

@@ -25,6 +25,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.transaction.TestTransaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -153,7 +155,11 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private void upload(String... records) throws Exception {
-        String filename = "test-refusals.txt";
+        assertThat(processFile("test-refusals.txt", records).getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse processFile(String filename, String... records) throws Exception {
+        var response = new MockHttpServletResponse();
         Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
         request.setAttribute("filename", filename);
@@ -161,7 +167,9 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
         try (var context = Mockito.mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
             new GenTa2Action().execute();
+            return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");
             else properties.put("DOCUMENT_DIR", previous);
@@ -257,9 +265,11 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         refusals.applyRefusal(additional);
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
-        jdbc.update(insert, MASTER, "C02" + prefix);
+        // A reused sequence is distinguishable when the originating centre changes.
+        jdbc.update(insert, MASTER, "C02" + prefix.replace("T9999", "T9998"));
         for (int attempt = 0; attempt < 2; attempt++) {
             var later = refusal(MASTER, "0000005");
+            later.setDataCentre("T9998");
             later.setExp1("DR");
             later.setExp2("  ");
             refusals.applyRefusal(later);
@@ -289,6 +299,64 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
                 .containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldNotInferANewSubmissionFromAnotherExplanation_whenAnOlderLogWasPurged() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,'C02T999900000058123491234')";
+        jdbc.update(insert, MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update("DELETE FROM log_teleplantx WHERE billingmaster_no=?", MASTER);
+        jdbc.update(insert, MASTER);
+        var extra = refusal(MASTER, "0000005");
+        extra.setExp7("BG");
+        assertThatThrownBy(() -> refusals.applyRefusal(extra))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+    }
+
+    private static String payment(int master) {
+        return "S02T9999000000420261016P812341234569123420260424"
+                + " ".repeat(69) + "0000050" + master + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
+    }
+
+    @Test
+    void shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload() throws Exception {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        master(MASTER + 1, "O", "20261015", "10.00");
+        refusals.persist(refusal(MASTER + 1, "0000005"));
+        String detail = payment(MASTER);
+        String conflict = "C12T999900000058123491234HADRFXABCDXYZZ" + (MASTER + 1) + " ".repeat(24);
+        var response = processFile("mixed.txt", summary("81234"), detail, conflict, payment(MASTER + 2));
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("No records from this file");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(status.isRollbackOnly()).isTrue());
+        TestTransaction.end();
+        TestTransaction.start();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='mixed.txt'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE filename='mixed.txt'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER)).isZero();
+
+        // Model an operator reconciling the ambiguous detail, then retrying under a fresh name.
+        seedOwnedBcRows();
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        master(MASTER + 1, MSPReconcile.SETTLED, "20261015", "10.00");
+        master(MASTER + 2, "O", "20261015", "10.00");
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER + 2);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var retried = processFile("reconciled.txt", summary("81234"), detail, conflict, payment(MASTER + 2),
+                    payment(MASTER + 1), payment(MASTER + 3));
+            assertThat(retried.getStatus()).isEqualTo(200);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='reconciled.txt'", Integer.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE filename='reconciled.txt'", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no BETWEEN ? AND ?",
+                String.class, MASTER, MASTER + 3)).containsExactly(MSPReconcile.PAIDWITHEXP, MSPReconcile.PAIDWITHEXP);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER + 1))).isEqualTo(MSPReconcile.SETTLED);
     }
 
     @Test

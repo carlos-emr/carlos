@@ -206,6 +206,12 @@ public class BillingmasterDAO {
         return loadBillingmaster(Integer.parseInt(billingmasterNo));
     }
 
+    /** Lock the local payment target for the duration of the whole remittance import. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Billingmaster lockForRemittance(int billingmasterNo) {
+        return entityManager.find(Billingmaster.class, billingmasterNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
     public Billingmaster getBillingmaster(int billingmasterNo) {
         return loadBillingmaster(billingmasterNo);
     }

@@ -35,11 +35,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -70,6 +70,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class GenTa2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -93,20 +95,38 @@ public class GenTa2Action extends ActionSupport {
     }
 
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String execute()
-            throws IOException, ServletException, Exception {
+    @Override
+    public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
 
+        // An S21 is used as the replay marker for its details. A later conflict must
+        // roll back the entire file, including earlier payments and their archives.
+        var transactions = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        try {
+            return transactions.execute(status -> {
+                try {
+                    return importFile();
+                } catch (IOException failed) {
+                    throw new UncheckedIOException(failed);
+                }
+            });
+        } catch (UncheckedIOException failed) {
+            throw failed.getCause();
+        } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
+            response.sendError(HttpServletResponse.SC_CONFLICT,
+                    "No records from this file were imported. A C12 cannot be matched to one submission. "
+                    + "Review the claim history before retrying.");
+            return NONE;
+        }
+    }
 
-
+    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
+    private String importFile() throws IOException {
         MSPReconcile mspReconcile = new MSPReconcile();
-
-
         var summaries = new TeleplanRemittanceFields.Summaries();
         // C12 has a payee but no payment date. Remember the most recent header for each
         // payee independently of the S21 detail replay flag.
@@ -220,7 +240,7 @@ public class GenTa2Action extends ActionSupport {
 
                     s00Dao.persist(t);
 
-                    mspReconcile.updateStat(MSPReconcile.SETTLED, s01.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo());
                 }
             } else if (header.equals("S02") || header.equals("S00") || header.equals("S03")) {
                 S02 s02 = new S02(nextline);
@@ -286,9 +306,9 @@ public class GenTa2Action extends ActionSupport {
 
                     // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
                     if (header.equals("S02")) {
-                        mspReconcile.updateStat(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo());
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo());
                     } else if (header.equals("S03")) {
-                        mspReconcile.updateStat(MSPReconcile.REFUSED, s02.getBillingMasterNo());
+                        mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo());
                     }
                 }
             } else if (header.equals("S04")) {
@@ -354,7 +374,7 @@ public class GenTa2Action extends ActionSupport {
                     s00Dao.persist(t);
 
 
-                    mspReconcile.updateStat(MSPReconcile.HELD, s04.getBillingMasterNo());
+                    mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo());
                 }
             } else if (header.equals("S23") || header.equals("S24")) {
                 S23 s23 = new S23(nextline);
@@ -445,14 +465,7 @@ public class GenTa2Action extends ActionSupport {
                 t.setExp7(c12.getT_exp7());
                 t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
                 t.setFiller(c12.getT_filler());
-                try {
-                    c12Dao.applyRefusal(t);
-                } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
-                    response.sendError(HttpServletResponse.SC_CONFLICT,
-                            "Import stopped. A previous C12 cannot be matched to a confirmed rejection for this submission. "
-                            + "Review the claim history before retrying. Earlier records may have been saved.");
-                    return NONE;
-                }
+                c12Dao.applyRefusal(t);
                 forwardPage = "C12";
 
             } else if (header.equals("M01")) {

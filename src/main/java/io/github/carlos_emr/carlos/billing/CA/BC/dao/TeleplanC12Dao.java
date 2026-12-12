@@ -91,10 +91,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         // §1.12 vendor testing can return one C12 per error on the same claim sequence.
         // Keep each explanation set, but reject the original claim only once.
         List<String> codes = explanationCodes(refusal);
-        boolean alreadyRecorded = false;
         for (Object[] row : existing) {
             TeleplanC12 previous = (TeleplanC12) row[0];
-            boolean sameExplanation = explanationCodes(previous).equals(codes);
             if (row[1] == null) {
                 // Older importers committed the detail before the rejection and history.
                 // A corrected claim looks like an interrupted import without that archive.
@@ -103,43 +101,41 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 }
                 recordReceipt(previous, submission);
             } else if (!"unlogged".equals(submission) && !submission.equals(row[1])) {
-                // C12 carries no outbound log ID. After P04 rolls over an identical
-                // reply may be a delayed copy of the earlier refusal. Do not guess.
-                if (sameExplanation) {
-                    throw new UnconfirmedRefusalException();
-                }
-                continue;
+                // An older log may have been purged. Vendor testing can return several
+                // explanations for one submission, so even a new code is ambiguous.
+                throw new UnconfirmedRefusalException();
             }
-            if (sameExplanation) {
+            if (explanationCodes(previous).equals(codes)) {
                 return;
             }
-            alreadyRecorded = true;
         }
         persist(refusal);
         recordReceipt(refusal, submission);
         // §3.2.5 C12 follows the payee to its current data centre, even if the local
         // folio belongs to another payee or practitioner.
-        if (!alreadyRecorded && eligible) {
+        if (existing.isEmpty() && eligible) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
         }
     }
 
-    /** P04 rolls over. Only a new matching outbound C02 identifies another submission.
-     * Imported legacy files without a local transmission share the unlogged identity. */
+    /** P04 rolls over and C12 does not carry a log ID. Require an unambiguous C02. */
     private String submissionFor(TeleplanC12 row, int folio) {
         String prefix = "C02" + row.getDataCentre() + row.getDataSeq() + row.getPayeeNo() + row.getPractitionerNo();
-        Integer log = (Integer) entityManager.createNativeQuery("""
-                SELECT max(log_no) FROM log_teleplantx
+        List<?> logs = entityManager.createNativeQuery("""
+                SELECT log_no FROM log_teleplantx
                 WHERE billingmaster_no = :folio AND sequence_no = :seq AND substring(claim, 1, 25) = :prefix
                 """, Integer.class)
                 .setParameter("folio", folio)
                 .setParameter("seq", Integer.parseInt(row.getDataSeq()))
                 .setParameter("prefix", prefix)
-                .getSingleResultOrNull();
+                .setMaxResults(2).getResultList();
+        if (logs.size() > 1) {
+            throw new UnconfirmedRefusalException();
+        }
         // Purging old logs does not establish a new submission.
-        return log == null ? "unlogged" : "log_teleplantx:" + log;
+        return logs.isEmpty() ? "unlogged" : "log_teleplantx:" + logs.getFirst();
     }
 
     /** Link the detail to its transmission in the same transaction, without copying claim data. */

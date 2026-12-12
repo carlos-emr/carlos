@@ -1903,6 +1903,14 @@
               "container": ""
             },
             {
+              "name": "shouldNotInferANewSubmissionFromAnotherExplanation_whenAnOlderLogWasPurged",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload",
+              "container": ""
+            },
+            {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
               "container": ""
             },
@@ -5739,7 +5747,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 33,
+        "BcBillingNativeMariaDbIntegrationTest": 35,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,

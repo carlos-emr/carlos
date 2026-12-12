@@ -1127,6 +1127,19 @@ public class MSPReconcile {
     }
 
     /**
+     * Apply the S01–S04 status using the import transaction. A missing or settled
+     * claim keeps its remittance detail without an automatic status change.
+     * Archive failures must reach the transaction boundary.
+     */
+    void applyRemittanceStatus(String status, String billingNo) {
+        Billingmaster claim = billingmasterDao.lockForRemittance(Integer.parseInt(billingNo));
+        if (claim != null && !SETTLED.equals(claim.getBillingstatus())) {
+            claim.setBillingstatus(status);
+            dao.createBillingHistoryArchive(billingNo);
+        }
+    }
+
+    /**
      * Updates the status of the specified billingmaster record
      *
      * @param billingMasterNo String
