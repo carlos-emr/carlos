@@ -41,7 +41,9 @@ value the form never shows.
 
 `values` holds one value per field. A `<select multiple>` is stored, as in the browser save, with
 its first choice as its value. GET returns `""` when that choice is blank and other choices
-were selected. Sending the first value back unchanged keeps all selections. Sending a different
+were selected. Sending the first value back unchanged keeps all selected positions, including
+duplicate values, when the option list is unchanged. If an administrator changes that list, the
+revision replays the values still offered in document order. Sending a different
 value selects that one choice. A dropdown with no explicit selection shows the first enabled option.
 
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank
@@ -69,7 +71,10 @@ A save through the API does what the browser save does, apart from the handoffs 
   and keeps plain-text fields such as tickler messages readable. Patient documents
   must belong to this patient and provider documents to the filing provider. A consultation
   action requires patient-scoped consultation write access and must name the filing provider
-  as the referrer. A failed mutation audit rolls
+  as the referrer. Moving a revision into an existing consultation request or response
+  also requires consultation write access for the patient. Ticklers require patient-scoped
+  tickler write access. Preventions require patient-scoped prevention write access and
+  must name the filing provider. A failed mutation audit rolls
   back the save. A failed read audit prevents GET from returning the instance.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the

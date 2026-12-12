@@ -73,6 +73,30 @@ class EFormUtilTemplateProviderUnitTest extends CarlosUnitTestBase {
     private record Recorded(String providerNo, String comments) { }
 
     @Test
+    void shouldRequirePatientWriteAndFilingProvider_whenRestTemplateRecordsAPrevention() {
+        var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var caller = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn(SUBMITTER);
+        var form = new EForm();
+        form.setDemographicNo("7");
+        form.setProviderNo(SUBMITTER);
+        form.setFormDate("2026-10-16");
+        java.util.function.Consumer<String> file = provider -> EFormUtil.writeInstanceTemplate(caller,
+                new ArrayList<>(List.of("provider")), new ArrayList<>(List.of(provider)), form, "5", null, "/carlos",
+                "<prevention><type>MMR</type><provider>$t{provider}</provider></prevention>");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> file.accept(SUBMITTER))
+                .isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(caller, "_prevention", "w", 7)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(caller, 7)).thenReturn(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> file.accept(NAMED))
+                .isInstanceOf(SecurityException.class);
+        file.accept(SUBMITTER);
+        var recorded = ArgumentCaptor.forClass(Prevention.class);
+        verify(preventionManager).addPreventionWithExts(recorded.capture(), org.mockito.ArgumentMatchers.any());
+        assertThat(recorded.getValue().getProviderNo()).isEqualTo(SUBMITTER);
+    }
+
+    @Test
     @DisplayName("should record the prevention under the provider named by the OSCAR <provider> tag")
     void shouldRecordNamedProvider_whenTemplateUsesProviderTag() {
         assertThat(submit("<provider>" + NAMED + "</provider>").providerNo()).isEqualTo(NAMED);

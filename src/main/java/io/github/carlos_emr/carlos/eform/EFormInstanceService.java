@@ -338,6 +338,7 @@ public class EFormInstanceService {
             throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
         }
 
+        ConsultationLinks links = lockConsultationLinks(loggedInInfo, patient, fdid);
         String effectiveSubject = subject != null ? subject : previous.getSubject();
         Map<String, String> previousValues = storedValues(fdid);
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
@@ -345,7 +346,7 @@ public class EFormInstanceService {
 
         previous.setCurrent(false);
         eFormDataDao.merge(previous);
-        moveAttachments(fdid, revision.getId());
+        moveAttachments(links, fdid, revision.getId());
 
         LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
                 String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
@@ -379,19 +380,31 @@ public class EFormInstanceService {
         return candidate.getId() != null && candidate.getId() > previous.getId();
     }
 
+    private record ConsultationLinks(List<ConsultDocs> requests, List<ConsultResponseDoc> responses) { }
+
+    private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid) {
+        var requests = consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid);
+        var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid);
+        if ((!requests.isEmpty() || !responses.isEmpty())
+                && !securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
+            throw new SecurityException("Updating consultation attachments requires consultation write access");
+        }
+        return new ConsultationLinks(requests, responses);
+    }
+
     /**
      * Gives the revision the old row's place in the chart: the old row's attachments are copied to
      * the revision (the old row keeps its own, so its history still shows what it carried), and
      * the consultation packets and other eForms that attached the old row attach the revision. A
      * retired eForm is otherwise listed as unavailable in a consultation packet and left out of it.
      */
-    private void moveAttachments(int oldFdid, int newFdid) {
+    private void moveAttachments(ConsultationLinks links, int oldFdid, int newFdid) {
         eFormDocsDao.copyActiveAttachmentsToRevision(oldFdid, newFdid);
-        for (ConsultDocs packet : consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid)) {
+        for (ConsultDocs packet : links.requests()) {
             packet.setDocumentNo(newFdid);
             consultDocsDao.merge(packet);
         }
-        for (ConsultResponseDoc response : consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid)) {
+        for (ConsultResponseDoc response : links.responses()) {
             response.setDocumentNo(newFdid);
             consultResponseDocDao.merge(response);
         }
@@ -445,7 +458,7 @@ public class EFormInstanceService {
      * @param contextPath the application's context path, for the chart writes' links
      */
     private record SaveInputs(Map<String, String> values, Map<String, String> previousValues,
-                              Map<String, List<String>> multipleSelections, boolean prefill, String contextPath) {
+                              Map<String, Element> multipleSelections, boolean prefill, String contextPath) {
     }
 
     /**
@@ -479,7 +492,7 @@ public class EFormInstanceService {
         Set<String> checkboxClears = plan.checkboxClears();
         ArrayList<String> names = new ArrayList<>();
         ArrayList<String> fieldValues = new ArrayList<>();
-        Map<String, List<String>> submittedSelections = new LinkedHashMap<>();
+        Map<String, Element> unchangedSelections = new LinkedHashMap<>();
         if (values != null) {
             for (Map.Entry<String, String> entry : values.entrySet()) {
                 if (entry.getValue() == null) {
@@ -495,9 +508,10 @@ public class EFormInstanceService {
                 fieldValues.add(entry.getValue());
                 // A multiple select's value row holds only its first choice. Sent back unchanged, it
                 // keeps every choice the revised row had, as a browser re-save submits them all.
-                List<String> selections = inputs.multipleSelections().get(entry.getKey());
-                if (selections != null && entry.getValue().equals(previousValues.getOrDefault(entry.getKey(), selections.getFirst()))) {
-                    submittedSelections.put(entry.getKey(), selections);
+                Element saved = inputs.multipleSelections().get(entry.getKey());
+                if (saved != null && entry.getValue().equals(previousValues.getOrDefault(entry.getKey(),
+                        EFormSelectMarkup.displayedValue(saved)))) {
+                    unchangedSelections.put(entry.getKey(), saved);
                 }
             }
         }
@@ -508,10 +522,8 @@ public class EFormInstanceService {
         for (String name : plan.rendered()) {
             names.add(name);
             fieldValues.add(plan.carried().get(name));
-            List<String> selections = inputs.multipleSelections().get(name);
-            if (selections != null) {
-                submittedSelections.put(name, selections);
-            }
+            Element saved = inputs.multipleSelections().get(name);
+            if (saved != null) unchangedSelections.put(name, saved);
         }
 
         // The new-form page fills oscarDB= fields before the clinician submits, so the browser save
@@ -521,7 +533,7 @@ public class EFormInstanceService {
         // Rendering sees explicit clears; value rows keep the browser save's nonblank-only contract.
         // Written to the controls planValues validated, typed as it typed them, so every accepted
         // value reaches its control (setValues chooses its fields and their types its own way).
-        form.setValuesByControlName(names, fieldValues, submittedSelections);
+        form.setRevisionValues(names, fieldValues, unchangedSelections);
         for (String name : checkboxClears) {
             form.uncheckCheckboxes(name);
         }
@@ -611,17 +623,15 @@ public class EFormInstanceService {
         return prefilled;
     }
 
-    /** Every selected choice of each {@code <select multiple>} that has more than one, by name. */
-    private static Map<String, List<String>> multipleSelections(String instanceHtml) {
-        Map<String, List<String>> selections = new LinkedHashMap<>();
+    /** Keep the previous controls so duplicate option values retain their selected positions. */
+    private static Map<String, Element> multipleSelections(String instanceHtml) {
+        Map<String, Element> selections = new LinkedHashMap<>();
         Document instance = parse(instanceHtml);
-        if (instance == null) {
-            return selections;
-        }
-        for (Element select : instance.select("select[multiple][name]")) {
-            List<String> chosen = select.select("option[selected]").stream().map(EFormInstanceService::optionValue).toList();
-            if (chosen.size() > 1) {
-                selections.putIfAbsent(select.attr("name"), chosen);
+        if (instance != null) {
+            for (Element select : instance.select("select[multiple][name]")) {
+                if (select.selectFirst("option[selected]") != null) {
+                    selections.putIfAbsent(select.attr("name"), select);
+                }
             }
         }
         return selections;
@@ -844,7 +854,7 @@ public class EFormInstanceService {
             case "radio" -> controls.stream()
                     .anyMatch(control -> control.hasAttr("checked") && StringUtils.isNotBlank(control.attr("value")));
             // A selected placeholder (value="") shows no value; it is what a cleared select keeps.
-            case "select" -> StringUtils.isNotBlank(EFormSelectMarkup.effectiveValue(controls.first()));
+            case "select" -> StringUtils.isNotBlank(EFormSelectMarkup.displayedValue(controls.first()));
             case "textarea" -> StringUtils.isNotBlank(controls.first().wholeText());
             default -> StringUtils.isNotBlank(controls.first().attr("value"));
         };

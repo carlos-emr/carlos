@@ -63,6 +63,8 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo info;
     private DocumentAttach attach;
+    private ConsultationRequestDao parents;
+    private EFormDataDao forms;
 
     @BeforeEach
     void setUp() {
@@ -72,16 +74,39 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
+        forms = createAndRegisterMock(EFormDataDao.class);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                mock(DocumentDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+                mock(DocumentDao.class), forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
         parent.setDemographicId(1);
-        var parents = createAndRegisterMock(ConsultationRequestDao.class);
+        parents = createAndRegisterMock(ConsultationRequestDao.class);
         lenient().when(parents.find((Object) 42)).thenReturn(parent);
         lenient().when(parents.lockForAttachmentSync(42)).thenReturn(parent);
         attach = new DocumentAttach(info, 1, false);
+    }
+
+    @Test
+    void shouldLockPatientBeforeParentAndLinks_whenSynchronizingEForms() {
+        var patients = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        when(patients.findForUpdate(1)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+        var form = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        form.setDemographicId(1);
+        form.setCurrent(true);
+        when(forms.lockForAttachmentSync(7)).thenReturn(form);
+        stored(DocumentType.EFORM);
+        attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42);
+        var order = inOrder(patients, parents, docs, forms);
+        order.verify(patients).findForUpdate(1);
+        order.verify(parents).lockForAttachmentSync(42);
+        order.verify(docs).findByRequestIdDocTypeForUpdate(42, DocumentType.EFORM.getType());
+        order.verify(forms).lockForAttachmentSync(7);
+
+        when(forms.lockForAttachmentSync(9)).thenReturn(form);
+        attach.attachToEForm(new String[0], DocumentType.EFORM, "999998", 9);
+        order.verify(patients).findForUpdate(1);
+        order.verify(forms).lockForAttachmentSync(9);
     }
 
     private ConsultDocs stored(DocumentType type) {

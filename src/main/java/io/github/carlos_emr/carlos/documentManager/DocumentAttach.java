@@ -2,6 +2,7 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -65,8 +66,18 @@ public class DocumentAttach {
                 .validate(loggedInInfo, type, patient, selected, existing);
     }
 
+    private void lockPatientForEFormSelection(DocumentType type) {
+        // Revisions lock the patient, then the form, then its active links. Serialize both
+        // attachment writers with that first lock before taking any parent or link lock.
+        if (type == DocumentType.EFORM && (demographicNo == null
+                || SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null)) {
+            throw new IllegalArgumentException("Missing attachment patient");
+        }
+    }
+
     public void attachToConsult(String[] attachments, DocumentType documentType, String providerNo, Integer requestId) {
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            lockPatientForEFormSelection(documentType);
             var owner = SpringUtils.getBean(ConsultationRequestDao.class).lockForAttachmentSync(requestId);
             if (owner == null || owner.getDemographicId() == null
                     || (demographicNo != null && !demographicNo.equals(owner.getDemographicId()))) {
@@ -203,6 +214,7 @@ public class DocumentAttach {
 
     public void attachToEForm(String[] attachments, DocumentType documentType, String providerNo, Integer fdid) {
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            lockPatientForEFormSelection(documentType);
             var owner = SpringUtils.getBean(EFormDataDao.class).lockForAttachmentSync(fdid);
             if (owner == null || owner.getDemographicId() == null
                     || (demographicNo != null && !demographicNo.equals(owner.getDemographicId()))) {

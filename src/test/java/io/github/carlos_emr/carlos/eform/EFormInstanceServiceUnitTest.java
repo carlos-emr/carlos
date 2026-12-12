@@ -915,6 +915,40 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreserveExactSelectedOptions_whenValuesAreRepeated() {
+            String html = "<form><select name=sites multiple><option value=a>First</option>"
+                    + "<option value=a>Second</option><option value=a>Third</option></select></form>";
+            EForm template = template(true, null);
+            template.setFormHtml(html);
+            EFormData data = instance(5, true);
+            data.setFormData(html.replace(">First", " selected>First").replace(">Third", " selected>Third"));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(data);
+            EFormValue stored = new EFormValue();
+            stored.setVarName("sites");
+            stored.setVarValue("a");
+            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("sites", "a"), CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("option[selected]").eachText())
+                    .containsExactly("First", "Third");
+        }
+
+        @Test
+        void shouldNotInventAClear_whenDisabledDropdownBecomesEnabled() {
+            EForm template = template(true, null);
+            template.setFormHtml("<form><select name=dose><option selected>5</option><option>10</option></select></form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace("name=dose", "disabled name=dose"));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(data);
+            var read = service.get(loggedInInfo, 5).values();
+            assertThat(read).doesNotContainKey("dose");
+            var revision = service.revise(loggedInInfo, 5, null, read, CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("option[selected]").eachText()).containsExactly("5");
+        }
+
+        @Test
         void shouldKeepMultipleSelections_whenTheFirstSelectedChoiceIsBlank() {
             String options = "<select name=sites multiple><option value=''>None</option>"
                     + "<option value=b>B</option></select>";

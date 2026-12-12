@@ -452,6 +452,16 @@ public class EForm extends EFormBase {
      * @param submittedValues every submitted value by field name, for {@code <select multiple>}
      */
     public void setValuesByControlName(List<String> names, List<String> values, Map<String, List<String>> submittedValues) {
+        setControlValues(names, values, submittedValues, Map.of());
+    }
+
+    /** Replays saved selections on an unchanged multiple control, including duplicate values. */
+    public void setRevisionValues(List<String> names, List<String> values, Map<String, Element> unchanged) {
+        setControlValues(names, values, Map.of(), unchanged);
+    }
+
+    private void setControlValues(List<String> names, List<String> values,
+            Map<String, List<String>> submittedValues, Map<String, Element> unchanged) {
         if (names.size() != values.size()) return;
         this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
         try {
@@ -464,6 +474,11 @@ public class EForm extends EFormBase {
             for (int i = 0; i < names.size(); i++) {
                 Element control = controls.get(names.get(i));
                 if (control == null) continue;
+                Element saved = unchanged.get(names.get(i));
+                if (saved != null && "select".equals(control.normalName())) {
+                    restoreSelectedOptions(control, saved);
+                    continue;
+                }
                 switch (control.normalName()) {
                     case "textarea", "select", INPUT_TAG ->
                             writeSubmittedValue(control, names.get(i), submittedFieldType(control), values.get(i));
@@ -1371,6 +1386,26 @@ public class EForm extends EFormBase {
             } else {
                 option.removeAttr("selected");
             }
+        }
+    }
+
+    private static void restoreSelectedOptions(Element control, Element saved) {
+        List<Element> previous = EFormSelectMarkup.ownedOptions(saved);
+        List<Element> current = EFormSelectMarkup.ownedOptions(control);
+        // When a template has changed, replay the values it still offers in document order.
+        boolean sameOptions = control.hasAttr("multiple") && previous.size() == current.size();
+        for (int i = 0; sameOptions && i < current.size(); i++) {
+            Element old = previous.get(i);
+            Element now = current.get(i);
+            sameOptions = submittedOptionValue(old).equals(submittedOptionValue(now)) && old.text().equals(now.text());
+        }
+        if (!sameOptions) {
+            selectSubmittedOptions(control, previous.stream().filter(o -> o.hasAttr("selected"))
+                    .map(EForm::submittedOptionValue).toList());
+            return;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            current.get(i).attr("selected", previous.get(i).hasAttr("selected"));
         }
     }
 

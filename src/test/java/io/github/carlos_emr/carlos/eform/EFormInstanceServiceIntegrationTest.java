@@ -118,6 +118,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     private TransactionTemplate tx;
     private EFormInstanceService transactionalService;
     private LoggedInInfo caller;
+    private SecurityInfoManager security;
     private Integer patientId;
     private Integer otherPatientId;
     private Integer templateId;
@@ -159,7 +160,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             templateId = template.getId();
         });
 
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
@@ -300,6 +301,15 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                 consultResponseDocDao.persist(document);
             });
             try {
+                assertThatThrownBy(() -> transactionalService.revise(caller, original, "Denied",
+                        Map.of("bp", "130/85"), "/carlos")).isInstanceOf(SecurityException.class);
+                tx.executeWithoutResult(status -> {
+                    assertThat(consultResponseDocDao.find(active.getId()).getDocumentNo()).isEqualTo(original);
+                    assertThat(eFormDataDao.find(original).isCurrent()).isTrue();
+                    assertThat(eFormDataDao.findByDemographicIdAndFormId(patientId, templateId)).hasSize(1);
+                });
+                when(security.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patientId)))
+                        .thenReturn(true);
                 int revised = transactionalService.revise(caller, original, "Revised",
                         Map.of("bp", "130/85"), "/carlos").getId();
                 tx.executeWithoutResult(status -> {

@@ -198,6 +198,27 @@ class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireTicklerWriteAndPersistTheValidatedAssignee_whenFilingRestActions() {
+        var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var form = new EForm();
+        form.setDemographicNo(PATIENT);
+        form.setProviderNo(SUBMITTER);
+        Runnable file = () -> EFormUtil.writeInstanceTemplate(login, new ArrayList<>(List.of("owner", "body")),
+                new ArrayList<>(List.of(" 222 ", " Keep this wording ")), form, FORM_DATA_ID, null, "/carlos",
+                "<tickler><taskAssignedTo>$t{owner}</taskAssignedTo><tickMsg>$t{body}</tickMsg></tickler>");
+        org.assertj.core.api.Assertions.assertThatThrownBy(file::run).isInstanceOf(SecurityException.class);
+        verify(ticklers, never()).persist(any());
+        when(security.hasPrivilege(login, "_tickler", "w", PATIENT_NO)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, PATIENT_NO)).thenReturn(true);
+        when(providers.getProvider("222")).thenReturn(new Provider());
+        file.run();
+        var filed = ArgumentCaptor.forClass(Tickler.class);
+        verify(ticklers).persist(filed.capture());
+        assertThat(filed.getValue().getTaskAssignedTo()).isEqualTo("222");
+        assertThat(filed.getValue().getMessage()).isEqualTo(" Keep this wording ");
+    }
+
+    @Test
     @DisplayName("should raise the Nipissing tickler for the assignee the form names")
     void shouldRaiseNipissingTickler_whenFormNamesAKnownAssignee() {
         when(providers.getProvider("222")).thenReturn(new Provider());

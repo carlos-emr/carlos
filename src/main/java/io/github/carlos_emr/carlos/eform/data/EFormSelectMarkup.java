@@ -317,24 +317,29 @@ public final class EFormSelectMarkup {
      */
     public static String effectiveValue(Element select) {
         if (isDisabledControl(select)) return null;
+        return selectedValue(select, true);
+    }
+
+    /** First displayed selection, even when the control or its selected option is disabled. */
+    public static String displayedValue(Element select) {
+        return selectedValue(select, false);
+    }
+
+    private static String selectedValue(Element select, boolean submitting) {
         List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
-            return firstSelectedEnabledValue(options, select);
+            for (Element option : options) {
+                if (option.hasAttr(SELECTED_ATTRIBUTE) && (!submitting || !isDisabled(option, select))) {
+                    return submittedValue(option);
+                }
+            }
+            return null;
         }
         Element shown = lastSelectedOption(options);
         if (shown == null) {
             shown = isDropDown(select) ? firstEnabledOption(options, select) : null;
         }
-        return shown == null || isDisabled(shown, select) ? null : submittedValue(shown);
-    }
-
-    private static String firstSelectedEnabledValue(List<Element> options, Element select) {
-        for (Element option : options) {
-            if (option.hasAttr(SELECTED_ATTRIBUTE) && !isDisabled(option, select)) {
-                return submittedValue(option);
-            }
-        }
-        return null;
+        return shown == null || (submitting && isDisabled(shown, select)) ? null : submittedValue(shown);
     }
 
     private static Element lastSelectedOption(List<Element> options) {

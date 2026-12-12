@@ -995,6 +995,15 @@ public class EFormUtil {
         }
     }
 
+    private static void requireChartWrite(LoggedInInfo caller, EForm form, String object) {
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        int patient = Integer.parseInt(form.getDemographicNo());
+        if (!security.hasPrivilege(caller, object, SecurityInfoManager.WRITE, patient)
+                || !security.isAllowedAccessToPatientRecord(caller, patient)) {
+            throw new SecurityException("Patient chart action requires write access to " + object);
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparisons of legacy template keywords.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Matching legacy chart template keywords")
     private static void writeTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames,
@@ -1104,6 +1113,12 @@ public class EFormUtil {
             // reader to <providers>. Read the old tag first and keep the new one working.
             String preventionProvider = fields.content("provider", template, null);
             if (preventionProvider == null) preventionProvider = fields.content("providers", template, eForm.getProviderNo());
+            if (instance) {
+                requireChartWrite(loggedInInfo, eForm, "_prevention");
+                if (!Objects.equals(loggedInInfo.getLoggedInProviderNo(), preventionProvider)) {
+                    throw new SecurityException("A prevention must be filed under the filing provider");
+                }
+            }
             String preventionDate = fields.content("date", template, eForm.getFormDate());
             String preventionStatus = fields.content("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
 
@@ -1180,8 +1195,9 @@ public class EFormUtil {
         for (String template : templates) {
             if (StringUtils.isBlank(template)) continue;
 
-            String taskAssignedTo = fields.content("taskAssignedTo", template, null);
-            if (!fields.canFile(taskAssignedTo != null && providerDao().getProvider(taskAssignedTo.trim()) != null)) {
+            String taskAssignedTo = StringUtils.trimToNull(fields.content("taskAssignedTo", template, null));
+            if (instance && taskAssignedTo != null) requireChartWrite(loggedInInfo, eForm, "_tickler");
+            if (!fields.canFile(taskAssignedTo != null && providerDao().getProvider(taskAssignedTo) != null)) {
                 continue;
             }
 
@@ -1240,11 +1256,8 @@ public class EFormUtil {
             String referredToSpecialist = fields.content("referredToSpecialist", template, null);
             String referredBy = fields.content("referredBy", template, null);
             if (instance) {
-                SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-                int patient = Integer.parseInt(eForm.getDemographicNo());
-                if (!security.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, patient)
-                        || !security.isAllowedAccessToPatientRecord(loggedInInfo, patient)
-                        || !Objects.equals(loggedInInfo.getLoggedInProviderNo(), referredBy)) {
+                requireChartWrite(loggedInInfo, eForm, "_con");
+                if (!Objects.equals(loggedInInfo.getLoggedInProviderNo(), referredBy)) {
                     throw new SecurityException("Consultation requires the filing provider and patient consultation write access");
                 }
             }
