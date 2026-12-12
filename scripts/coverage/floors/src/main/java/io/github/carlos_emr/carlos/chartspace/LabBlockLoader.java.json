@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/LabBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 58.333333333333336,
-    "instructions": 60.283687943262414,
-    "branches": 50.0,
-    "sourceBlob": "d7b542b838bee3cb97dec9d69bf85c1e60dce809"
+    "lines": 82.75862068965517,
+    "instructions": 82.74647887323944,
+    "branches": 80.0,
+    "sourceBlob": "e56c3f15e8a8553cc22f634f130e6fb03201290d"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
 }

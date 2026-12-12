@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoAction.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 78.37837837837837,
+    "instructions": 84.0,
+    "branches": 70.58823529411765,
+    "sourceBlob": "d3bb8f8f8c8154fe6e16af974ce035fa6571893d"
+  },
+  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+}
