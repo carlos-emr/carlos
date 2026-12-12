@@ -3184,8 +3184,18 @@
               ]
             },
             {
-              "name": "shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit",
-              "container": ""
+              "name": "shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String)[2]",
+                  "container": ""
+                }
+              ]
             },
             {
               "name": "shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong",
@@ -6021,7 +6031,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 48,
+        "TeleplanExportMariaDbIntegrationTest": 49,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
