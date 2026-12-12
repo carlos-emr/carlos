@@ -118,6 +118,16 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     @Nested
     class CorrectMeasurement {
         @Test
+        void shouldRefuseCorrection_whenAnExtensionCannotArchiveAndReplace() {
+            var manager = mock(MeasurementManager.class, CALLS_REAL_METHODS);
+            var dao = mock(MeasurementDao.class, CALLS_REAL_METHODS);
+            assertThatThrownBy(() -> manager.correctMeasurement(mockLoggedInInfo, 123, 61, reading -> reading))
+                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.findForCorrection(123, 61)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.isArchived(123, 61)).isInstanceOf(UnsupportedOperationException.class);
+        }
+
+        @Test
         void shouldStopBeforeReading_whenPatientNoLongerExists() {
             assertThat(measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61,
                     original -> { throw new AssertionError("Unexpected replacement"); })).isNull();

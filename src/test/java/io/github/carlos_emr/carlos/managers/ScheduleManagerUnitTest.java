@@ -155,7 +155,14 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        void shouldCheckEveryTouchedSlotAndUseLocalTemplateFirst() {
+        void shouldRefuseAvailability_whenAnExtensionCannotCheckTheSchedule() {
+            var extension = mock(ScheduleManager.class, CALLS_REAL_METHODS);
+            assertThatThrownBy(() -> extension.isProviderAvailable(PROVIDER, DAY, LocalTime.of(9, 0),
+                    LocalTime.of(9, 30))).isInstanceOf(UnsupportedOperationException.class);
+        }
+
+        @Test
+        void shouldCheckEveryTouchedSlot_whenLocalTemplateOverridesPublicHours() {
             assertThat(available("09:00", "09:30")).isTrue();
             assertThat(available("09:01", "09:29")).isTrue();
             assertThat(available("09:01", "09:31")).isFalse();
@@ -168,7 +175,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        void shouldRefuseHolidaysClosedDaysAndInactiveProviders() {
+        void shouldRefuseAvailability_whenProviderIsInactiveOffOrOnHoliday() {
             assertThat(scheduleManager.isProviderAvailable("999002", DAY, LocalTime.of(9, 0),
                     LocalTime.of(9, 30))).isFalse();
             provider.setStatus("0");
@@ -183,7 +190,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        void shouldCheckBookingBeforeReportingAvailability() {
+        void shouldCheckForBookings_whenTheDayIsOpen() {
             schedule.setAvailable('Y');
             when(mockOscarAppointmentDao.hasBooking(PROVIDER, date, java.sql.Time.valueOf("09:00:00"),
                     java.sql.Time.valueOf("09:30:00"))).thenReturn(true);
@@ -192,7 +199,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        void shouldRefuseMissingOrInvalidSchedules() {
+        void shouldRefuseAvailability_whenTheScheduleIsMissingOrInvalid() {
             for (String code : Arrays.asList(null, "", "A".repeat(7), " ".repeat(48))) {
                 template.setTimecode(code);
                 assertThat(available("09:00", "09:30")).isFalse();

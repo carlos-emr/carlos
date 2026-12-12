@@ -191,8 +191,10 @@ public interface MeasurementManager {
      * @return the replacement or null if the original does not belong to this patient
      * @throws CorrectionConflict if the reading is already retired or linked to external data
      */
-    Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
-                                    UnaryOperator<Measurement> prepare);
+    default Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        throw new UnsupportedOperationException("This manager cannot correct measurements atomically");
+    }
 
     public List<Measurement> getMeasurementsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo,
                                                                              Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive,
