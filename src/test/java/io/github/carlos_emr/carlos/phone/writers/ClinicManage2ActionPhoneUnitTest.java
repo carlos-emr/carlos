@@ -54,6 +54,39 @@ class ClinicManage2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         assertThat(entries.get(1).get("entry").asInt()).isEqualTo(4);
     }
 
+    @Test
+    void shouldRejectStaleClinicLinksAndWritesEvenIfAnotherClinicIsNowManaged() throws Exception {
+        var dao = bean(ClinicDAO.class);
+        var current = new Clinic();
+        current.setId(10);
+        when(dao.getClinic()).thenReturn(current);
+        var action = new ClinicManage2Action();
+        request.setMethod("GET");
+        request.setParameter("expectedClinicId", "9");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(request.getAttribute("clinicForm")).isNull();
+
+        request.setMethod("POST");
+        request.setParameter("method", "update");
+        request.setParameter("clinic.id", "9");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(dao, never()).save(any());
+    }
+
+    @Test
+    void shouldKeepNonPositiveLegacyClinicsReadOnlyEvenWhenTheClientOmitsTheId() throws Exception {
+        var dao = bean(ClinicDAO.class);
+        var current = new Clinic();
+        current.setId(0);
+        when(dao.getClinic()).thenReturn(current);
+        request.setParameter("method", "update");
+        assertThat(new ClinicManage2Action().execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(dao, never()).save(any());
+    }
+
     @Override protected String post(String shown, String typed) throws Exception {
         var dao = bean(ClinicDAO.class);
         var row = new Clinic();
