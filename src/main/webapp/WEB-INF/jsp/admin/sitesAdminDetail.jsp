@@ -66,6 +66,7 @@
     </head>
 
     <body vlink="#0000FF" class="BodyStyle" onload="document.getElementById('colorField').style.backgroundColor = document.getElementById('colorField').value;">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <form action="<%= request.getContextPath() %>/admin/ManageSites" method="post">
         <table class="MainTable">
             <tr class="MainTableTopRow">
@@ -118,11 +119,11 @@
                         </tr>
                         <tr>
                             <td><label for="sitePhone"><fmt:message key="admin.sitesAdminDetail.label.telephone"/>:</label></td>
-                            <td><input type="text" id="sitePhone" name="site.phone" value="${carlos:forHtmlAttribute(site.phone)}" /></td>
+                            <td><input data-carlos-phone="phone" type="text" id="sitePhone" name="site.phone" value="${carlos:forHtmlAttribute(site.phone)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteFax"><fmt:message key="admin.sitesAdminDetail.label.fax"/>:</label></td>
-                            <td><input type="text" id="siteFax" name="site.fax" value="${carlos:forHtmlAttribute(site.fax)}" /></td>
+                            <td><input data-carlos-phone="fax" type="text" id="siteFax" name="site.fax" value="${carlos:forHtmlAttribute(site.fax)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteAddress"><fmt:message key="admin.sitesAdminDetail.label.address"/>:</label></td>
@@ -159,7 +160,7 @@
                     <input type="hidden" name="site.siteId" value="${carlos:forHtmlAttribute(site.siteId)}" />
                     <input type="hidden" name="method" value="save" />
                     <input type="submit" class="button" value="<fmt:message key='global.btnSave'/>" /> <input type="submit" class="button"
-                                                                                           onclick="this.form.method.value='view'" value="<fmt:message key='global.btnCancel'/>" />
+                                                                                           data-carlos-phone-skip onclick="this.form.method.value='view'" value="<fmt:message key='global.btnCancel'/>" />
 
                 </td>
             </tr>

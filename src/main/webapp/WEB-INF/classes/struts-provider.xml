@@ -83,6 +83,7 @@
             <result name="EFORM">/eform/efmshowform_data</result>
         </action>
         <action name="setProviderStaleDate" class="io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/provider/setNoteStaleDate.jsp</result>
             <result name="gen">/WEB-INF/jsp/provider/setGenProperty.jsp</result>
             <result name="genRxPageSize">/WEB-INF/jsp/provider/setGenRxPageSizeProperty.jsp</result>
@@ -116,6 +117,7 @@
             <result name="scratchPadVersion">/WEB-INF/jsp/scratch/version.jsp</result>
         </action>
         <action name="provider/UserPreference" class="io.github.carlos_emr.carlos.provider.web.UserPreference2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="form">/WEB-INF/jsp/provider/UserPreferences.jsp</result>
         </action>
         <action name="provider/providerSignatureImage" class="io.github.carlos_emr.carlos.provider.web.ProviderSignatureImage2Action"/>

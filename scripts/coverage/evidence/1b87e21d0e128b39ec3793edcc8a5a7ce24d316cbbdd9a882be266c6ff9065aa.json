@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7f8d75349cb91f2e81eda6233ea26b24e88e73d3",
+  "comparisonSha256": "9b174c55388717b38a48509f0b58c20f13096780f029bf8c34d2a3647692629a",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "81dacc90b08f9a92732cc40143360aacb6321d9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
+      "lines": 64.70588235294117,
+      "instructions": 62.5,
+      "branches": 100.0,
+      "sourceBlob": "1abbaa366a3f44c1bc20dff4ad20c37e7fc5937c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4615e3fec354827bed3fe6f74a523e3e495dae52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "lines": 100.0,
+      "instructions": 81.81818181818181,
+      "branches": 66.66666666666667,
+      "sourceBlob": "eff70c0cf5d610008a4413a51c72349341a116e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "lines": 83.92857142857143,
+      "instructions": 85.12110726643598,
+      "branches": 81.46718146718146,
+      "sourceBlob": "4ff17949c44cfff56233294649bdc2a73b260c49"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContacts2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.77777777777777,
+      "branches": 50.0,
+      "sourceBlob": "99c8e6fbd3d6bfd21540d572f0a32d7ad5249d42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java": {
+      "lines": 100.0,
+      "instructions": 95.49295774647888,
+      "branches": 84.44444444444444,
+      "sourceBlob": "2ed29f926dab1612ac147d692df0ce1cbec5bc77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java": {
+      "lines": 97.5,
+      "instructions": 96.59574468085107,
+      "branches": 75.0,
+      "sourceBlob": "179ea6fd74a0bec7d692f4a53e955273cb495813"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java": {
+      "lines": 97.87234042553192,
+      "instructions": 98.46153846153847,
+      "branches": 81.57894736842105,
+      "sourceBlob": "4a296da2591708b3d734aa7376f2f8dcae5199f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryBuilder.java": {
+      "lines": 97.87234042553192,
+      "instructions": 98.46153846153847,
+      "branches": 81.57894736842105,
+      "sourceBlob": "c9154c37f6cb6357c6ab17a94be7cc260c0dac1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
+      "lines": 99.62546816479401,
+      "instructions": 99.22388059701493,
+      "branches": 84.0909090909091,
+      "sourceBlob": "0b30d0540bf5f613b2077f4ae379ed53753eb48f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java": {
+      "lines": 13.333333333333334,
+      "instructions": 15.789473684210526,
+      "branches": 0.0,
+      "sourceBlob": "08250d19b5d261a8504e42ab06a793cde7714f63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 58.19209039548023,
+      "instructions": 62.18678815489749,
+      "branches": 47.747747747747745,
+      "sourceBlob": "b331af96b24f8369a89643c1d1d871f71dd289bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AppointmentExtTo.java": {
+      "lines": 62.5,
+      "instructions": 72.72727272727273,
+      "branches": 100.0,
+      "sourceBlob": "a10290a14d3d9c98bda78f105ba53d0697bdb2dc"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "baselineCommit": "a4d48f7e13d1b64692b79094617bd2014130c80b",
+  "baselineSourceTree": "7f8d75349cb91f2e81eda6233ea26b24e88e73d3",
+  "baselineReportSha256": "11fcc141baaf6f60c4d5a0a7ce0bf45b54686ab2c659d564ec5bcf1397222f35",
+  "baselineLane": "Focused measurement only. JDK 25, Maven Surefire and JaCoCo 0.8.16. Selected fax tests and targeted tests exercising the client manager, WCB billing and contact panel. All three runs passed and used identical production classes. The recorded lane commits identify their respective test sources. This does not establish complete release-lane union coverage.",
+  "baselineTestCounts": {
+    "tests": 1225,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "4934b9c25a64eec3250c3ab89855921dabb272cb5d898e076d178801edba8cd3",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "focused-fax": {
+      "tests": 752,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "supplemental": {
+      "tests": 472,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "contacts-panel": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.PMmodule.service.ClientManagerImplPhoneUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.service.ClientManagerImplSearchPageUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.service.ClientManagerImplWiringUnitTest",
+    "io.github.carlos_emr.carlos.appt.AppointmentMailerHeaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmissionHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxConfigDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxJobLockUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionCdsConformanceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDocumentCarryUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageFormatUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageXmlUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionHrmReportUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionLabDocumentUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionPatientOutcomeUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionPreventionSourceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionRequestMethodUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionTemplateValidationUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionTemporaryDirectoryUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.FaxDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtilUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContactsPhoneUnitTest",
+    "io.github.carlos_emr.carlos.fax.FaxCoverPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionCancelUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionDocumentClaimUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionIncompleteRenderUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionMethodGateUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionPreviewOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionQueueUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.FaxRecipientSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ConfigureFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ManageFaxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterDedupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterQueueLinkFailureUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxPollBackoffUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxRecipientUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerJobUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerStartupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSenderTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDocumentStreamingUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactoryTest",
+    "io.github.carlos_emr.carlos.managers.FaxDocumentManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplSchedulerStatusUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneBoundaryConversionUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneRawReaderPolicyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxFaxPipelineRegressionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptDemographicQueryAsOfRosterUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVExtensionBudgetUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServletTest",
+    "io.github.carlos_emr.carlos.utility.xml.AppointmentDtoReliabilityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.PersonaServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceAppointmentEndpointsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.to.RestTransferObjectDateShapeContractUnitTest"
+  ],
+  "baselineProductionClassesSha256": "41bd71b78fc7e2f28f404baf152977d124ae3f01fdb8db106c17843147e95482",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "349bf73cb2f5c11826071e0cbd5018c721e893cb119f9d4f6dd1d2b540103c1c",
+  "baselineLaneArtifacts": {
+    "focused-fax": {
+      "execSha256": "2d3c5f8c85271448c30b4eaedb0599999c10668a2c8918b9d525f214d207d4f9",
+      "mavenLogSha256": "4092327910a3ea09be4db0fd441df17761fee0e84d053e62c560a44b60a43ba7"
+    },
+    "supplemental": {
+      "execSha256": "4ab40e53c5404f2ca9292cbec61ac68408589fed112a0d57eeb617bb101fd482",
+      "mavenLogSha256": "1870e51edab3d8dced9810668072930ce9d0e909aba2257a9c138f2284b2d84f"
+    },
+    "contacts-panel": {
+      "execSha256": "3b4c22d9fb78781d9f6692bf1c4b7a5e66fe5883241f09bbaacc8efb0b2bb5ff",
+      "mavenLogSha256": "361378c7a097c4f0fc3b974c770fa084ae2c7c9bd7e592ce6fa03a748ce60594"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "focused-fax": "601403ccf31d661ddcd811b48deaed106ed1d11c",
+    "supplemental": "03e8dbe5a20ac963184f8fdb3519721e94b9cab5",
+    "contacts-panel": "a4d48f7e13d1b64692b79094617bd2014130c80b"
+  }
+}

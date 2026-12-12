@@ -32,6 +32,10 @@ import io.github.carlos_emr.Misc;
 import java.io.Serializable;
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -50,6 +54,9 @@ public class Facility extends AbstractModel<Integer> implements Serializable {
     private String description;
     private String contactName;
     private String contactEmail;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "contactPhone", length = 255)
     private String contactPhone;
     private boolean hic;
     private boolean disabled;
@@ -215,12 +222,29 @@ public class Facility extends AbstractModel<Integer> implements Serializable {
         this.contactEmail = contactEmail;
     }
 
+    /** @return the contact phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getContactPhone() {
-        return contactPhone;
+        return PhoneColumn.shown(contactPhone);
     }
 
+    /**
+     * Sets the contact phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param contactPhone the typed value
+     */
     public void setContactPhone(String contactPhone) {
-        this.contactPhone = contactPhone;
+        this.contactPhone = PhoneColumn.assign(this.contactPhone, contactPhone, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The contact phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber contactPhoneAsNumber() {
+        return PhoneColumn.number(contactPhone);
     }
 
     public boolean isHic() {

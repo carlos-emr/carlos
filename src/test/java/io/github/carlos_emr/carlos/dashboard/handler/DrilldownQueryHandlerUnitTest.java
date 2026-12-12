@@ -128,6 +128,16 @@ class DrilldownQueryHandlerUnitTest {
     }
 
     @Test
+    void shouldFormatOnlyMarkedContactColumns_whenBuildingTheDisplayTable() {
+        String stored = "+14165550100;ext=02";
+        var raw = java.util.Map.of("ID", "10", "Home", stored, "Note", stored);
+        String[] visible = DrilldownQueryHandler.tableRow(raw, new String[]{"ID", "Home", "Note"},
+                java.util.Set.of("Home"));
+        assertThat(visible).containsExactly("10", "416-555-0100 ext. 02", stored);
+        assertThat(raw.get("Home")).isEqualTo(stored);
+    }
+
+    @Test
     @DisplayName("should return columns matching those set from template")
     void shouldReturnColumns_matchingThoseSetFromTemplate() {
         assertThat(drilldownQueryHandler.getColumns()).isEqualTo(columns);

@@ -383,6 +383,17 @@ public class FaxJob extends AbstractModel<Integer> implements Comparable<FaxJob>
         this.direction = direction;
     }
 
+    /** Presentation value exists only during construction of the cover PDF. */
+    private transient FaxRecipient coverRecipient;
+
+    public void rememberCoverRecipient(FaxRecipient recipient) {
+        coverRecipient = recipient;
+    }
+
+    public FaxRecipient coverRecipient() {
+        return coverRecipient == null ? getFaxRecipient() : coverRecipient;
+    }
+
     @Transient
     public FaxRecipient getFaxRecipient() {
         return new FaxRecipient(this.getRecipient(), this.getDestination());
