@@ -104,6 +104,10 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
                 provider, true, "start_time");
 
         assertThat(rows).extracting(AppointmentDaySheetRow::appointmentNo).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00", null, true, "name"))
+                .extracting(AppointmentDaySheetRow::appointmentNo).containsAll(ids);
+        assertThatThrownBy(() -> appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00",
+                provider, true, "unknown_column")).isInstanceOf(IllegalArgumentException.class);
         for (AppointmentDaySheetRow row : rows) {
             String expectedVersion = tx.execute(status -> appointments.find(row.appointmentNo()).getEditVersion());
             assertThat(row.editVersion()).isEqualTo(expectedVersion);

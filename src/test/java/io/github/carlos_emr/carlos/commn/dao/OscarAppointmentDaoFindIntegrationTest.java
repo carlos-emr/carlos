@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
@@ -1048,6 +1049,34 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
     @Tag("read")
     @Tag("search")
     class SearchAppointmentDaySite {
+
+        @Test
+        void shouldKeepBothProgramAndSiteFilters_whenProgramsAreEnabled() {
+            CarlosProperties properties = CarlosProperties.getInstance();
+            String previous = properties.getProperty("program");
+            try {
+                properties.setProperty("program", "on");
+                Appointment selected = createTestAppointment(today, PROVIDER_NO, 154, "A");
+                selected.setLocation("SITE1");
+                entityManager.persist(selected);
+                Appointment otherProgram = createTestAppointment(today, PROVIDER_NO, 155, "A");
+                otherProgram.setLocation("SITE1");
+                otherProgram.setProgramId(PROGRAM_ID + 1);
+                entityManager.persist(otherProgram);
+                Appointment otherSite = createTestAppointment(today, PROVIDER_NO, 156, "A");
+                otherSite.setLocation("SITE2");
+                entityManager.persist(otherSite);
+                entityManager.flush();
+
+                assertThat(oscarAppointmentDao.searchappointmentday(PROVIDER_NO, today, PROGRAM_ID))
+                        .extracting(Appointment::getId).containsExactlyInAnyOrder(selected.getId(), otherSite.getId());
+                assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, PROGRAM_ID, "SITE1"))
+                        .extracting(Appointment::getId).containsExactly(selected.getId());
+            } finally {
+                if (previous == null) properties.remove("program");
+                else properties.setProperty("program", previous);
+            }
+        }
 
         @Test
         @DisplayName("should return appointments without site filter when site is none")
