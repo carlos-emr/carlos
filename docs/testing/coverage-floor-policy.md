@@ -1297,3 +1297,14 @@ write failure. Against the fixed comparison base, JaCoCo 0.8.16 measured
 instructions and 92.37% of branches. This focused run raises only that
 service's floors. It does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/2661e0f4ffea17276a682dee13ce5e85f66a8402dda5af0bf9b844bbd26470cd.json)
+
+## PR #6177 long REST audit URLs
+
+At `0d4d3fcf2d9`, all 26 tests in `WebServiceLoggingAdviceUnitTest` and
+`WebServiceLoggingAdviceTransactionIntegrationTest` passed without skips
+on the H2 lane. The tests check the 80-character boundary and the full URL
+stored in the audit row. JaCoCo 0.8.16 measured all 21 changed executable
+lines in `WebServiceLoggingAdvice`, with 100% instruction and branch
+coverage. The existing floors stay at 100%. This focused run does not
+qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/e62945899ed0bd8d7b828495675612422a45ed3f15da6672667aaf9c195f1222.json)
