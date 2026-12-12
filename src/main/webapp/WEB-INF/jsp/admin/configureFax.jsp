@@ -125,8 +125,8 @@
     <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css">
     <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" type="text/css">
 
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
 
     <style>
         body {
@@ -191,230 +191,30 @@
         }
     </style>
 
-    <script type="text/javascript">
-        const configureFaxSaved = "<fmt:message key='admin.configureFax.saved'/>";
-        const configureFaxSaveProblem = "<fmt:message key='admin.configureFax.saveProblem'/>";
-        const configureFaxSaveFailed = "<fmt:message key='admin.configureFax.saveFailed'/>";
-        const configureFaxNever = "<fmt:message key='admin.configureFax.never'/>";
-        const configureFaxNone = "<fmt:message key='admin.configureFax.none'/>";
-        const configureFaxUnknown = "<fmt:message key='admin.configureFax.unknown'/>";
-        const configureFaxUnableRetrieve = "<fmt:message key='admin.configureFax.unableRetrieve'/>";
-        const configureFaxRestartFailed = "<fmt:message key='admin.configureFax.restartFailed'/>";
-        const configureFaxUnsavedChanges = "<fmt:message key='admin.configureFax.unsavedChangesPrompt'/>";
-        const configureFaxTestConnectionTesting = "<fmt:message key='admin.configureFax.testConnectionTesting'/>";
-        const configureFaxTestConnectionFailed = "<fmt:message key='admin.configureFax.testConnectionFailed'/>";
-        // Warn user if they try to leave with unsaved changes
-        window.addEventListener('beforeunload', function (e) {
-            if (!$("#submit").prop("disabled")) {
-                e.preventDefault();
-                e.returnValue = ''; // Chrome requires returnValue to be set
-                return configureFaxUnsavedChanges;
-            }
-        });
-
-        // Clear the unsaved changes flag after successful save
-        var originalAjaxSuccess = function(data) {
-            if (data.success) {
-                $("#submit").prop("disabled", true); // Re-disable submit button after save
-                if (data.accountId && $("#id").val() === "-1") {
-                    // Further edits target the newly created row, even after a reload.
-                    $("#id").val(String(data.accountId));
-                    const target = new URL(window.location.href);
-                    target.searchParams.set("faxAccountId", String(data.accountId));
-                    history.replaceState(null, "", target);
-                }
-                $("#msg").text(data.message || configureFaxSaved);
-                $("#msg").removeClass('alert-danger');
-                $("#msg").addClass('alert-success');
-                $("#msg").show();
-            } else {
-                $("#msg").text(data.message || configureFaxSaveProblem);
-                $("#msg").removeClass('alert-success');
-                $("#msg").addClass('alert-danger');
-                $("#msg").show();
-            }
-        };
-
-        $(document).ready(function () {
-            // Track every edit, including paste and edits after the first successful save.
-            $("#configFrm").on("input change", "input:not([type=submit]), select", function () {
-                $("#submit").prop("disabled", false);
-            });
-
-            $("#submit").click(function (e) {
-                e.preventDefault();
-
-                var url = "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax?method=configure";
-                var data = $("#configFrm").serialize();
-
-                $.ajax({
-                    url: url,
-                    method: 'POST',
-                    data: data,
-                    dataType: "json",
-                    success: originalAjaxSuccess,
-                    error: function(jqXHR, textStatus, errorThrown) {
-                        $("#msg").text(configureFaxSaveFailed + " " + (errorThrown || textStatus));
-                        $("#msg").removeClass('alert-success');
-                        $("#msg").addClass('alert-danger');
-                        $("#msg").show();
-                    }
-                });
-
-            });
-
-            $("input[type='radio']").click(function () {
-                $("#submit").prop("disabled", false);
-                setState(this);
-            });
-
-            // Any edit to the credentials makes a displayed connection-test result stale.
-            $("#faxUser, #faxPasswd").on("input change", invalidateTestConnectionResult);
-
-            getFaxSchedularStatus();
-            getPendingIncomingFaxes();
-
-        });
-
-        // "Test SRFax connection": POSTs the form values as entered (nothing is saved) to a
-        // read-only provider probe so a wrong account number/password is reported right away
-        // instead of surfacing later as a scheduler error. The form's hidden method=configure
-        // entry is dropped before appending method=testConnection: with two "method" values
-        // the server would read the first one and save instead of test.
-        // A result is only meaningful for the exact credentials that were tested. Each click
-        // takes a new sequence number; editing the account number or password bumps it and
-        // hides the result, so a late callback for superseded values is dropped and a green
-        // "successful" line can never sit beside credentials that were never verified.
-        var testConnectionSeq = 0;
-
-        function invalidateTestConnectionResult() {
-            testConnectionSeq++;
-            $("#testConnectionResult").hide().text("").removeClass("text-success text-danger text-muted");
-            $("#testSrfaxConnectionBtn").prop("disabled", false);
-        }
-
-        function testSrfaxConnection() {
-            var fields = $("#configFrm").serializeArray().filter(function (field) {
-                return field.name !== "method";
-            });
-            fields.push({ name: "method", value: "testConnection" });
-
-            var seq = ++testConnectionSeq;
-            var resultEl = $("#testConnectionResult");
-            // Show the aria-live region before writing to it so screen readers announce the
-            // "Testing" text and the result that replaces it.
-            resultEl.removeClass("text-success text-danger").addClass("text-muted")
-                    .show().text(configureFaxTestConnectionTesting);
-            $("#testSrfaxConnectionBtn").prop("disabled", true);
-
-            $.ajax({
-                url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
-                method: 'POST',
-                data: $.param(fields),
-                dataType: "json",
-                success: function (data) {
-                    if (seq !== testConnectionSeq) { return; } // credentials changed meanwhile
-                    resultEl.removeClass("text-muted text-success text-danger")
-                            .addClass(data.success ? "text-success" : "text-danger")
-                            .text(data.message || (data.success ? "OK" : configureFaxTestConnectionFailed));
-                },
-                error: function (jqXHR, textStatus, errorThrown) {
-                    if (seq !== testConnectionSeq) { return; }
-                    resultEl.removeClass("text-muted text-success").addClass("text-danger")
-                            .text(configureFaxTestConnectionFailed + " " + (errorThrown || textStatus));
-                },
-                complete: function () {
-                    if (seq !== testConnectionSeq) { return; }
-                    $("#testSrfaxConnectionBtn").prop("disabled", false);
-                }
-            });
-        }
-
-        function setState(elem) {
-            // Update hidden state fields when radio buttons change
-            if (elem.id.startsWith("download")) {
-                $("#downloadState").val($(elem).val());
-            } else {
-                $("#activeState").val($(elem).val());
-            }
-        }
-
-        function getFaxSchedularStatus() {
-            $.ajax({
-                url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
-                method: 'POST',
-                data: 'method=getFaxSchedularStatus',
-                success: function (data) {
-                    $('#restartFaxSchedulerBtn').prop('disabled', data.isRunning);
-                    $("#faxStatusDetails").text(data.faxSchedularStatus || configureFaxUnknown).css("color", data.isRunning ? "black" : "red");
-
-                    var lastRunText = configureFaxNever;
-                    if (data.lastSuccessfulRunEpochMs && data.lastSuccessfulRunEpochMs > 0) {
-                        lastRunText = new Date(data.lastSuccessfulRunEpochMs).toLocaleString();
-                    }
-                    $("#faxLastRunDetails").text(lastRunText);
-                    $("#faxLastErrorDetails").text(data.lastError && data.lastError.length > 0 ? data.lastError : configureFaxNone);
-                    HideSpin();
-                },
-                error: function(jqXHR, textStatus, errorThrown) {
-                    $("#faxStatusDetails").text(configureFaxUnableRetrieve).css("color", "red");
-                    HideSpin();
-                }
-            });
-        }
-
-        function rebootFaxSchedular() {
-            $.ajax({
-                url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
-                method: 'POST',
-                data: 'method=restartFaxScheduler',
-                success: function (data) {
-                    console.log("Fax scheduler restarted successfully");
-                    ShowSpin(true);
-                    setTimeout(getFaxSchedularStatus, 3000);
-                },
-                error: function(jqXHR, textStatus, errorThrown) {
-                    $("#faxStatusDetails").text(configureFaxRestartFailed + " " + (errorThrown || textStatus)).css("color", "red");
-                }
-            });
-        }
-
-        function showPendingIncomingFaxes(data) {
-            const hasFileList = data != null && Array.isArray(data.faxes);
-            const files = hasFileList ? data.faxes : [];
-            const complete = hasFileList && data.success === true && data.count === files.length;
-            $("#pendingFaxesUnavailable").toggle(!complete);
-            $("#pendingFaxesNone").toggle(complete && files.length === 0);
-            $("#pendingFaxBadge").text(complete ? files.length : "").toggle(complete && files.length > 0);
-
-            const tbody = $("#pendingFaxesTableBody").empty();
-            $.each(files, function(i, fax) {
-                const sizeKb = Math.round((fax.sizeBytes || 0) / 1024);
-                const dateStr = fax.lastModifiedMs > 0 ? new Date(fax.lastModifiedMs).toLocaleString() : "Unknown";
-                const row = $("<tr></tr>");
-                row.append($("<td></td>").text(fax.fileName));
-                row.append($("<td></td>").text(sizeKb + " KB"));
-                row.append($("<td></td>").text(dateStr));
-                row.append($("<td></td>").text("Config #" + fax.configId));
-                tbody.append(row);
-            });
-            $("#pendingFaxesTable").toggle(files.length > 0);
-            $("#pendingFaxesSection").show();
-        }
-
-        function getPendingIncomingFaxes() {
-            $.ajax({
-                url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
-                method: 'POST',
-                data: 'method=getPendingIncomingFaxes',
-                dataType: 'json',
-                success: showPendingIncomingFaxes,
-                error: function() { showPendingIncomingFaxes(null); }
-            });
-        }
-
-
-    </script>
+    <fmt:message key="admin.configureFax.saved" var="configureFaxSaved"/>
+    <fmt:message key="admin.configureFax.saveProblem" var="configureFaxSaveProblem"/>
+    <fmt:message key="admin.configureFax.saveFailed" var="configureFaxSaveFailed"/>
+    <fmt:message key="admin.configureFax.never" var="configureFaxNever"/>
+    <fmt:message key="admin.configureFax.none" var="configureFaxNone"/>
+    <fmt:message key="admin.configureFax.unknown" var="configureFaxUnknown"/>
+    <fmt:message key="admin.configureFax.unableRetrieve" var="configureFaxUnableRetrieve"/>
+    <fmt:message key="admin.configureFax.restartFailed" var="configureFaxRestartFailed"/>
+    <fmt:message key="admin.configureFax.unsavedChangesPrompt" var="configureFaxUnsavedChanges"/>
+    <fmt:message key="admin.configureFax.testConnectionTesting" var="configureFaxTestConnectionTesting"/>
+    <fmt:message key="admin.configureFax.testConnectionFailed" var="configureFaxTestConnectionFailed"/>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/configureFax.js" integrity="sha384-M7K+Bz4JftRsdjdm0j69mnxGoERYRbRkn62vljymtyR20rUNPIjHH6Z1iXiPl8FJ"
+            data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageFax"
+            data-saved="${carlos:forHtmlAttribute(configureFaxSaved)}"
+            data-save-problem="${carlos:forHtmlAttribute(configureFaxSaveProblem)}"
+            data-save-failed="${carlos:forHtmlAttribute(configureFaxSaveFailed)}"
+            data-never="${carlos:forHtmlAttribute(configureFaxNever)}"
+            data-none="${carlos:forHtmlAttribute(configureFaxNone)}"
+            data-unknown="${carlos:forHtmlAttribute(configureFaxUnknown)}"
+            data-unable-retrieve="${carlos:forHtmlAttribute(configureFaxUnableRetrieve)}"
+            data-restart-failed="${carlos:forHtmlAttribute(configureFaxRestartFailed)}"
+            data-unsaved-changes-prompt="${carlos:forHtmlAttribute(configureFaxUnsavedChanges)}"
+            data-test-connection-testing="${carlos:forHtmlAttribute(configureFaxTestConnectionTesting)}"
+            data-test-connection-failed="${carlos:forHtmlAttribute(configureFaxTestConnectionFailed)}"></script>
 
 </head>
 
@@ -448,7 +248,7 @@
                     <label class="status-label"><i class="fas fa-exclamation-triangle"></i> <fmt:message key="admin.configureFax.lastSchedulerError"/>:</label><label id="faxLastErrorDetails"><fmt:message key="admin.configureFax.none"/></label>
                 </div>
                 <div class="col-md-12" style="margin-bottom: 20px;">
-                    <button id="restartFaxSchedulerBtn" class="btn btn-warning" type="button" onclick="rebootFaxSchedular()" disabled>
+                    <button id="restartFaxSchedulerBtn" class="btn btn-warning" type="button" disabled>
                         <i class="fas fa-sync-alt"></i> <fmt:message key="admin.configureFax.restartScheduler"/>
                     </button>
                 </div>
@@ -489,7 +289,7 @@
             </div>
 
         <%
-            var blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
+            List<FaxImporter.BlockedAccount> blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
             if (!blockedAccounts.isEmpty()) {
         %>
             <section class="alert alert-warning" id="faxMigration" aria-labelledby="faxMigrationTitle">
@@ -505,7 +305,7 @@
                         <th scope="col"><fmt:message key="admin.configureFax.migration.files"/></th>
                     </tr></thead>
                     <tbody>
-                    <% for (var blocked : blockedAccounts) { %>
+                    <% for (FaxImporter.BlockedAccount blocked : blockedAccounts) { %>
                         <tr data-account-id="<carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="htmlAttribute"/>">
                             <th scope="row"><carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="html"/></th>
                             <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>
@@ -689,7 +489,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label>
-                                    <input type="checkbox" id="downloadCheckbox" <%=isDownload ? "checked" : ""%> onchange="$('#download_on').prop('checked', this.checked); $('#download_of').prop('checked', !this.checked); $('#downloadState').val(this.checked); $('#submit').prop('disabled', false);" />
+                                    <input type="checkbox" id="downloadCheckbox" <%=isDownload ? "checked" : ""%> />
                                     <fmt:message key="admin.configureFax.pollIncomingFaxes"/>
                                 </label>
                                 <input type="radio" id="download_on" name="download" value="true" style="display:none;" <%=isDownload ? "checked" : ""%> />
@@ -706,7 +506,7 @@
         </div>
 
         <div class="row" style="align-items: center; gap: 12px; padding-left: 12px;">
-            <button id="testSrfaxConnectionBtn" class="btn btn-outline-primary" type="button" style="width: auto;" onclick="testSrfaxConnection()">
+            <button id="testSrfaxConnectionBtn" class="btn btn-outline-primary" type="button" style="width: auto;">
                 <i class="fas fa-plug"></i> <fmt:message key="admin.configureFax.testConnection"/>
             </button>
             <input class="btn btn-primary" id="submit" type="submit" disabled style="width: auto;" value="<fmt:message key='admin.configureFax.saveConfiguration'/>"/>
