@@ -44,6 +44,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.awt.image.BufferedImage;
+import java.util.Base64;
+import javax.imageio.ImageIO;
+import java.io.ByteArrayOutputStream;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import org.junit.jupiter.api.io.TempDir;
+import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import java.lang.reflect.Field;
 import jakarta.ws.rs.WebApplicationException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -133,33 +142,38 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFailClosed_whenPdfPagesOrConfigurationMissing(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void shouldFailClosed_whenPdfPagesOrConfigurationMissing(@TempDir Path dir) throws Exception {
         CarlosProperties props = mock(CarlosProperties.class);
         oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
         String html = "{\"formName\":\"test\",\"formHtml\":\"html\"}";
         String batch = "{\"formName\":\"test\",\"formHtml\":\"html\",\"pdfPages\":{}}";
         assertThat(service.saveWithPdfPages(html).getStatus()).isEqualTo(ResponseStatus.ERROR);
         assertThat(service.saveEForm(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, html).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateEFormJson(7, batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
         when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("false", "true");
         assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
-        when(props.getEformImageDirectory()).thenReturn(java.nio.file.Files.createFile(dir.resolve("file")).toString());
+        when(props.getEformImageDirectory()).thenReturn(Files.createFile(dir.resolve("file")).toString());
         assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
         verify(mockEFormDao, never()).persist(any());
     }
 
     @Test
-    void shouldCheckStoredTemplateDuringPdfUpdate(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void shouldRecheckStoredTemplate_whenUpdatingWithPdfPages(@TempDir Path dir) throws Exception {
         CarlosProperties props = mock(CarlosProperties.class);
         oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
         when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
         when(props.getEformImageDirectory()).thenReturn(dir.toString());
         String name = "pdf-" + "3".repeat(32) + ".png";
-        var png = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 1), "png", png);
-        var json = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
                 .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
-                .put("baseFingerprint", io.github.carlos_emr.carlos.eform.EFormEditorResolver.fingerprint("old"));
-        json.putObject("pdfPages").put(name, java.util.Base64.getEncoder().encodeToString(png.toByteArray()));
+                .put("baseFingerprint", EFormEditorResolver.fingerprint("old"));
+        json.putObject("pdfPages").put(name, Base64.getEncoder().encodeToString(png.toByteArray()));
+        when(mockEFormDao.findById(7)).thenReturn(buildValidEForm(7, "test", "old")).thenReturn(null);
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(dir.resolve(name)).doesNotExist();
         when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", "newer"));
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
         verify(mockEFormDao, never()).merge(any());
@@ -168,6 +182,12 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
         verify(mockEFormDao).merge(any());
         assertThat(dir.resolve(name)).isRegularFile();
+
+        // Same image and template after a lost response. The original fingerprint is now stale.
+        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", json.get("formHtml").asText()));
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(service.saveWithPdfPages(json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        verify(mockEFormDao).persist(any(EForm.class));
     }
 
     @Nested
