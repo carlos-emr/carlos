@@ -474,6 +474,7 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
 
         Clinic managed = new Clinic();
         managed.setId(1);
+        managed.setClinicName("FAKE Original Clinic");
         managed.setStatus("A");
         when(clinicDAO.getClinic()).thenReturn(managed);
 
@@ -487,6 +488,14 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         dto.setStatus("A");
         postAction.setClinic(dto);
 
+        // An editor opened for a different clinic must not update the current row.
+        assertThat(postAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(clinicDAO, never()).save(any());
+        assertThat(managed.getClinicName()).isEqualTo("FAKE Original Clinic");
+
+        response.reset();
+        request.setParameter("clinic.id", "1");
         assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(clinicDAO).save(managed);
         assertThat(managed.getId()).isEqualTo(1);
