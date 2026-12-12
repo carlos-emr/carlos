@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalPilotDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.82608695652173,
-    "branches": 64.53488372093024,
-    "instructions": 96.6050923614578,
-    "sourceBlob": "c201e6cfcce11e7863ae5fc15e80583006c8da02"
+    "lines": 97.84482758620689,
+    "instructions": 96.65354330708661,
+    "branches": 64.94252873563218,
+    "sourceBlob": "780519d3df6fa9626b5605123a1419500a364826"
   },
-  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+  "evidenceSha256": "1751602012e13e1df653944ebdb03268c1494d5ecf7f72384405cc92384c218a"
 }

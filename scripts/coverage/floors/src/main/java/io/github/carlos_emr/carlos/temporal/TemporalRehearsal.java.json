@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsal.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.7710843373494,
-    "branches": 55.26315789473684,
-    "instructions": 89.33649289099526,
-    "sourceBlob": "0b0146c6b9ec085bcd2b2397073755aab57b405b"
+    "lines": 96.84210526315789,
+    "instructions": 92.78350515463917,
+    "branches": 59.25925925925926,
+    "sourceBlob": "ca68362a7ddc48a4f0548815e3d387d28f4f553b"
   },
-  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+  "evidenceSha256": "1751602012e13e1df653944ebdb03268c1494d5ecf7f72384405cc92384c218a"
 }
