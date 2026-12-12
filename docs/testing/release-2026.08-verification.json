@@ -1117,7 +1117,8 @@
       "sources": [
         "scripts/login-mfa-playwright-checks.js",
         "scripts/account-lockout-address-playwright-checks.js",
-        "scripts/oauth-rest-surfaces-playwright-checks.js"
+        "scripts/oauth-rest-surfaces-playwright-checks.js",
+        "scripts/oauth-clinical-api-playwright-checks.js"
       ],
       "implementation": "Retain Java security/MFA/token unit families and qualify session/OAuth authorization on installed default, no-PIN and address-lock profiles.",
       "cases": "MFA replay/expiry/reset, lockout/reset/session invalidation; missing/revoked/expired tokens; authorization after import; no principal or patient spoofing; 401/403 and unchanged state.",
@@ -1137,7 +1138,8 @@
         "packaged-profile-multisite",
         "packaged-profile-no-pin",
         "packaged-profile-private-consent",
-        "manual-account-unlock-address-mode"
+        "manual-account-unlock-address-mode",
+        "manual-oauth-clinical-api"
       ]
     },
     {
@@ -5714,7 +5716,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5779,7 +5781,10 @@
         "PhoneSchemaMariaDbIntegrationTest": 9,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
-        "PhoneReviewDaoMariaDbIntegrationTest": 6
+        "PhoneReviewDaoMariaDbIntegrationTest": 6,
+        "MeasurementServiceWriteReadIntegrationTest": 12,
+        "EFormInstanceServiceIntegrationTest": 8,
+        "ConsultDocsDaoIntegrationTest": 9
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -7016,6 +7021,47 @@
         "--strict-release",
         "--only",
         "account-unlock-address-mode",
+        "--province",
+        "{profile}",
+        "--residue-audit",
+        "--junit",
+        "{run}/browser.xml"
+      ],
+      "requireLockedChromium": true
+    },
+    {
+      "id": "manual-oauth-clinical-api",
+      "kind": "browser",
+      "profiles": [
+        "ON"
+      ],
+      "repetitions": 1,
+      "selection": [
+        "oauth-clinical-api"
+      ],
+      "packaged": true,
+      "requiresEnvironment": [
+        "BASE_URL",
+        "MYSQL_HOST",
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
+      "environment": {
+        "OAUTH_CLINICAL_API_ONLY": "all",
+        "REQUIRE_LAB_UPLOAD_VERIFICATION": "true"
+      },
+      "runtimeConstraints": {
+        "node": "22",
+        "npm": "10.9.9"
+      },
+      "timeoutSeconds": 1020,
+      "command": [
+        "node",
+        "scripts/run-playwright-suite.js",
+        "--strict-release",
+        "--only",
+        "oauth-clinical-api",
         "--province",
         "{profile}",
         "--residue-audit",
@@ -20073,17 +20119,178 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java": {
-      "reason": "Check fax routing and sender selection, including provider conversion of a destination before enqueue or dispatch.",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDao.java": {
+      "reason": "Count queued, unconfirmed and failed outbound jobs separately for manual reconciliation.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "reason": "Count queued, unconfirmed and failed outbound jobs separately for manual reconciliation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxConfig.java": {
+      "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java": {
+      "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerJob.java": {
+      "reason": "Exclude retired accounts when deciding whether to start the fax scheduler.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerStartupUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerJobUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "reason": "Preserve unconfirmed jobs on retired accounts without contacting SRFax.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdaterTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDocumentEntity.java": {
+      "reason": "Verify form escaping, backup decoding and constant-memory uploads after removing the XML request format.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDocumentStreamingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxStreamingMemoryIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/BoundedResponseReader.java": {
+      "reason": "Exercise bounded SRFax responses and early aborts after retiring the XML client.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/BoundedResponseReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxResponseAbortIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactory.java": {
+      "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "scripts/consultation-fax-account-transport-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "manual-consultation-fax-account-transport"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/resources/applicationContextFax.xml": {
+      "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "scripts/consultation-fax-account-transport-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "manual-consultation-fax-account-transport"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java": {
+      "reason": "Keep retired and shared lines out of the consultation response.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf": {
+      "reason": "Offer resend and cancel only on supported active lines while preserving access to history.",
+      "tests": [
+        "scripts/fax-queue-admin-playwright-checks.js",
+        "scripts/fax-resend.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
+      ],
+      "checks": [
+        "jsp-compile",
+        "java-all",
+        "node-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T15"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp": {
+      "reason": "Render blocked work for manual migration and keep retired accounts out of the editor.",
+      "tests": [
+        "scripts/consultation-fax-account-transport-playwright-checks.js",
+        "scripts/fax-configuration-save-playwright-checks.js"
+      ],
+      "checks": [
+        "jsp-compile",
+        "manual-consultation-fax-account-transport",
+        "manual-fax-configuration-save"
       ],
       "workstreams": [
         "T15"

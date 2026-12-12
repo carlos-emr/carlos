@@ -137,6 +137,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
         action.setRecipientFaxNumber("9876543210");
 
         FaxConfig config = mock(FaxConfig.class);
+        when(config.getProviderType()).thenReturn(FaxConfig.ProviderType.SRFAX);
         when(config.isActive()).thenReturn(true);
         when(config.getFaxNumber()).thenReturn("1234567890");
         when(config.getAccountName()).thenReturn("Test Account");
@@ -154,9 +155,11 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
         if ("inactive".equals(scenario) || "null-sender".equals(scenario)) {
             FaxConfig config = mock(FaxConfig.class);
+            when(config.getProviderType()).thenReturn(FaxConfig.ProviderType.SRFAX);
             when(config.getFaxNumber()).thenReturn("inactive".equals(scenario) ? "1234567890" : null);
             when(config.isActive()).thenReturn(!"inactive".equals(scenario));
             FaxConfig otherActiveSender = mock(FaxConfig.class);
+            when(otherActiveSender.getProviderType()).thenReturn(FaxConfig.ProviderType.SRFAX);
             when(otherActiveSender.isActive()).thenReturn(true);
             when(otherActiveSender.getFaxNumber()).thenReturn("16045550199");
             when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(config, otherActiveSender));
@@ -222,7 +225,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(action.execute()).isEqualTo("success");
             verify(faxManager).persistAndLogConsultationFaxJobs(eq(loggedInInfo),
                     org.mockito.ArgumentMatchers.argThat(jobs -> jobs.stream().map(j -> j.getDestination()).toList()
-                            .equals(java.util.List.of("6045550101", "6045550102"))), eq(456));
+                            .equals(java.util.List.of("16045550101", "16045550102"))), eq(456));
         }
     }
 
@@ -231,7 +234,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
-        action.setRecipientFaxNumber("+44 20 7946 0101");
+        action.setRecipientFaxNumber("310-0123");
         assertThat(action.execute()).isEqualTo("preview");
         assertThat(request.getAttribute("faxCorrection")).asString().contains("cannot dial");
         action.setRecipientFaxNumber("604-555-0101");
@@ -508,13 +511,10 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"MIDDLEWARE", "SRFAX"})
-    void shouldReportQueued_whenSecondaryAuditFailsAfterCommit(String providerType) throws Exception {
-        boolean srfax = "SRFAX".equals(providerType);
-        action.setRecipientFaxNumber(srfax ? "+44 20 7946 0100" : "+1 (987) 654-3210");
-        if (srfax) action.setFaxRecipients(new String[]{"\"name\":\"Duplicate\",\"fax\":\"011442079460100\""});
-        FaxConfig selected = faxConfigDao.findAll(null, null).get(0);
-        when(selected.getProviderType()).thenReturn(FaxConfig.ProviderType.valueOf(providerType));
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldReportQueued_whenSecondaryAuditFailsAfterCommit(boolean international) throws Exception {
+        action.setRecipientFaxNumber(international ? "+44 20 7946 0100" : "+1 (987) 654-3210");
+        if (international) action.setFaxRecipients(new String[]{"\"name\":\"Duplicate\",\"fax\":\"011442079460100\""});
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
@@ -532,7 +532,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("faxSuccessful")).isEqualTo(true);
             verify(faxManager).persistAndLogConsultationFaxJobs(eq(loggedInInfo),
                     org.mockito.ArgumentMatchers.argThat(jobs -> jobs.size() == 1
-                            && (srfax ? "+442079460100" : "9876543210").equals(jobs.get(0).getDestination())), eq(456));
+                            && (international ? "+442079460100" : "19876543210").equals(jobs.get(0).getDestination())), eq(456));
         }
     }
 

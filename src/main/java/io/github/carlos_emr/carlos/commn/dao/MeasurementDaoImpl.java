@@ -41,15 +41,46 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements MeasurementDao {
+    @Override
+    public Measurement findForCorrection(int patient, int id) {
+        return entityManager.createQuery("select m from Measurement m where m.id = :id and m.demographicId = :patient",
+                        Measurement.class)
+                .setParameter("id", id).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
+    }
+
+    @Override
+    public boolean isArchived(int patient, int id) {
+        // Use a current read even if a caller already opened a repeatable-read snapshot.
+        return !entityManager.createQuery("select d from MeasurementsDeleted d "
+                        + "where d.originalId = :id and d.demographicNo = :patient",
+                        MeasurementsDeleted.class)
+                .setParameter("id", id).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
+    public List<MeasurementsDeleted> findArchivedForRetry(Measurement reading) {
+        return entityManager.createQuery("select d from MeasurementsDeleted d "
+                        + "where d.demographicNo = :patient and d.dateObserved = :observed "
+                        + "and d.type = :type and d.providerNo = :provider and d.dataField = :value",
+                        MeasurementsDeleted.class)
+                .setParameter("patient", reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
+                .setParameter("type", reading.getType()).setParameter("provider", reading.getProviderNo())
+                .setParameter("value", reading.getDataField()).getResultList();
+    }
+
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {

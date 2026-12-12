@@ -147,7 +147,6 @@ jobs:
         province: [on, bc]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
-      FAX_TRANSPORT_STUB: 'on'
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke

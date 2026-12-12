@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -185,11 +186,15 @@ public class FaxSchedulerJob {
     /**
      * Checks whether any active fax configurations exist in the database.
      *
-     * @return true if at least one FaxConfig has active=true
+     * @return true if at least one supported account is active
      */
     private boolean hasActiveFaxConfigs() {
-        List<FaxConfig> configs = faxConfigDao.findAll(null, null);
-        return configs.stream().anyMatch(FaxConfig::isActive);
+        List<FaxConfig> accounts = faxConfigDao.findAll(null, null);
+        List<FaxConfig> eligible = FaxRouting.supportedAccounts(accounts);
+        if (accounts.stream().anyMatch(account -> account.isActive() && !eligible.contains(account))) {
+            logger.warn("Fax accounts blocked. Review Administration > Faxes > Configure Fax for manual migration.");
+        }
+        return eligible.stream().anyMatch(FaxConfig::isActive);
     }
 
     private void recordStartupFailure(Exception e) {

@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -60,6 +62,11 @@ public interface ScheduleManager {
      *
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
+
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    default boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        throw new UnsupportedOperationException("This manager cannot check provider availability");
+    }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 

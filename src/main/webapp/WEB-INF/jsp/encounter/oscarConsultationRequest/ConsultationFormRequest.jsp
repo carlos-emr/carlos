@@ -2032,7 +2032,8 @@
         pageContext.setAttribute("lhndType", lhndType);
         pageContext.setAttribute("providerDefault", providerDefault);
         List<FaxConfig> faxConfigs = canFaxConsult
-                ? SpringUtils.getBean(FaxConfigDao.class).findAll(null, null).stream()
+                ? io.github.carlos_emr.carlos.fax.provider.FaxRouting.supportedAccounts(
+                        SpringUtils.getBean(FaxConfigDao.class).findAll(null, null)).stream()
                     .filter(account -> account.isActive() && account.getFaxNumber() != null).toList()
                 : List.of();
         java.util.Set<String> faxAccountNumbers = faxConfigs.stream().map(FaxConfig::getFaxNumber)

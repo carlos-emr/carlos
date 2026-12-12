@@ -1179,6 +1179,16 @@ test('shouldNotRecordFailedStep_whenTheCheckWasInterrupted', async () => {
   assert.equal('failedStep' in result, false);
 });
 
+test('shouldRecordAnInterruptionDuringCleanup_whenTheCheckHadPassed', async () => {
+  const cancellation = { throwIfCancelled() {}, dispose() {}, exitCode: undefined };
+  const processRef = { env: {} };
+  const result = await runCheck({ name: 'interrupted-cleanup', run: async () => {},
+    cleanup: async () => { cancellation.exitCode = 130; }, createCancellation: () => cancellation, processRef, stdout: { log() {} } });
+  assert.equal(result.outcome, 'FAIL');
+  assert.equal(result.detail, 'interrupted');
+  assert.equal(processRef.exitCode, 130);
+});
+
 test('shouldFlagCleanupFailure_whenCleanupFailsAfterALabelledFailure', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-runcheck-cleanup-'));
   try {

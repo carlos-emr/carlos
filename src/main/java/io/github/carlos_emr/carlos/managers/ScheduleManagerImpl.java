@@ -34,6 +34,9 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -89,6 +92,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Autowired
     private AppointmentArchiveDao appointmentArchiveDao;
+
+    @Autowired
+    private ProviderDao providerDao;
 
     @Autowired
     private ScheduleHolidayDao scheduleHolidayDao;
@@ -149,15 +155,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         }
         String scheduleTemplateName = scheduleDate.getHour();
 
-        // okay this is a mess, the ScheduleTemplate is messed up because no one links there via a PK, they only link there via the name column
-        // and the name column isn't unique... so... we will have to do a search for the right template.
-        // first we'll check under the providersId, if not we'll check under the public id.
-        ScheduleTemplatePrimaryKey scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(providerNo, scheduleTemplateName);
-        ScheduleTemplate scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        if (scheduleTemplate == null) {
-            scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, scheduleTemplateName);
-            scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        }
+        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleTemplateName);
 
         //  if it's still null, then ignore it as there's no schedule for the day.
         if (scheduleTemplate != null) {
@@ -186,6 +184,43 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
         // This method will not log access as the schedule is not private medical data.
         return (dayWorkSchedule);
+    }
+
+    private ScheduleTemplate resolveTemplate(String providerNo, String name) {
+        ScheduleTemplate template = scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(providerNo, name));
+        if (template != null) return template;
+        return scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(
+                ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, name));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        if (!start.isBefore(end)) return false;
+        var provider = providerDao.getProvider(providerNo);
+        if (provider == null || !"1".equals(provider.getStatus())) return false;
+        var date = java.sql.Date.valueOf(day);
+        if (scheduleHolidayDao.find(date) != null) return false;
+        ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
+        // The editor writes 1/0. Existing clinics also use Y/N.
+        if (schedule == null || (schedule.getAvailable() != '1' && schedule.getAvailable() != 'Y')
+                || schedule.getHour() == null || schedule.getHour().isBlank()) return false;
+        ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
+        if (template == null || !coversWindow(template.getTimecode(), start, end)) return false;
+        return !oscarAppointmentDao.hasBooking(providerNo, date, java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
+    }
+
+    private static boolean coversWindow(String codes, LocalTime start, LocalTime end) {
+        // Templates are indexed by wall-clock time, including on daylight saving transition days.
+        int minutesPerDay = 24 * 60;
+        if (codes == null || codes.isEmpty() || minutesPerDay % codes.length() != 0) return false;
+        int secondsPerSlot = 60 * (minutesPerDay / codes.length());
+        int first = start.toSecondOfDay() / secondsPerSlot;
+        int last = (end.toSecondOfDay() - 1) / secondsPerSlot;
+        for (int slot = first; slot <= last; slot++) {
+            if (codes.charAt(slot) == '_' || Character.isWhitespace(codes.charAt(slot))) return false;
+        }
+        return true;
     }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date) {

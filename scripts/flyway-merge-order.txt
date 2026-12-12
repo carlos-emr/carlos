@@ -133,5 +133,6 @@ bc/V1.0.59.70__seed_bc_billing_reference_data.sql
 common/V1.0.59.71__phone_number_columns_and_archive.sql
 common/V1.0.59.71.1__complete_adopted_phone_columns.sql
 common/V1_0_59_72__Convert_phone_numbers.java
-common/V1.0.59.73__record_reciprocal_relationships.sql
-common/V1.0.59.74__default_patient_program.sql
+common/V1.0.59.73__record_eform_replacements.sql
+common/V1.0.59.74__record_reciprocal_relationships.sql
+common/V1.0.59.75__default_patient_program.sql

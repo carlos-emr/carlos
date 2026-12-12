@@ -26,6 +26,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -483,7 +484,7 @@ public class FaxManagerImpl implements FaxManager {
 
         // Reject a primary recipient with no usable (digit) fax number: an all-non-digit input (e.g.
         // "-------") normalized to "" above and would otherwise queue a WAITING job with an empty
-        // destination (the middleware provider does not guard empty destinations at transmit). The
+        // destination. The
         // copy-to recipients already enforce this via FaxRecipient.hasUsableFax — apply it to the
         // primary too. Display-ready ERROR return, same as the account/promotion failures below.
         if (recipientFaxNumber.isEmpty()) {
@@ -496,7 +497,7 @@ public class FaxManagerImpl implements FaxManager {
         FaxConfig faxConfig = faxConfigDao.getActiveConfigByNumber(senderFaxNumber);
 
         // No valid account means no fax can be sent.
-        if (faxConfig == null) {
+        if (!FaxRouting.supported(faxConfig)) {
             logger.error("Fax account is not found, invalid, or inactive");
             faxJob.setStatus(STATUS.ERROR);
             faxJob.setStatusString("Fax account " + senderFaxNumber + " is not found, invalid, or inactive");
@@ -959,7 +960,7 @@ public class FaxManagerImpl implements FaxManager {
             throw new RuntimeException("missing required sec object (_fax)");
         }
 
-        List<FaxConfig> accounts = faxConfigDao.findAll(0, null);
+        List<FaxConfig> accounts = FaxRouting.supportedAccounts(faxConfigDao.findAll(0, null));
         List<FaxConfig> sanitizedAccounts = new ArrayList<FaxConfig>();
         for (FaxConfig account : accounts) {
             if (account.isActive()) {
@@ -974,7 +975,6 @@ public class FaxManagerImpl implements FaxManager {
                 sanitized.setQueue(account.getQueue());
                 sanitized.setDownload(account.isDownload());
                 sanitized.setUrl(account.getUrl());
-                sanitized.setSiteUser(account.getSiteUser());
                 // Passwords deliberately omitted to avoid exposing credentials
                 sanitizedAccounts.add(sanitized);
             }
@@ -1162,7 +1162,7 @@ public class FaxManagerImpl implements FaxManager {
                 return false;
             }
             FaxConfig account = faxConfigDao.getActiveConfigByNumber(faxJob.getFax_line());
-            if (account == null) return false;
+            if (!FaxRouting.supported(account)) return false;
 
             FaxJob reSentFaxJob = new FaxJob(faxJob);
             reSentFaxJob.setFax_line(account.getFaxNumber());
