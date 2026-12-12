@@ -175,7 +175,8 @@ public class RxUtil {
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
-            + "(?:recheck|check|monitor|measure|record|test|follow[ -]?up|dispense|disp|qty|quantity|supply|mitte)\\b");
+            + "(?:recheck|check|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
+            + "|return\\h++(?:in|to\\h++clinic|for)|dispense|disp|qty|quantity|supply|mitte)\\b");
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -208,7 +209,7 @@ public class RxUtil {
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     // The first count is an administered total when the second allocates it across both eyes.
     private static final Pattern ALLOCATED_DROPS = Pattern.compile(
-            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(]*+"
+            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(:;–—-]*+"
             + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
     private static final String CLARIFY_ALLOCATION = "Check that the total drop count equals the sum of the doses for both eyes.";
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";

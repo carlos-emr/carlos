@@ -550,6 +550,34 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreferRecordedDoseOnlyWhenMmrProductsTie(boolean mmrGiven) throws Exception {
+        senior.setYearOfBirth("2024");
+        String givenAt = "2025-09-01 10:00:00";
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(call -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event("2024-03-01", "0"), event("2024-05-01", "0"),
+                            event("2024-07-01", "0"), event("2025-07-01", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, mmrGiven ? "MMR" : "MMR-Var", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event(givenAt, "0"))));
+            for (String refusedAt : List.of(givenAt, "2025-09-01 11:00:00")) {
+                data.when(() -> PreventionData.getExactPreventionData(user, mmrGiven ? "MMR-Var" : "MMR", UP_TO_DATE))
+                        .thenAnswer(call -> new ArrayList<>(List.of(event(refusedAt, "1"))));
+                var report = new ChildImmunizationReport().runReport(user, patients(), day("2026-01-01"));
+                var result = row(rows(report), UP_TO_DATE);
+                boolean tied = givenAt.equals(refusedAt);
+                assertThat(result.state).isEqualTo(tied ? "Up to date" : "Refused");
+                assertThat(result.numShots).isEqualTo("5");
+                assertThat(result.bonusStatus).isEqualTo(tied ? "Y" : "N");
+                assertThat(result.billStatus).isEqualTo(tied ? "Y" : "N");
+                assertThat(report.get("up2date")).isEqualTo(tied ? "1" : "0");
+            }
+        }
+    }
+
     private static Map<String, Object> event(String date, String outcome) {
         return Map.of("prevention_date", date, "refused", outcome);
     }

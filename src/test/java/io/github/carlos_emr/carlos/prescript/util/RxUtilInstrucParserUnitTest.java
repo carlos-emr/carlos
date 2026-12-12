@@ -859,6 +859,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "2 drops (1 into each eye) BID x 7 days | OU | BID | 28",
                 "Instill 2 drops (1 drop into each eye) BID x 7 days | OU | BID | 28",
                 "Instill 2 drops, one drop to each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops, 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops: 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops; 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops - 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops – 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops — 1 in each eye BID x 7 days | OU | BID | 28",
                 "4 drops (2 in each eye) BID x 7 days | OU | BID | 56",
                 "Instill four drops (two drops in each eye) BID x 7 days | OU | BID | 56",
                 "Instill 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
@@ -892,9 +898,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"7 days", "7d", "3/12"})
-        void shouldLeaveDurationUnspecified_whenOnlyTheFollowUpHasAnInterval(String interval) {
-            var rx = prescriptionWithSpecial("Instill 1 drop OD twice weekly; follow up in " + interval);
+        @ValueSource(strings = {"follow up in 7 days", "follow up in 7d", "follow up in 3/12", "return in 7 days",
+                "return for review in 3 days", "f/u in 2 weeks"})
+        void shouldLeaveDurationUnspecified_whenOnlyTheFollowUpHasAnInterval(String followUp) {
+            var rx = prescriptionWithSpecial("Instill 1 drop OD twice weekly; " + followUp);
             RxUtil.instrucParser(rx);
             assertThat(rx.isDurationSpecifiedByUser()).isFalse();
         }
@@ -903,6 +910,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @CsvSource(delimiter = '|', value = {
                 "Instill 1 drop OD twice weekly x 4 weeks | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; return in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4/52, return to clinic in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4w; RTC in 7d | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4w; follow up in 7d | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4/52; follow up in 7 days | twice weekly | 8",
                 "Instill 1 drop in the right eye twice a week for 4 weeks | twice weekly | 8",
@@ -962,6 +972,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
                 "3 drops (1 into each eye) BID x 7 days",
                 "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+                "Instill 3 drops: 1 in each eye BID x 7 days",
+                "Instill 2 drops - 2 in each eye BID x 7 days",
                 "1 drop OU BID QID x 7 days", "1 drop in the left eye BID QID x 7 days",
                 "1 drop OD x 7 days and check pressure twice daily", "1 drop OD x 7 days; recheck pressure daily",
                 "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})

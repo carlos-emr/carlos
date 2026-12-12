@@ -63,14 +63,12 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 public class ChildImmunizationReport implements PreventionReport {
 
-    //Sort class for preventions used to sort final list of dtap preventions
-    class DtapComparator implements Comparator<Map<String, Object>> {
-
-        public int compare(Map<String, Object> x, Map<String, Object> y) {
-            return ((String) x.get("prevention_date")).compareTo(((String) y.get("prevention_date")));
-        }
-    }
-
+    // The last entry determines refusal. At the same timestamp a recorded dose takes
+    // precedence over a refusal, regardless of which product was loaded first.
+    private static final Comparator<Map<String, Object>> EVENT_ORDER = Comparator
+            .comparing((Map<String, Object> event) -> (String) event.get("prevention_date"))
+            .thenComparing(PreventionReportUtil::isRecordedDose)
+            .thenComparing(event -> "1".equals(event.get("refused")));
 
     private static Logger log = MiscUtils.getLogger();
 
@@ -145,8 +143,8 @@ public class ChildImmunizationReport implements PreventionReport {
                 continue;
             }
             prevs1 = new ArrayList<>(dtapByDay.values());
-            Collections.sort(prevs1, new DtapComparator());
-            Collections.sort(prevs4, new DtapComparator());
+            prevs1.sort(EVENT_ORDER);
+            prevs4.sort(EVENT_ORDER);
 
             DemographicData dd = new DemographicData();
             Demographic demoData = dd.getDemographic(loggedInInfo, demo.toString());
