@@ -1375,7 +1375,7 @@
                 </tr>
                 <tr>
                     <td>
-                        <label><fmt:message key="Appointment.formChartNo"/>:</label>
+                        <label for="chart_no"><fmt:message key="Appointment.formChartNo"/>:</label>
                     </td>
                     <td>
                 <input type="text" name="chart_no" id="chart_no" class="form-control"
