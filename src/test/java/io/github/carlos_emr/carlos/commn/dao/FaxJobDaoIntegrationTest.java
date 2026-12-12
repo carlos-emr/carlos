@@ -167,6 +167,7 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         persistFaxJob(FaxJob.STATUS.WAITING, "9055550112", null);
         assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(1, 2, 1, 1));
         assertThat(faxJobDao.countBlockedWork("1" + FAX_LINE)).isEqualTo(faxJobDao.countBlockedWork(FAX_LINE));
+        assertThat(faxJobDao.countBlockedWork(null)).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0, 0));
         assertThat(faxJobDao.countBlockedWork(" ")).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0, 0));
     }
 
@@ -209,6 +210,7 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         var submitted = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 74L);
         var sent = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, null);
         var live = persistFaxJob(FaxJob.STATUS.WAITING, supported, null);
+        var missingLine = persistFaxJob(FaxJob.STATUS.WAITING, "", null);
         // Flush the direction before the locking refresh re-reads the row.
         faxJobDao.getInprogressFaxesByJobId();
 
@@ -216,7 +218,7 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         assertThat(faxJobDao.cancelBlockedWaitingJob(pending.getId())).isFalse();
         assertThat(pending.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
         assertThat(pending.getStatusString()).contains("locally only", "Remote delivery not verified");
-        for (var protectedJob : List.of(inbound, submitted, sent, live)) {
+        for (var protectedJob : List.of(inbound, submitted, sent, live, missingLine)) {
             var original = protectedJob.getStatus();
             assertThat(faxJobDao.cancelBlockedWaitingJob(protectedJob.getId())).isFalse();
             assertThat(protectedJob.getStatus()).isEqualTo(original);

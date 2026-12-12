@@ -646,4 +646,51 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
             verify(faxJobDao, never()).merge(any());
         }
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false,false", "true,false", "true,true"})
+    void shouldAcknowledgeResend_onlyWhenEnabledAndQueued(boolean enabled, boolean queued) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "ResendFax");
+        request.setParameter("jobId", "123");
+        request.setParameter("faxNumber", "4165550100");
+        try (var servlet = mockStatic(ServletActionContext.class); var service = mockStatic(FaxManager.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            service.when(FaxManager::isEnabled).thenReturn(enabled);
+            if (enabled) when(faxManager.resendFax(any(), eq("123"), eq("4165550100"))).thenReturn(queued);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":" + queued);
+            if (!enabled) verifyNoInteractions(faxManager);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRejectCancellation_whenLocalFlagIsMalformedOrJobAlreadyComplete(boolean malformed) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        if (malformed) {
+            request.setParameter("localOnly", "false");
+        } else {
+            FaxJob job = waitingFaxJob(7, 75L);
+            job.setStatus(FaxJob.STATUS.COMPLETE);
+            when(faxJobDao.find((Object) Integer.valueOf(7))).thenReturn(job);
+            when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(activeSrfaxConfig());
+        }
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false");
+            verifyNoInteractions(faxProviderClientFactory);
+            if (malformed) verifyNoInteractions(faxJobDao, faxConfigDao);
+            verify(faxJobDao, never()).merge(any());
+        }
+    }
 }

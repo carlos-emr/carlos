@@ -390,7 +390,7 @@ public class ConfigureFax2Action extends ActionSupport {
             }
             if (isPasswordUnchanged(faxPassword)) {
                 // The mask sentinel means "keep what is stored": test with the stored credential.
-                if (stored == null || stored.getProviderType() != probe.getProviderType()
+                if (stored == null
                         || !StringUtils.equals(StringUtils.trim(stored.getFaxUser()), faxUser)
                         || StringUtils.isBlank(stored.getFaxPasswd())) {
                     sendJsonError(text("admin.configureFax.test.missingCredential",

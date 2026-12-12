@@ -1587,6 +1587,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             "-1,masked,Re-enter the password",
             "1,masked,Re-enter the password",
             "1,'',Re-enter the password",
+            "99,new,account changed",
             "-1,new,already assigned"
     })
     void shouldRequireFreshCredentialsAndUniqueOwnership_whenSavingALine(String id, String credential,
@@ -1609,6 +1610,93 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).contains("\"success\":false", expected);
             verify(faxConfigDao, never()).saveEntity(any());
             assertThat(stored.getFaxUser()).isEqualTo("654321");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"siteUser", "sitePasswd"})
+    void shouldRejectOldRelayFields_evenWithExplicitSrfaxProvider(String field) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "4165550100", "FAKE-new");
+        request.setParameter(field, "FAKE-unused");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
+            verify(faxConfigDao, never()).saveEntity(any());
+            verifyNoInteractions(providerClientFactory);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"absent", "short", "blank"})
+    void shouldPreserveExistingPasswords_whenTheAccountIsUnchangedAndNoPasswordIsSupplied(String mode) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        submitTwoSrfaxAccounts();
+        FaxConfig first = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig second = storedSrfaxAccount(2, "123456", "14165550101");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(first, second));
+        request.setParameter("faxNumber", new String[]{"4165550100", "14165550101"});
+        switch (mode) {
+            case "absent" -> request.removeParameter("faxPassword");
+            case "short" -> request.setParameter("faxPassword", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+            default -> request.setParameter("faxPassword", new String[]{"", ""});
+        }
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            for (FaxConfig account : List.of(first, second)) {
+                verify(faxConfigDao).saveEntity(account);
+                assertThat(account.getFaxPasswd()).isEqualTo("stored-secret-value");
+            }
+            assertThat(second.getFaxNumber()).isEqualTo("4165550101");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRejectMaskedProbe_whenStoredAccountDiffersOrHasNoPassword(boolean differentUser) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = storedSrfaxAccount(1, "123456", "4165550100");
+        if (!differentUser) stored.setFaxPasswd("");
+        when(faxConfigDao.find(1)).thenReturn(stored);
+        request.setMethod("POST");
+        setTestConnectionParams("1", differentUser ? "654321" : "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
+            verifyNoInteractions(providerClientFactory);
+        }
+    }
+
+    @Test
+    void shouldKeepPollingBackoff_whenProviderChangesDuringConnectionTest() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        stubProviderClient();
+        var importer = importerWithCappedBackoff();
+        var original = importer.getPollingFailures();
+        FaxConfig current = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig retired = storedSrfaxAccount(1, "123456", "4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxConfigDao.find(1)).thenReturn(current, retired);
+        request.setMethod("POST");
+        setTestConnectionParams("1", "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            assertThat(importer.getPollingFailures()).isEqualTo(original);
         }
     }
 }
