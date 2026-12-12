@@ -81,6 +81,11 @@ java -cp "$classes" ParserCheck
 
 [ParserCheck](ParserCheck.java) compares status, precision, supplied offset, UTC instant and Toronto day with all 16 literal answers in the independent checker. It reads only synthetic inputs. The adapter never emits a post-filing result file. For the additional tests, run the repository Java suite, including the native MariaDB configuration of `JdbcConnectorMariaDbIntegrationTest`. The native probe uses the disposable test schema created by that test and needs named time zone tables.
 
+The native report must include both JDBC URL forms for each of these cases. The release checker verifies the invocation names as well as the total.
+
+- `shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc` compares the UTC text of committed rows by ID, then checks a fresh ORM read. It covers both statement protocols, strict and permissive SQL, early dates, the 2038 and 2106 boundaries, repeated clocks, nulls and refused writes. The query checks which rows fall on a given day in Toronto and Vancouver. It verifies ordered IDs at both ends of a 23-hour day and a 25-hour day, including both occurrences of 01:30.
+- `shouldDetectUtcSession_whenReborrowedForClinicalUse` exercises the CARLOS pool using one physical connection. It detects a UTC session returned to a clinical caller and verifies the reset across four named zones. See the [pilot observations](pilot.md).
+
 ## What needs the future CARLOS integration test
 
 Run the sixteen cases through the implemented upload, filing or explicit hold, commit and fresh read. Use the actual adapters and an independent SQL read. Generate a synthetic `actual.tsv` from persisted results, including unresolved dispositions. Do not construct it from the expected answers or copy the input columns without checking the retained evidence and bindings.

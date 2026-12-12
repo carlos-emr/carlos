@@ -135,8 +135,8 @@ class RequiredExecutionsTest(unittest.TestCase):
         source = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest']
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
-        self.assertEqual(len(parameterized), 23)
-        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 47)
+        self.assertEqual(len(parameterized), 25)
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 51)
         for case in parameterized:
             name = case['name']
             with self.subTest(case=name):

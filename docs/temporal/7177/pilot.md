@@ -31,6 +31,8 @@ The new classes have no live filing caller. They can be exercised separately fro
 
 The two repository EPSILON fixtures have 108 empty OBX-14 fields across 12 orders. All 12 OBR-7 fields are empty and the OBR-14 receipt fields contain minute precision. The test checks them separately. Neither these samples nor the synthetic suite establish a policy for real clinic data.
 
+A one-connection `OscarTrackingBasicDataSource` test deliberately returns the Toronto connection in UTC. It checks the physical connection ID on the next borrow and requires the verifier to reject clinical use without changing the clock. The test then explicitly sets Regina, Dawson Creek, Vancouver and Toronto in turn and checks their clocks against Java. A third borrow must still match Toronto. The release pool retained the UTC setting on both MariaDB 11.4.14 and 11.8.8 in this test. Checking only the connection creation settings would miss that change. This is a controlled test of the verifier. The application does not yet enforce the check.
+
 Keep the independent CDS parser and its ruleset fingerprint unchanged until CDS actually uses the new classes. At that point include every new rules dependency and nested class in the fingerprint and confirm recovery of prepared imports. The session checks still need the verified site record, launcher and pool integration, reporting and CLI checks, reborrow controls and a restore rehearsal. Existing clinical reader, permission and export evidence remains required.
 
 ## Consumer review

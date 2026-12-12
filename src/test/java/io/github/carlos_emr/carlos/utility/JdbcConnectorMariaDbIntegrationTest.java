@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.temporal.ClinicZone;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.DriverManager;
@@ -33,6 +34,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Month;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Map;
 import java.util.TimeZone;
@@ -486,7 +488,57 @@ class JdbcConnectorMariaDbIntegrationTest {
                 assertThat(rows.getTimestamp(2).toInstant()).isEqualTo(instant);
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean legacy) throws SQLException {
         UtcDateTimeStorageProbe.verify(server + database, credentials, legacy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean legacy) throws SQLException {
+        var clinic = new ClinicZone(ZoneId.of("America/Toronto"));
+        try (var pool = source(legacy, "connectionTimeZone=America/Toronto")) {
+            pool.setMaxTotal(1);
+            pool.setMaxWait(java.time.Duration.ofSeconds(5));
+            pool.setConnectionInitSqls(java.util.List.of("SET SESSION time_zone='America/Toronto'"));
+            long id;
+            try (var first = pool.getConnection(); var statement = first.createStatement()) {
+                TemporalSessionVerifier.verifyClinical(first, clinic);
+                id = connectionId(first);
+                // Simulate a caller returning the wrong session state to this disposable pool.
+                statement.execute("SET SESSION time_zone='+00:00'");
+            }
+            try (var next = pool.getConnection(); var setZone = next.prepareStatement("SET SESSION time_zone=?")) {
+                assertThat(connectionId(next)).isEqualTo(id);
+                assertThatThrownBy(() -> TemporalSessionVerifier.verifyClinical(next, clinic))
+                        .isInstanceOf(SQLException.class).hasMessage("Unexpected temporal session zone");
+                TemporalSessionVerifier.verifyUtc(next);
+                // Restore explicitly. Verification must never repair a session on its own.
+                for (String zone : java.util.List.of("America/Regina", "America/Dawson_Creek",
+                        "America/Vancouver", "America/Toronto")) {
+                    setZone.setString(1, zone);
+                    setZone.execute();
+                    TemporalSessionVerifier.verifyClinical(next, new ClinicZone(ZoneId.of(zone)));
+                }
+            }
+            try (var restored = pool.getConnection()) {
+                assertThat(connectionId(restored)).isEqualTo(id);
+                TemporalSessionVerifier.verifyClinical(restored, clinic);
+            }
+        }
+    }
+
+    private static long connectionId(Connection connection) throws SQLException {
+        try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT CONNECTION_ID()")) {
+            assertThat(rows.next()).isTrue();
+            long id = rows.getLong(1);
+            assertThat(id).isPositive();
+            assertThat(rows.next()).isFalse();
+            return id;
+        }
     }
 
     @ParameterizedTest

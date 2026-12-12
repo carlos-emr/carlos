@@ -2543,6 +2543,34 @@
               ]
             },
             {
+              "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
               "name": "shouldRoundZeroDateValues_whenPolicyIsExplicit(boolean)",
               "container": "",
               "destinations": [
@@ -5529,14 +5557,14 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2688,
+      "minimumCases": 2692,
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 47,
+        "JdbcConnectorMariaDbIntegrationTest": 51,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -11022,10 +11050,13 @@
     "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicZone.java": {
       "reason": "Require a named site zone and explicit agreement across configured settings. No inferred host fallback.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-generated"
       ],
       "workstreams": [
         "T14"
@@ -11074,10 +11105,13 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRange.java": {
       "reason": "Compute both day boundaries in the explicit zone while keeping the original server-default overload.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-generated"
       ],
       "workstreams": [
         "T14"

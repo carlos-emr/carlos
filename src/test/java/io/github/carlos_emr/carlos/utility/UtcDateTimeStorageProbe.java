@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange;
 import io.github.carlos_emr.carlos.temporal.ClinicZone;
 import io.github.carlos_emr.carlos.temporal.UtcDateTime;
 import io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect;
@@ -46,7 +47,12 @@ final class UtcDateTimeStorageProbe {
             "2025-03-09T02:30:00.123456Z", "2025-07-01T03:59:59.999999Z",
             "2025-07-01T04:00:00.000000Z", "2025-11-02T05:30:00.123456Z",
             "2025-11-02T06:30:00.123456Z", "2038-01-19T03:14:08.000000Z",
-            "2106-02-07T06:28:16.000000Z", "9999-12-31T23:59:59.999999Z", null);
+            "2106-02-07T06:28:16.000000Z", "9999-12-31T23:59:59.999999Z", null,
+            // IDs 15-18 bracket the 23-hour Toronto day, 19-22 the 25-hour day.
+            "2025-03-09T04:59:59.999999Z", "2025-03-09T05:00:00.000000Z",
+            "2025-03-10T03:59:59.999999Z", "2025-03-10T04:00:00.000000Z",
+            "2025-11-02T03:59:59.999999Z", "2025-11-02T04:00:00.000000Z",
+            "2025-11-03T04:59:59.999999Z", "2025-11-03T05:00:00.000000Z");
 
     public static class Converter implements AttributeConverter<Instant, LocalDateTime> {
         @Override public LocalDateTime convertToDatabaseColumn(Instant value) {
@@ -91,7 +97,8 @@ final class UtcDateTimeStorageProbe {
             TemporalSessionVerifier.verifyUtc(independent);
             var clinic = new ClinicZone(ZoneId.of("America/Toronto"));
             assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyClinical(independent, clinic));
-            statement.execute("CREATE TABLE utc_storage (id INT PRIMARY KEY, occurred_utc DATETIME(6) NULL) ENGINE=InnoDB");
+            statement.execute("CREATE TABLE utc_storage (id INT PRIMARY KEY, occurred_utc DATETIME(6) NULL,"
+                    + " INDEX occurred_order(occurred_utc, id)) ENGINE=InnoDB");
             for (boolean prepared : List.of(false, true)) {
                 for (String mode : List.of("", "STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE")) {
                     statement.executeUpdate("TRUNCATE TABLE utc_storage");
@@ -111,6 +118,12 @@ final class UtcDateTimeStorageProbe {
                     try (var reader = new MariaDbCompatibilityDriver().connect(url + prepared, credentials)) {
                         configure(reader, mode);
                         TemporalSessionVerifier.verifyClinical(reader, clinic);
+                        // Same stored rows, different calendar views. ID 7 is the last
+                        // Toronto microsecond in June. IDs 9 and 10 both show 01:30.
+                        verifyDay(reader, clinic.zone(), "2025-07-01", 8);
+                        verifyDay(reader, ZoneId.of("America/Vancouver"), "2025-06-30", 7, 8);
+                        verifyDay(reader, clinic.zone(), "2025-03-09", 16, 17);
+                        verifyDay(reader, clinic.zone(), "2025-11-02", 20, 9, 10, 21);
                         try (var session = factory.withOptions().connection(reader).openSession()) {
                             for (int i = 0; i < UTC.size() * 2; i++) {
                                 assertEquals(instant(i), session.find(Row.class, i).occurred, "ORM row " + i);
@@ -118,6 +131,26 @@ final class UtcDateTimeStorageProbe {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private static void verifyDay(Connection connection, ZoneId zone, String day, int... expected) throws SQLException {
+        var range = FieldNoteDateRange.parse(day, day, zone);
+        try (var query = connection.prepareStatement("SELECT id FROM utc_storage "
+                + "WHERE occurred_utc >= ? AND occurred_utc < ? ORDER BY occurred_utc, id")) {
+            query.setObject(1, UtcDateTime.encode(range.start()));
+            query.setObject(2, UtcDateTime.encode(range.endExclusive()));
+            try (var rows = query.executeQuery()) {
+                for (int id : expected) {
+                    // The ORM and batch copies are tied on time. Break ties by stable key.
+                    assertTrue(rows.next(), "Missing ORM row for " + day);
+                    assertEquals(id, rows.getInt(1));
+                    assertTrue(rows.next(), "Missing JDBC row for " + day);
+                    assertEquals(id + UTC.size(), rows.getInt(1));
+                }
+                assertFalse(rows.next(), "Unexpected row for " + day);
+                assertNull(query.getWarnings());
             }
         }
     }
