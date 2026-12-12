@@ -11,7 +11,8 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
-const { clickAndAwaitReload } = require('./lib/playwright-ui');
+const { revealAuditLink } = require('./lib/playwright-link-audit');
+const { clickAndAwaitReload, clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { masterRecordLink } = require('./lib/master-record-link');
 
 const UPDATE = /\/demographic\/DemographicUpdate$/;
@@ -362,14 +363,27 @@ async function workflow(s) {
   // Restore the reader before opening any other patient pages.
   await s.master.reload({waitUntil: 'load'});
   await s.step('the review page lists the server fixes and excludes the browser correction', async () => {
-    const page = await s.context.newPage();
-    const review = h.appUrl(s.config.baseUrl, '/admin/phoneReview?method=view&list=typosFixed');
-    const result = await page.goto(review, {waitUntil: 'load'});
-    h.assert(result.status() === 200, 'The phone review page did not open');
+    const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
+      {context: s.context, recorder: s.recorder, label: 'administration', timeout: 20000});
+    await admin.waitForLoadState('load');
+    const entry = admin.locator('a.xlink[rel$="/admin/phoneReview?method=view"]').first();
+    await revealAuditLink(admin, entry, 20000);
+    const start = performance.now();
+    const [page] = await Promise.all([
+      admin.waitForEvent('framenavigated', {predicate: frame => frame !== admin.mainFrame()
+        && new URL(frame.url()).pathname.endsWith('/admin/phoneReview')}),
+      entry.click(),
+    ]);
+    await page.waitForLoadState('load');
+    console.log('  Phone review menu to load: ' + Math.round(performance.now() - start) + ' ms');
+    await Promise.all([
+      page.waitForURL(url => url.searchParams.get('list') === 'typosFixed'),
+      page.locator('main nav a[href*="list=typosFixed"]').click(),
+    ]);
     const rows = page.locator('main tbody tr').filter({has: page.getByText('#' + s.patient, {exact: true})});
     h.assert(await rows.count() === 2 && await rows.filter({hasText: '604=555-0123'}).count() === 1
       && await rows.filter({hasText: '0044 20 7946 0958'}).count() === 1, 'The fixes shown for the owned patient differ from the archive');
-    await page.close();
+    if (admin !== s.schedule) await admin.close();
   });
   await pharmacyEntry(s);
   await contactEntry(s);
