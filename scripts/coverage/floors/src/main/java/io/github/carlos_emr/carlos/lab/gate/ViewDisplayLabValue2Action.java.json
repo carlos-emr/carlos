@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewDisplayLabValue2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d630d03570862d0e9f6aee9c09f5fc5ab171b259"
+  },
+  "evidenceSha256": "ab493e240a634548a385e59de8a8a5f0026d5f3c1ef2c8a3b425f71c3a9aace0"
+}
