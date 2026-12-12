@@ -1917,6 +1917,138 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @ParameterizedTest
+    @CsvSource({"Sister,Brother", "Husband,Wife", ","})
+    void shouldCreateOnlyMappedReciprocalRoles(String role, String reverse) {
+        prepareSave("1", "0");
+        prepareFacility();
+        prepareReverseRole();
+        addSaveRow("contact_1", "0", "67890", "1");
+        if (role == null) mockRequest.removeParameter("contact_1.role");
+        else mockRequest.setParameter("contact_1.role", role);
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            var rows = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao, times(reverse == null ? 1 : 2)).persist(rows.capture());
+            if (reverse != null) {
+                assertThat(rows.getValue().getRole()).isEqualTo(reverse);
+                assertThat(rows.getValue().getDemographicNo()).isEqualTo(67890);
+            }
+        });
+    }
+
+    @Test
+    void shouldNotDuplicateAReciprocalLinkCreatedDuringSave() {
+        prepareSave("1", "0");
+        prepareFacility();
+        prepareReverseRole();
+        addSaveRow("contact_1", "0", "67890", "1");
+        when(mockDemographicContactDao.findPersonalPatientLinks(67890, DEMOGRAPHIC_NUMBER))
+                .thenReturn(List.of()).thenReturn(List.of(new DemographicContact()));
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            var rows = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(rows.capture());
+            assertThat(rows.getValue().getDemographicNo()).isEqualTo(DEMOGRAPHIC_NUMBER);
+        });
+    }
+
+    @Test
+    void shouldUseAnOpaqueProviderNumberWhenNoTypeIsSupplied() {
+        prepareSave("0", "1");
+        prepareFacility();
+        addSaveRow("procontact_1", "0", "T099", "0");
+        mockRequest.removeParameter("procontact_1.type");
+        withContactDao(() -> {
+            assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
+            var row = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(row.capture());
+            assertThat(row.getValue().getType()).isEqualTo(DemographicContact.TYPE_PROVIDER);
+            assertThat(row.getValue().getContactId()).isEqualTo("T099");
+        });
+    }
+
+    @Test
+    void shouldResolveANamedTeamRoleForAnInternalProvider() {
+        registerContactActionBeans();
+        addRequestParameter("contactId", "71");
+        var association = personalContactRow();
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setType(DemographicContact.TYPE_PROVIDER);
+        association.setRole("Therapist");
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        var specialty = new io.github.carlos_emr.carlos.commn.model.ContactSpecialty();
+        specialty.setId(14);
+        specialty.setSpecialty(" Therapist ");
+        when(mockContactSpecialtyDao.findAll()).thenReturn(List.of(specialty));
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().editHealthCareTeam()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("contactRole")).isEqualTo("14");
+        });
+    }
+
+    @Test
+    void shouldDisplayABlankDirectoryEditorWithoutAnId() {
+        directoryTarget("editContact");
+        mockRequest.removeParameter("contact.id");
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo("cForm");
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+            verifyNoInteractions(mockContactDao);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOnlySelectAnExistingProfessionalSpecialty(boolean found) {
+        directoryTarget("editProContact");
+        if (found) {
+            var row = new ProfessionalContact();
+            row.setSpecialty("14");
+            when(mockProfessionalContactDao.find(38)).thenReturn(row);
+        }
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("contactRole")).isEqualTo(found ? "14" : null);
+        });
+    }
+
+    @Test
+    void shouldKeepTheDraftOnProfessionalDirectoryConflict() {
+        registerContactActionBeans();
+        addRequestParameter("contactType", "2");
+        var stored = new ProfessionalContact();
+        stored.setId(37);
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("removed"))
+                .when(mockContactDao).mergeActive(stored);
+        withDirectoryDependencies(() -> {
+            var action = new Contact2Action();
+            var draft = new ProfessionalContact();
+            draft.setId(37);
+            draft.setLastName("FAKE-Draft");
+            action.setPcontact(draft);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockRequest.getAttribute("contactUnavailable")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("contactId")).isNull();
+            assertThat(draft.getLastName()).isEqualTo("FAKE-Draft");
+        });
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void shouldPreserveSpecialistIdentityInLegacyTeamLists() {
+        registerContactActionBeans();
+        var specialist = new ProfessionalSpecialist(37);
+        specialist.setLastName("FAKE-Specialist");
+        withStaticWriteDependencies(() ->
+                assertThat(Contact2Action.buildContact(List.of(specialist))).singleElement().satisfies(contact -> {
+                    assertThat(contact.getId()).isEqualTo(37);
+                    assertThat(contact.getLastName()).isEqualTo("FAKE-Specialist");
+                }));
+    }
+
     private void prepareReverseRole() {
         Demographic patient = new Demographic();
         patient.setSex("M");

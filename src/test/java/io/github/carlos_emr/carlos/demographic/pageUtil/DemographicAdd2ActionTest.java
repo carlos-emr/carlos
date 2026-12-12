@@ -345,10 +345,22 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should load consent types from PatientConsentManager when module is enabled")
         void shouldLoadConsentTypes_whenConsentModuleEnabled() throws Exception {
-            // USE_NEW_PATIENT_CONSENT_MODULE=true in carlos.properties
+            var active = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            active.setType("consentToContact");
+            var retired = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            retired.setType(" PROVIDER_CONSENT_FILTER ");
+            when(mockPatientConsentManager.getConsentTypes()).thenReturn(java.util.List.of(active, retired));
             executeAction(action);
 
             verify(mockPatientConsentManager).getConsentTypes();
+            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
+        }
+
+        @Test
+        void shouldRenderAnEmptyConsentListWhenThereAreNoConfiguredTypes() throws Exception {
+            when(mockPatientConsentManager.getConsentTypes()).thenReturn(null);
+            executeAction(action);
+            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
         }
     }
 }
