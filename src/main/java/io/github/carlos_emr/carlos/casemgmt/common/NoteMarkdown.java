@@ -264,9 +264,12 @@ public final class NoteMarkdown {
         node.unlink();
     }
 
-    /** Whether a link or image target is a value typed in brackets rather than an address. */
+    /**
+     * Whether a link or image target is a value typed in brackets rather than an address. The
+     * parser gives every link and image a target, {@code ""} when none was typed.
+     */
     private static boolean isValue(String destination) {
-        return destination != null && !destination.isEmpty() && !ADDRESS.matcher(destination).lookingAt();
+        return !destination.isEmpty() && !ADDRESS.matcher(destination).lookingAt();
     }
 
     /** The closing marks of a link or image as typed: "](value)", with its title when it had one. */
