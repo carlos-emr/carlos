@@ -1641,6 +1641,24 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldMoveConsultationResponse_whenRevisingThroughTheReleaseConstructor() {
+            registerMock(ConsultResponseDocDao.class, consultResponseDocDao);
+            var compatible = new EFormInstanceService(securityInfoManager, eformDataManager, eFormDao, eFormDataDao,
+                    eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+            EFormData original = instance(5, true);
+            original.setRoleType("doctor");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(original);
+            var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
+            when(consultResponseDocDao.findActiveEFormLinksForUpdate(5, DEMOGRAPHIC_NO)).thenReturn(List.of(response));
+
+            EFormData revision = compatible.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
+
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eform.doctor", SecurityInfoManager.READ, null);
+            assertThat(response.getDocumentNo()).isEqualTo(revision.getId());
+            verify(consultResponseDocDao).merge(response);
+        }
+
+        @Test
         void shouldRefuseBeforeWriting_whenConsultationResponseAccessIsMissing() {
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
             var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
