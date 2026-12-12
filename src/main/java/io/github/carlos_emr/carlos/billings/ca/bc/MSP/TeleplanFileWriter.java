@@ -256,9 +256,11 @@ public class TeleplanFileWriter {
         }
 
         // Check the first C02 before consuming a sequence or appending any of its WSBC notes.
+        BigDecimal amount;
         try {
             ExtractBean.officeFolio(bm.getBillingmasterNo());
             ExtractBean.roundedClaimUnits(bm.getBillingUnit());
+            amount = ExtractBean.claimAmount(bm.getBillAmount());
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
@@ -275,7 +277,7 @@ public class TeleplanFileWriter {
         claims.increaseClaims();
         contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
 
-        claims.addToTotal(bm.getBillingAmountBigDecimal());
+        claims.addToTotal(amount);
 
 
         MiscUtils.getLogger().debug("FORM NEEDED ?" + wcbSub.isFormNeeded(bm));
