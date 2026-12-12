@@ -4,6 +4,8 @@ Use an isolated, disposable clinic with synthetic records. The browser check enr
 
 The [sanitized verification report](verification.json) identifies each build, environment, expected result and observation. Consult the PR for later package and CI results.
 
+The release update in #7199 reserved migration versions 1.0.59.74–76. The mobile migration is now **1.0.59.77**. Use a new disposable database for any rerun that previously used the unpublished mobile migration at .74. Never reuse a database from that draft or repair its Flyway history.
+
 ## Set up the fixture
 
 1. Build the release baseline and candidate with JDK 25. Use a separate empty MariaDB database with 32 KiB pages and utf8mb4_general_ci for each province. Run the common and provincial migrations. For upgrade coverage, migrate through the release baseline before applying the candidate. Validate and migrate a second time. Compare the schema with the matching contract. Do not run the fixture against the database used to calculate a fresh schema.

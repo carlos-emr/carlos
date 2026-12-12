@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f27d46c0f01eb1a1c26eb01a5b45ed5d674f2523",
+  "comparisonSha256": "ac3beaec0749fce389748a5c752b80d23e5ded465d7669a44657d17d830c1a88",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "9127756008c26e1344c35920377eebb8b31e999e",
+  "baselineSourceTree": "f27d46c0f01eb1a1c26eb01a5b45ed5d674f2523",
+  "baselineReportSha256": "c3f932c9f8c66f423bd25e0b965ce4e7607092943cf8b16149ec964c15ad1af3",
+  "baselineLane": "CARLOS #7217 after release update 18acd0d. Surefire and JaCoCo for Mobile, Login2Action, OscarAppointmentDao, ScheduleManagerUnitTest and CdsExportSourceCatalogueUnitTest. Does not qualify the full release union.",
+  "baselineTestCounts": {
+    "tests": 235,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "2883f75329a13cf9eba1c7368fd4318abe7f028c7144bf061b321a804977bd28",
+  "baselineTestReportsHashFormat": "SHA-256 of lexically sorted Surefire XML report sha256sum lines, basename only, LF terminated.",
+  "baselineTestRunCommit": "9127756008c26e1344c35920377eebb8b31e999e",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 8.771929824561404,
+      "instructions": 12.5,
+      "branches": 11.764705882352942,
+      "sourceBlob": "18cfade181617e676bcd1fadb004ee6d93b5e398"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 98.28571428571429,
+      "instructions": 97.5609756097561,
+      "branches": 90.21739130434783,
+      "sourceBlob": "8d546409348a20b9f5d4d4e7e8eb920e26beba55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 68.75,
+      "instructions": 66.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "84cfa5067b27164d0c655fef0eb1e6c2bdfedd3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 86.04651162790698,
+      "instructions": 87.08010335917312,
+      "branches": 96.80851063829788,
+      "sourceBlob": "e5fe6489d9e339e30f0cdcab784bf1bdfb35d2fb"
+    }
+  }
+}

@@ -2,7 +2,7 @@
   "issue": 7217,
   "base": "734491c2023b2518c0716dde3c7465a0b0367571",
   "candidate": "fadf125dae122af1c54aa666551ee606eb24ddec",
-  "scope": "Synthetic clinic only. Each observation applies to the identified build and environment. Unlisted cases remain open.",
+  "scope": "The base, candidate and schema entries below identify the initial release comparison, before #7199 changed the release branch. See releaseUpdate for follow-up runs. Each observation applies only to its stated build. All data are synthetic.",
   "warSha256": {
     "release": "5641124fe674e08b9655d2820d8cfe50fba27db5ec118cd2ce9675edfaf9ca31",
     "candidate": "14a375f465546de7be7fbcf57479dd19381622a14a1a656b9432b9206c9bff2d"
@@ -20,13 +20,15 @@
     },
     "BC": {
       "contractSha256": "3ac5730e1b8a2371e1e86931cacd5080185d10122e6e089053ce26490bed47f2",
-      "test": "FlywayRunner upgrade, validate and migrate again on MariaDB 11.8.8 with 32 KiB pages",
-      "expected": "Upgrade to 1.0.59.74, successful validation and no second-pass change",
+      "test": "FlywayRunner migrate, validate, migrate on MariaDB 11.8.8 with 32 KiB pages",
+      "expected": "Fresh and upgraded schemas at 1.0.59.74, validation succeeds and no second-pass changes",
       "baseApplied": 108,
       "upgradeApplied": 1,
       "validated": true,
       "secondPass": 0,
-      "fresh": "See PR verification updates for the independent fresh BC replay."
+      "freshApplied": 109,
+      "validatedBoth": true,
+      "secondPassBoth": 0
     }
   },
   "checks": [
@@ -260,6 +262,74 @@
       "configuration": "Standalone Tomcat 11 and HTTPS proxy",
       "expected": "isAlive returns alive and LoginService returns WSDL",
       "observed": "HTTP 200 on both, expected SOAP value and definitions element"
+    },
+    {
+      "test": "Legacy browser, REST and SOAP comparison",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "Release WAR on ON, candidate on BC with mobile on and off. Standalone Tomcat 11 behind HTTPS.",
+      "expected": "Login, WSDL, unsigned REST and SOAP responses match on the checked fields.",
+      "observed": "Equal status, redirect paths, content types, cookie attribute names and cache headers. WSDL digest matched after port normalization. SOAP isAlive returned alive."
+    },
+    {
+      "test": "OAuth 1.0a epoch date comparison",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Ubuntu 26.04.1 ON. Installed carlos-emr and carlos-emr-drugref 2026.09.0~snapshot33 with carlos-ctl 1.5.0, nginx, MariaDB 11.8.6 and Chromium. Original query syntax, login helper with MFA.",
+      "expected": "Consent, signed calls and browser REST preserve date semantics on each deployment.",
+      "observed": "Same four epoch fields passed as on the release WAR and the BC candidate. Packaged nginx returned 404 for SystemInfoService per its configured policy."
+    },
+    {
+      "test": "Restart, suspend and rollback rehearsal",
+      "build": "f13e216848840a8aef9af8eb99289fa8094c17a2",
+      "configuration": "BC on standalone Tomcat. Two live grants then a pending attempt. Restart between settings changes.",
+      "expected": "Suspension returns clinical 503 and allows logout. Full disable returns 404, removes grants and assignments, and prevents revival after reactivation.",
+      "observed": {
+        "exchange-and-proof": true,
+        "full-disable": true,
+        "metadata": true,
+        "mfa-and-consent": true,
+        "reactivation": true,
+        "restart-suspended-logout": true,
+        "single-use-code": true
+      }
+    },
+    {
+      "test": "scripts/ci/run-installed-mobile.py",
+      "build": "fadf125dae122af1c54aa666551ee606eb24ddec",
+      "configuration": "Ubuntu 26.04.1 ON. Both installed CARLOS packages, local nginx and MariaDB, HTTPS, all switches enabled, synthetic clinician, MFA.",
+      "expected": "All nine assertions in README.md",
+      "observed": {
+        "authorized-clinical-pages": true,
+        "denial-and-issuer": true,
+        "exchange-and-proof": true,
+        "logout-and-session": true,
+        "metadata": true,
+        "mfa-and-consent": true,
+        "scope-narrowing": true,
+        "single-use-code": true,
+        "withdrawal": true
+      }
     }
-  ]
+  ],
+  "releaseUpdate": {
+    "base": "18acd0d6528f9c9f0f4d15c8c220e6cd7fe45c7a",
+    "candidate": "9127756008c26e1344c35920377eebb8b31e999e",
+    "migration": "1.0.59.77",
+    "note": "Use a separate database for the new migration order. Later installed and CI results are recorded on PR #7219.",
+    "checks": [
+      {
+        "test": "Release verification, package lifecycle and Node checks",
+        "build": "9127756008c26e1344c35920377eebb8b31e999e",
+        "configuration": "New release base, Python and Node.js",
+        "expected": "Valid plan and migration order. The pre-copy transition ledger must match the new contracts.",
+        "observed": "40 workstreams and 110 checks validated. All 34 package lifecycle and 24 Node tests passed."
+      },
+      {
+        "test": "Mobile, login, appointment DAO, scheduling and CDS catalogue tests",
+        "build": "9127756008c26e1344c35920377eebb8b31e999e",
+        "configuration": "JDK 25, Surefire and JaCoCo. Recompiled release changes against the previously built project.",
+        "expected": "All focused cases pass, including merged login and scheduling behavior.",
+        "observed": "236 tests, no failures, errors or skips."
+      }
+    ]
+  }
 }

@@ -24,6 +24,8 @@ mobile.chartNumber=false
 
 ## Clinical eligibility
 
+Release 2026.08 assigns patient program index 0 by default and retires legacy program filtering. That index carries no facility information. The mobile check uses the appointment’s own positive program ID and its recorded facility, independently of the legacy UI settings. An eligible appointment with no reliable mapping fails the read with HTTP 503.
+
 Only clinics that reliably record a program on every eligible booking path can opt in. Check single, recurring, imported, rescheduled and externally booked appointments separately against the site's authoritative records. Verify that the appointment program resolves through `ProgramDao.getProgram` to the intended facility. Keep clinical reads suspended for sites with uncertain provenance. Do not fill gaps with scheduling locations or a default facility.
 
 A synthetic clinic with matching local status definitions can add these settings and restart.
