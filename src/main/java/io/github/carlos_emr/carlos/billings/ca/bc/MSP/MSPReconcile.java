@@ -2080,7 +2080,15 @@ public class MSPReconcile {
      * amount owing is $0.00.
      */
     public void settleBGBills() {
-        BillingHistoryDAO dao = new BillingHistoryDAO();
+        List<Integer> skipped = settleBGBillsWithReport();
+        if (!skipped.isEmpty()) {
+            log.warn("Skipped {} BG adjustments with missing billing records", skipped.size());
+        }
+    }
+
+    /** Returns billing line numbers needing reconciliation after the other claims have run. */
+    public List<Integer> settleBGBillsWithReport() {
+        List<Integer> skipped = new ArrayList<>();
         //get all bills with explanation of type 'BG'
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
         BillingmasterDAO bDao = SpringUtils.getBean(BillingmasterDAO.class);
@@ -2096,11 +2104,17 @@ public class MSPReconcile {
                 //if the the amount owing is not zero
                 if (amountOwing != 0) {
                     //then apply an adjustment that is equal to the difference
-                    dao.createBillingHistoryArchive(strBmNo, amountOwing, MSPReconcile.PAYTYPE_IA);
+                    try {
+                        dao.createBillingHistoryArchive(strBmNo, amountOwing, MSPReconcile.PAYTYPE_IA);
+                    } catch (BillingHistoryDAO.MissingBillingLineException missingLine) {
+                        skipped.add(billingmaster_no);
+                        continue;
+                    }
                     settleIfBalanced(strBmNo);
                 }
             }
         }
+        return skipped;
     }
 
     private boolean shouldMakeInternalAdjustment(int billingMasterNumber,

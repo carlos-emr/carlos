@@ -19,6 +19,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,6 +36,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -122,5 +128,34 @@ class MSPReconcileUpdateStatUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
         verify(billingmasterDao, never()).update(claim);
         verify(history(), never()).createBillingHistoryArchive(anyString());
+    }
+
+    @Test
+    void shouldReportBrokenInvoiceAndContinue_whenSettlingBgClaims() {
+        histories.close();
+        histories = mockConstruction(BillingHistoryDAO.class, (archive, context) ->
+                doThrow(new BillingHistoryDAO.MissingBillingLineException()).when(archive)
+                        .createBillingHistoryArchive("55", 2.0, MSPReconcile.PAYTYPE_IA));
+        var remittances = createAndRegisterMock(TeleplanS00Dao.class);
+        var batch = java.util.List.of(bgClaim(55), bgClaim(56));
+        when(remittances.findBgs()).thenReturn(batch);
+        var reconcile = spy(new MSPReconcile());
+        doReturn(2.0).when(reconcile).getAmountOwing(anyString(), anyString(), anyString());
+        doNothing().when(reconcile).settleIfBalanced(anyString());
+
+        assertThat(reconcile.settleBGBillsWithReport()).containsExactly(55);
+        verify(reconcile, never()).settleIfBalanced("55");
+        verify(history()).createBillingHistoryArchive("56", 2.0, MSPReconcile.PAYTYPE_IA);
+        verify(reconcile).settleIfBalanced("56");
+    }
+
+    private TeleplanS00 bgClaim(int number) {
+        TeleplanS00 claim = new TeleplanS00();
+        claim.setOfficeNo(String.valueOf(number));
+        claim.setBillAmount("1000");
+        Billingmaster line = new Billingmaster();
+        line.setBillingstatus("E");
+        when(billingmasterDao.getBillingmaster(number)).thenReturn(line);
+        return claim;
     }
 }

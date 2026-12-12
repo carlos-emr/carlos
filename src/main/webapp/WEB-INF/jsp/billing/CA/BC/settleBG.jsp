@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -22,7 +23,7 @@
 <%
     if ("false".equals(request.getParameter("settled"))) {
         MSPReconcile rec = new MSPReconcile();
-        rec.settleBGBills();
+        request.setAttribute("skippedBgClaims", rec.settleBGBillsWithReport());
 %>
 <jsp:forward page="/billing/CA/BC/ViewSettleBG">
     <jsp:param name="settled" value="true"/>
@@ -41,7 +42,19 @@
     <%
         if ("true".equals(request.getParameter("settled"))) {
     %>
-    <h4>All claims with an explanation of type 'BG' have been adjusted and settled</h4>
+    <c:choose>
+        <c:when test="${not empty requestScope.skippedBgClaims}">
+            <div class="alert alert-warning" role="alert">
+                Some BG claims could not be adjusted. Check the billing lines and their invoices before retrying.
+                <ul>
+                    <c:forEach items="${requestScope.skippedBgClaims}" var="line">
+                        <li>Billing line <c:out value="${line}"/></li>
+                    </c:forEach>
+                </ul>
+            </div>
+        </c:when>
+        <c:otherwise><h4>BG claim adjustment completed</h4></c:otherwise>
+    </c:choose>
     <%} else {%>
     <h4>Automatically settle claims that have been over/under paid(BG)</h4>
     <form method="post" action="<%= request.getContextPath() %>/billing/CA/BC/ViewSettleBG">
