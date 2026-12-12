@@ -49,7 +49,23 @@ uses the same P102 in the preview and the file. When a report is required,
 a missing report type or a null problem or clinical information field
 produces a correction link in simulation and stops generation. An explicitly
 empty problem still produces the “Intentionally left blank” note. Fee-only
-claims do not require report notes.
+claims do not require report notes. A form saved through correction can
+carry the PHN with its chart version. Only a matching version is accepted
+and the transmitted WC registration still ends in 00. Reports exceeding
+the two 400-character clinical notes stop before export. The original
+clinical entry stays on file for review.
+
+The correction page and save both follow the linked form, including a
+form created before its invoice number was set. Without an explicit link,
+a single report can be corrected, or the unique open report alongside
+closed history. Conflicting patient or invoice identifiers, ambiguous
+forms and a changed link require review. A refused save leaves the
+claim open and adds no history. Playwright changes the link between
+display and settlement and checks that the older report stays closed.
+The correction renders the PHN, area code, city and postal code as
+read-only text. ICD-9, body part and nature of injury remain editable.
+Settling the report preserves those codes, its middle initial and the
+additional fee code omitted from the page.
 
 The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
 The fee combinations and amounts are artificial, including a 999-unit

@@ -1931,6 +1931,10 @@
               "container": ""
             },
             {
+              "name": "shouldUseOnlyTheLinkedWorkSafeReport_forDisplayAndSettlement",
+              "container": ""
+            },
+            {
               "name": "shouldImportTheBilledRefusalAndPayment_whenWorkSafeContinuationsFollowTheFee",
               "container": ""
             },
@@ -5978,7 +5982,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 48,
+        "BcBillingNativeMariaDbIntegrationTest": 49,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,

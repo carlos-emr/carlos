@@ -499,6 +499,33 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldUseOnlyTheLinkedWorkSafeReport_forDisplayAndSettlement() {
+        // Read the same uncommitted fixtures for both parts of the correction.
+        BillingmasterDAO reports = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(dao);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985546, wcb_id=0 WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO wcb (billing_no,demographic_no,status,w_clinicinfo) VALUES (?,985546,'C','archive')", BILL);
+        int archived = jdbc.queryForObject("SELECT id FROM wcb WHERE billing_no=?", Integer.class, BILL);
+        assertThat(dao.lockWcbCorrectionFormId(MASTER)).isEqualTo(archived);
+        jdbc.update("INSERT INTO wcb (billing_no,demographic_no,status,w_clinicinfo) VALUES (?,985546,'W','active')", BILL);
+        int active = jdbc.queryForObject("SELECT id FROM wcb WHERE billing_no=? AND status='W'", Integer.class, BILL);
+        assertThat(dao.lockWcbCorrectionFormId(MASTER)).isEqualTo(active);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row ->
+                assertThat(((Number) row[61]).intValue()).isEqualTo(active));
+
+        jdbc.update("UPDATE wcb SET status='O' WHERE id=?", archived);
+        assertThat(dao.lockWcbCorrectionFormId(MASTER)).isNull();
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).isEmpty();
+        jdbc.update("UPDATE billingmaster SET wcb_id=? WHERE billingmaster_no=?", active, MASTER);
+        jdbc.update("UPDATE wcb SET billing_no=0 WHERE id=?", active);
+        assertThat(dao.lockWcbCorrectionFormId(MASTER)).isEqualTo(active);
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row ->
+                assertThat(((Number) row[61]).intValue()).isEqualTo(active));
+        jdbc.update("UPDATE wcb SET demographic_no=demographic_no+1 WHERE id=?", active);
+        assertThat(dao.lockWcbCorrectionFormId(MASTER)).isNull();
+        assertThat(reports.select_user_bill_report_wcb(MASTER)).isEmpty();
+    }
+
+    @Test
     void shouldImportTheBilledRefusalAndPayment_whenWorkSafeContinuationsFollowTheFee() throws Exception {
         var replies = workSafeRefusals(9_999_997);
         master(MASTER + 1, "O", "20261015", "10.00");

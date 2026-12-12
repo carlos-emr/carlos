@@ -152,7 +152,9 @@ public final class TeleplanClaimFields {
         }
         String registration = bcRegistration(bill, "WC", phn);
         String formPhn = StringUtils.trimToEmpty(form.getW_phn());
-        if (!formPhn.isEmpty() && !formPhn.equals(phn)) {
+        // The correction page stores HIN + chart version. That version never replaces the WC suffix.
+        if (!formPhn.isEmpty() && !formPhn.equals(phn)
+                && !formPhn.equals(phn + StringUtils.trimToEmpty(worker.getVer()))) {
             throw new IllegalArgumentException("WCB form PHN conflicts with the patient chart");
         }
         String stored = bill.getOinRegistrationNo().trim();

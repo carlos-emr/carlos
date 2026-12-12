@@ -655,6 +655,32 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAcceptTheChartVersionStoredByCorrection_withoutChangingTheWorkSafeSuffix() throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setVer("AB");
+        fixture.form().setW_phn("9012372173AB");
+        assertThat(compensation(fixture, false).getMspFile()).contains("WC901237217300");
+        fixture.form().setW_phn("9012372173AC");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("WCB form PHN conflicts");
+    }
+
+    @Test
+    void shouldNeverDropTheEndOfAClinicalReport_whenTheTwoNotesAreFull() throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        String clinical = "A".repeat(400) + "B".repeat(397) + "END";
+        fixture.form().setW_clinicinfo(clinical);
+        assertThat(compensation(fixture, false).getMspFile()).contains("B".repeat(397) + "END");
+        fixture.form().setW_clinicinfo(clinical + "!");
+        var preview = compensation(fixture, true);
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getHtmlFile()).contains("billingTeleplanCorrectionWCB?billing_no=0000123", "800");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("800");
+        fixture.row().setBillingCode("19950");
+        fixture.form().setW_extrafeeitem("19950");
+        assertThat(compensation(fixture, false).getMspFile()).contains("C02").doesNotContain("N01");
+    }
+
+    @Test
     void shouldAllowMissingNotes_whenOnlyTheFeeIsTransmitted() throws Exception {
         var fixture = workSafeClaim("19950", "1", 123, "12.34");
         fixture.form().setW_reporttype(null);

@@ -152,6 +152,10 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             // The claim, invoice, history and form must all commit before a successful redirect.
             new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                     .executeWithoutResult(transaction -> saveCorrection());
+        } catch (FormChanged ex) {
+            response.sendError(HttpServletResponse.SC_CONFLICT,
+                    "Cannot identify the same WorkSafeBC form. Check the invoice and reopen the correction.");
+            return NONE;
         } catch (Exception ex) {
             log.error("WCB Teleplan Correction Query Error", ex);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -162,6 +166,10 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return NONE;
     }
 
+    private static final class FormChanged extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
     private void saveCorrection() {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
@@ -170,6 +178,12 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         int invoice = Integer.parseInt(getBillingNo());
         if (claim == null || claim.getBillingNo() != invoice) {
             throw new IllegalStateException("The WorkSafeBC claim no longer belongs to this invoice");
+        }
+        Integer formId = masters.lockWcbCorrectionFormId(claim.getBillingmasterNo());
+        String opened = request.getParameter("correctionFormId");
+        // An already-open pre-upgrade page lacks the form ID. It still requires a unique match.
+        if (formId == null || (opened != null && !opened.equals(formId.toString()))) {
+            throw new FormChanged();
         }
         String status = this.getStatus();
 
@@ -200,7 +214,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         }
         masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
 
-
         Billing billing = billingDao.find(invoice);
         if (billing != null) {
             if (!StringUtils.isNullOrEmpty(status)) {
@@ -214,76 +227,64 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         String getItemAmt = this.GetFeeItemAmount(feeItem, extraFeeItem);
         log.debug("fee " + feeItem + " extra " + extraFeeItem + " item amt " + getItemAmt);
 
-        Demographic d = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), this.getDemographicNumber());
-
-        for (Wcb w : wcbDao.findByBillingNo(Integer.parseInt(this.getBillingNo()))) {
-            w.setFormEdited(new Date());
-            w.setStatus("O");
-            w.setReportType(this.getW_reportype());
-            w.setBillAmount(getItemAmt);
-            w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
-            w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
-            w.setmName("");
-            w.setGender(d.getSex());
-            w.setDob(ConversionUtils.fromDateString(d.getYearOfBirth() + "-" + d.getMonthOfBirth() + "-" + d.getDateOfBirth()));
-            w.setAddress(chartValueForForm(d.getAddress(), w.getAddress(), 25));
-            w.setCity(chartValueForForm(d.getCity(), w.getCity(), 20));
-            w.setPostal(chartValueForForm(d.getPostal(), w.getPostal(), 6));
-            var phone = WcbContactPhone.read(d.getPhone2());
-            w.setArea(phone.area());
-            w.setPhone(phone.number());
-            w.setPhn(d.getHin() + d.getVer());
-            w.setEmpName(this.getW_empname());
-            w.setEmpArea(this.getW_emparea());
-            w.setEmpPhone(this.getW_empphone());
-            w.setWcbNo(this.getW_wcbno());
-            w.setOpAddress(this.getW_opaddress());
-            w.setOpCity(this.getW_opcity());
-            w.setrPhysician(this.getW_rphysician());
-            w.setDuration(Integer.parseInt(this.getW_duration()));
-            w.setProblem(this.getW_problem());
-            w.setServiceDate(ConversionUtils.fromDateString(this.getW_servicedate()));
-            w.setDiagnosis(this.getW_diagnosis());
-            w.setIcd9(this.getW_icd9());
-            w.setBp(this.getW_bp());
-            w.setSide(this.getW_side());
-            w.setNoi(this.getW_noi());
-            w.setWork(this.getW_work());
-            w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
-            w.setClinicInfo(this.getW_clinicinfo());
-            w.setCapability(this.getW_capability());
-            w.setCapReason(this.getW_capreason());
-            w.setEstimate(this.getW_estimate());
-            w.setRehab(this.getW_rehab());
-            w.setRehabType(this.getW_rehabtype());
-            w.setWcbAdbvisor(this.getW_wcbadvisor());
-            w.setfTreatment(this.getW_ftreatment());
-            w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimatedate()));
-            w.setToFollow(this.getW_tofollow());
-            w.setPracNo(this.getW_pracno());
-            w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
-            w.setServiceLocation(this.getServiceLocation());
-            w.setFeeItem(this.getW_feeitem());
-            w.setExtraFeeItem(this.getW_extrafeeitem());
-
-            wcbDao.merge(w);
+        Demographic d = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request),
+                Integer.toString(claim.getDemographicNo()));
+        Wcb w = wcbDao.find(formId.intValue());
+        w.setFormEdited(new Date());
+        w.setStatus("O");
+        w.setReportType(this.getW_reportype());
+        w.setBillAmount(getItemAmt);
+        w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
+        w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
+        w.setmName(this.getW_mname());
+        w.setGender(d.getSex());
+        w.setDob(ConversionUtils.fromDateString(d.getYearOfBirth() + "-" + d.getMonthOfBirth() + "-" + d.getDateOfBirth()));
+        w.setAddress(chartValueForForm(d.getAddress(), w.getAddress(), 25));
+        w.setCity(chartValueForForm(d.getCity(), w.getCity(), 20));
+        w.setPostal(chartValueForForm(d.getPostal(), w.getPostal(), 6));
+        var phone = WcbContactPhone.read(d.getPhone2());
+        w.setArea(phone.area());
+        w.setPhone(phone.number());
+        w.setPhn(java.util.Objects.toString(d.getHin(), "") + java.util.Objects.toString(d.getVer(), ""));
+        w.setEmpName(this.getW_empname());
+        w.setEmpArea(this.getW_emparea());
+        w.setEmpPhone(this.getW_empphone());
+        w.setWcbNo(this.getW_wcbno());
+        w.setOpAddress(this.getW_opaddress());
+        w.setOpCity(this.getW_opcity());
+        w.setrPhysician(this.getW_rphysician());
+        w.setDuration(Integer.parseInt(this.getW_duration()));
+        w.setProblem(this.getW_problem());
+        w.setServiceDate(ConversionUtils.fromDateString(this.getW_servicedate()));
+        w.setDiagnosis(this.getW_diagnosis());
+        w.setIcd9(this.getW_icd9());
+        w.setBp(this.getW_bp());
+        w.setSide(this.getW_side());
+        w.setNoi(this.getW_noi());
+        w.setWork(this.getW_work());
+        w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
+        w.setClinicInfo(this.getW_clinicinfo());
+        w.setCapability(this.getW_capability());
+        w.setCapReason(this.getW_capreason());
+        w.setEstimate(this.getW_estimate());
+        w.setRehab(this.getW_rehab());
+        w.setRehabType(this.getW_rehabtype());
+        w.setWcbAdbvisor(this.getW_wcbadvisor());
+        w.setfTreatment(this.getW_ftreatment());
+        w.setEstimateDate(ConversionUtils.fromDateString(this.getW_estimatedate()));
+        w.setToFollow(this.getW_tofollow());
+        w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
+        w.setServiceLocation(this.getServiceLocation());
+        w.setFeeItem(this.getW_feeitem());
+        // The correction page omits the additional fee, which can have its own claim.
+        if (request.getParameter("w_extrafeeitem") != null) {
+            w.setExtraFeeItem(getW_extrafeeitem());
         }
-
-        String providerNo = this.getProviderNo();
-
-        ProviderData pd = new ProviderData(providerNo);
-        String payee = pd.getBilling_no();
-        String pracno = pd.getOhip_no();
-        String billingNo = this.getBillingNo();
-
-
-        for (Wcb wcb : wcbDao.findByBillingNo(Integer.parseInt(billingNo))) {
-            //TODO: This has to be eventually changed to a string
-            wcb.setProviderNo(Integer.parseInt(providerNo));
-            wcb.setPayeeNo(payee);
-            wcb.setPracNo(pracno);
-            wcbDao.merge(wcb);
-        }
+        ProviderData provider = new ProviderData(getProviderNo());
+        w.setProviderNo(Integer.parseInt(getProviderNo()));
+        w.setPayeeNo(provider.getBilling_no());
+        w.setPracNo(provider.getOhip_no());
+        wcbDao.merge(w);
     }
 
     private static boolean exceedsWidth(String value, int width) {

@@ -81,6 +81,11 @@
 
 <%
     List<Object[]> results = billingMasterDao.select_user_bill_report_wcb(Integer.parseInt(request.getParameter("billing_no")));
+    if (results.isEmpty()) {
+        response.sendError(409, "Cannot identify one WorkSafeBC form for this claim. Check the invoice and patient.");
+        return;
+    }
+    int correctionFormId = ((Number) results.getFirst()[61]).intValue();
     TeleplanCorrectionFormWCB form = new TeleplanCorrectionFormWCB(results);
     Properties codes = new MspErrorCodes();
     BillingFormData billform = new BillingFormData();
@@ -216,8 +221,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getFirstName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Middle Name:</td>
-                            <td><input type="text" name="w_mname"
+                            <td class="FormLabel">Middle Initial:</td>
+                            <td><input type="text" name="w_mname" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_mname()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -238,7 +243,7 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">HIN (PHN):</td>
-                            <td><input type="checkbox" name="hin" value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
+                            <td><input type="text" name="hin" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
                         </tr>
                         <tr>
                             <td class="FormLabel">Gender:</td>
@@ -250,8 +255,8 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td width="100" class="FormLabel">Are:</td>
-                            <td><input type="checkbox" name="w_area" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
+                            <td width="100" class="FormLabel">Area code:</td>
+                            <td><input type="text" name="w_area" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -266,7 +271,7 @@
                         </tr>
                         <tr>
                             <td width="100" class="FormLabel">City:</td>
-                            <td><input type="checkbox" name="city" value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
+                            <td><input type="text" name="city" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -276,7 +281,7 @@
                         </tr>
                         <tr>
                             <td width="100" class="FormLabel">Postal:</td>
-                            <td><input type="checkbox" name="postal" value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
+                            <td><input type="text" name="postal" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                     </table>
@@ -300,7 +305,7 @@
                                                        value="<carlos:encode value='<%= StringUtils.noNull(form.getW_empname()) %>' context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Are:</td>
+                                        <td class="FormLabel">Area code:</td>
                                         <td><input type="text" name="w_emparea"
                                                        value="<carlos:encode value='<%= StringUtils.noNull(form.getW_emparea()) %>' context="htmlAttribute"/>"/></td>
                                     </tr>
@@ -460,13 +465,13 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">ICD 9:</td>
-                            <td><input type="checkbox" name="w_icd9" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
+                            <td><input type="text" name="w_icd9" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popICD9List('TeleplanCorrectionFormWCB','w_icd9');">Codes</a>
                             </td>
                         </tr>
                         <tr>
                             <td class="FormLabel">Body Part:</td>
-                            <td><input type="checkbox" name="w_bp" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
+                            <td><input type="text" name="w_bp" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popBodyPartList('TeleplanCorrectionFormWCB','w_bp');">Codes</a>
                             </td>
                         </tr>
@@ -481,7 +486,7 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">Nature Of Injury:</td>
-                            <td><input type="checkbox" name="w_noi" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
+                            <td><input type="text" name="w_noi" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popNOIList('TeleplanCorrectionFormWCB','w_noi');">Codes</a>
                             </td>
                         </tr>
@@ -703,6 +708,7 @@
         </table>
         <table width="100%">
         </table>
+        <input type="hidden" name="correctionFormId" value="<carlos:encode value='<%= String.valueOf(correctionFormId) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="billingNo" id="billingNo" value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingNo()) %>' context="htmlAttribute"/>"/>
         <%-- The page's only id field: Struts joins a repeated field ("41, 41"), which the save cannot read. --%>
         <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= StringUtils.noNull(form.getId()) %>' context="htmlAttribute"/>"/>

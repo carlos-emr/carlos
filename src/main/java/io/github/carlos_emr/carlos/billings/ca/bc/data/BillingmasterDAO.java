@@ -436,6 +436,28 @@ public class BillingmasterDAO {
         return query.getResultList();
     }
 
+    // Use the same form on display and save. The explicit link can predate the invoice
+    // backlink. Legacy invoices can also have a closed report alongside the open one.
+    // Keep a single closed report correctable, but never pick between multiple candidates.
+    private static final String CORRECTION_FORM = """
+             b.billingmaster_no=? AND w.demographic_no=b.demographic_no
+               AND (w.billing_no=b.billing_no OR w.billing_no=0)
+               AND w.id=COALESCE(NULLIF(b.wcb_id,0), (
+                    SELECT CASE WHEN COUNT(*)=1 THEN MIN(f.id)
+                                WHEN COUNT(CASE WHEN f.status IN ('O','W') THEN 1 END)=1
+                                  THEN MIN(CASE WHEN f.status IN ('O','W') THEN f.id END) END
+                      FROM wcb f WHERE f.billing_no=b.billing_no))
+            """;
+
+    /** Resolve and lock the target on the correction transaction's connection. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Integer lockWcbCorrectionFormId(int masterNo) {
+        List<Number> ids = entityManager.createNativeQuery(
+                        "SELECT w.id FROM billingmaster b, wcb w WHERE " + CORRECTION_FORM + " FOR UPDATE")
+                .setParameter(1, masterNo).getResultList();
+        return ids.isEmpty() ? null : ids.getFirst().intValue();
+    }
+
     public List<Object[]> select_user_bill_report_wcb(Integer billingMasterNo) {
         // w_duration is a numeric code (1, 2, 9) stored as TINYINT(1), not a Boolean.
         // Widen the SQL expression so the driver retains its numeric value.
@@ -444,10 +466,10 @@ public class BillingmasterDAO {
                 " b.billing_no, t.t_dataseq,  w.w_servicelocation, w.w_icd9 AS w_icd9_1, w.w_reporttype, w.w_mname, w.w_gender, w.w_doi, w.w_area, w.w_phone, w.w_empname, " +
                 "w.w_emparea, w.w_empphone, w.w_wcbno, w.w_opaddress, w.w_opcity, w.w_rphysician, w.w_duration + 0 AS w_duration, w.w_ftreatment, w.w_problem, w.w_servicedate," +
                 "w.w_diagnosis, w.w_icd9 AS w_icd9_2, w.w_bp, w.w_side, w.w_noi, w.w_work, w.w_workdate, w.w_clinicinfo, w.w_capability, w.w_capreason, w.w_estimate, w.w_rehab," +
-                "w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem, b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno " +
+                "w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem, b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno, w.id AS correction_form_id " +
                 " FROM billingmaster b LEFT JOIN teleplanC12 t ON TRIM(LEADING '0' FROM t.t_officefolioclaimno)=CONCAT('', b.billingmaster_no)" +
                 " AND TRIM(t.t_payeeno)=TRIM(b.payee_no) AND TRIM(t.t_practitioner_no)=TRIM(b.practitioner_no), demographic d, wcb w " +
-                "WHERE b.demographic_no=d.demographic_no AND b.billing_no=w.billing_no AND b.billingmaster_no=?");
+                "WHERE b.demographic_no=d.demographic_no AND " + CORRECTION_FORM);
 
         q.setParameter(1, billingMasterNo);
 

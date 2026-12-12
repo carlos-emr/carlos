@@ -130,6 +130,15 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(BillingmasterDAO.class, mockBillingmasterDao);
         lockedClaim = new Billingmaster();
         lockedClaim.setBillingNo(40);
+        lockedClaim.setBillingmasterNo(41);
+        lockedClaim.setDemographicNo(42);
+        when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(43);
+        when(mockWcbDao.find(43)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb());
+        var chart = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
+        chart.setYearOfBirth("1990");
+        chart.setMonthOfBirth("01");
+        chart.setDateOfBirth("01");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(chart);
         lockedClaim.setBillingstatus("O");
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(lockedClaim);
         registerMock(BillRecipientsDao.class, mockBillRecipientsDao);
@@ -163,6 +172,12 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         // Struts binds the posted fields to the action's setters.
         action.setId("41");
         action.setBillingNo("40");
+        action.setProviderNo("101");
+        action.setW_duration("1");
+        action.setW_servicedate("2026-01-03");
+        action.setW_workdate("2026-01-03");
+        action.setW_estimatedate("2026-01-10");
+        action.setW_doi("2026-01-03");
         return action;
     }
 
@@ -307,7 +322,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"1, -2.75", "0, 2.75"})
-    void shouldCommitTheSignedAdjustmentAndReopenedClaimTogether(String type, double expected) throws Exception {
+    void shouldCommitTheSignedAdjustment_whenReopeningTheClaim(String type, double expected) throws Exception {
         var action = postedSave("Submit");
         action.setStatus(MSPReconcile.NOTSUBMITTED);
         action.setAdjType(type);
@@ -326,7 +341,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"121, 0, 0, 0", "0, 161, 0, 0", "0, 0, 241, 0", "0, 0, 0, 26"})
-    void shouldRefuseOversizedNotesBeforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {
+    void shouldRefuseOversizedNotes_beforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {
         var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
         action.setW_diagnosis("D".repeat(diagnosis));
         action.setW_problem("P".repeat(problem));
@@ -338,6 +353,21 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAChangedOrAmbiguousForm_beforeSettlement(boolean ambiguous) throws Exception {
+        var action = postedSave("Settle Bill");
+        request.addParameter("correctionFormId", "44");
+        if (ambiguous) when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("O");
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        verifyNoInteractions(mockBillingDao, mockWcbDao);
+        verify(transactions).rollback(transaction);
+    }
+
     @Test
     void shouldRollBackSettlementAndHistory_whenLoadingTheFormFails() throws Exception {
         var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
@@ -345,7 +375,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setW_problem("P".repeat(160));
         action.setW_capreason(null);
         when(mockBillingDao.find(40)).thenReturn(new Billing());
-        when(mockWcbDao.findByBillingNo(40)).thenThrow(new IllegalStateException("Cannot read form"));
+        when(mockWcbDao.find(43)).thenThrow(new IllegalStateException("Cannot read form"));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
@@ -389,6 +419,9 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp"),
                 StandardCharsets.UTF_8);
 
+        for (String field : java.util.List.of("hin", "w_area", "city", "postal", "w_icd9", "w_bp", "w_noi")) {
+            assertThat(page).contains("type=\"text\" name=\"" + field + "\"");
+        }
         // Struts joins a repeated field ("41, 41"), so a second id made every save fail to read its bill.
         assertThat(Pattern.compile("name=\"id\"").matcher(page).results().count()).isEqualTo(1);
         assertThat(page).contains("name=\"submit\" value=\"" + TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE + "\"");
@@ -406,12 +439,18 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     void shouldPreserveFormDetailsAndUseOnlyTheTeleplanPhoneDigits_whenCorrectingAClaim(boolean fits) throws Exception {
         var action = postedSave("Submit");
-        action.setDemographicNumber("42");
+        request.addParameter("correctionFormId", "43");
+        action.setDemographicNumber("99"); // Use the chart on the locked claim.
         action.setProviderNo("101");
         action.setW_duration("1");
         action.setW_servicedate("2026-01-03");
         action.setW_workdate("2026-01-03");
         action.setW_reporttype("F");
+        action.setW_mname("Q");
+        if (fits) {
+            request.addParameter("w_extrafeeitem", "19951");
+            action.setW_extrafeeitem("19951");
+        }
         action.setW_estimate("2");
         action.setW_estimatedate("2026-01-10");
         action.setW_doi("2026-01-03");
@@ -419,6 +458,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         patient.setYearOfBirth("1990");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");
+        patient.setHin("9012372173");
+        patient.setVer(fits ? "AB" : null);
         patient.setPhone2("416-555-0100 ext. 22");
         patient.setFirstName(fits ? "Worker" : "A".repeat(13));
         patient.setLastName(fits ? "Fixture" : "B".repeat(19));
@@ -427,17 +468,21 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
         var claim = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        claim.setExtraFeeItem("19950");
         claim.setfName("Recorded");
         claim.setlName("Name");
         claim.setCity("Vancouver");
         claim.setAddress("2 FAKE Way");
         claim.setPostal("V1V1V1");
-        when(mockWcbDao.findByBillingNo(40)).thenReturn(java.util.List.of(claim));
+        when(mockWcbDao.find(43)).thenReturn(claim);
 
         action.execute();
 
         assertThat(response.getRedirectedUrl()).endsWith("billing_no=41");
         assertThat(claim.getReportType()).isEqualTo("F");
+        assertThat(claim.getmName()).isEqualTo("Q");
+        assertThat(claim.getExtraFeeItem()).isEqualTo(fits ? "19951" : "19950");
+        assertThat(claim.getPhn()).isEqualTo(fits ? "9012372173AB" : "9012372173");
         assertThat(claim.getEstimate()).isEqualTo("2");
         assertThat(claim.getEstimateDate()).isEqualTo("2026-01-10");
         assertThat(claim.getfName()).isEqualTo(fits ? "Worker" : "Recorded");
