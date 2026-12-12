@@ -214,6 +214,9 @@ public class RxUtil {
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
+    // "2 drops (one per eye)" gives the total followed by its allocation.
+    private static final Pattern ALLOCATED_PAIR = Pattern.compile(
+            "(?i)\\b(?:2|two)\\s*+(?:drops?|gtts?)\\b[\\s,(]*+(?:1|one)\\b(?:\\s++(?:drop|gtt))?(?:\\s++in)?\\s++(?:each|per)\\s++eye\\b");
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
     private static final String CLARIFY_TAPER = "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
     private static final Pattern INSTILL_METHOD = Pattern.compile("(?i)\\binstill(?![a-z])");
@@ -1232,6 +1235,8 @@ public class RxUtil {
         String dosing = dosingClause(nextStep.find() ? directions.substring(0, nextStep.start()) : directions);
         Matcher perEye = PER_EYE.matcher(dosing);
         if (!perEye.find()) return 1;
+        Matcher allocation = ALLOCATED_PAIR.matcher(dosing).region(0, perEye.end());
+        if (allocation.find() && !isLabelledNotADose(dosing, allocation.start())) return 1;
         // An administered total can introduce the allocation, e.g. "2 drops total (1 in each eye)".
         // A subsequent total explains the per-eye count or describes the pharmacy supply.
         Matcher total = TOTAL_DROPS.matcher(dosing).region(0, perEye.start());
