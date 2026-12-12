@@ -1484,7 +1484,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @org.junit.jupiter.params.provider.NullSource
-        @ValueSource(strings = {"", " ", "unexpected", "false", "off", "NO"})
+        @ValueSource(strings = {"", " ", "unexpected", "ye\u017F", "false", "off", "NO"})
         void shouldRespectClinicExclusions_whenTextFilingIsNotExplicitlyEnabled(String setting) {
             textResultsSwitch = setting;
             assertThat(fileResult("No organisms seen", "^[0-9.]+$", OBSERVED, ENTERED, "F")).isNull();
@@ -1501,7 +1501,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "switch [{0}] still files a final word the filter does not match")
-        @ValueSource(strings = {"true", "TRUE", "yes", "on", "", "  ", "banana"})
+        @ValueSource(strings = {"true", "TRUE", "yes", "on", "", "  ", "banana", "fal\u017Fe"})
         void shouldFileTheWordAsText_whenTheSwitchIsOnOrNotUnderstood(String value) throws IOException {
             textResultsSwitch = value;
 

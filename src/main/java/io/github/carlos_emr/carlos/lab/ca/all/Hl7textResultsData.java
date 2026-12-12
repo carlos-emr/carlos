@@ -655,11 +655,13 @@ public class Hl7textResultsData {
     /** Only the reviewed stock filter opts in by default. A clinic can override either policy. */
     static boolean fileTextResults() {
         CarlosProperties properties = CarlosProperties.getInstance();
-        String value = StringUtils.trimToEmpty(properties.getProperty(FILE_TEXT_RESULTS_PROPERTY, ""));
-        if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("on")) {
+        // The configuration tokens are ASCII. Lookalike letters must leave the clinic's default intact.
+        String value = com.google.common.base.Ascii.toLowerCase(
+                StringUtils.trimToEmpty(properties.getProperty(FILE_TEXT_RESULTS_PROPERTY, "")));
+        if (value.equals("true") || value.equals("yes") || value.equals("on")) {
             return true;
         }
-        if (value.equalsIgnoreCase("false") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("off")) {
+        if (value.equals("false") || value.equals("no") || value.equals("off")) {
             return false;
         }
         String configured = properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", NO_FILTER);
