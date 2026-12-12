@@ -31,14 +31,14 @@
  *
  * A SYNTHETIC Epsilon ORU^R01 v2.3 file is built here with two patients (the
  * uploader stores one message per PID): the run's owned FAKE- patient, and a
- * second fictitious patient. The owned patient's lab carries a discrete result, a
+ * second fictitious patient. The owned patient's lab carries three readings, a
  * free-text (FT) line, an embedded PDF and an ED payload that is not a PDF.
  *
  *   1. The HL7 Lab Upload popup, with the type EPSILON, reports "Uploaded
  *      successfully"; both messages reach hl7TextInfo under the run's accession
  *      prefix with a parsed OBR date, and the owned patient's lab is routed to
  *      that patient by name, DOB and sex.
- *   2. The lab display (labDisplay.jsp) shows the discrete result, the FT line,
+ *   2. The lab display (labDisplay.jsp) shows both 01:30 results and the undated result, the FT line,
  *      a Download PDF link with one inline PDF frame, and the not-a-PDF note
  *      for the other ED payload, never its encoded bytes.
  *   3. The AJAX lab view (labDisplayAjax.jsp) renders the same rows.
@@ -94,23 +94,25 @@ const HTML_PAYLOAD = Buffer.from('<html><body><script>alert(document.cookie)</sc
 const HEADER = 'GENERAL CHEMISTRY';
 const FT_LINE = 'PW4124 synthetic interpretive comment';
 /** The owned patient's rows, in OBX order: (segment 0, group k). */
-const PDF_ROW = { segment: 0, group: 2 };
-const HTML_ROW = { segment: 0, group: 3 };
+const PDF_ROW = { segment: 0, group: 4 };
+const HTML_ROW = { segment: 0, group: 5 };
 
 /**
  * A synthetic Epsilon feed: one MSH, two PIDs. Segments are joined with CR LF, as the
  * Epsilon sample files are, so the uploader's line reader splits it per PID.
  */
 function buildFeed(accession, marker) {
-  const obr = (acc) => `OBR|1||${acc}|||20260930100000||||||||20260930100000||99999^FAKE-ORDERING^DR. PW4124||||||||F`;
+  const obr = (acc) => `OBR|1||${acc}|||20251101235500||||||||20251102071000||99999^FAKE-ORDERING^DR. PW4124||||||||F`;
   return [
-    'MSH|^~\\&|Epsilon-System||||20261001101500||ORU^R01|PW4124MSG|P|2.3|||||||',
+    'MSH|^~\\&|Epsilon-System||||20251102080000||ORU^R01|PW4124MSG|P|2.3|||||||',
     `PID|1|||^^ON|${marker}^Workflow||19800102|F`,
     obr(`${accession}A`),
-    `OBX|1|NM|${HEADER}^Glucose Random^GLU|1|5.2|mmol/L|3.3-7.7||||F`,
-    `OBX|2|FT|${HEADER}^Glucose Random^GLU|2|${FT_LINE}||||||F`,
-    `OBX|3|ED|${HEADER}^Epsilon Report^RPT|3|^TEXT^PDF^Base64^${PDF.toString('base64')}||||||F`,
-    `OBX|4|ED|${HEADER}^Epsilon Attachment^ATT|4|^TEXT^HTML^Base64^${HTML_PAYLOAD.toString('base64')}||||||F`,
+    `OBX|1|NM|${HEADER}^Glucose Random^GLU|1|4.1|mmol/L|3.3-7.7||||F|||20251102013000-0400`,
+    `OBX|2|NM|${HEADER}^Glucose Random^GLU|2|5.2|mmol/L|3.3-7.7||||F|||20251102013000-0500`,
+    `OBX|3|NM|${HEADER}^Glucose Random^GLU|3|6.3|mmol/L|3.3-7.7||||F`,
+    `OBX|4|FT|${HEADER}^Glucose Random^GLU|4|${FT_LINE}||||||F`,
+    `OBX|5|ED|${HEADER}^Epsilon Report^RPT|5|^TEXT^PDF^Base64^${PDF.toString('base64')}||||||F`,
+    `OBX|6|ED|${HEADER}^Epsilon Attachment^ATT|6|^TEXT^HTML^Base64^${HTML_PAYLOAD.toString('base64')}||||||F`,
     'PID|2|||^^ON|FAKE-PW4124^Second||19700305|M',
     obr(`${accession}B`),
     `OBX|1|NM|${HEADER}^Hemoglobin^HGB|1|140|g/L|120-160||||F`,
@@ -175,6 +177,25 @@ async function fetchRoute(s, routePath) {
     method: 'GET', maxRedirects: 0, failOnStatusCode: false,
   });
   return { status: response.status(), headers: response.headers(), body: await response.body() };
+}
+
+// Run inside Chromium. Keep each value with its own timestamp cell, including the empty one.
+// The AJAX fragment is parsed as a detached document. Neither path reads the hidden HL7.
+function glucoseRows(ajaxHtml) {
+  const root = ajaxHtml ? new DOMParser().parseFromString(ajaxHtml, 'text/html') : document;
+  return Array.from(root.querySelectorAll('tr'))
+    .filter(row => ajaxHtml || row.getClientRects().length)
+    .map(row => Array.from(row.cells, cell => cell.textContent.trim()))
+    .filter(cells => cells[4] === 'mmol/L')
+    .map(cells => [cells[1], cells[5], cells[6]]);
+}
+
+function assertGlucoseRows(rows, label) {
+  // Existing JSPs discard the offset. This baseline identifies the loss before any reader change.
+  const expected = [['4.1', '2025-11-02 01:30:00', 'Final'], ['5.2', '2025-11-02 01:30:00', 'Final'],
+    ['6.3', '', 'Final']];
+  h.assert(JSON.stringify(rows) === JSON.stringify(expected),
+    `${label}: repeated or undated glucose result, order or timestamp changed`);
 }
 
 /** The row assertions shared by both lab views, made against the visible text and the markup. */
@@ -265,7 +286,7 @@ async function workflow(s) {
     labNo = sql.value(`SELECT lab_no FROM hl7TextInfo WHERE accessionNum LIKE ${h.sqlString(`%${accession}A%`)}`);
     h.assert(/^[1-9]\d*$/.test(labNo), 'The owned patient\'s Epsilon lab was not stored');
     h.assert(sql.value(`SELECT DATE_FORMAT(obr_date, '%Y-%m-%d %H:%i') FROM hl7TextInfo WHERE lab_no=${labNo}`)
-      === '2026-09-30 10:00', 'The Epsilon OBR date was not parsed into hl7TextInfo.obr_date');
+      === '2025-11-01 23:55', 'The Epsilon OBR date was not parsed into hl7TextInfo.obr_date');
     h.assert(sql.value(`SELECT type FROM hl7TextMessage WHERE lab_id=${labNo}`) === 'EPSILON',
       'The stored lab is not typed EPSILON');
     h.assert(sql.value(`SELECT COUNT(*) FROM patientLabRouting
@@ -278,6 +299,7 @@ async function workflow(s) {
     await h.gotoApp(report, s.config.baseUrl,
       `/lab/CA/ALL/ViewLabDisplay?segmentID=${labNo}&providerNo=${encodeURIComponent(s.provider)}`);
     await report.getByText('Glucose Random').first().waitFor({ timeout: TIMEOUT });
+    assertGlucoseRows(await report.evaluate(glucoseRows), 'lab display');
     // Visible text only: the page also keeps the raw HL7 in a hidden <pre id="rawhl7...">.
     assertRenderedRows(await report.locator('body').innerText(), await report.content(), labNo, 'lab display');
     h.assert(await report.locator('details.lab-embedded-pdf[open]').count() === 1, 'the PDF preview is not expanded');
@@ -289,6 +311,12 @@ async function workflow(s) {
       + `&providerNo=${encodeURIComponent(s.provider)}&searchProviderNo=${encodeURIComponent(s.provider)}&status=N`);
     h.assert(ajax.status === 200, `the AJAX lab view answered ${ajax.status}`);
     const html = ajax.body.toString('utf8');
+    const parser = await s.context.newPage();
+    try {
+      assertGlucoseRows(await parser.evaluate(glucoseRows, html), 'AJAX lab view');
+    } finally {
+      await parser.close();
+    }
     // Strip the hidden raw HL7 and tags for the text assertions; the markup assertions use the HTML.
     const text = html.replace(/<pre[^>]*id="rawhl7[\s\S]*?<\/pre>/g, '').replace(/<[^>]+>/g, ' ');
     assertRenderedRows(text, html, labNo, 'AJAX lab view');
@@ -307,4 +335,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('lab-epsilon', workflow, { openMaster: false });
-module.exports = { removeEpsilonLabRows, workflow, buildFeed, PDF, HTML_PAYLOAD, PDF_ROW, HTML_ROW, HEADER, FT_LINE };
+module.exports = { removeEpsilonLabRows, workflow, buildFeed, glucoseRows, assertGlucoseRows, PDF, HTML_PAYLOAD, PDF_ROW, HTML_ROW, HEADER, FT_LINE };

@@ -4,15 +4,20 @@
  */
 package io.github.carlos_emr.carlos.mds.data;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -69,7 +75,9 @@ class CategoryDataDateSearchTypeIntegrationTest {
             ddl.execute("CREATE TABLE patientLabRouting (id INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT,"
                     + " lab_no INT, lab_type VARCHAR(3))");
             ddl.execute("CREATE TABLE hl7TextInfo (id INT AUTO_INCREMENT PRIMARY KEY, lab_no INT, result_status VARCHAR(1),"
-                    + " accessionNum VARCHAR(20), obr_date VARCHAR(20))");
+                    + " accessionNum VARCHAR(20), obr_date VARCHAR(20), label VARCHAR(30), sex CHAR(1), health_no VARCHAR(20),"
+                    + " priority VARCHAR(10), requesting_client VARCHAR(30), discipline VARCHAR(30), last_name VARCHAR(30),"
+                    + " first_name VARCHAR(30), report_status CHAR(1), final_result_count INT)");
             ddl.execute("CREATE TABLE hl7TextMessage (lab_id INT PRIMARY KEY, created TIMESTAMP NOT NULL)");
             ddl.execute("CREATE TABLE ctl_document (module VARCHAR(30), module_id INT, document_no INT, status CHAR(1))");
             // Production observationdate is a DATE. MariaDB compares it with the DAO's
@@ -178,6 +186,49 @@ class CategoryDataDateSearchTypeIntegrationTest {
     private void verifyPreferenceReads(int reads) {
         verify(preferences, times(reads))
                 .findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
+    }
+
+    @Test
+    void shouldMatchPatientCountsToPagedReportIds_acrossTheAutumnClockChange() throws SQLException {
+        // The service day includes a date-only report. A late arrival can belong to a different inbox day.
+        lab(81, "A", "2025-11-02", "2025-11-03 00:00:00", true);
+        lab(82, "A", "2025-11-02 01:30:00", "2025-11-02 23:59:59", true);
+        lab(83, null, "2025-11-02 23:59:59", "2025-11-03 00:05:00", true);
+        lab(84, null, "2025-11-01 23:59:59", "2025-11-02 00:00:00", true);
+        lab(85, null, "2025-11-03 00:00:00", "2025-11-03 00:00:00", true);
+        // A second route cannot create a second result or push another result off the page.
+        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, 82, 'N', 'HL7')",
+                PROVIDER);
+
+        var reports = new Hl7TextInfoDaoImpl();
+        ReflectionTestUtils.setField(reports, "entityManager", manager);
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+            assertPatientPages(reports, OBSERVATION, List.of(83, 82, 81));
+            assertPatientPages(reports, RECEIVED, List.of(82, 84));
+        }
+    }
+
+    private void assertPatientPages(Hl7TextInfoDaoImpl reports, String mode, List<Integer> expected) throws SQLException {
+        preferenceReads(mode);
+        String day = "2025-11-02";
+        var data = new CategoryData(dao, new InboxDateSearchTypeResolver(preferences), "", "", "", false, true,
+                PROVIDER, "N", "all", day, day);
+        data.populateCountsAndPatients();
+        assertThat(data.getTotalLabs()).as(mode).isEqualTo(expected.size());
+        assertThat(data.getPatientList()).singleElement().satisfies(patient -> {
+            assertThat(patient.getId()).isEqualTo(PATIENT);
+            assertThat(patient.getLabCount()).isEqualTo(expected.size());
+        });
+
+        var ids = new ArrayList<Integer>();
+        for (int page = 0; page <= expected.size(); page++) {
+            var rows = reports.findLabAndDocsViaMagic(PROVIDER, String.valueOf(PATIENT), "", "", "", "N",
+                    true, page, 1, false, null, true, false, Date.valueOf(day), Date.valueOf(day));
+            assertThat(rows).as("%s page %s", mode, page).hasSize(page < expected.size() ? 1 : 0);
+            for (Object[] row : rows) ids.add(((Number) row[1]).intValue());
+        }
+        assertThat(ids).as(mode).containsExactlyElementsOf(expected);
     }
 
     @Test

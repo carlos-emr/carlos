@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  removeEpsilonLabRows, buildFeed, PDF, HTML_PAYLOAD, PDF_ROW, HTML_ROW, HEADER, FT_LINE,
+  removeEpsilonLabRows, buildFeed, assertGlucoseRows, PDF, HTML_PAYLOAD, PDF_ROW, HTML_ROW, HEADER, FT_LINE,
 } = require('./lab-epsilon-playwright-checks');
 
 const feed = buildFeed('PW4124TEST', 'FAKE-PWTEST');
@@ -32,9 +32,27 @@ test('groups every row under the header and names it by OBX-3.2', () => {
     for (const obx of obxOfPatient(n)) assert.equal(obx[3].split('^')[0], HEADER);
   }
   const rows = obxOfPatient(0);
-  assert.deepEqual(rows.map(obx => obx[2]), ['NM', 'FT', 'ED', 'ED']);
+  assert.deepEqual(rows.map(obx => obx[2]), ['NM', 'NM', 'NM', 'FT', 'ED', 'ED']);
   assert.equal(rows[0][3].split('^')[1], 'Glucose Random');
-  assert.equal(rows[1][5], FT_LINE);
+  assert.equal(rows[3][5], FT_LINE);
+});
+
+test('the same code has two Toronto 01:30 observations and an undated observation after the service day', () => {
+  const rows = obxOfPatient(0).filter(row => row[2] === 'NM');
+  assert.equal(lines.find(line => line.startsWith('OBR|')).split('|')[6], '20251101235500');
+  assert.ok(rows.every(row => row[3] === `${HEADER}^Glucose Random^GLU` && row[11] === 'F'));
+  assert.deepEqual(rows.map(row => [row[5], row[14]]),
+    [['4.1', '20251102013000-0400'], ['5.2', '20251102013000-0500'], ['6.3', undefined]]);
+});
+
+test('the JSP check detects missing or reordered readings and a substituted date', () => {
+  const rows = [['4.1', '2025-11-02 01:30:00', 'Final'], ['5.2', '2025-11-02 01:30:00', 'Final'],
+    ['6.3', '', 'Final']];
+  assertGlucoseRows(rows, 'sample');
+  assert.throws(() => assertGlucoseRows(rows.slice(1), 'sample'), /glucose result/);
+  assert.throws(() => assertGlucoseRows([rows[1], rows[0], rows[2]], 'sample'), /glucose result/);
+  rows[2][1] = '2025-11-01 23:55:00';
+  assert.throws(() => assertGlucoseRows(rows, 'sample'), /glucose result/);
 });
 
 test('puts the PDF and the non-PDF ED payload at the rows the check addresses', () => {
