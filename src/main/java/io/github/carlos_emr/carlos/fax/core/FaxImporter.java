@@ -31,8 +31,10 @@ import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -899,7 +901,7 @@ public class FaxImporter {
     private Long pendingFileCount(int accountId) {
         if (faxIncomingDir == null || !Files.isDirectory(faxIncomingDir)) return null;
         Path directory = faxIncomingDir.resolve(Integer.toString(accountId));
-        if (Files.notExists(directory)) return 0L;
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return 0L;
         if (Files.isSymbolicLink(directory)) return null;
         try (var files = Files.list(directory)) {
             return files.map(path -> path.getFileName().toString())
@@ -911,27 +913,16 @@ public class FaxImporter {
         }
     }
 
-    /**
-     * Returns a list of pending (not yet imported) fax files in the incoming directory.
-     *
-     * <p>Used by the admin GUI to show visibility into faxes that have been downloaded
-     * from the provider but not yet fully imported into the EMR document system.</p>
-     *
-     * @return list of maps with keys: fileName, sizeBytes, lastModifiedMs, configId
-     */
-    public List<Map<String, Object>> listPendingIncomingFaxes() {
-        List<Map<String, Object>> pending = new ArrayList<>();
+    /** Only a complete scan establishes the total. Keep readable files available for review. */
+    public record PendingInbox(List<Map<String, Object>> files, boolean complete) {}
 
-        if (faxIncomingDir == null || !Files.exists(faxIncomingDir)) {
-            return pending;
-        }
+    public PendingInbox listPendingIncomingFaxes() {
+        List<Map<String, Object>> pending = new ArrayList<>();
+        if (faxIncomingDir == null) return new PendingInbox(List.of(), false);
+        boolean complete = true;
 
         try (DirectoryStream<Path> configDirs = Files.newDirectoryStream(faxIncomingDir)) {
             for (Path configDir : configDirs) {
-                if (!Files.isDirectory(configDir)) {
-                    continue;
-                }
-
                 String configIdStr = configDir.getFileName().toString();
                 try {
                     Integer.parseInt(configIdStr);
@@ -939,6 +930,11 @@ public class FaxImporter {
                     continue;
                 }
 
+                // Match the migration report when an account folder cannot be inspected.
+                if (!Files.isDirectory(configDir, LinkOption.NOFOLLOW_LINKS)) {
+                    complete = false;
+                    continue;
+                }
                 try (DirectoryStream<Path> pdfFiles = Files.newDirectoryStream(configDir, "*.pdf")) {
                     for (Path pdfFile : pdfFiles) {
                         if (pdfFile.getFileName().toString().startsWith("fax-tmp-")) {
@@ -958,13 +954,17 @@ public class FaxImporter {
                         }
                         pending.add(entry);
                     }
+                } catch (IOException | DirectoryIteratorException | SecurityException e) {
+                    complete = false;
+                    log.warn("Could not list an incoming fax folder ({})", e.getClass().getSimpleName());
                 }
             }
-        } catch (IOException e) {
-            log.error("Error listing pending incoming faxes ({})", e.getClass().getSimpleName());
+        } catch (IOException | DirectoryIteratorException | SecurityException e) {
+            complete = false;
+            log.warn("Could not list the incoming fax directory ({})", e.getClass().getSimpleName());
         }
 
-        return pending;
+        return new PendingInbox(pending, complete);
     }
 
     /**

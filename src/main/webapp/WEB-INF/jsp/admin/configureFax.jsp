@@ -379,46 +379,37 @@
             });
         }
 
+        function showPendingIncomingFaxes(data) {
+            const hasFileList = data != null && Array.isArray(data.faxes);
+            const files = hasFileList ? data.faxes : [];
+            const complete = hasFileList && data.success === true && data.count === files.length;
+            $("#pendingFaxesUnavailable").toggle(!complete);
+            $("#pendingFaxesNone").toggle(complete && files.length === 0);
+            $("#pendingFaxBadge").text(complete ? files.length : "").toggle(complete && files.length > 0);
+
+            const tbody = $("#pendingFaxesTableBody").empty();
+            $.each(files, function(i, fax) {
+                const sizeKb = Math.round((fax.sizeBytes || 0) / 1024);
+                const dateStr = fax.lastModifiedMs > 0 ? new Date(fax.lastModifiedMs).toLocaleString() : "Unknown";
+                const row = $("<tr></tr>");
+                row.append($("<td></td>").text(fax.fileName));
+                row.append($("<td></td>").text(sizeKb + " KB"));
+                row.append($("<td></td>").text(dateStr));
+                row.append($("<td></td>").text("Config #" + fax.configId));
+                tbody.append(row);
+            });
+            $("#pendingFaxesTable").toggle(files.length > 0);
+            $("#pendingFaxesSection").show();
+        }
+
         function getPendingIncomingFaxes() {
             $.ajax({
                 url: "<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/admin/ManageFax",
                 method: 'POST',
                 data: 'method=getPendingIncomingFaxes',
-                success: function (data) {
-                    if (!data.success) {
-                        $("#pendingFaxesSection").hide();
-                        return;
-                    }
-
-                    var count = data.count || 0;
-                    $("#pendingFaxCount").text(count);
-                    if (count === 0) {
-                        $("#pendingFaxBadge").hide();
-                        $("#pendingFaxesTable").hide();
-                        $("#pendingFaxesNone").show();
-                    } else {
-                        $("#pendingFaxBadge").show().text(count);
-                        $("#pendingFaxesNone").hide();
-
-                        var tbody = $("#pendingFaxesTableBody");
-                        tbody.empty();
-                        $.each(data.faxes, function(i, fax) {
-                            var sizeKb = Math.round((fax.sizeBytes || 0) / 1024);
-                            var dateStr = fax.lastModifiedMs > 0 ? new Date(fax.lastModifiedMs).toLocaleString() : "Unknown";
-                            var row = $("<tr></tr>");
-                            row.append($("<td></td>").text(fax.fileName));
-                            row.append($("<td></td>").text(sizeKb + " KB"));
-                            row.append($("<td></td>").text(dateStr));
-                            row.append($("<td></td>").text("Config #" + fax.configId));
-                            tbody.append(row);
-                        });
-                        $("#pendingFaxesTable").show();
-                    }
-                    $("#pendingFaxesSection").show();
-                },
-                error: function() {
-                    $("#pendingFaxesSection").hide();
-                }
+                dataType: 'json',
+                success: showPendingIncomingFaxes,
+                error: function() { showPendingIncomingFaxes(null); }
             });
         }
 
@@ -477,6 +468,9 @@
                     </small>
                 </div>
                 <div class="col-md-12">
+                    <div id="pendingFaxesUnavailable" class="alert alert-warning" role="status" style="display:none;">
+                        <fmt:message key="admin.configureFax.pendingIncomingUnavailable"/>
+                    </div>
                     <div id="pendingFaxesNone" style="display:none; margin-bottom: 14px;">
                         <span style="color: #059669;"><i class="fas fa-check-circle"></i> <fmt:message key="admin.configureFax.allImported"/></span>
                     </div>

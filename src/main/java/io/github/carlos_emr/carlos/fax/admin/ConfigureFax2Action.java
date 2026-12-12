@@ -52,12 +52,10 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.carlos_emr.carlos.fax.core.FaxImporter;
 import java.io.IOException;
 
@@ -633,13 +631,12 @@ public class ConfigureFax2Action extends ActionSupport {
             requireLoggedInWithPrivilege("_admin.fax", "r");
 
             FaxImporter faxImporter = SpringUtils.getBean(FaxImporter.class);
-            List<Map<String, Object>> pendingFaxes = faxImporter.listPendingIncomingFaxes();
+            FaxImporter.PendingInbox inbox = faxImporter.listPendingIncomingFaxes();
 
             ObjectNode jsonObject = objectMapper.createObjectNode();
-            jsonObject.put("success", true);
-            jsonObject.put("count", pendingFaxes.size());
-            ArrayNode faxArray = objectMapper.valueToTree(pendingFaxes);
-            jsonObject.set("faxes", faxArray);
+            jsonObject.put("success", inbox.complete());
+            if (inbox.complete()) jsonObject.put("count", inbox.files().size());
+            jsonObject.set("faxes", objectMapper.valueToTree(inbox.files()));
             JSONUtil.jsonResponse(response, jsonObject);
         } catch (SecurityException e) {
             MiscUtils.getLogger().warn("Pending faxes check denied ({})", e.getClass().getSimpleName());

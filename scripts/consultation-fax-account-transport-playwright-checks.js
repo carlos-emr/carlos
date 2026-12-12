@@ -68,6 +68,15 @@ async function workflow(s) {
         'A retired relay control was rendered');
       h.assert(await page.locator('input[name="id"]').inputValue() !== String(sender.id),
         'The editor would overwrite a retired account');
+      await page.locator('#pendingFaxesSection').waitFor({ state: 'visible' });
+      await page.evaluate(() => window.showPendingIncomingFaxes({
+        success: false, faxes: [{fileName: 'pending.pdf', configId: '31'}],
+      }));
+      h.assert(await page.locator('#pendingFaxesUnavailable').isVisible()
+        && await page.locator('#pendingFaxesTableBody').getByText('pending.pdf').isVisible()
+        && await page.locator('#pendingFaxBadge, #pendingFaxesNone').filter({ visible: true }).count() === 0,
+        'An incomplete scan must warn, retain readable files and hide the total and empty state');
+      await page.evaluate(() => window.getPendingIncomingFaxes());
       await page.evaluate(() => window.originalAjaxSuccess({success: true}));
       h.assert(await page.locator('#faxMigration.alert-warning:not(.alert-success)').count() === 1,
         'Saving an unrelated account restyled the migration warning as success');

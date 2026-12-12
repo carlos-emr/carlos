@@ -28,8 +28,10 @@ in place. There is no relay setting or opt-in.
    It neither cancels a remote fax nor verifies its delivery. Reconcile submissions
    with a provider ID directly with the old service.
 3. Reconcile local PDFs and remote messages through the clinic's normal document
-   review workflow. An unavailable count requires checking storage access. Zero
-   local files says nothing about the remote inbox, which CARLOS no longer polls.
+   review workflow. If a local folder is unavailable, Configure Fax still lists
+   files from readable folders and hides the total. Check storage access before
+   reconciling those files. An empty local inbox says nothing about the remote
+   inbox, which CARLOS no longer polls.
 4. Use **Add SRFax account** if a working account already exists. Otherwise use
    the blank form. Configure and test a separate account on an available line.
    Keep the existing accounts intact. Never change the provider on an old record

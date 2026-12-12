@@ -223,6 +223,7 @@ async function workflow(s) {
       const snapshot = await fetchQueue();
       h.assert(await snapshot.locator(`#cancel_${byKey('sent').id}`).count() === 0, 'Already submitted work offered cancellation');
       const button = snapshot.locator(`#cancel_${manualId}[data-local-only="true"]`);
+      h.assert((await button.innerText()).trim() === 'Cancel locally', 'Missing local cancellation label in queue results');
       let response;
       const dialogs = await h.withExpectedDialogs(admin, async () => {
         [response] = await Promise.all([admin.waitForResponse(isMutation('CancelFax'), {timeout: TIMEOUT}), button.click()]);

@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.fax.core.FaxImporter;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
@@ -139,6 +140,32 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(logs.messages()).anyMatch(message -> message.contains(failure.getClass().getSimpleName()));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_SCHEDULER");
             assertThat(logs.events()).isNotEmpty().allMatch(event -> event.getThrown() == null);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,0", "true,1", "false,0", "false,1"})
+    void shouldReturnAPendingTotalOnlyAfterACompleteScan_whenListingIncomingFaxes(boolean complete, int size)
+            throws Exception {
+        setUpCommonMocks();
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax"), eq("r"), isNull()))
+                .thenReturn(true);
+        var importer = mock(FaxImporter.class);
+        registerMock(FaxImporter.class, importer);
+        var inbox = new FaxImporter.PendingInbox(
+                size == 0 ? List.of() : List.of(java.util.Map.of("fileName", "pending.pdf")), complete);
+        when(importer.listPendingIncomingFaxes()).thenReturn(inbox);
+        request.setMethod("POST");
+        request.setParameter("method", "getPendingIncomingFaxes");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            var result = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(result.get("success").asBoolean()).isEqualTo(complete);
+            assertThat(result.has("count")).isEqualTo(complete);
+            if (complete) assertThat(result.get("count").asInt()).isEqualTo(size);
+            assertThat(result.get("faxes").size()).isEqualTo(size);
         }
     }
 
