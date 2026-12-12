@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f8cacaffabc6adf7cf0f6bb46fee08226bd03c9a",
+  "comparisonSha256": "0753e8b5521d25c36579bcb60538920b8ca7ccdf43358d362fdd45c04d348452",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxImporter.java": {
+      "lines": 96.3963963963964,
+      "instructions": 97.87985865724382,
+      "branches": 100.0,
+      "sourceBlob": "23ca223bc04e9600f54c722c9f0c6d88710c5fa8"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "baselineCommit": "af48f36c55c051dbf8e73c7dff1bac043fd7cf90",
+  "baselineSourceTree": "f8cacaffabc6adf7cf0f6bb46fee08226bd03c9a",
+  "baselineReportSha256": "32ab57a4fcb360d2f15976d0815d70d45ca1a066c5c4eb6c069292a45b02f152",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 union. Fax unit and H2 integration tests, JSP policy, consultation endpoint and synthetic SRFax tests. Report scoped to the listed changed Java sources. Existing higher targets retained.",
+  "baselineTestCounts": {
+    "tests": 985,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "3ad3eff33aea45c567eb77e33eb62f707ac414d73d22f2b2ccb51dc219d597b5",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "fax-unit-H2": {
+      "tests": 985,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.SurefireIncludeCoverageUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxClientLogDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxConfigDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxJobDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxJobLockUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.FaxDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.ConsultationFormServiceSelectionJspRegressionTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.FaxCoverPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionCancelUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionDocumentClaimUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionIncompleteRenderUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionMethodGateUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionPreviewOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionQueueUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.FaxRecipientSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ConfigureFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ManageFaxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterCriticalGapsTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterDedupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterPollTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterQueueLinkFailureUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxPollBackoffUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxRecipientUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerJobUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerStartupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSenderTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxStatusUpdaterTest",
+    "io.github.carlos_emr.carlos.fax.provider.BoundedResponseReaderUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDocumentStreamingUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactoryTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxResponseAbortIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientEnsureSuccessTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientHttpTransportUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientRequestConstructionUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientSsrfTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientValidationTest",
+    "io.github.carlos_emr.carlos.managers.FaxDocumentManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplSchedulerStatusUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneBoundaryConversionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxFaxPipelineRegressionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceRegressionTest"
+  ],
+  "baselineTestCounterDiagnostics": [
+    {
+      "suite": "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientTest",
+      "declaredTests": 20,
+      "executedCases": 28
+    }
+  ],
+  "baselineProductionClassesSha256": "caea9acdba42bb0c0a7a2260db11980b12de3fa02bd39f957140d49fad7a892b",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "3f7572a49023be59f1142a59ac45137b2c27db118ba1bd7ca855e6fb53a6f611",
+  "baselineLaneArtifacts": {
+    "fax-unit-H2": {
+      "execSha256": "97c63cfb6a64aa14ba9ac7754d2973849c4a9803cd9730064bca20b3b40c062f",
+      "mavenLogSha256": "73c717cae1a199103f6c41fd967c023779bcfb48d20708600bc33538853161c8"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "fax-unit-H2": "af48f36c55c051dbf8e73c7dff1bac043fd7cf90"
+  }
+}
