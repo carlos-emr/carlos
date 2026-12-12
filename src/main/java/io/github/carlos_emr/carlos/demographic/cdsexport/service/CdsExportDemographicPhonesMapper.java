@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
@@ -268,14 +270,19 @@ public final class CdsExportDemographicPhonesMapper {
                         "PROPERTY_KEY_OF_AN_ABSENT_MOBILE_NUMBER");
             } else
                 try {
-                    phones.add(new CdsExportDemographicMappingDto.Phone("C", value, null));
+                    var stored = PhoneColumn.number(value);
+                    String extension = stored.extension();
+                    boolean oversized = extension.length() > CdsPhoneComposer.MAX_EXTENSION;
+                    phones.add(new CdsExportDemographicMappingDto.Phone("C",
+                            CdsPhoneComposer.phoneNumberText(stored), extension.isEmpty() || oversized ? null : extension));
                     mark(
                             mobile,
                             fields,
                             "value",
                             Outcome.MAPPED,
                             path("demo_cell"),
-                            "EXACT_CURRENT_MOBILE_NUMBER");
+                            stored.isNumber() ? "NORMALIZED_NATIVE_PHONE" : "EXACT_CURRENT_MOBILE_NUMBER");
+                    if (oversized) carry(mobile, fields);
                 } catch (IllegalArgumentException review) {
                     // The mobile box has no length limit; a number the CDS 25-character token
                     // cannot hold travels exactly in the record.

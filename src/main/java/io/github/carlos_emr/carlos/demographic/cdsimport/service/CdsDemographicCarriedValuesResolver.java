@@ -254,6 +254,12 @@ final class CdsDemographicCarriedValuesResolver {
             for (var property : carried.properties()) {
                 String key = property.key();
                 boolean hidden = "1".equals(property.hidden());
+                // The native carrier can hold a mobile extension beyond the schema's limit.
+                // Prove its visible base before letting that row supply the complete number.
+                if ("demo_cell".equals(key) && !hidden
+                        && PhoneColumn.number(property.value()).extension().length() > CdsPhoneComposer.MAX_EXTENSION
+                        && writtenPhone(elements.phones.get("C"), property.value())
+                        && properties.stream().noneMatch(row -> key.equals(row.key()))) keys.remove(key);
                 // CARLOS keeps one row per key (uk_demo_ext_single_value, V1.0.54) except the
                 // dashboard's exclusion history.
                 boolean repeated =

@@ -434,7 +434,7 @@ public final class CdsExportContactFieldReconciler {
                 }
                 proved &= exact;
             }
-            if (group == Group.NOTE) proved &= matches(oldAssociation, "note", source.note());
+            if (group == Group.NOTE) proved &= matches(oldAssociation, "note", source.associationNote());
             if (!proved) {
                 mark(
                         nativeRows,
@@ -892,7 +892,7 @@ public final class CdsExportContactFieldReconciler {
         link.put("role", source.roles().getFirst());
         link.put("ec", Boolean.TRUE.equals(source.emergencyContact()) ? "true" : null);
         link.put("sdm", Boolean.TRUE.equals(source.substituteDecisionMaker()) ? "true" : null);
-        link.put("note", source.note());
+        link.put("note", source.associationNote());
         return Map.of("Contact", contact, "DemographicContact", link);
     }
 

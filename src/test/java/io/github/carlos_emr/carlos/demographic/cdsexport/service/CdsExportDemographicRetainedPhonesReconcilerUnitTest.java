@@ -94,6 +94,20 @@ class CdsExportDemographicRetainedPhonesReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainTheSourceExtension_whenTheCarriedNumberAlreadyOwnsIt() throws Exception {
+        source.put("PhoneNumber[1]/phoneNumber[1]", "613-555-0000");
+        fixture.preparedPhones(new CdsDemographicNativeDto.Phone("+16135550000", "0012"), null,
+                new CdsDemographicNativeDto.Phone("613-555-0105", "009"));
+        fixture.carriedHomePhone("+16135550000;ext=0012");
+        old.removeFirst();
+        current.removeFirst();
+        var result = reconcile();
+        assertThat(result.phonesRepresentable()).isTrue();
+        assertThat(result.changes()).isEmpty();
+        assertThat(text(render(result), "extension")).containsExactly("0012", "009");
+    }
+
+    @Test
     void shouldVerifyAnExtensionEditReplacesOnlyItsSourceField_forDemographicRetainedPhonesReconcilerContract() throws Exception {
         change(0, "value", "0023");
         var result = reconcile();

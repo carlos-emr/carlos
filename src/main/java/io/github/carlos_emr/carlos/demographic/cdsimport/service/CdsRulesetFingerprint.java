@@ -255,6 +255,7 @@ public record CdsRulesetFingerprint(String sha256) {
             for (String pattern :
                     new String[] {
                         "demographic/cdsimport/**/*.class",
+                        "phone/**/*.class",
                         "demographic/cds/**/*.class",
                         "commn/model/Cds*.class",
                         "commn/dao/Cds*.class"
