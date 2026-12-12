@@ -129,6 +129,20 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Current unsaved text");
     }
 
+    @ParameterizedTest
+    @CsvSource({"'41',41", "'',0", "invalid,0"})
+    void shouldPassTheOpenedDraftAndReturnItsReplacement_whenAutosaving(String selection, int expected) {
+        request.setParameter("encounterDraftId", selection);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected))
+                .thenReturn(42);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("42");
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected);
+    }
+
     @Test
     void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
         var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");

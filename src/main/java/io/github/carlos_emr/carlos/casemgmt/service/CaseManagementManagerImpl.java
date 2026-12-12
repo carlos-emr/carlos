@@ -1233,19 +1233,18 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public void replaceTmpSave(String providerNo, String demographicNo, String programId, String noteId, String note) {
-        replaceDraft(providerNo, demographicNo, programId, noteId, note);
+        replaceDraft(providerNo, demographicNo, programId, noteId, note, null);
     }
 
-    private Integer replaceDraft(String providerNo, String demographicNo, String programId, String noteId, String note) {
+    private Integer replaceDraft(String providerNo, String demographicNo, String programId, String noteId, String note,
+                                 Integer openedDraftId) {
         // The public manager transaction owns both operations. Calling the delete and insert
         // separately from an action committed the deletion even when the replacement failed.
         if (usesClinicDraft(programId)) {
             int patient = Integer.parseInt(demographicNo);
             int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
-            CaseManagementTmpSave previous = caseManagementTmpSaveDao.findClinicDraft(providerNo, patient, null);
-            if (previous != null && Objects.equals(previous.getNoteId(), reference)) {
-                caseManagementTmpSaveDao.removeCaptured(previous.getId());
-            }
+            Integer previous = clinicDraftId(providerNo, patient, reference, openedDraftId);
+            if (previous != null) caseManagementTmpSaveDao.removeCaptured(previous);
         } else {
             deleteTmpSave(providerNo, demographicNo, programId);
         }
@@ -1254,13 +1253,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
+        return replaceTmpSaveWithOwnedLock(observed, programId, noteId, note, null);
+    }
+
+    @Override
+    public Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note,
+                                                Integer openedDraftId) {
         String provider = observed.getProviderNo();
         Integer patient = observed.getDemographicNo();
         if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), provider, patient,
                 observed.getNoteId(), observed.getSessionId())) {
             return null;
         }
-        return replaceDraft(provider, patient.toString(), programId, noteId, note);
+        return replaceDraft(provider, patient.toString(), programId, noteId, note, openedDraftId);
     }
 
     @Override
@@ -1298,13 +1303,30 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return "0".equals(programId) && !properties.isProgramsEnabled() && !properties.isFacilityFilteringEnabled();
     }
 
-    private Integer captureClinicDraftForSave(CaseManagementNote submitted, String programId) {
+    private Integer captureClinicDraftForSave(CaseManagementNote submitted, String programId, Integer openedDraftId) {
         if (!usesClinicDraft(programId)) return null;
-        CaseManagementTmpSave draft = caseManagementTmpSaveDao.findClinicDraft(submitted.getProviderNo(),
-                Integer.valueOf(submitted.getDemographic_no()), null);
         long reference = submitted.getId() == null ? 0 : submitted.getId();
-        if (draft == null || draft.getNoteId() == null || draft.getNoteId() != reference) return null;
-        return draft.getId();
+        return clinicDraftId(submitted.getProviderNo(), Integer.parseInt(submitted.getDemographic_no()), reference,
+                openedDraftId);
+    }
+
+    // Multiple independent drafts may refer to the same note (including zero for a new note).
+    // Only older callers without a selection use the same ranked, age-limited lookup as restore.
+    // A blank editor or a missing/replaced row must never consume the next draft in that ranking.
+    private Integer clinicDraftId(String provider, int patient, long reference, Integer openedDraftId) {
+        if (openedDraftId != null && openedDraftId <= 0) return null;
+        CaseManagementTmpSave draft = openedDraftId == null
+                ? caseManagementTmpSaveDao.findClinicDraft(provider, patient, draftCutoff())
+                : caseManagementTmpSaveDao.find(openedDraftId);
+        if (draft == null || !Objects.equals(provider, draft.getProviderNo())
+                || !Objects.equals(patient, draft.getDemographicNo())) return null;
+        long original = Objects.requireNonNullElse(draft.getNoteId(), 0);
+        if (original == reference) return draft.getId();
+        // The editor restores a draft whose original note was removed as a new note.
+        if (openedDraftId != null && reference == 0 && original > 0 && caseManagementNoteDAO.getNote(original) == null) {
+            return draft.getId();
+        }
+        return null;
     }
 
     private void clearSavedDraft(CaseManagementNote note, String programId, Integer capturedDraft) {
@@ -1317,15 +1339,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId) {
-        // If maxTmpSave is "true", "yes", "on", it is treated as active
-        if (CarlosProperties.getInstance().isPropertyActive("maxTmpSave")) {
-            Calendar cal = Calendar.getInstance();
-            cal.add(Calendar.DAY_OF_MONTH, -14);
-            Date twoWeeksAgo = cal.getTime();
-            return restoreTmpSave(providerNo, demographicNo, programId, twoWeeksAgo);
-        } else {
-            return restoreTmpSave(providerNo, demographicNo, programId);
-        }
+        Date since = draftCutoff();
+        return since == null ? restoreTmpSave(providerNo, demographicNo, programId)
+                : restoreTmpSave(providerNo, demographicNo, programId, since);
+    }
+
+    private static Date draftCutoff() {
+        if (!CarlosProperties.getInstance().isPropertyActive("maxTmpSave")) return null;
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, -14);
+        return cal.getTime();
     }
 
     @Override
@@ -2181,13 +2204,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote submitted,
             List<CaseManagementIssue> submittedIssues, String originatingProgram) {
+        return saveCompactNoteRevision(login, submitted, submittedIssues, originatingProgram, null);
+    }
+
+    @Override
+    public CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote submitted,
+            List<CaseManagementIssue> submittedIssues, String originatingProgram, Integer openedDraftId) {
         if (login == null || !Objects.equals(login.getLoggedInProviderNo(), submitted.getProviderNo())) {
             throw new SecurityException("Compact note writer does not match the login");
         }
         // Lock and validate the revision before issue writes. Keep the submitted note
         // and issue identities untouched so the same editor can retry a failed commit.
         CaseManagementNote previous = previousRevision(submitted);
-        Integer capturedDraft = captureClinicDraftForSave(submitted, originatingProgram);
+        Integer capturedDraft = captureClinicDraftForSave(submitted, originatingProgram, openedDraftId);
         CaseManagementNote note = submitted.copyForRevision();
         note.setId(submitted.getId());
         note.setRevision(revisionAfter(previous));
@@ -2856,7 +2885,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // Preserve the historical contract for REST and other integrations whose
         // originating program is the note's program.
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, note.getProgram_no(), false, null);
+                now, userName, user, remoteAddr, lastSavedNoteString, note.getProgram_no(), false, null, null);
     }
 
     @Override
@@ -2866,7 +2895,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram) throws Exception {
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, null);
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, null, null);
     }
 
     @Override
@@ -2875,19 +2904,30 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception {
-        if (removedIssue == null || removedIssue.getId() == null || removedIssue.getId() <= 0
-                || !Objects.equals(note.getDemographic_no(), String.valueOf(removedIssue.getDemographic_no()))) {
+        if (removedIssue == null) throw new SecurityException("Issue deletion does not belong to the note patient");
+        return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, removedIssue, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+            List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+            Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,
+            String draftProgram, CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception {
+        if (removedIssue != null && (removedIssue.getId() == null || removedIssue.getId() <= 0
+                || !Objects.equals(note.getDemographic_no(), String.valueOf(removedIssue.getDemographic_no())))) {
             throw new SecurityException("Issue deletion does not belong to the note patient");
         }
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, removedIssue);
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, removedIssue, openedDraftId);
     }
 
     private CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, boolean explicitChartOrigin,
-                                                     CaseManagementIssue removedIssue) throws Exception {
+                                                     CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception {
         // A failed transaction leaves the editor's submitted object available for retry.
         // Do not retain a failed attempt's added signature or revision counter on it.
         CaseManagementNote submitted = note;
@@ -2896,7 +2936,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
         ProgramManager programManager = usePrograms ? SpringUtils.getBean(ProgramManager.class) : null;
         CaseManagementNote retained = previousRevision(note);
-        Integer capturedDraft = captureClinicDraftForSave(submitted, draftProgram);
+        Integer capturedDraft = captureClinicDraftForSave(submitted, draftProgram, openedDraftId);
 
         Long old_note_id = note.getId();
 

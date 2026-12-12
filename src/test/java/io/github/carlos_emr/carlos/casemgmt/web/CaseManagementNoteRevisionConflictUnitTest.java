@@ -158,6 +158,25 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
     }
 
+    @ParameterizedTest
+    @CsvSource({"full,41,41", "compact,41,41", "full,'',0", "compact,'',0"})
+    void shouldPassTheOpenedDraftToTheRevisionSave_whenTheEditorPostsItsSelection(
+            String editor, String selection, int expected) throws Exception {
+        request.setParameter("encounterDraftId", selection);
+        var revision = note.copyForRevision();
+        revision.setId(600L);
+        if ("full".equals(editor)) {
+            when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                    any(), any(), any(), any(), any(), any(), eq("7"), isNull(), eq(expected))).thenReturn(revision);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"), eq(expected)))
+                    .thenReturn(new CaseManagementManager.CompactSaveResult(revision, List.of()));
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+        assertThat(form.getCaseNote().getId()).isEqualTo(600L);
+    }
+
     @Test
     void shouldPreserveUnknownEncounterDate_whenExistingImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);

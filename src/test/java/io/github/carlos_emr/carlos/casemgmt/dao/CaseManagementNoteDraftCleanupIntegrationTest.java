@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -398,6 +399,84 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         assertThat(snapshot()).containsExactlyElementsOf(remaining.stream()
                 .filter(draft -> draft.id() != opened.getId()).toList());
         verifyNoInteractions(admissions, programs);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"legacy", "sign", "compact"})
+    void shouldKeepTheIndependentGlobalDraft_whenTheEditorRestoredAMoreRecentLegacyDraft(String operation) throws Exception {
+        doReturn(false).when(properties).isProgramsEnabled();
+        doReturn(false).when(properties).isFacilityFilteringEnabled();
+        doReturn(true).when(properties).isPropertyActive("maxTmpSave");
+        int legacyId = snapshot().stream().filter(d -> ownedBy(d, "8")).findFirst().orElseThrow().id();
+        tx().executeWithoutResult(status -> entityManager.find(CaseManagementTmpSave.class, legacyId).setUpdateDate(new Date()));
+        var before = snapshot();
+        var opened = service.getTmpSave("999998", "1", "0");
+        assertThat(opened.getId()).isEqualTo(legacyId);
+        submitted.setNote(opened.getNote());
+
+        // Even if the cutoff changes during editing, the opened row remains the one to consume.
+        if (!"legacy".equals(operation)) doReturn(false).when(properties).isPropertyActive("maxTmpSave");
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        CaseManagementNote saved;
+        if ("compact".equals(operation)) {
+            saved = service.saveCompactNoteRevision(login, submitted, List.of(), "0", opened.getId()).note();
+        } else {
+            submitted.setSigned(true);
+            submitted.setSigning_provider_no("999998");
+            saved = "legacy".equals(operation) ? save("0") : service.saveCaseManagementNote(login, submitted,
+                    List.of(), null, null, false, Locale.ENGLISH, new Date(), "Doctor", "999998",
+                    "192.0.2.1", "", "0", null, opened.getId());
+        }
+
+        assertThat(saved.getNote()).startsWith(opened.getNote());
+        assertThat(snapshot()).containsExactlyElementsOf(before.stream().filter(d -> d.id() != legacyId).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"new", "replaced", "other-provider", "other-patient"})
+    void shouldNotConsumeAnotherDraft_whenTheEditorHasNoMatchingRow(String selection) throws Exception {
+        doReturn(false).when(properties).isProgramsEnabled();
+        doReturn(false).when(properties).isFacilityFilteringEnabled();
+        int id = switch (selection) {
+            case "new" -> 0;
+            case "other-provider" -> snapshot().stream().filter(d -> d.provider().equals("999997")).findFirst().orElseThrow().id();
+            case "other-patient" -> snapshot().stream().filter(d -> d.patient() == 2).findFirst().orElseThrow().id();
+            default -> {
+                int replaced = service.getTmpSave("999998", "1", "0").getId();
+                service.discardTmpSave("999998", "1", "0", replaced);
+                yield replaced;
+            }
+        };
+        var before = snapshot();
+        var saved = service.saveCaseManagementNote(mock(LoggedInInfo.class), submitted, List.of(), null, null,
+                false, Locale.ENGLISH, new Date(), "Doctor", "999998", "192.0.2.1", "", "0", null, id);
+
+        assertThat(saved.getNote()).isEqualTo(submitted.getNote());
+        assertThat(snapshot()).containsExactlyElementsOf(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"absent", "missing-id", "zero-id", "other-patient"})
+    void shouldKeepTheRevisionAndDraft_whenAnIssueDeletionIsInvalid(String error) {
+        var before = snapshot();
+        var issue = new CaseManagementIssue();
+        if (!"missing-id".equals(error)) issue.setId("zero-id".equals(error) ? 0L : 123L);
+        issue.setDemographic_no("other-patient".equals(error) ? 2 : 1);
+
+        assertThatThrownBy(() -> {
+            if ("absent".equals(error)) {
+                service.saveCaseManagementNote(mock(LoggedInInfo.class), submitted, List.of(), null, null,
+                        false, Locale.ENGLISH, new Date(), "Doctor", "999998", "192.0.2.1", "", "0", null);
+            } else {
+                service.saveCaseManagementNote(mock(LoggedInInfo.class), submitted, List.of(), null, null,
+                        false, Locale.ENGLISH, new Date(), "Doctor", "999998", "192.0.2.1", "", "0", issue,
+                        before.getFirst().id());
+            }
+        }).isInstanceOf(SecurityException.class);
+
+        assertThat(noteTexts()).containsExactly("Original shared assessment");
+        assertThat(snapshot()).containsExactlyElementsOf(before);
     }
 
     @Test

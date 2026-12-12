@@ -4856,6 +4856,7 @@ function autoSave() {
     var nId = cmeFrm.noteId.value < 0 ? 0 : cmeFrm.noteId.value;
     var submittedText = $F(caseNote);
     var params = "method=autosave&demographicNo=" + demoNo + "&programId=" + programId + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
+    params += "&encounterDraftId=" + encodeURIComponent(cmeFrm.elements?.encounterDraftId?.value || '');
     var editor = document.getElementById(caseNote);
     // Whether this draft save is the one sent again after a refusal taken for a late release's
     // (autosaveRefusalMayBeLateRelease). Kept with the draft, not with the late release, which is forgotten once it
@@ -5717,6 +5718,7 @@ function autoSave() {
         if (!token) throw new Error(draftSaveFailedMessage);
         params.set('note', original);
         params.set('note_id', reference);
+        params.set('encounterDraftId', document.forms.caseManagementEntryForm?.elements?.encounterDraftId?.value || '');
         if (chartContext) params.set('chartContext', chartContext);
         var release = beginNoteSwitchSave(true);
         var pending = {source: source, form: form, retry: null};

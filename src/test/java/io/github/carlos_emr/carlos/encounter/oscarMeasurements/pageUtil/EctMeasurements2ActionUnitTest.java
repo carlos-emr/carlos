@@ -19,6 +19,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -40,6 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -52,6 +56,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("clinical")
 class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
+    private static final String DRAFT_ID_HEADER = "X-Carlos-Encounter-Draft-Id";
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
@@ -192,15 +197,19 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("ajax", "true");
         request.setParameter("note", "Original draft.");
         request.setParameter("note_id", "0");
+        request.setParameter("encounterDraftId", "41");
         request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123"));
         postReading(0, "TEMP", "37.1", "");
         var drafts = new java.util.ArrayList<String>();
         try (var chart = mockStatic(CaseManagementEntry2Action.class)) {
-            chart.<java.util.function.Predicate<String>>when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
+            chart.<Predicate<String>>when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
                 assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                 return false;
-            }).thenReturn(drafts::add);
+            }).thenReturn(text -> {
+                response.setHeader(DRAFT_ID_HEADER, "42");
+                return drafts.add(text);
+            });
             action.execute();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(transactions.rollbacks).isOne();
@@ -208,6 +217,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
             submitAgain();
             assertThat(drafts).containsExactly("Original draft.\nTEMP    37.1 NA \n");
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
             String receipt = response.getContentAsString();
             assertThat(receipt).contains("\"draftSaved\":true");
             // A delayed reconciliation receives the original acknowledgment without re-writing
@@ -216,17 +226,62 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
             drafts.set(0, laterDraft);
             submitAgain();
             assertThat(response.getContentAsString()).isEqualTo(receipt);
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
             submitAgain();
             assertThat(response.getContentAsString()).isEqualTo(receipt);
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
             assertThat(drafts).containsExactly(laterDraft);
             assertThat(transactions.commits).isOne();
             org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
 
+            request.setParameter("encounterDraftId", "43");
+            submitAgain();
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
+            request.setParameter("encounterDraftId", "41");
             postReading(0, "TEMP", "38.2", "");
             submitAgain();
             assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
             assertThat(response.getContentAsString()).contains("oscarEncounter.measurements.previouslySaved");
             assertThat(transactions.commits).isOne();
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"0", "-1", "invalid", "2147483648"})
+    void shouldReplayDigestOnlyReceipt_whenNoValidDraftIdWasReturned(String header) throws Exception {
+        MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        request.setParameter("note", "Prior text");
+        request.setParameter("note_id", "0");
+        String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123");
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        postReading(0, "TEMP", "37.1", "");
+        try (var chart = mockStatic(CaseManagementEntry2Action.class)) {
+            chart.<Predicate<String>>when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
+                if (header != null) response.setHeader(DRAFT_ID_HEADER, header);
+                return true;
+            });
+            action.execute();
+            String receipt = response.getContentAsString();
+            assertThat(receipt).contains("\"draftSaved\":true");
+            var saved = FormSubmissionGuard.attempt(request.getSession(), token,
+                    FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
+            assertThat(saved.result()).matches("[0-9a-f]{64}");
+            submitAgain();
+            assertThat(response.getContentAsString()).isEqualTo(receipt);
+            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
+            // A client explicitly starting a new draft cannot reuse this legacy submission.
+            request.setParameter("encounterDraftId", "");
+            submitAgain();
+            assertThat(response.getStatus()).isEqualTo(409);
+            chart.verify(CaseManagementEntry2Action::measurementDraftWriter);
+            org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
         }
     }
 

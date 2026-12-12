@@ -215,6 +215,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static final Set<String> NOTE_WRITE_METHODS = Set.of(
             "issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote");
     private static final Set<String> NOTE_LOCK_METHODS = Set.of("isNoteEdited", "updateNoteLock", "renewNoteLock");
+    public static final String DRAFT_ID_HEADER = "X-Carlos-Encounter-Draft-Id";
     private static final String AUTHORIZED_NOTE_PROGRAM = CaseManagementEntry2Action.class.getName() + ".authorizedNoteProgram";
 
     public String execute() throws Exception {
@@ -658,19 +659,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         logger.debug("NoteId {}", LogSafe.sanitize(nId));
 
-        String maxTmpSave = CarlosProperties.getInstance().getProperty("maxTmpSave", "off");
-        logger.debug("maxTmpSave " + maxTmpSave);
-        // set date 2 weeks in past so we retrieve more recent saved notes
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.DAY_OF_MONTH, -14);
-        Date twoWeeksAgo = cal.getTime();
-        logger.debug("Get tmp note");
-        CaseManagementTmpSave tmpsavenote;
-        if (maxTmpSave.equalsIgnoreCase("off")) {
-            tmpsavenote = this.caseManagementMgr.restoreTmpSave(providerNo, demono, programIdString);
-        } else {
-            tmpsavenote = this.caseManagementMgr.restoreTmpSave(providerNo, demono, programIdString, twoWeeksAgo);
-        }
+        CaseManagementTmpSave tmpsavenote = caseManagementMgr.getTmpSave(providerNo, demono, programIdString);
         current = System.currentTimeMillis();
         logger.debug("Get tmp note " + String.valueOf(current - start));
         start = current;
@@ -726,7 +715,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             restoredDraft = note.getNote();
             if (tmpsavenote.getId() != null) {
                 request.setAttribute("encounterDraftId", tmpsavenote.getId());
-                response.setHeader("X-Carlos-Encounter-Draft-Id", tmpsavenote.getId().toString());
+                response.setHeader(DRAFT_ID_HEADER, tmpsavenote.getId().toString());
             }
             if (original == null) {
                 // Keep the draft text even if its original note no longer exists. Render it
@@ -2159,14 +2148,21 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             String ongoingIssues = ongoing;
             boolean verified = verify;
             String draftProgram = ChartProgramContext.resolve(request);
-            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> removedIssue == null
-                    ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
-                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
-                        lastSavedNoteString, draftProgram)
-                    : caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
-                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
-                        lastSavedNoteString, draftProgram, removedIssue),
-                    CaseManagementNote::getId);
+            Integer openedDraftId = openedDraftId();
+            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> {
+                if (openedDraftId != null) {
+                    return caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                            verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                            lastSavedNoteString, draftProgram, removedIssue, openedDraftId);
+                }
+                return removedIssue == null
+                        ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                            verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                            lastSavedNoteString, draftProgram)
+                        : caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                            verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                            lastSavedNoteString, draftProgram, removedIssue);
+            }, CaseManagementNote::getId);
         } catch (NoteLockLostException lost) {
             response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2566,8 +2562,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         try {
             // As for the full form: the lock is checked again inside the save's transaction.
             CaseManagementNote submitted = note;
+            Integer openedDraftId = openedDraftId();
             saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock,
-                    () -> caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program),
+                    () -> openedDraftId == null
+                            ? caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program)
+                            : caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program, openedDraftId),
                     result -> result.note().getId());
         } catch (NoteLockLostException lost) {
             response.setHeader("X-Carlos-Note-Lock-Lost", "true");
@@ -3811,6 +3810,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return new CaseManagementEntry2Action().authorizedDraftWriter();
     }
 
+    // Only older clients omit the field. A blank or invalid selection never identifies a draft to delete.
+    private Integer openedDraftId() {
+        String value = request.getParameter("encounterDraftId");
+        return value == null ? null : NumberUtils.toInt(value, 0);
+    }
+
     private java.util.function.Predicate<String> authorizedDraftWriter() {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -3855,10 +3860,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CasemgmtNoteLock lock = ownedNoteLock(demographicNo, reference, true);
         if (lock == null) return null;
 
+        Integer openedDraftId = openedDraftId();
         return text -> {
-            Integer savedDraft = caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text);
+            Integer savedDraft = openedDraftId == null
+                    ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
+                    : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, openedDraftId);
             if (savedDraft != null) {
-                response.setHeader("X-Carlos-Encounter-Draft-Id", savedDraft.toString());
+                response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
                 return true;
             }
             if (matchesAutosaveSelection(demographicNo, reference, null)) {

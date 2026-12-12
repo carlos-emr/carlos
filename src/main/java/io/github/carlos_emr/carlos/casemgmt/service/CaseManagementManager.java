@@ -300,6 +300,10 @@ public interface CaseManagementManager {
      */
     Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
 
+    /** Replace the draft this editor opened. Zero means a new editor without a draft. */
+    Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note,
+            Integer openedDraftId);
+
     /**
      * Runs a web editor's full save only while the editor still holds the note lock it was
      * authorized under, inside the save's own transaction.
@@ -403,6 +407,10 @@ public interface CaseManagementManager {
      */
     CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
             List<CaseManagementIssue> issues, String originatingProgram);
+
+    /** Save the compact editor's revision with its exact draft selection. Zero leaves other drafts intact. */
+    CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
+            List<CaseManagementIssue> issues, String originatingProgram, Integer openedDraftId);
 
     public void saveNoteSimple(CaseManagementNote note);
 
@@ -538,6 +546,12 @@ public interface CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception;
+
+    /** Save the full editor's revision and optional issue removal with the draft it opened, or zero for none. */
+    CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+            List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+            Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,
+            String draftProgram, CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception;
 
     public void setCPPMedicalHistory(CaseManagementCPP cpp, String providerNo, List accessRight);
 

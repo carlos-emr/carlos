@@ -537,7 +537,8 @@ function legacy() {
     abort() { this.aborted = true; this.onabort(); }
   }
   const context = {
-    document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor },
+    document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor,
+      forms: { caseManagementEntryForm: { elements: { encounterDraftId: {value: ''} } } } },
     XMLHttpRequest: FakeXhr, clearTimeout: id => activeTimers.delete(id),
     setTimeout: fn => { timers.push(fn); activeTimers.set(timers.length, fn); return timers.length; },
     URL, window: { XMLHttpRequest: FakeXhr, location: { href: 'https://clinic.example/carlos/CaseManagementEntry' },
@@ -551,6 +552,28 @@ function legacy() {
       "var demographicNo = '101'; var noteId = '0'; var programId = '11'; var chartContext = 'valid'; XMLHttpRequestObject.send(");
   vm.createContext(context); vm.runInContext(renderLabels(source), context);
   return { context, status, editor, requests, timers, activeTimers, listeners };
+}
+
+for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]) {
+  for (const opened of ['', '41']) {
+    test(`${name} autosave posts the ${opened ? 'opened' : 'empty'} draft identity and follows the replacement`, () => {
+      const h = harness();
+      const form = h.context.document.forms.caseManagementEntryForm;
+      form.elements = {encounterDraftId: {value: opened}};
+      const requests = h.nativeRequests ?? h.requests;
+      h.context.autoSave();
+      assert.deepEqual(new URLSearchParams(requests[0].body).getAll('encounterDraftId'), [opened]);
+      if (h.nativeRequests) {
+        requests[0].responseHeaders = {'x-carlos-encounter-draft-id': '42'};
+        requests[0].finish();
+      } else {
+        requests[0].finish(200, {'X-Carlos-Encounter-Draft-Id': '42'});
+      }
+      h.editor.value += ' extra text &encounterDraftId=99';
+      h.context.autoSave();
+      assert.deepEqual(new URLSearchParams(requests[1].body).getAll('encounterDraftId'), ['42']);
+    });
+  }
 }
 
 for (const code of [0, 403, 500]) {
@@ -1194,6 +1217,33 @@ test('a stalled measurement response body times out and recovers without AbortSi
   assert.equal(h.editor.value, 'Original draft' + measurementText);
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
   assert.match(h.status.textContent, /^Draft saved /);
+});
+
+test('a lost measurement receipt replaces the opened draft ID on retry without a second backup', async () => {
+  const h = chartMeasurement();
+  h.context.origCaseNote = h.editor.value;
+  const openedDraft = {value: '41'};
+  h.context.document.forms.caseManagementEntryForm.elements.encounterDraftId = openedDraft;
+  const requests = [];
+  h.source.fetch = async (url, options) => {
+    requests.push(options.body);
+    throw new TypeError('The first acknowledgment was lost');
+  };
+  h.chart.fetch = async (url, options) => {
+    requests.push(options.body);
+    const replay = measurementReceipt();
+    replay.headers.set('X-Carlos-Encounter-Draft-Id', '42');
+    return replay;
+  };
+  await h.post();
+  assert.equal(requests.length, 2);
+  assert.equal(new URLSearchParams(requests[0]).get('encounterDraftId'), '41');
+  assert.equal(requests[1], requests[0]);
+  assert.equal(openedDraft.value, '42');
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  h.context.backup();
+  assert.equal(h.requests.length, 0);
 });
 
 test('a lost measurement receipt retries the same request and keeps concurrent template text unsaved', async () => {

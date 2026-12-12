@@ -444,7 +444,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // check to see if there is an unsaved note
         // if there is see if casemanagemententry has already handled it
         // if it has, disregard unsaved note; if it has not then set attribute
-        CaseManagementTmpSave tmpsavenote = this.caseManagementMgr.restoreTmpSave(loggedInInfo.getLoggedInProviderNo(), demoNo, programId);
+        CaseManagementTmpSave tmpsavenote = this.caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demoNo, programId);
         if (tmpsavenote != null && offersDraftRestore(se, demoNo)) {
             request.setAttribute("can_restore", Boolean.valueOf(true));
         }

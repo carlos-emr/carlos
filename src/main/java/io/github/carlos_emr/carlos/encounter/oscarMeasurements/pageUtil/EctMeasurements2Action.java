@@ -77,6 +77,7 @@ import java.util.Locale;
 import java.util.function.Predicate;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -176,18 +177,28 @@ public class EctMeasurements2Action extends ActionSupport {
         // active encounter draft or a standalone chart note with the group.
         boolean draft = priorText != null;
         boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
-        String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(java.util.Arrays.asList(providerNo,
+        var submission = new ArrayList<>(java.util.Arrays.asList(providerNo,
                 draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
-                priorText, readings, encounterText)));
+                priorText, readings, encounterText));
+        // Preserve the original digest for older forms. New editors distinguish a fresh draft
+        // (empty ID) from replacing a specific opened draft.
+        String openedDraft = request.getParameter("encounterDraftId");
+        if (openedDraft != null) submission.add(openedDraft);
+        String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(submission));
         var attempt = FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS,
                 demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case ALREADY_SAVED -> {
+                String[] receipt = attempt.result().split("/", 2);
                 if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
-                        StringUtils.defaultString(attempt.result()).getBytes(StandardCharsets.US_ASCII))) {
+                        receipt[0].getBytes(StandardCharsets.US_ASCII))) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     addActionError(getText("oscarEncounter.measurements.previouslySaved"));
                     return errors(ajax);
+                }
+                // Replay the ID from this commit, even if the provider has since edited another draft.
+                if (receipt.length == 2) {
+                    response.setIntHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
                 }
                 return success(ajax, demographicNo, encounterText, token, draft);
             }
@@ -228,7 +239,10 @@ public class EctMeasurements2Action extends ActionSupport {
             } catch (NoteLockLostException conflict) {
                 return refused(ajax, FormSubmissionGuard.Verdict.STALE);
             }
-            if (claim != null) claim.saved(digest);
+            if (claim != null) {
+                int savedDraft = draft ? NumberUtils.toInt(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)) : 0;
+                claim.saved(savedDraft > 0 ? digest + "/" + savedDraft : digest);
+            }
         }
         return success(ajax, demographicNo, encounterText, token, draft);
     }
