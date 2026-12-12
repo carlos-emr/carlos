@@ -57,8 +57,8 @@
         "scripts/measurement-whtr-browser-check.js"
       ],
       "source": "scripts/measurement-whtr-browser-check.js",
-      "sourceSha256": "0f067131e50837c854ebc651c7e09604aa586cb94b659ab71ff8357511df2c53",
-      "minimumAssertions": 31
+      "sourceSha256": "a6402a7b4201395b30e43a0005da9269d6a0de66ab1b5b597a948f6ef9e9d64c",
+      "minimumAssertions": 34
     },
     {
       "id": "clinical-risk-browser-check",

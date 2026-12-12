@@ -23,17 +23,30 @@ The new classes have no live filing caller. They can be exercised separately fro
 | Interface | Contract under test |
 | --- | --- |
 | `ClinicalDate` | Represent year, month or day. `possibleDays()` gives inclusive calendar bounds and `exactDate()` is empty for a partial. Calendar years 1 through 9999 remain usable independently of SQL capacity. |
-| `EpsilonTimestamp.parse` | Pass the original TS time component and an optional trusted sender zone. Absent, empty, explicit HL7 null and invalid are distinct. Only second or finer precision can resolve. The pilot accepts up to four fractional digits and uses the native CDS offset limit of ±14 hours. Conflicting offsets remain unresolved. Preserve the original separately. |
+| `EpsilonTimestampParser.parse` | Pass the original TS time component and an optional trusted sender zone. Absent, empty, explicit HL7 null and invalid are distinct. Only second or finer precision can resolve. The pilot accepts up to four fractional digits and uses the native CDS offset limit of ±14 hours. Test supplied offsets over the full interval represented by partial values. An impossible offset is a conflict. A possible offset never adds precision. Preserve the original separately. |
 | `ClinicalMoment` | Read the source date, supplied offset and precision separately. Only a resolved observation supplies `resolvedInstant()`, `inZone(zone)` and `calendarDateIn(zone)`. Never use an empty view as permission to substitute another clock. |
-| `ScheduledTime` and `FieldNoteDateRange` | Keep the booking local. A repeated clock needs a valid confirmed offset. Compute report midnights independently in the requested zone. The existing two-argument report method retains the server default. |
+| `ScheduledTime` and `FieldNoteDateRange` | Keep the booking local. A repeated clock needs a valid confirmed offset. Compute report midnights independently in the requested regional zone. The explicit overload rejects fixed-offset rules. The existing two-argument report method retains the server default. |
 | `UtcDateTime` | Validate the final UTC value against DATETIME(6) capacity, years 1000 through 9999 and whole microseconds. The test converter binds a UTC LocalDateTime directly. Applying this new binding to a legacy TIMESTAMP would change its meaning. |
-| `ClinicZone` and `TemporalSessionVerifier` | Compare a supplied named clinic zone with explicit launcher, JVM and CDS settings. Check the actual session name and representative historical and future clocks on a borrowed connection. The UTC role requires an explicit +00:00. The verifier does not alter connection state. |
+| `ClinicZone` and `TemporalSessionValidator` | Compare a supplied named clinic zone with explicit launcher, JVM and CDS settings. Check the actual session name and representative historical and future clocks on a borrowed connection. The UTC role requires an explicit +00:00. The verifier does not alter connection state. |
 
 The two repository EPSILON fixtures have 108 empty OBX-14 fields across 12 orders. All 12 OBR-7 fields are empty and the OBR-14 receipt fields contain minute precision. The test checks them separately. Neither these samples nor the synthetic suite establish a policy for real clinic data.
 
 A one-connection `OscarTrackingBasicDataSource` test deliberately returns the Toronto connection in UTC. It checks the physical connection ID on the next borrow and requires the verifier to reject clinical use without changing the clock. The test then explicitly sets Regina, Dawson Creek, Vancouver and Toronto in turn and checks their clocks against Java. A third borrow must still match Toronto. The release pool retained the UTC setting on both MariaDB 11.4.14 and 11.8.8 in this test. Checking only the connection creation settings would miss that change. This is a controlled test of the verifier. The application does not yet enforce the check.
 
 Keep the independent CDS parser and its ruleset fingerprint unchanged until CDS actually uses the new classes. At that point include every new rules dependency and nested class in the fingerprint and confirm recovery of prepared imports. The session checks still need the verified site record, launcher and pool integration, reporting and CLI checks, reborrow controls and a restore rehearsal. Existing clinical reader, permission and export evidence remains required.
+
+### Independent checks for the isolated pilot
+
+The session validator checks the four pilot regions only. It compares seven sample instants against literal offsets reviewed against IANA tzdb 2026f before comparing the session clocks. Vancouver in January 2030 is UTC−07. Older rules such as 2026a return UTC−08. An unreviewed region, a wrong session name, a missing clock or a JDBC warning stops the check. The samples do not certify every transition or replace site approval.
+
+The storage probe takes separate execution counter deltas for Hibernate and the JDBC batch. Prepared preflight queries cannot count towards either set of writes. Both SQL modes are checked as complete sets on the connection.
+
+### Reader baselines
+
+| Test | Synthetic observation |
+| --- | --- |
+| `MeasurementDaoIntegrationTest.shouldSeparateClinicalOrderFromArrival_whenRepeatedResultsAreFiledLate` | Re-read after clearing the persistence context. A late copy of yesterday’s reading appears in a created-after query but cannot displace today's observation. The history query excludes both endpoints, orders ties by entry time and excludes another patient. |
+| `scripts/measurement-whtr-browser-check.js` | Chromium executes the measurement entry script from the JSP. Three date fields retain the local day in both Toronto occurrences of 01:30 and on the Vancouver evening after the spring transition. This check covers manual entry defaults only. |
 
 ## Consumer review
 

@@ -94,9 +94,9 @@ final class UtcDateTimeStorageProbe {
              var independent = DriverManager.getConnection(databaseUrl, credentials);
              var statement = independent.createStatement()) {
             statement.execute("SET SESSION time_zone='+00:00'");
-            TemporalSessionVerifier.verifyUtc(independent);
+            TemporalSessionValidator.verifyUtc(independent);
             var clinic = new ClinicZone(ZoneId.of("America/Toronto"));
-            assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyClinical(independent, clinic));
+            assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyClinical(independent, clinic));
             statement.execute("CREATE TABLE utc_storage (id INT PRIMARY KEY, occurred_utc DATETIME(6) NULL,"
                     + " INDEX occurred_order(occurred_utc, id)) ENGINE=InnoDB");
             for (boolean prepared : List.of(false, true)) {
@@ -104,20 +104,15 @@ final class UtcDateTimeStorageProbe {
                     statement.executeUpdate("TRUNCATE TABLE utc_storage");
                     try (var writer = new MariaDbCompatibilityDriver().connect(url + prepared, credentials)) {
                         configure(writer, mode);
-                        TemporalSessionVerifier.verifyClinical(writer, clinic);
-                        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyUtc(writer));
-                        write(factory, writer);
-                        try (var status = writer.createStatement();
-                             var rows = status.executeQuery("SHOW SESSION STATUS LIKE 'Com_stmt_execute'")) {
-                            assertTrue(rows.next());
-                            assertEquals(prepared, rows.getLong(2) > 0, "Prepared protocol actually exercised");
-                        }
+                        TemporalSessionValidator.verifyClinical(writer, clinic);
+                        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(writer));
+                        write(factory, writer, prepared);
                         verifyRejectedWrites(factory, writer);
                     }
                     verifyPhysicalRows(independent);
                     try (var reader = new MariaDbCompatibilityDriver().connect(url + prepared, credentials)) {
                         configure(reader, mode);
-                        TemporalSessionVerifier.verifyClinical(reader, clinic);
+                        TemporalSessionValidator.verifyClinical(reader, clinic);
                         // Same stored rows, different calendar views. ID 7 is the last
                         // Toronto microsecond in June. IDs 9 and 10 both show 01:30.
                         verifyDay(reader, clinic.zone(), "2025-07-01", 8);
@@ -156,14 +151,29 @@ final class UtcDateTimeStorageProbe {
     }
 
     private static void configure(Connection connection, String mode) throws SQLException {
-        try (var statement = connection.createStatement()) {
-            statement.execute("SET SESSION time_zone='America/Toronto', SESSION sql_mode='" + mode + "'");
-            try (var rows = statement.executeQuery("SELECT @@session.time_zone, @@session.sql_mode")) {
-                assertTrue(rows.next());
-                assertEquals("America/Toronto", rows.getString(1));
-                assertEquals(mode.isEmpty(), rows.getString(2).isEmpty());
-                assertEquals(!mode.isEmpty(), rows.getString(2).contains("STRICT_ALL_TABLES"));
-            }
+        try (var settings = connection.prepareStatement(
+                "SET SESSION time_zone='America/Toronto', SESSION sql_mode=?")) {
+            settings.setString(1, mode);
+            settings.execute();
+            assertNull(settings.getWarnings());
+        }
+        try (var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT @@session.time_zone, @@session.sql_mode")) {
+            assertTrue(rows.next());
+            assertEquals("America/Toronto", rows.getString(1));
+            assertEquals(java.util.Set.of(mode.split(",")), java.util.Set.of(rows.getString(2).split(",")));
+            assertFalse(rows.next());
+        }
+    }
+
+    private static long executions(Connection connection) throws SQLException {
+        try (var status = connection.createStatement();
+             var rows = status.executeQuery("SHOW SESSION STATUS WHERE Variable_name='Com_stmt_execute'")) {
+            assertTrue(rows.next());
+            long count = rows.getLong(2);
+            assertFalse(rows.wasNull());
+            assertFalse(rows.next());
+            return count;
         }
     }
 
@@ -172,15 +182,19 @@ final class UtcDateTimeStorageProbe {
         return value == null ? null : Instant.parse(value);
     }
 
-    private static void write(SessionFactory factory, Connection connection) throws SQLException {
+    private static void write(SessionFactory factory, Connection connection, boolean prepared) throws SQLException {
         try (var session = factory.withOptions().connection(connection).openSession()) {
             var tx = session.beginTransaction();
             try {
+                long before = executions(connection);
                 for (int i = 0; i < UTC.size(); i++) {
                     session.persist(new Row(i, instant(i)));
                 }
                 session.flush();
                 assertNull(connection.getWarnings());
+                long afterFlush = executions(connection);
+                int expectedExecutions = prepared ? UTC.size() : 0;
+                assertEquals(expectedExecutions, afterFlush - before, "ORM write protocol");
                 try (var batch = connection.prepareStatement("INSERT INTO utc_storage VALUES (?, ?)")) {
                     var converter = new Converter();
                     for (int i = 0; i < UTC.size(); i++) {
@@ -193,6 +207,7 @@ final class UtcDateTimeStorageProbe {
                     assertArrayEquals(expected, batch.executeBatch());
                     assertNull(batch.getWarnings());
                 }
+                assertEquals(expectedExecutions, executions(connection) - afterFlush, "JDBC batch protocol");
                 tx.commit();
             } catch (RuntimeException | SQLException | AssertionError ex) {
                 if (tx.isActive()) tx.rollback();

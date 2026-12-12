@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * formatting. No trimming, timezone inference, lenient rollover or precision
  * padding. The caller retains the original bytes, including invalid tokens.
  */
-public final class EpsilonTimestamp {
+public final class EpsilonTimestampParser {
     private static final Pattern TOKEN = Pattern.compile(
             "([0-9]{4}(?:[0-9]{2}){0,5})(?:\\.([0-9]{1,4}))?([+-][0-9]{4})?");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuuMMdd", Locale.ROOT)
@@ -32,11 +32,14 @@ public final class EpsilonTimestamp {
             .appendFraction(ChronoField.NANO_OF_SECOND, 0, 4, true)
             .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
-    private EpsilonTimestamp() { }
+    private EpsilonTimestampParser() { }
 
     /**
      * @param token original time component, null only if the field is absent
      * @param senderZone authoritative sender zone, empty if none is known
+     * @return source precision and disposition, with an instant only for a resolved clock
+     * @throws IllegalArgumentException if the sender zone is unnamed
+     * @throws NullPointerException if the zone container is null
      */
     public static ClinicalMoment parse(String token, Optional<ZoneId> senderZone) {
         senderZone.ifPresent(ClinicZone::requireNamed);
@@ -65,7 +68,7 @@ public final class EpsilonTimestamp {
                     case 6 -> ClinicalDate.of(YearMonth.of(part(digits, 0, 4), part(digits, 4, 6)));
                     default -> ClinicalDate.of(LocalDate.parse(digits.substring(0, 8), DAY));
                 };
-                return new ClinicalMoment.Partial(date, component(digits, 8), component(digits, 10), offset);
+                return new ClinicalMoment.Partial(date, component(digits, 8), component(digits, 10), offset, senderZone);
             }
             clock = LocalDateTime.parse(fraction == null ? digits : digits + "." + fraction, CLOCK);
         } catch (DateTimeException invalidComponent) {

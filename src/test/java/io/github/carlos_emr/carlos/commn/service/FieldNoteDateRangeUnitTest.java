@@ -30,6 +30,15 @@ class FieldNoteDateRangeUnitTest {
     }
 
     @Test
+    void shouldRejectFixedOffsets_onlyForExplicitClinicRanges() {
+        for (String id : new String[]{"-05:00", "GMT-05:00", "Etc/GMT+5"}) {
+            var fixed = ZoneId.of(id);
+            assertThatIllegalArgumentException().isThrownBy(
+                    () -> FieldNoteDateRange.parse("2025-03-09", "2025-03-09", fixed));
+        }
+    }
+
+    @Test
     void shouldIncludeEntireEndDay_whenRangeIsOneLeapDay() {
         var range = FieldNoteDateRange.parse("2024-02-29", "2024-02-29");
         var zone = ZoneId.systemDefault();

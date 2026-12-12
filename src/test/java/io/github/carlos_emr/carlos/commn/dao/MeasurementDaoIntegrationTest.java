@@ -109,6 +109,24 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldSeparateClinicalOrderFromArrival_whenRepeatedResultsAreFiledLate() {
+        Measurement first = createAndPersistWithCreateDate(DEMO_NO, "GLU", "5.1", yesterday, yesterday);
+        Measurement latest = createAndPersistWithCreateDate(DEMO_NO, "GLU", "5.2", today, today);
+        Measurement late = createAndPersistWithCreateDate(DEMO_NO, "GLU", "5.1", yesterday, tomorrow);
+        createAndPersistWithCreateDate(DEMO_NO_2, "GLU", "9.9", tomorrow, tomorrow);
+        entityManager.clear();
+
+        assertThat(measurementDao.findLatestByDemographicNoAndType(DEMO_NO, "GLU").getId())
+                .isEqualTo(latest.getId());
+        assertThat(measurementDao.findByDemographicIdObservedDate(DEMO_NO, lastWeek, nextWeek))
+                .extracting(Measurement::getId).containsExactly(latest.getId(), late.getId(), first.getId());
+        assertThat(measurementDao.findByDemographicIdObservedDate(DEMO_NO, yesterday, tomorrow))
+                .extracting(Measurement::getId).containsExactly(latest.getId());
+        assertThat(measurementDao.findByDemographicIdUpdatedAfterDate(DEMO_NO, today))
+                .extracting(Measurement::getId).containsExactly(late.getId());
+    }
+
+    @Test
     void shouldCompareNumericBounds_whenReadingHasTwoDigitsAndAfternoonTimestamp() {
         Date entered = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
         createAndPersistWithCreateDate(DEMO_NO, "A1C", "10", today, entered);

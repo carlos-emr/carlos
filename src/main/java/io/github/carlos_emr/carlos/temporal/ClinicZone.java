@@ -21,7 +21,14 @@ public record ClinicZone(ZoneId zone) {
         }
     }
 
-    /** A current offset match cannot establish historical or future zone identity. */
+    /**
+     * Require exact zone identities even where current offsets agree.
+     * @param carlosTz original launcher value before any fallback
+     * @param effectiveJvm time zone in the running application
+     * @param cdsImport configured import zone name
+     * @param cdsExport configured export zone name
+     * @throws IllegalStateException if any setting is missing or differs from the verified site
+     */
     public void verifySettings(String carlosTz, ZoneId effectiveJvm, String cdsImport, String cdsExport) {
         String expected = zone.getId();
         if (!expected.equals(carlosTz)) throw new IllegalStateException("CARLOS_TZ differs from clinic zone");

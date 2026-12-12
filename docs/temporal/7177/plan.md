@@ -1,4 +1,4 @@
-# CARLOS 2026.08 date and time normalization plan
+# CARLOS EMR 2026.08 date and time normalization plan
 
 **Ready for clinical, engineering and release review** · 12 December 2026 · [carlos-emr/carlos at 489299eb](https://github.com/carlos-emr/carlos/tree/489299ebf2ff31208d093583673bc5fb3b12df7f) · Target `release/2026.08` · [Date and time investigation #7177](https://github.com/carlos-emr/carlos/issues/7177) · [Phone normalization #7173](https://github.com/carlos-emr/carlos/issues/7173)
 

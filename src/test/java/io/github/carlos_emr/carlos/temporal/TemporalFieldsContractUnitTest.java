@@ -50,7 +50,7 @@ class TemporalFieldsContractUnitTest {
     }
 
     @Test
-    void shouldKeepSourcePrecisionPairedWithItsOwnEvent() {
+    void shouldKeepSourcePrecision_pairedWithItsOwnEvent() {
         for (TemporalFields field : TemporalFields.values()) {
             switch (field) {
                 case CDS_COLLECTION -> assertPair(field, "collection");

@@ -1,4 +1,4 @@
-# CARLOS date and time normalization for 2026.08
+# CARLOS EMR date and time normalization for 2026.08
 
 [Investigation #7177](https://github.com/carlos-emr/carlos/issues/7177) follows [phone normalization #7173](https://github.com/carlos-emr/carlos/issues/7173) and [draft PR #7174](https://github.com/carlos-emr/carlos/pull/7174).
 
@@ -80,6 +80,8 @@ java -cp "$classes" ParserCheck
 ```
 
 [ParserCheck](ParserCheck.java) compares status, precision, supplied offset, UTC instant and Toronto day with all 16 literal answers in the independent checker. It reads only synthetic inputs. The adapter never emits a post-filing result file. For the additional tests, run the repository Java suite, including the native MariaDB configuration of `JdbcConnectorMariaDbIntegrationTest`. The native probe uses the disposable test schema created by that test and needs named time zone tables.
+
+Use the pinned development JDK and current MariaDB zone tables. The pilot compares historical and future clocks against reviewed offsets for Toronto, Vancouver, Regina and Dawson Creek. Run `node scripts/measurement-whtr-browser-check.js` with the locked Playwright installation to check the actual measurement JSP script in Chromium. The browser fixture uses synthetic rows without a running clinic.
 
 The native report must include both JDBC URL forms for each of these cases. The release checker verifies the invocation names as well as the total.
 

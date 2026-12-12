@@ -26,8 +26,15 @@ async function run() {
   const browser = await launchBrowser({ headless: true,
     chromePath: process.env.CHROME_PATH || process.env.CHROMIUM_PATH || '' });
   try {
-    for (const code of ['WHTR', 'WHtR', 'whtr']) {
-      const page = await browser.newPage();
+    // Use literal calendar answers independent of the Node host and the page's date logic.
+    // Both Toronto instants read 01:30 locally. Vancouver is still on the previous UTC day.
+    for (const [code, timezoneId, instant, expectedDay] of [
+      ['WHTR', 'America/Toronto', '2025-11-02T05:30:00Z', '2025-11-02'],
+      ['WHtR', 'America/Toronto', '2025-11-02T06:30:00Z', '2025-11-02'],
+      ['whtr', 'America/Vancouver', '2025-03-10T06:59:59Z', '2025-03-09'],
+    ]) {
+      const page = await browser.newPage({ timezoneId });
+      await page.clock.setFixedTime(new Date(instant));
       const errors = [];
       const dialogs = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -39,13 +46,15 @@ async function run() {
         // Representative rendered rows: value is in the third cell, as Measurements.jsp emits it. The
         // row types are this fixture's own constants; the script tag loads the block read above.
         let html = '<!doctype html><html><body><table>';
-        for (const type of ['HT', 'WAIS', code]) {
-          html += `<tr id="row-${type}"><td>${type}</td><td></td><td><input aria-label="${type}"></td><td></td><td></td></tr>`;
+        for (const [index, type] of ['HT', 'WAIS', code].entries()) {
+          html += `<tr id="row-${type}"><td>${type}</td><td></td><td><input aria-label="${type}"></td><td><input id="date-${index}"></td><td></td></tr>`;
         }
         html += '</table><script src="/calculation.js"></script></body></html>';
         return route.fulfill({ contentType: 'text/html', body: html });
       });
       await page.goto('http://127.0.0.1/measurement-fixture');
+      const days = await page.locator('input[id^="date-"]').evaluateAll(inputs => inputs.map(input => input.value));
+      assert.deepEqual(days, [expectedDay, expectedDay, expectedDay], `${timezoneId} ${instant} observation days`);
       const height = page.getByRole('textbox', { name: 'HT', exact: true });
       const waist = page.getByRole('textbox', { name: 'WAIS', exact: true });
       const ratio = page.getByRole('textbox', { name: code, exact: true });
@@ -76,7 +85,7 @@ async function run() {
       assert.deepEqual(errors, [], `${code}: browser script errors`);
       await page.close();
     }
-    console.log('PASS: real measurement script in Chromium; all three WHtR code cases, manual values, stale clearing and unit conversions');
+    console.log('PASS: real measurement script in Chromium; local observation dates, all three WHtR code cases, manual values, stale clearing and unit conversions');
   } finally {
     await browser.close();
   }

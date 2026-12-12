@@ -73,8 +73,13 @@ public sealed interface ClinicalMoment {
 
     /** Neither an absent minute nor an absent hour becomes a zero. */
     record Partial(ClinicalDate date, OptionalInt hour, OptionalInt minute,
-                   Optional<ZoneOffset> suppliedOffset) implements ClinicalMoment {
+                   Optional<ZoneOffset> suppliedOffset, Optional<ZoneId> senderZone) implements ClinicalMoment {
+        public Partial(ClinicalDate date, OptionalInt hour, OptionalInt minute, Optional<ZoneOffset> suppliedOffset) {
+            this(date, hour, minute, suppliedOffset, Optional.empty());
+        }
+
         public Partial {
+            senderZone.ifPresent(ClinicZone::requireNamed);
             Objects.requireNonNull(date);
             Objects.requireNonNull(suppliedOffset);
             if (hour.isPresent()) {
@@ -93,7 +98,29 @@ public sealed interface ClinicalMoment {
 
         @Override
         public Status status() {
-            return Status.PARTIAL;
+            if (suppliedOffset.isEmpty() || senderZone.isEmpty()) return Status.PARTIAL;
+            return allowsOffset(senderZone.get(), suppliedOffset.get()) ? Status.PARTIAL : Status.CONFLICT;
+        }
+
+        // Check the whole precision interval at the stated offset. A transition can
+        // split even an hour (e.g. Lord Howe). These bounds never become observations.
+        private boolean allowsOffset(ZoneId zone, ZoneOffset offset) {
+            var days = date.possibleDays();
+            var first = days.earliest().atTime(hour.orElse(0), minute.orElse(0));
+            var end = switch (precision()) {
+                case MINUTE -> first.plusMinutes(1);
+                case HOUR -> first.plusHours(1);
+                default -> days.latest().plusDays(1).atStartOfDay();
+            };
+            var rules = zone.getRules();
+            if (rules.isValidOffset(first, offset)) return true;
+            var limit = end.toInstant(offset);
+            var transition = rules.nextTransition(first.toInstant(offset));
+            while (transition != null && transition.getInstant().isBefore(limit)) {
+                if (transition.getOffsetAfter().equals(offset)) return true;
+                transition = rules.nextTransition(transition.getInstant());
+            }
+            return false;
         }
 
         @Override

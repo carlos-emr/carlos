@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 import io.github.carlos_emr.carlos.temporal.ClinicalMoment;
-import io.github.carlos_emr.carlos.temporal.EpsilonTimestamp;
+import io.github.carlos_emr.carlos.temporal.EpsilonTimestampParser;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -19,7 +19,7 @@ public final class ParserCheck {
         for (var sample : TemporalReview.CASES) {
             String[] fields = sample.input().split("\t", -1);
             Optional<ZoneId> sender = "-".equals(fields[6]) ? Optional.empty() : Optional.of(ZoneId.of(fields[6]));
-            var result = EpsilonTimestamp.parse("-".equals(fields[5]) ? null : fields[5], sender);
+            var result = EpsilonTimestampParser.parse("-".equals(fields[5]) ? null : fields[5], sender);
             if (!answer(result).equals(sample.answer())) {
                 throw new AssertionError("Parser contract failed for synthetic case " + fields[0]);
             }

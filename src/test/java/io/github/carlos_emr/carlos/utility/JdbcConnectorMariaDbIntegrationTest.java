@@ -506,27 +506,27 @@ class JdbcConnectorMariaDbIntegrationTest {
             pool.setConnectionInitSqls(java.util.List.of("SET SESSION time_zone='America/Toronto'"));
             long id;
             try (var first = pool.getConnection(); var statement = first.createStatement()) {
-                TemporalSessionVerifier.verifyClinical(first, clinic);
+                TemporalSessionValidator.verifyClinical(first, clinic);
                 id = connectionId(first);
                 // Simulate a caller returning the wrong session state to this disposable pool.
                 statement.execute("SET SESSION time_zone='+00:00'");
             }
             try (var next = pool.getConnection(); var setZone = next.prepareStatement("SET SESSION time_zone=?")) {
                 assertThat(connectionId(next)).isEqualTo(id);
-                assertThatThrownBy(() -> TemporalSessionVerifier.verifyClinical(next, clinic))
+                assertThatThrownBy(() -> TemporalSessionValidator.verifyClinical(next, clinic))
                         .isInstanceOf(SQLException.class).hasMessage("Unexpected temporal session zone");
-                TemporalSessionVerifier.verifyUtc(next);
+                TemporalSessionValidator.verifyUtc(next);
                 // Restore explicitly. Verification must never repair a session on its own.
                 for (String zone : java.util.List.of("America/Regina", "America/Dawson_Creek",
                         "America/Vancouver", "America/Toronto")) {
                     setZone.setString(1, zone);
                     setZone.execute();
-                    TemporalSessionVerifier.verifyClinical(next, new ClinicZone(ZoneId.of(zone)));
+                    TemporalSessionValidator.verifyClinical(next, new ClinicZone(ZoneId.of(zone)));
                 }
             }
             try (var restored = pool.getConnection()) {
                 assertThat(connectionId(restored)).isEqualTo(id);
-                TemporalSessionVerifier.verifyClinical(restored, clinic);
+                TemporalSessionValidator.verifyClinical(restored, clinic);
             }
         }
     }

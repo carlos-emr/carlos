@@ -16,12 +16,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
-class TemporalSessionVerifierUnitTest {
+class TemporalSessionValidatorUnitTest {
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
     private final ResultSet row = mock(ResultSet.class);
@@ -49,7 +50,7 @@ class TemporalSessionVerifierUnitTest {
     void shouldRequireTheNamedZoneAndRules_onTheBorrowedClinicalConnection() throws SQLException {
         clocks("America/Toronto", "2006-03-20 07:00:00", "2025-03-09 01:59:59", "2025-03-09 03:00:00",
                 "2025-11-02 01:30:00", "2025-11-02 01:30:00", "2030-01-15 07:00:00", "2030-07-15 08:00:00");
-        TemporalSessionVerifier.verifyClinical(connection, clinic);
+        TemporalSessionValidator.verifyClinical(connection, clinic);
         verify(statement).executeQuery();
         verify(row).close();
         verify(statement).close();
@@ -57,9 +58,34 @@ class TemporalSessionVerifierUnitTest {
     }
 
     @Test
+    void shouldCheckIndependentRules_beforeTrustingDatabaseAgreement() throws SQLException {
+        for (String id : new String[]{"America/Toronto", "America/Regina", "America/Dawson_Creek",
+                "America/Vancouver"}) {
+            TemporalSessionValidator.verifyRules(id, ZoneId.of(id).getRules());
+        }
+        // Los Angeles still falls back in November 2026. Older Vancouver rules did too.
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules(
+                "America/Vancouver", ZoneId.of("America/Los_Angeles").getRules()));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules(
+                "America/Toronto", ZoneOffset.ofHours(-5).getRules()));
+        var unknown = new ClinicZone(ZoneId.of("America/Halifax"));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyClinical(connection, unknown));
+        verify(statement, never()).executeQuery();
+    }
+
+    @Test
+    void shouldRejectRowWarnings_beforeAdvancingTheCursor() throws SQLException {
+        utc();
+        when(row.getWarnings()).thenReturn(new SQLWarning("clock conversion"));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(connection));
+        verify(row).next();
+        verify(row).close();
+    }
+
+    @Test
     void shouldRejectAReusedUtcConnection_whenBorrowedForClinicalQueries() throws SQLException {
         utc();
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyClinical(connection, clinic));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyClinical(connection, clinic));
         verify(statement).close();
     }
 
@@ -67,31 +93,31 @@ class TemporalSessionVerifierUnitTest {
     void shouldRejectStaleOrMissingRules_evenWhenTheZoneNameMatches() throws SQLException {
         clocks("America/Toronto", "2006-03-20 07:00:00", "2025-03-09 01:59:59", "2025-03-09 02:00:00");
         SQLException stale = assertThrows(SQLException.class,
-                () -> TemporalSessionVerifier.verifyClinical(connection, clinic));
+                () -> TemporalSessionValidator.verifyClinical(connection, clinic));
         assertEquals("Database and JVM time zone rules disagree", stale.getMessage());
         when(row.next()).thenReturn(true, false);
         when(row.getString(4)).thenReturn(null);
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyClinical(connection, clinic));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyClinical(connection, clinic));
     }
 
     @Test
     void shouldCheckUtc_againAfterReborrow() throws SQLException {
         utc();
-        TemporalSessionVerifier.verifyUtc(connection);
+        TemporalSessionValidator.verifyUtc(connection);
         when(row.next()).thenReturn(true, false);
         when(row.getString(1)).thenReturn("SYSTEM");
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyUtc(connection));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(connection));
     }
 
     @Test
     void shouldRejectMissingOrDuplicateResults_andWarnings() throws SQLException {
         utc();
         when(row.next()).thenReturn(false);
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyUtc(connection));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(connection));
         when(row.next()).thenReturn(true, true);
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyUtc(connection));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(connection));
         when(row.next()).thenReturn(true, false);
         when(statement.getWarnings()).thenReturn(new SQLWarning("invalid conversion"));
-        assertThrows(SQLException.class, () -> TemporalSessionVerifier.verifyUtc(connection));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyUtc(connection));
     }
 }

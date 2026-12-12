@@ -405,11 +405,11 @@
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/ScheduledTimeUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/UtcDateTimeUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifierUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
         "scripts/ci/test_temporal_contract.py",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
@@ -1795,11 +1795,11 @@
         "StoredLabUploadIntegrationTest": 1,
         "ClinicalDateUnitTest": 7,
         "ClinicZoneUnitTest": 1,
-        "EpsilonTimestampUnitTest": 9,
+        "EpsilonTimestampParserUnitTest": 21,
         "ScheduledTimeUnitTest": 4,
         "UtcDateTimeUnitTest": 2,
-        "FieldNoteDateRangeUnitTest": 9,
-        "TemporalSessionVerifierUnitTest": 5,
+        "FieldNoteDateRangeUnitTest": 10,
+        "TemporalSessionValidatorUnitTest": 7,
         "TemporalFieldsContractUnitTest": 3,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
@@ -11038,7 +11038,7 @@
     "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalMoment.java": {
       "reason": "Only resolved source clocks have instants. Distinguish source date, clinic day, precision, supplied offset and missing or ambiguous outcomes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -11062,10 +11062,10 @@
         "T14"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestamp.java": {
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParser.java": {
       "reason": "Parse the original EPSILON timestamp before formatting, verify the 16 independent cases and keep receipt separate from observation in both fixtures.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java",
         "docs/temporal/7177/ParserCheck.java"
       ],
       "checks": [
@@ -11117,10 +11117,10 @@
         "T14"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifier.java": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java": {
       "reason": "Detect a borrowed UTC session on the clinical path, the reverse mismatch and disagreement between MariaDB and JVM clock rules.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifierUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
       ],
