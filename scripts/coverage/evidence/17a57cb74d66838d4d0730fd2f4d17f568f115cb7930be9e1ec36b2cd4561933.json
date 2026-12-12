@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "74c080d0f1d920d6d61b2ce070865c9ffd6543d0",
+  "comparisonSha256": "d69e4812abb3a3cc013978de95949a7aad185e78f8900081fe8213f3f67e7f12",
+  "baselineCommit": "ce196cf383e502cbad3048b9c7e3e43a50c0071a",
+  "baselineSourceTree": "74c080d0f1d920d6d61b2ce070865c9ffd6543d0",
+  "baselineReportSha256": "ec37402fb309057733ab728399336a22985e148c14a7e60bb0fe421d0ef0a1ce",
+  "baselineLane": "Focused lab filing, acknowledgement, display, version filing and inbox checks (unit and H2 integration). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 530,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "ce196cf383e502cbad3048b9c7e3e43a50c0071a",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "206f7f0f532130f21573f36b4287e4cdd7d75bdde4dd9f8380bbd1045593b633",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 99.44,
+      "branches": 99.09,
+      "missedLines": [],
+      "missedBranchLines": [
+        234,
+        664
+      ],
+      "executableLines": 217,
+      "sourceBlob": "e58a455af8a8e81b76e32135056a57ae61b45ccd"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
