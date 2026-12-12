@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceHeaderViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.08196721311475,
+    "instructions": 96.38157894736842,
+    "branches": 86.79245283018868,
+    "sourceBlob": "c60aa9011c64a6a47cfc659873c70a69a347a599"
+  },
+  "evidenceSha256": "ee3fc56b807bd4efc8be0c5918d29c5c82e417d77e8e20bdddedff03f01242f0"
+}

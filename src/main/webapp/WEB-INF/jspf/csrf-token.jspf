@@ -2,12 +2,10 @@
     CSRF token bootstrap for JSPs that do AJAX POSTs reading
     document.querySelector('input[name="CSRF-TOKEN"]').
 
-    Why: CSRFGuard's client script only injects the hidden CSRF-TOKEN
-    input into <form> elements whose action attribute is a valid URL and
-    whose method is non-GET. JSPs without such a form (e.g. pages that
-    only use action="javascript:void(0)" forms, action-less forms, or no
-    forms at all) will silently fail every POST. Including this fragment
-    populates the token via share/javascript/csrfTokenFetch.js.
+    CSRFGuard injects the hidden CSRF-TOKEN input only into forms with
+    a valid action URL and a non-GET method. On pages without such a form,
+    include this fragment so share/javascript/csrfTokenFetch.js populates
+    the token before the first POST.
 
     Usage — place the include anywhere inside <body>, once per page:
         <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
@@ -28,26 +26,12 @@
       * Include this fragment exactly once per page — duplicate includes
         load csrfTokenFetch.js twice and register two DOMContentLoaded
         handlers (idempotent, but wasteful).
-      * Content-Security-Policy: the bootstrap below is an INLINE script, so
-        a page that sets a script-src without 'unsafe-inline' silently gets
-        no CSRF token and every save fails with an error the user never
-        sees. Such a page must generate a nonce, put 'nonce-<value>' in its
-        own script-src, and expose the same value as the "cspNonce" request
-        attribute BEFORE this include. The nonce attribute is then emitted
-        here; pages that set no attribute are unaffected.
+      * Pages with a nonce-based policy may supply cspNonce for both linked scripts.
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script type="text/javascript"
-        src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js" integrity="sha384-pZaj0rqzf38rkMcnDhrFw1K6rYVxzcPEBElDjzYVTEFIOAE011v3JRtweD8SQYBv"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"></script>
 <input type="hidden" name="CSRF-TOKEN" value="">
-<%-- Emitted only when the including page published a nonce; otherwise absent, as before. --%>
-<script<%= request.getAttribute("cspNonce") == null ? ""
-        : " nonce=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
-                String.valueOf(request.getAttribute("cspNonce"))) + "\"" %>>
-    window.csrfTokenReady = null;
-    document.addEventListener("DOMContentLoaded", function () {
-        window.csrfTokenReady =
-            fetchCsrfToken('${carlos:forJavaScript(pageContext.request.contextPath)}');
-        window.csrfTokenReady.catch(function () { /* awaiting callers handle it */ });
-    });
-</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenReady.js" integrity="sha384-zIUI3t1r90uFciIDR4MBRAGtGlw/MmovO0/TWbWcTOAAbeIJ0GgQ3OpO8qnr1H+7"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
+        data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"></script>

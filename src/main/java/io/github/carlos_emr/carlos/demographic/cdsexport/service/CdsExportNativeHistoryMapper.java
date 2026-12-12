@@ -410,6 +410,9 @@ public final class CdsExportNativeHistoryMapper {
             // A note is typed or pasted, and a paste can hold a character XML cannot carry. It
             // holds nobody: the text is written with U+FFFD in that character's place
             // (CdsExportXmlText) and the exact text travels in this revision's details, as JSON.
+            // An encounter note's Markdown marks (#4349) stay in its text, as OSCAR 19 exports
+            // them: whether "2*5mg*bid" or "+ fever" is formatting cannot be told from the text,
+            // and taking the marks out would change what a clinician wrote.
             String body = CdsExportXmlText.element(exactBody);
             if (!exactBody.isEmpty())
                 state.set(
