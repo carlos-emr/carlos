@@ -45,10 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
-import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
-import io.github.carlos_emr.carlos.phone.PhoneReadContext;
-import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.utils.Utility;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.persistence.EntityManager;
@@ -292,22 +289,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     static String phoneSearchDigits(String keyword) {
-        if (keyword == null) return "";
-        String term = keyword.strip();
-        // Parse full explicit international numbers with the same country rules as writes.
-        // Keep digit-based matching for partial terms in the existing lookup modes.
-        String digits = "";
-        if (term.startsWith("+") || term.startsWith("011") || term.startsWith("00")) {
-            String e164 = PhoneNumberParser.read(term,
-                    PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.FORM)).number().e164();
-            if (!e164.isEmpty()) digits = e164.substring(1);
-        }
-        if (digits.isEmpty()) {
-            digits = term.replaceAll("[^0-9]", "");
-            if (term.startsWith("011") && digits.length() > 3) digits = digits.substring(3);
-        }
-        if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
-        return digits;
+        return PhoneNumberParser.searchTerm(keyword).digits();
     }
 
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
@@ -331,12 +313,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     private static final String PARAM_ADDRESS = "address";
     private static final String PARAM_CHART_NO = "chartNo";
     private static final String PARAM_DEMOGRAPHIC_NO = "demographicNo";
-
-    /** Parameter keys whose values contain PHI and must not appear in logs. */
-    private static final Set<String> PHI_PARAM_KEYS = Set.of(
-        PARAM_FIRST_NAME_LIKE, PARAM_LAST_NAME_LIKE, "fnSoundex", "lnSoundex", "hin", "ver", "dob", "yob", "mob", PARAM_DAY_OF_BIRTH,
-        PARAM_KEYWORD, "extraKeyword", "year", "month"
-    );
 
     static Logger log = MiscUtils.getLogger();
 
@@ -1240,7 +1216,10 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                                                             boolean outOfDomain) {
         List<Demographic> list = new ArrayList<Demographic>();
 
-        String queryString = "From Demographic d where d.phone like :phone and d.headRecord is not null ";
+        String digits = phoneSearchDigits(phoneStr);
+        if (digits.isEmpty()) return list;
+        String queryString = "From Demographic d where " + PhoneSearchPredicate.digits("d.phone")
+                + " like :phone and d.headRecord is not null ";
         if (providerNo != null && !outOfDomain) {
             queryString += " AND d.id IN (" + PROGRAM_DOMAIN_RESTRICTION + ") ";
         }
@@ -1249,7 +1228,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("phone", "%" + phoneStr.trim() + "%");
+            q.setParameter("phone", "%" + digits + "%");
 
             if (providerNo != null && !outOfDomain) {
                 q.setParameter("providerNo", providerNo);
@@ -1483,8 +1462,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             sqlParameters.append(" and d.province = :province");
         String phoneDigits = phoneSearchDigits(phone);
         if (phone != null) {
-            if (phoneDigits.isEmpty()) sqlParameters.append(" and (d.phone like :phone or d.phone2 like :phone)");
-            else sqlParameters.append(" and (").append(PhoneSearchPredicate.digits("d.phone"))
+            if (phoneDigits.isEmpty()) return List.of();
+            sqlParameters.append(" and (").append(PhoneSearchPredicate.digits("d.phone"))
                     .append(" like :phone or ").append(PhoneSearchPredicate.digits("d.phone2")).append(" like :phone)");
         }
         if (email != null)
@@ -1526,7 +1505,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             if (province != null)
                 query.setParameter("province", province);
             if (phone != null)
-                query.setParameter("phone", "%" + (phoneDigits.isEmpty() ? phone : phoneDigits) + "%");
+                query.setParameter("phone", "%" + phoneDigits + "%");
             if (email != null)
                 query.setParameter("email", "%" + email + "%");
             if (alias != null)
@@ -2837,61 +2816,47 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email) {
 
-        List<String> params = new ArrayList<String>();
-        StringBuilder whereClause = new StringBuilder();
-        int paramIndex = 1;
+        var home = PhoneNumberParser.searchTerm(hPhone);
+        var work = PhoneNumberParser.searchTerm(wPhone);
+        if ((StringUtils.isNotBlank(hPhone) && home.digits().isEmpty())
+                || (StringUtils.isNotBlank(wPhone) && work.digits().isEmpty())) return null;
 
-        if (firstName.trim().length() > 0) {
-            whereClause.append("firstName=?" + paramIndex++);
-            params.add(firstName.trim());
-        }
-        if (lastName.trim().length() > 0) {
-            if (params.size() > 0) {
-                whereClause.append(" AND ");
+        List<String> criteria = new ArrayList<>();
+        Map<String, String> params = new HashMap<>();
+        for (var entry : Map.of("firstName", StringUtils.trimToEmpty(firstName),
+                "lastName", StringUtils.trimToEmpty(lastName), "email", StringUtils.trimToEmpty(email)).entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                criteria.add("d." + entry.getKey() + " = :" + entry.getKey());
+                params.put(entry.getKey(), entry.getValue());
             }
-            whereClause.append("lastName=?" + paramIndex++);
-            params.add(lastName.trim());
         }
-        if (hPhone.trim().length() > 0) {
-            if (params.size() > 0) {
-                whereClause.append(" AND ");
+        // Narrow candidates in SQL. Recheck the complete base and extension below so a
+        // suffix or neighbouring patient's extension cannot be taken as part of the base.
+        for (var entry : Map.of("phone", home, "phone2", work).entrySet()) {
+            if (!entry.getValue().digits().isEmpty()) {
+                criteria.add(PhoneSearchPredicate.digits("d." + entry.getKey()) + " like :" + entry.getKey());
+                params.put(entry.getKey(), "%" + entry.getValue().digits() + "%");
             }
-            String digits = phoneSearchDigits(hPhone);
-            whereClause.append(digits.isEmpty() ? "phone" : PhoneSearchPredicate.withoutNanpPrefix("phone"))
-                    .append("=?").append(paramIndex++);
-            params.add(digits.isEmpty() ? hPhone.trim() : digits);
         }
-        if (wPhone.trim().length() > 0) {
-            if (params.size() > 0) {
-                whereClause.append(" AND ");
-            }
-            String digits = phoneSearchDigits(wPhone);
-            whereClause.append(digits.isEmpty() ? "phone2" : PhoneSearchPredicate.withoutNanpPrefix("phone2"))
-                    .append("=?").append(paramIndex++);
-            params.add(digits.isEmpty() ? wPhone.trim() : digits);
+        if (criteria.isEmpty()) throw new IllegalArgumentException("you need to search by something");
+        var query = entityManager().createQuery("from Demographic d where " + String.join(" and ", criteria),
+                Demographic.class);
+        params.forEach(query::setParameter);
+        for (Demographic candidate : query.getResultList()) {
+            if (!home.digits().isEmpty() && !home.matches(candidate.phoneAsNumber().stored(),
+                    () -> latestExtension(candidate, "hPhoneExt"))) continue;
+            if (!work.digits().isEmpty() && !work.matches(candidate.phone2AsNumber().stored(),
+                    () -> latestExtension(candidate, "wPhoneExt"))) continue;
+            return candidate;
         }
-        if (email.trim().length() > 0) {
-            if (params.size() > 0) {
-                whereClause.append(" AND ");
-            }
-            whereClause.append("email=?" + paramIndex++);
-            params.add(email.trim());
-        }
-
-        if (whereClause.length() == 0) {
-            throw new IllegalArgumentException("you need to search by something");
-        }
-        String sql = "FROM Demographic WHERE " + whereClause;
-
-        @SuppressWarnings("unchecked")
-        List<Demographic> demographics = (List<Demographic>) JpqlQueryHelper.find(entityManager(), sql,
-            (Object[]) params.toArray(new String[params.size()]));
-
-        if (!demographics.isEmpty()) {
-            return demographics.get(0);
-        }
-
         return null;
+    }
+
+    private String latestExtension(Demographic patient, String key) {
+        return entityManager().createQuery("select e.value from DemographicExt e where e.demographicNo = :id "
+                        + "and e.key = :key order by e.dateCreated desc, e.id desc", String.class)
+                .setParameter("id", patient.getDemographicNo()).setParameter("key", key)
+                .setMaxResults(1).getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse("");
     }
 
     @Override
@@ -3314,8 +3279,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             Query sqlQuery = session.createNativeQuery(demographicQuery); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- generateDemographicSearchQuery builds SQL from enum-selected column/order fragments plus a server-owned inactive_statuses config list; all request values flow through bound params (setParameter below)
             for (String key : params.keySet()) {
                 sqlQuery.setParameter(key, params.get(key));
-                MiscUtils.getLogger().debug("query param: {}={}", LogSafe.sanitize(key),
-                    PHI_PARAM_KEYS.contains(key) ? "[REDACTED]" : LogSafe.sanitize(String.valueOf(params.get(key))));
+                MiscUtils.getLogger().debug("query param: {}=[REDACTED]", LogSafe.sanitize(key));
             }
             Integer result = ((Number) sqlQuery.getSingleResult()).intValue();
             return result;

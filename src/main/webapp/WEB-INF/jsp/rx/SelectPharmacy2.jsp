@@ -297,7 +297,7 @@
                                 if (filter.numeric) {
                                     const value = filter.value.trim();
                                     if (value === '') return true;
-                                    const digits = value.replace(/\D/g, '');
+                                    const digits = value.replace(/\D/g, '').replace(/^1(?=\d{10}$|310\d{4}$)/, '');
                                     // Invalid nonempty input must not become an empty match-all.
                                     return digits !== '' && text.replace(/\D/g, '').includes(digits);
                                 }

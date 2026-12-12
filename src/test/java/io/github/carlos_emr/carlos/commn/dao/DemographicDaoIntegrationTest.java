@@ -1508,6 +1508,44 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldRequireTheRequestedExtension_whenSeveralChartsShareABase() {
+            first.setPhone("+14165550176;ext=022");
+            second.setPhone("+14165550176");
+            first.setPhone2("+14165550177");
+            second.setPhone2("+14165550177;ext=12");
+            demographicDao.save(first);
+            demographicDao.save(second);
+            createDemographicExt(first.getDemographicNo(), "wPhoneExt", "32");
+            createDemographicExt(second.getDemographicNo(), "hPhoneExt", "22");
+            patientEntityManager.flush();
+            patientEntityManager.clear();
+            for (String input : List.of("+14165550176;ext=022", "(416) 555-0176 ext.    022")) {
+                assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, input, null, null)
+                        .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            }
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "4165550176x22", "", null)
+                    .getDemographicNo()).isEqualTo(second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "", "4165550177 x32", "")
+                    .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "4165550176 x2", "", "")).isNull();
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "41655501760", "", "")).isNull();
+            assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, "4165550176", null, null)).isNotNull();
+            assertThat(demographicDao.findByPhone("%", "0", 20)).isEmpty();
+        }
+
+        @Test
+        void shouldFindACompleteCanadianServiceNumber_withOrWithoutCountryPrefix() {
+            first.setPhone("310-0123");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            for (String input : List.of("3100123", "13100123", "+13100123")) {
+                assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, input, null, null)
+                        .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            }
+            assertThat(demographicDao.getDemographicByNamePhoneEmail(null, null, "100123", null, null)).isNull();
+        }
+
+        @Test
         void shouldMatchRestPhoneCountsAndPages_forDisplayedAndCanonicalTerms() {
             first.setPhone("416-555-0176");
             demographicDao.save(first);
@@ -1521,6 +1559,8 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                 int found = demographicDao.searchPatientCount(null, request);
                 assertThat(found).isEqualTo(1);
                 assertThat(demographicDao.searchPatients(null, request, 0, 100)).hasSize(found);
+                assertThat(demographicDao.searchPatients(null, request, 0, 100).get(0).getPhone())
+                        .isEqualTo("416-555-0176");
             }
         }
 

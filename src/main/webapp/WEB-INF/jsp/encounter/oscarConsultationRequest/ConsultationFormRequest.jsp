@@ -1110,6 +1110,10 @@
                 minLength: 0,
                 source: function(request, response) {
                     var term = request.term.toLowerCase();
+                    var digits = term.replace(/\D/g, '').replace(/^1(?=\d{10}$|310\d{4}$)/, '');
+                    function numberMatches(value) {
+                        return digits !== '' && value && value.replace(/\D/g, '').indexOf(digits) >= 0;
+                    }
                     var selectedServiceId = jQuery('#service').val();
                     var filtered = allSpecialistsData.filter(function(s) {
                         if (selectedServiceId && selectedServiceId !== '' && selectedServiceId !== '-1') {
@@ -1118,8 +1122,7 @@
                         if (!term) return true;
                         return (s.name && s.name.toLowerCase().indexOf(term) >= 0) ||
                                (s.address && s.address.toLowerCase().indexOf(term) >= 0) ||
-                               (s.phone && s.phone.indexOf(term) >= 0) ||
-                               (s.fax && s.fax.indexOf(term) >= 0) ||
+                               numberMatches(s.phone) || numberMatches(s.fax) ||
                                (s.serviceNames && s.serviceNames.join(' ').toLowerCase().indexOf(term) >= 0);
                     });
                     response(filtered.slice(0, 25));
