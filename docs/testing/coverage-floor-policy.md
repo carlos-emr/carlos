@@ -1286,3 +1286,14 @@ requests wrote. `MrpRoutingService` measures 100% on all three metrics.
 (96.25% and 88.10% measured). The importer binds both records to the new
 blobs. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
+
+## PR #6177 decimal limits and REST failure handling
+
+At `1253fbdd75f`, the 21 Java test classes changed by PR #6177 ran 640
+cases on H2 with no failures, errors or skips. The tests cover decimal
+limits, unreadable request bodies and the HTTP response to an unexpected
+write failure. Against the fixed comparison base, JaCoCo 0.8.16 measured
+253 of 255 executable changed lines in `MeasurementService`, 97.78% of
+instructions and 92.37% of branches. This focused run raises only that
+service's floors. It does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2661e0f4ffea17276a682dee13ce5e85f66a8402dda5af0bf9b844bbd26470cd.json)
