@@ -116,6 +116,10 @@ The Ontario release verification check runs all operation groups on the scoped
 installation and sets `REQUIRE_LAB_UPLOAD_VERIFICATION=true` alongside
 `LAB_UPLOAD_DOCUMENT_STORE`, requiring a successful upload and patient readback. A selector that omits labs cannot satisfy this requirement. If a connection drops during an upload, cleanup waits for its committed receipt. When the outcome is still unknown, it retains the marked patient and archive and fails the check.
 
+If patient creation times out or returns a server error, cleanup polls the run marker for up to
+60 seconds. It verifies ownership before deleting a late commit. If the outcome stays unknown,
+the run fails and reports the synthetic marker for reconciliation.
+
 SIGINT or SIGTERM stops the run before its next request, then the usual
 cleanup runs and the process exits 130 or 143.
 

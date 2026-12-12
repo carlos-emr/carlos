@@ -159,9 +159,19 @@ async function cleanup(state) {
         assert(committed, 'Upload outcome is unknown. Retained its marked patient and archive for reconciliation');
       }
       if (marker && providerNo) {
-        const patient = state.patientNo || sql.value(`SELECT demographic_no FROM demographic
+        const findPatient = () => sql.value(`SELECT demographic_no FROM demographic
           WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
             AND provider_no=?`, [marker, providerNo]);
+        let patient = state.patientNo || findPatient();
+        if (state.patientCreateUnsettled) {
+          // A gateway or transport failure can precede the create transaction's commit.
+          const deadline = Date.now() + 60000;
+          while (!patient && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            patient = findPatient();
+          }
+          assert(patient, `Demographic create outcome is unknown. Reconcile the synthetic marker ${marker}`);
+        }
         if (patient) {
           const id = sqlId(patient, 'owned synthetic demographic id');
           const ownedRows = sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=?
@@ -499,6 +509,7 @@ function createAuthorizer({
     checkCancelled();
     const consent = await sessionContext.newPage();
     wireStrictPage(consent, 'oauth-clinical-api-consent', recorder);
+    checkCancelled();
     const pageResponse = await handshakeStep('OAuth consent page', () => consent.goto(
       app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' }));
     assert(pageResponse && pageResponse.status() === 200, 'The OAuth consent page did not load successfully');
@@ -597,10 +608,13 @@ function createSignedRequest({
     };
     endpointResults.push(result);
     try {
-      // Only a dispatched import can still commit after a network timeout or gateway failure.
+      // A dispatched write can still commit after a network timeout or gateway failure.
       const importingLab = state.labAccession && method === 'POST' && requestPath === '/ws/services/labs/hl7LabUpload';
+      const creatingPatient = method === 'POST' && requestPath === '/ws/services/demographics/';
+      if (creatingPatient) state.patientCreateUnsettled = true;
       if (importingLab) state.labUploadUnsettled = true;
       const response = await anon.fetch(url, options);
+      if (creatingPatient && response.status() < 500) state.patientCreateUnsettled = false;
       if (importingLab && response.status() < 500) state.labUploadUnsettled = false;
       result.status = response.status();
       endpointRecords.set(response, result);
@@ -680,7 +694,10 @@ async function setUpRun(state) {
   const anonContext = await newContext(state.browser, config);
   const anon = anonContext.request;
   const sessionContext = await newContext(state.browser, config);
-  await login(sessionContext, config, recorder, { label: 'oauth-clinical-api-login' });
+  state.throwIfCancelled?.();
+  await login(sessionContext, config, recorder, {
+    label: 'oauth-clinical-api-login', throwIfCancelled: state.throwIfCancelled,
+  });
 
   const authorize = createAuthorizer({
     state, app, anon, sessionContext, recorder, consumerKey, consumerSecret, recordEndpoint,
