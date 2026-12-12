@@ -216,4 +216,25 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.wholeDurationUnits("1", rx, "D")).isEqualTo("0");
         assertThat(RxUtil.wholeDurationUnits("1", rx.getTakeMax(), rx.getFrequencyCode(), "D")).isEqualTo("0");
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet PO every 6 hours as needed for pain | true  |",
+            "Take 1 tablet PO Q6H PRN                         | true  |",
+            "Take 1 tablet PO Q6H, p.r.n.                     | true  |",
+            "Take 1 tablet PO Q6H as required                 | true  |",
+            "Take 1 tablet PO every 6 hours when needed       | true  |",
+            "Take 1 tablet PO Q6H. Follow up as needed        | false | 7",
+            "Take 1 tablet PO Q6H. Monitor symptoms PRN       | false | 7"
+    })
+    void shouldAvoidInferringDuration_whenAdministrationDependsOnSymptoms(
+            String text, boolean asNeeded, String days) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        rx.setQuantity("28");
+
+        assertThat(RxUtil.findDuration(rx)).isEqualTo(days);
+        assertThat(rx.getPrn()).isEqualTo(asNeeded);
+        assertThat(rx.getQuantity()).isEqualTo("28");
+        assertThat(rx.getSpecial()).isEqualTo(text);
+    }
 }

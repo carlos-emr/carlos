@@ -38,6 +38,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             new Schedule("every 8 hours", "Q8H", 42),
             new Schedule("Q12H", "Q12H", 28),
             new Schedule("once weekly", "Q1Week", 2),
+            new Schedule("2x wkly", "twice weekly", 4),
             new Schedule("twice weekly", "twice weekly", 4),
             new Schedule("once every 2 weeks", "Q2Week", 1));
 

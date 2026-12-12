@@ -172,7 +172,9 @@ public class RxUtil {
     private static final Pattern MIXED_JOIN = Pattern.compile("(?i)and\\s++");
     private static final Pattern RANGE_BOUND = Pattern.compile("(?i)" + COUNT + "|\\.[0-9]++");
     private static final Pattern RANGE_SEPARATOR = Pattern.compile("(?i)\\s*+(?:[-–—]|\\b(?:to|or)\\b)\\s*+");
-    private static final String PERIOD = "\\s*+(?:(?:/|per|a|each|every|-)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])";
+    private static final Pattern AS_NEEDED = Pattern.compile(
+            "(?i)\\b(?:p\\.?r\\.?n|as\\s++(?:needed|required)|when\\s++needed)\\b");
+    private static final String PERIOD = "\\s*+(?:(?:/|per|a|each|every|-)\\s*+)?(daily|day|weekly|wkly|week|monthly|month)(?![a-z])";
     // Consume the entire phrase before matching its last word ("twice weekly" is two doses per week).
     private static final Pattern WRITTEN_FREQUENCY = Pattern.compile(
             "(?:(once|twice|thrice)|(" + COUNT + ")\\s*+(?:x|times?|doses?))" + PERIOD, Pattern.CASE_INSENSITIVE);
@@ -1237,7 +1239,7 @@ public class RxUtil {
             default -> 0;
         };
         return switch (Ascii.toLowerCase(period)) {
-            case "week", "weekly" -> switch (doses) {
+            case "week", "weekly", "wkly" -> switch (doses) {
                 case 1 -> "Q1Week";
                 case 2 -> TWICE_WEEKLY;
                 default -> "";
@@ -1644,7 +1646,6 @@ public class RxUtil {
         String method = "";
         String durationUnit = "";
         String durationUnitSpec = "";
-        boolean prn = false;
         String amountFrequency = "";
         String amountMethod = "";
         String takeMinFrequency = "";
@@ -1669,16 +1670,8 @@ public class RxUtil {
         instructions = WRITTEN_FRACTION.matcher(instructions)
                 .replaceAll(m -> "half".equalsIgnoreCase(m.group(1)) ? "1/2" : "1/4");
 
-        // Only whether "prn" stands as a word matters. The last pattern starts where a run of
-        // whitespace starts, so a long run of spaces is scanned once, not once per position.
-        String[] prns = {"\\s(?i)prn$", "^(?i)prn\\s", "(?<!\\s)\\s++(?i)prn\\s"};
-        for (String s : prns) {
-            Pattern prnP = Pattern.compile(s);
-            Matcher prnM = prnP.matcher(instructions);
-            if (prnM.find()) {
-                prn = true;
-            }
-        }
+        // Instructions to monitor or return as needed do not change a scheduled dose.
+        boolean prn = AS_NEEDED.matcher(dosingClause(instructions)).find();
 
         // A method word is a whole word ("intake" and "mistake" are not "take"; "Take1" still is).
         // Which occurrence opens the dose is decided in scanInstruction: a trailing ", take with
