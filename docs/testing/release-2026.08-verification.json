@@ -18535,7 +18535,7 @@
       ]
     },
     "scripts/schema-contract.py": {
-      "reason": "The package recovery suite checks the schema exporter against missing, repeated, failed and misidentified Java phone migration records.",
+      "reason": "Check that the schema history contains exactly one successful Java phone migration. Prebuilt WAR tests require the CLI, migration, converter, exact public corrections and matching dependency digest.",
       "tests": [
         "scripts/ci/test_package_lifecycle.py"
       ],
@@ -18548,14 +18548,16 @@
       ]
     },
     "src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java": {
-      "reason": "Conversion and storage checks exercise the database operations used by the Flyway migration in the native database lanes.",
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheckMariaDbIntegrationTest.java",
+        "scripts/ci/test_package_lifecycle.py"
       ],
       "checks": [
         "java-native-flyway",
-        "java-native-bc-flyway"
+        "java-native-bc-flyway",
+        "evidence-self-tests"
       ],
       "workstreams": [
         "T04",
@@ -19307,12 +19309,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedDemographicDefaults.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19348,12 +19351,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19363,12 +19367,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19378,12 +19383,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidence.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19393,12 +19399,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconciler.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19408,12 +19415,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeFieldAssessments.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Check native demographic phone mapping, inline and separate extensions, transfer evidence and reconciliation of retained patient contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhoneProjectionServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19462,12 +19470,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java": {
-      "reason": "CDS demographic export exercises native phone mapping, projection evidence and retained contact reconciliation.",
+      "reason": "Exercise reading the retained preparation and carrying forward the correct demographic and pharmacy bindings.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapperUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidenceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -19477,11 +19484,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsContactDto.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
       ],
@@ -19495,13 +19500,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicNativeDto.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19513,13 +19516,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicRelationsDto.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19531,11 +19532,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsPhoneChangeDto.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
       ],
@@ -19549,11 +19548,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactNormalizationService.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
       ],
@@ -19567,11 +19564,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactPersister.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
       ],
@@ -19585,13 +19580,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19603,13 +19596,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19621,11 +19612,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Clinical contact import tests exercise related people and contact normalization. Native storage checks the displayed phone and the stored extension through an ORM round trip.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
       ],
@@ -19639,13 +19628,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsNativePreparationService.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19657,13 +19644,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPhoneProjection.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Exercise a demographic carrier round trip with an inline extension and separate extension field, including a structured number with a conflicting area code.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -19675,13 +19660,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
-      "reason": "The CDS carrier and projection tests cover import and round trips of native demographic and related contact fields. Clinical storage checks run in the native suite.",
+      "reason": "Check reproducibility of the CDS ruleset fingerprint and the mapping inputs that affect it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareContactUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCoreProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprintUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprintMappingUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-import",
@@ -20059,11 +20041,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmAdfV2Record.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20073,11 +20054,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmBCClientChartChecklistRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20115,9 +20095,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmConsultantRecord.java": {
-      "reason": "Check the consultant form and its registered live chart contact projection.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmConsultantRecordUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
@@ -20128,11 +20108,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmGrowthChartRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Verify the growth chart continues to prefill without requesting unused contact columns.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20142,11 +20120,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmInvoiceRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20156,11 +20133,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20170,11 +20146,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20184,11 +20159,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the shared display helper through the seven live form readers that request one or both patient contact columns.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20198,11 +20174,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java": {
-      "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
+      "reason": "Exercise the live demographic projection in each form reader with stored home and work numbers. The checklist case also retains the saved answer when the form reopens.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20408,11 +20383,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/MachinePhoneInput.java": {
-      "reason": "Exercise incoming machine contact updates and companion fields through the patient service and whole-record writers.",
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -20423,11 +20400,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/PatientPhoneCompanions.java": {
-      "reason": "Exercise incoming machine contact updates and companion fields through the patient service and whole-record writers.",
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -20601,11 +20580,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNoteComposer.java": {
-      "reason": "Exercise incoming machine contact updates and companion fields through the patient service and whole-record writers.",
+      "reason": "Exercise chart writes with marked phone and cell values, archived originals, comment movement and the transaction that commits the changes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -20746,10 +20727,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/PhoneWire.java": {
-      "reason": "Check delivery of patient contact numbers and preference selection at the REST boundary.",
+      "reason": "Exercise the shared wire display rules for marked legacy numbers, preferred contacts and both SOAP demographic transfer classes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21000,15 +20982,17 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java": {
-      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java",
+        "scripts/ci/test_package_lifecycle.py"
       ],
       "checks": [
         "java-all",
         "java-native-flyway",
-        "java-native-bc-flyway"
+        "java-native-bc-flyway",
+        "evidence-self-tests"
       ],
       "workstreams": [
         "T04",
@@ -21016,15 +21000,17 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionCli.java": {
-      "reason": "Native scratch-schema cases exercise repeated conversion, rollback and command cleanup. Report cases check the result representation.",
+      "reason": "Native cases exercise conversion and rollback on scratch contact tables. The package lifecycle test independently verifies the required WAR entry points, converter and exact inputs.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReportUnitTest.java",
+        "scripts/ci/test_package_lifecycle.py"
       ],
       "checks": [
         "java-all",
         "java-native-flyway",
-        "java-native-bc-flyway"
+        "java-native-bc-flyway",
+        "evidence-self-tests"
       ],
       "workstreams": [
         "T04",
@@ -21325,10 +21311,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestPatientPhones.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
       ],
@@ -21341,10 +21327,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverter.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
       ],
@@ -21357,10 +21343,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "Exercise patient contact conversion, marked numbers, preferences and original-value preservation at the REST endpoint.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
       ],
@@ -21373,12 +21359,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicExtConverter.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "Check keyed cell reads and writes and preservation of non-contact keys. A dedicated XML response fixture for the extension converter remains separate.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicExtPhoneUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -21389,12 +21374,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/PharmacyInfoConverter.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "Check pharmacy persistence, endpoint responses and read authorization. These tests do not establish phone-specific write coverage for the pharmacy converter.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PharmacyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/PharmacyServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -21405,11 +21389,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DemographicTransfer.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "The patient wire test exercises both SOAP transfer classes with a marked phone and checks the source value is unchanged. Endpoint checks cover the SOAP contract.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/DemographicWsEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
       ],
       "checks": [
@@ -21421,11 +21404,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DemographicTransfer2.java": {
-      "reason": "REST conversion and service tests exercise contact handling and preferred-number selection. The public API check compares the transfer contract.",
+      "reason": "The patient wire test exercises both SOAP transfer classes with a marked phone and checks the source value is unchanged. Endpoint checks cover the SOAP contract.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/fhir/model/PatientUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/DemographicWsEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverterUnitTest.java"
       ],
       "checks": [
