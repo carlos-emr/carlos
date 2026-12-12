@@ -89,7 +89,7 @@ async function checkReviewCases(page, getSaved) {
     await page.waitForFunction(() => document.querySelector('#pdfStatus').textContent.includes('XFA'));
     assert.equal(await page.isDisabled('#pdfApply'), true);
     await page.click('#pdfCancel');
-    const relatives = [
+    const untaggedLabels = [
         'Partner DOB',
         'Mother Date of Birth',
         'Spouse PHN',
@@ -97,9 +97,11 @@ async function checkReviewCases(page, getSaved) {
         "Child's PHN",
         'Child2 DOB',
         'Aunt PHN',
+        'Patient health card expiry date',
     ];
     const labels = [
-        ...relatives,
+        ...untaggedLabels,
+        'Patient Health Card',
         'Patient DOB year',
         'Patient DOB month',
         'Patient DOB day',
@@ -134,9 +136,9 @@ async function checkReviewCases(page, getSaved) {
     ]);
     await page.waitForSelector('#pdfResults select');
     const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
-    const untagged = Array(relatives.length + 2).fill(''); // Includes both children of Partner.
+    const untagged = Array(untaggedLabels.length + 2).fill(''); // Includes both children of Partner.
     const dobParts = ['dob_year', 'dob_month', 'dob_day'];
-    assert.deepEqual(tags, [...untagged, ...dobParts, ...dobParts, 'dobc3', 'dobc', 'dobc']);
+    assert.deepEqual(tags, [...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc', 'dobc']);
     const names = await page
         .locator('#pdfResults input:not([type=checkbox])')
         .evaluateAll((els) => els.map((e) => e.value));

@@ -90,8 +90,14 @@ function askedFor(words) {
     // (one field for two details holds neither alone: "Phone & Fax: ____", "Address and telephone number")
     if (hasWord('fax|address') && hasWord('phone|telephone|tel')) return '';
     if (hasWord('fax')) return 'fax';
-    if (hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard'))
-        return hasWord('version') ? 'hinVersion' : 'hin';
+    const healthNumber = hasWord('phn|hin|personal_health_number|health_number|health_card|care_card|carecard');
+    // A card's validity dates must not receive the identifier or its version code.
+    if (
+        (healthNumber || hasWord('msp|ohip')) &&
+        hasWord('date|exp|expiry|expiration|expires?|issued?|renewal|valid_until|valid_through|valid_to|mm|yyyy')
+    )
+        return '';
+    if (healthNumber) return hasWord('version') ? 'hinVersion' : 'hin';
     if (hasWord('version_code')) return 'hinVersion';
     if (hasWord('billing')) return 'billing';
     // (a clinician's MSP number by its name in BC: "Medical Practitioner Number", "Provider No.")
