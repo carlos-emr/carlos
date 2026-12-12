@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "12aa58c103f4c67afa571ea858d235d6d096ea13",
+  "comparisonSha256": "965605f919841938431143e863aef9d8716640f6c5a8206eda72e7ea7a4edf9e",
+  "baselineCommit": "3a41f87785450e535e8bbb61afb6a0c8eb26ad52",
+  "baselineSourceTree": "12aa58c103f4c67afa571ea858d235d6d096ea13",
+  "baselineReportSha256": "5e4db1d0edbc99d58d9743c1b6eebc38d72f2f42a6863b1b8c0c62d50e03bfde",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on 3a41f877854. Recompiled the changed sources and tests with javac against the Maven test classpath. JaCoCo 0.8.16 measured the PR Java test classes plus EFormServiceUnitTest, RestPrivilegeGuardContractUnitTest, EFormSelect*Test and EForm*UnitTest. Test counts use the individual Surefire testcase records and match the Maven summary. Measurements use the release plan currentMain comparison. The separate MariaDB run is excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 1932,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "f234032ecd88d83b5be7c09cec7539d3cad2b34fd9989725712c685ef8748d94",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "3a41f87785450e535e8bbb61afb6a0c8eb26ad52",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.95081967213115,
+      "instructions": 97.88298691301,
+      "branches": 88.39506172839506,
+      "sourceBlob": "a2f92a913dd7bdf8971f8ce07e842e722ad6b6f0"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
