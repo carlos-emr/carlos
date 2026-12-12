@@ -14892,7 +14892,8 @@
    "form_data",
    "showLatestFormOnly",
    "patient_independent",
-   "roleType"
+   "roleType",
+   "replaced_by_fdid"
   ],
   "eform_groups": [
    "id",
@@ -45509,7 +45510,8 @@
      "form_data",
      "showLatestFormOnly",
      "patient_independent",
-     "roleType"
+     "roleType",
+     "replaced_by_fdid"
     ],
     "eform_groups": [
      "id",

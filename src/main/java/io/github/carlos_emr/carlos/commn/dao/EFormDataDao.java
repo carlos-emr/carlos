@@ -151,4 +151,9 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
 
     EFormData lockForAttachmentSync(Integer id);
 
+    /** Restores a soft deletion under the same row lock as revision and attachment changes.
+     * @param fdid requested instance
+     * @return false if absent or replaced by a new instance */
+    boolean restoreDeleted(int fdid);
+
 }

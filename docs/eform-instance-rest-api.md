@@ -30,6 +30,8 @@ cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
 owned by the submitted form. Disabled controls are excluded, including controls disabled by their fieldset.
+Text inputs, including inputs without a type, reject carriage returns and line feeds.
+Use a textarea for multiline content. Browsers would silently remove the breaks in a text input.
 Dates must be real calendar dates in `yyyy-MM-dd` format or an empty string to clear the field.
 Names shared by several enabled controls are writable only for radio and checkbox groups. A radio
 or select value must match one of its choices. A new nonblank select value must match an enabled
@@ -85,6 +87,8 @@ A save through the API does what the browser save does, apart from the handoffs 
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
+  A template with a document directive also requires `_edoc` write permission. Denial
+  aborts the save before filing the form or any chart entries.
   Notes use the provider's default program and link to the form at the application's base URL.
   The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
   and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
@@ -102,6 +106,13 @@ A save through the API does what the browser save does, apart from the handoffs 
   row has them.
 - Not part of this API: new attachments, fax, e-mail, PDF and eDoc handoffs.
 
+### Database upgrade
+
+Apply the common Flyway migration `V1.0.59.71` before running this version. It adds a nullable
+`eform_data.replaced_by_fdid` column. PUT records the successor there within the revision
+transaction. Existing rows retain a null value because a historical deletion alone cannot
+establish that a successor exists. The REST response shape is unchanged.
+
 ## A saved instance is never rewritten
 
 The web UI never updates a saved eForm. Re-saving an opened form stores a new row. The API keeps
@@ -109,7 +120,10 @@ that rule:
 
 - **PUT stores a new revision and retires the old row** (`current=false`), in one transaction. The
   response's `fdid` is the new one; keep it. The old `fdid` stays readable as history; a second
-  PUT or a DELETE on it answers **409**.
+  PUT or a DELETE on it answers **409**. The patient's deleted list keeps the predecessor
+  readable without offering Restore. A stale Restore request returns **409**. An ordinary DELETE
+  remains reversible. Attachment edits on a retired parent and new links to retired instances are
+  refused, so a stale picker cannot undo the handoff.
 - **`values` is required on PUT.** A body without it is refused, so a client cannot reset the form by
   sending only a subject. Send `{}` to save the template defaults on purpose.
 - **A 409 does not say what replaced the row.** A GET on a retired `fdid` returns that row itself

@@ -39,7 +39,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
-  appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage,
+  appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage, withExpectedDialogs,
 } = require('./lib/playwright-harness');
 const { parseProperties } = require('./lib/java-properties');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
@@ -87,6 +87,7 @@ async function expectInsufficientScope(response, label) {
 async function expectInstanceRefusal(response, expected, message, label) {
   await expectStatus(response, expected, label);
   const text = await response.text();
+  if (expected === 200) assert(JSON.parse(text).status === 'ERROR', `${label}: expected a refused write`);
   assert(text.includes(message), `${label}: the HTTP ${expected} answer did not say "${message}"`);
 }
 
@@ -1523,11 +1524,11 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
  */
 function createInstanceProbes({ state, sql, config, recorder, sessionContext, recordEndpoint, patientNo }) {
   const instanceRow = (fdid) => {
-    const rows = sql.rows(`SELECT status, fid, demographic_no, form_provider, subject
+    const rows = sql.rows(`SELECT status, fid, demographic_no, form_provider, subject, replaced_by_fdid
       FROM eform_data WHERE fdid=?`, [fdid]);
     assert(rows.length === 1, `eform_data row ${fdid} was not found`);
-    const [status, fid, demographicNo, provider, subject] = rows[0];
-    return { status, fid, demographicNo, provider, subject };
+    const [status, fid, demographicNo, provider, subject, replacedBy] = rows[0];
+    return { status, fid, demographicNo, provider, subject, replacedBy };
   };
   const instanceValueRows = (fdid) => {
     const rows = sql.rows('SELECT var_name, var_value FROM eform_values WHERE fdid=? ORDER BY var_name', [fdid]);
@@ -1597,7 +1598,7 @@ async function checkInstanceCreate(run) {
     checkFormInBrowser,
   } = run;
   const summary = `OAuth clinical API summary ${runMarker}: BP < 140 & "stable" <b id="ais-inject-1">bold</b>`;
-  const plan = `Plan ${runMarker}</textarea><i id="ais-inject-2">x</i>`;
+  const plan = `Plan ${runMarker}\nReview tomorrow</textarea><i id="ais-inject-2">x</i>`;
   const instanceSubject = `OAuth clinical API instance ${runMarker}`;
   const disabled = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
     fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_route: 'IM' },
@@ -1607,6 +1608,13 @@ async function checkInstanceCreate(run) {
   assert(refusal.status === 'ERROR' && JSON.stringify(refusal).includes('cannot be set through the API')
     && run.patientInstanceCount() === '0', 'A disabled option was not refused before saving');
   recordEndpoint('POST', '/ws/services/eform/instance', disabled, 'disabled route refused without storing a form');
+
+  const multiline = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
+    fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_summary: '1\n2' },
+  });
+  await expectInstanceRefusal(multiline, 200, 'cannot be set through the API', 'OAuth multiline text input');
+  assert(run.patientInstanceCount() === '0', 'An invalid single-line reading was stored');
+  recordEndpoint('POST', '/ws/services/eform/instance', multiline, 'single-line input rejected an embedded LF');
 
   const createInstanceResponse = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
     fid: Number(instanceFid),
@@ -1696,6 +1704,15 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     instanceValueRows, patientInstanceCount, openProviderPage, listPath, listedFdids,
     checkFormInBrowser,
   } = run;
+  const invalidEdit = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
+    ...readInstance, values: { ais_summary: '1\r2', ais_route: 'PO' },
+  });
+  await expectInstanceRefusal(invalidEdit, 200, 'cannot be set through the API', 'OAuth multiline text edit');
+  assert(instanceRow(firstFdid).status === '1' && patientInstanceCount() === '1'
+    && JSON.stringify(instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
+  'An invalid single-line edit changed or retired the original');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', invalidEdit, 'refused an embedded CR without revising');
+
   const revisedSummary = `OAuth clinical API revised ${runMarker}`;
   const revisedSubject = `OAuth clinical API instance revised ${runMarker}`;
   const submitRevision = () => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
@@ -1717,7 +1734,8 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     && String(revised.demographicNo) === patientNo && String(revised.fid) === instanceFid
     && revised.subject === revisedSubject,
   'OAuth eForm instance revise did not return a new current revision for the same patient and template');
-  assert(instanceRow(firstFdid).status === '0' && instanceRow(revisedFdid).status === '1'
+  const predecessor = instanceRow(firstFdid);
+  assert(predecessor.status === '0' && predecessor.replacedBy === revisedFdid && instanceRow(revisedFdid).status === '1'
     && patientInstanceCount() === '2',
   'Revising did not retire the old row and store exactly one new current row');
   assert(JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_route: 'PO', ais_summary: revisedSummary })
@@ -1839,12 +1857,29 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
         (links) => links.map((link) => link.getAttribute('onclick').match(/unRemoveEForm\('(\d+)'/)?.[1]));
       assert(restorable.includes(revisedFdid),
         'The deleted-eForms list does not offer the instance deleted through the API');
-      // Not asserted: a revision retired by PUT also lands here, which the browser re-save
-      // (which leaves the old row current) never produces. Reported so the behaviour is visible.
-      const retiredRevisionListed = restorable.includes(firstFdid);
+      assert(!restorable.includes(firstFdid),
+        'The deleted-eForms list would restore a superseded revision');
+      const history = page.locator(`table#efmTable a[onclick*="efmshowform_data?fdid=${firstFdid}'"]`);
+      assert(await history.count() === 1, 'The predecessor must remain readable in the chart');
+      const restore = page.locator(`table#efmTable a[onclick*="unRemoveEForm('${revisedFdid}'"]`);
+      const dialogs = await withExpectedDialogs(page, async () => {
+        const [post] = await Promise.all([
+          page.waitForResponse((item) => item.request().method() === 'POST'
+              && new URL(item.url()).pathname.endsWith('/eform/unRemoveEForm')),
+          restore.click(),
+        ]);
+        assert([302, 303].includes(post.status()), 'Restore did not redirect back to the chart');
+      });
+      assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Restore must ask for confirmation');
+      assert(instanceRow(firstFdid).status === '0' && instanceRow(revisedFdid).status === '1',
+        'Chart restore must reactivate only the deleted successor');
       recordEndpoint('WEB', '/eform/efmpatientformlistdeleted', response,
-        'deleted-eForms list offers the API-deleted instance for restore'
-          + (retiredRevisionListed ? '; note: the PUT-retired revision is listed too' : ''));
+        'predecessor remains history and only the API-deleted successor can be restored');
+      const retireAgain = await signedRequest('DELETE', `/ws/services/eform/instance/${revisedFdid}`, fullToken);
+      await expectSuccessJson(retireAgain, 'Retire restored test instance');
+      assert(instanceRow(revisedFdid).status === '0', 'Restored test instance was not retired again');
+      recordEndpoint('DELETE', '/ws/services/eform/instance/{fdid}', retireAgain,
+        'restored instance can be retired again');
     } finally {
       await page.close();
     }

@@ -103,6 +103,7 @@ migration/
            V1.0.59.63__widen_oscar_lab_fields.sql
            V1.0.59.65__finish_oscar_text_widening.sql
            V1.0.59.69__record_teleplan_practitioners.sql
+           V1.0.59.71__record_eform_replacements.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -127,7 +128,8 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.70`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.71`.
+It records the replacement instance on an eForm retired by PUT. Existing rows retain a null replacement, so ordinary deletions remain reversible.
 PR #6291 currently proposes `V1.0.59.63` for MCEDT credentials (originally `V1.0.59.51`) and #6264 proposes `V1.0.59.54` for patient alerts. Because Beta 11 ships first with `V1.0.59.63`–`V1.0.59.65` and `V1.0.59.67`, #6291 and each other still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.68`, before converging. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,

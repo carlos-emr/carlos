@@ -41,6 +41,17 @@ class AttachmentSelectionAccessUnitTest {
         when(security.hasPrivilege(eq(info), anyString(), eq(SecurityInfoManager.READ), eq("42"))).thenReturn(true);
     }
 
+    @Test
+    void shouldRejectAStaleSelection_whenTheLockedEFormIsRetired() {
+        EFormData original = new EFormData();
+        original.setDemographicId(42);
+        original.retireForRevision(8);
+        when(eforms.lockForAttachmentSync(7)).thenReturn(original);
+        assertThatThrownBy(() -> access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(eforms).lockForAttachmentSync(7);
+    }
+
     private void owner(DocumentType type, int patient) {
         switch (type) {
             case DOC -> {
@@ -54,7 +65,9 @@ class AttachmentSelectionAccessUnitTest {
             case EFORM -> {
                 EFormData form = new EFormData();
                 form.setDemographicId(patient);
-                when(eforms.find(7)).thenReturn(form);
+                form.setCurrent(true);
+                org.mockito.Mockito.lenient().when(eforms.find(7)).thenReturn(form);
+                org.mockito.Mockito.lenient().when(eforms.lockForAttachmentSync(7)).thenReturn(form);
             }
             case HRM -> {
                 HRMDocumentToDemographic link = new HRMDocumentToDemographic();

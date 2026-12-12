@@ -220,6 +220,28 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor() {
+            EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
+            EFormData newer = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "118/78"), CONTEXT);
+            entityManager.flush();
+            int fdid = original.getId();
+            EFormData preflight = eFormDataDao.find(fdid);
+            // A bulk update bypasses the first-level cache, reproducing the stale managed
+            // object held when another writer completes a revision before the picker saves.
+            int updated = entityManager.createQuery("update EFormData f set f.current=false, "
+                            + "f.replacedByFdid=:newer where f.id=:fdid")
+                    .setParameter("newer", newer.getId()).setParameter("fdid", fdid).executeUpdate();
+            assertThat(updated).isOne();
+            assertThat(preflight.isCurrent()).isTrue();
+
+            EFormData locked = eFormDataDao.lockForAttachmentSync(fdid);
+            assertThat(locked.isCurrent()).isFalse();
+            assertThat(locked.getReplacedByFdid()).isEqualTo(newer.getId());
+            assertThat(eFormDataDao.restoreDeleted(fdid)).isFalse();
+            assertThat(eFormDataDao.restoreDeleted(-1)).isFalse();
+        }
+
+        @Test
         void shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice() {
             EFormData original = service.create(caller, activeTemplateId, patient, null, Map.of("status", "Normal"), CONTEXT);
             EForm template = eFormDao.findById(activeTemplateId);
@@ -395,6 +417,13 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
                 assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isFalse();
                 assertThat(service.get(caller, revised.getId()).data().isCurrent()).isFalse();
+
+                // A chart restore may undo DELETE but must never fork the revision chain.
+                assertThat(eFormDataDao.find(created.getId()).getReplacedByFdid()).isEqualTo(revised.getId());
+                assertThat(eFormDataDao.restoreDeleted(created.getId())).isFalse();
+                assertThat(eFormDataDao.restoreDeleted(revised.getId())).isTrue();
+                assertThat(eFormDataDao.find(created.getId()).isCurrent()).isFalse();
+                assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isTrue();
             } finally {
                 tx.executeWithoutResult(status -> removeCommittedForm(patient, activeTemplateId));
             }
@@ -452,6 +481,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     EFormData original = eFormDataDao.find(fixtureIds[3]);
                     assertThat(original).isNotNull();
                     assertThat(original.isCurrent()).isTrue();
+                    assertThat(original.getReplacedByFdid()).isNull();
                     assertThat(original.getSubject()).isEqualTo("Initial");
 
                     assertThat(entityManager.createQuery(

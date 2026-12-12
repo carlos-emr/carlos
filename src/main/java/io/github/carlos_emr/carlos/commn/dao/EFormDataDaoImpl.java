@@ -689,7 +689,23 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
 
     @Override
     public EFormData lockForAttachmentSync(Integer id) {
-        return entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
+        EFormData row = entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (row != null) {
+            // An attachment preflight can already have this id in the persistence context.
+            // Upgrading its lock alone would leave the old status and owner cached.
+            entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return row;
+    }
+
+    @Override
+    public boolean restoreDeleted(int fdid) {
+        EFormData form = lockForAttachmentSync(fdid);
+        if (form == null || form.getReplacedByFdid() != null) {
+            return false;
+        }
+        form.setCurrent(true);
+        return true;
     }
 
 }

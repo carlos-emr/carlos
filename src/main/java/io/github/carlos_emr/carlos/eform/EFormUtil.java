@@ -382,6 +382,9 @@ public class EFormUtil {
                 curht.put("formDateAsDate", eFormData.getFormDate());
                 curht.put("roleType", eFormData.getRoleType());
                 curht.put("providerNo", eFormData.getProviderNo());
+                if (eFormData.getReplacedByFdid() != null) {
+                    curht.put("replaced", true);
+                }
                 results.add(curht);
             }
         } catch (Exception sqe) {
@@ -1810,6 +1813,11 @@ public class EFormUtil {
             within.add(whole.substring(begin, end));
         }
         return within;
+    }
+
+    /** Uses the chart writer's own parser so a document-producing instance needs document access. */
+    static boolean declaresDocument(String template) {
+        return getWhole("document", template).stream().anyMatch(StringUtils::isNotBlank);
     }
 
     private static ArrayList<String> getWhole(String tag, String s) {

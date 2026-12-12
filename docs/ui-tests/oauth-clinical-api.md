@@ -181,5 +181,6 @@ Measurement creation saves a new row and preserves previous readings.
 Saved eForm instances follow the same rule: a revision stores a new row and
 retires the old one, taking over its attachments and the consultation packets
 that carried it. Unlike a browser re-save, which leaves the old row current, the
-retired revision then also appears in the patient's deleted-eForms list; the
-endpoint table notes when it does.
+retired revision remains readable in the patient's deleted-eForms list without
+a Restore action. The test restores the API-deleted successor through the
+browser, checks both stored statuses, and deletes the successor again.

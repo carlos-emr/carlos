@@ -73,7 +73,7 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         // Create an inactive form (current=false)
         EForm inactiveForm = new EForm();
         EntityDataGenerator.generateTestDataForModelClass(inactiveForm);
-        inactiveForm.setFormName("TESTFORM_A_ARCHIVED");
+        inactiveForm.setFormName("TESTFORM_AA_ARCHIVED");
         inactiveForm.setCurrent(false);
         dao.persist(inactiveForm);
         inactiveFormId = inactiveForm.getId();

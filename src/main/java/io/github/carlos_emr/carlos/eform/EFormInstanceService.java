@@ -332,7 +332,7 @@ public class EFormInstanceService {
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
                 new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl));
 
-        previous.setCurrent(false);
+        previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
         moveAttachments(fdid, revision.getId());
 
@@ -470,6 +470,13 @@ public class EFormInstanceService {
         // the first enabled route in the chart while the value row still contains the old route.
         Map<String, String> chartWriteValues = collectChartWriteValues(form, plan, inputs.previousValues());
 
+        // The template writer calls EDocUtil directly. Require the same _edoc right as
+        // DocumentManager.saveDocument before filing the instance or any chart actions.
+        if (EFormUtil.declaresDocument(form.getTemplate())
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")) {
+            throw new SecurityException("Document write access denied");
+        }
+
         // The manager re-checks _eform and writes the same ADD audit row the browser save writes.
         Integer savedId = eformDataManager.saveEformData(loggedInInfo, form);
         persistValues(template.getId(), savedId, demographicNo, names, fieldValues);
@@ -568,6 +575,14 @@ public class EFormInstanceService {
         return effective;
     }
 
+    /** Browsers strip CR and LF from a text input's displayed and submitted value. */
+    private static String singleLine(String value) {
+        if (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.UNSUPPORTED_FIELD);
+        }
+        return value;
+    }
+
     private static String effectiveControlValue(Element control) {
         return switch (control.normalName()) {
             case CONTROL_TEXTAREA -> control.wholeText();
@@ -577,6 +592,7 @@ public class EFormInstanceService {
                 yield switch (type) {
                     case "button", "submit", "reset", "image", "file", "onclick" -> "";
                     case CONTROL_CHECKBOX, CONTROL_RADIO -> control.hasAttr(CHECKED) ? checkboxValue(control) : "";
+                    case "text" -> singleLine(control.attr(VALUE_ATTRIBUTE));
                     default -> control.attr(VALUE_ATTRIBUTE);
                 };
             }
@@ -795,6 +811,10 @@ public class EFormInstanceService {
             }
             String name = entry.getKey();
             String type = settableType(template, name);
+            if ("text".equals(type)) {
+                // Check before rendering, including a GET echo after a textarea became an input.
+                singleLine(value);
+            }
             boolean echo = value.equals(previousValues.get(name));
             // Even a now-unique checkbox may have shared its value on the saved form.
             boolean restoreCheckbox = echo && CONTROL_CHECKBOX.equals(type) && !value.trim().isEmpty();

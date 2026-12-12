@@ -215,6 +215,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
     }
 
+    @Test
+    void shouldRefuseDocumentTemplateBeforeSaving_whenTheWriterLacksDocumentAccess() {
+        EForm form = template(true, null);
+        form.setFormHtml("<form></form><!-- <template><document belong='patient'>"
+                + "<content>Summary</content></document></template> -->");
+        when(eFormDao.findById(FID)).thenReturn(form);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")).thenReturn(false);
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT))
+                .isInstanceOf(SecurityException.class);
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "");
+        verifyNoInteractions(eformDataManager, eFormValueDao);
+    }
+
     private static EForm template(boolean current, String roleType) {
         EForm template = new EForm();
         ReflectionTestUtils.setField(template, "id", FID); // the entity has no id setter
@@ -252,6 +265,27 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("create")
     class Create {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1\n2", "1\r2", "1\r\n2", "\n"})
+        void shouldRejectLineBreaksInSingleLineInputs_beforeSaving(String value) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input name=reading>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            Map<String, String> values = Map.of("reading", value);
+            assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            verifyNoInteractions(eformDataManager, eFormValueDao);
+        }
+
+        @Test
+        void shouldPreserveLineBreaks_whenSavingMultilineNotes() {
+            String value = "first line\nsecond line";
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("note", value), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).selectFirst("textarea[name=note]").wholeText()).isEqualTo(value);
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly(value);
+        }
 
         @Test
         void shouldClearDisabledRadioCompetitors_onlyInTheSavedForm() {
@@ -751,6 +785,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("revise")
     class Revise {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1\n2", "1\r2", "1\r\n2"})
+        void shouldRefuseSingleLineEditsAndEchoes_whenTheBrowserWouldJoinLines(String value) {
+            String input = "<input type=text name=reading>";
+            EFormData original = storedChoice("reading", "1\n2", "<textarea name=reading>1\n2</textarea>", input);
+            Map<String, String> values = Map.of("reading", value);
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            assertThat(original.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+        }
 
         private EFormData storedChoice(String name, String value, String html, String currentTemplate) {
             EForm template = template(true, null);

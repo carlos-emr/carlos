@@ -70,7 +70,10 @@ CRITICAL = {
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
     "MeasurementServiceWriteReadIntegrationTest": {"shouldStoreOneReading_whenDatedRequestsOverlap"},
-    "EFormInstanceServiceIntegrationTest": {"shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice"},
+    "EFormInstanceServiceIntegrationTest": {
+        "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice",
+        "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor",
+    },
     TIMELINE_FAMILY: {
         "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
         "shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys",
@@ -466,7 +469,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
                        "MeasurementServiceWriteReadIntegrationTest": 4,
-                       "EFormInstanceServiceIntegrationTest": 5,
+                       "EFormInstanceServiceIntegrationTest": 6,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,

@@ -5652,7 +5652,7 @@
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
         "MeasurementServiceWriteReadIntegrationTest": 4,
-        "EFormInstanceServiceIntegrationTest": 5
+        "EFormInstanceServiceIntegrationTest": 6
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
