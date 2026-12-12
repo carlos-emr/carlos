@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 @Tag("unit")
@@ -1023,5 +1024,32 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         String filter = properties.getProperty("HL7_LAB_MEASUREMENT_FILTER");
         assertThat(filter).as("the shipped HL7_LAB_MEASUREMENT_FILTER").isNotBlank();
         return filter;
+    }
+
+    @Test
+    void shouldLeaveOnlyEpsilonObservationTimesForAuthenticatedProjection() {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var stored = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        var entered = LocalDateTime.parse("2024-07-01T11:00:00");
+        try (var settings = mockStatic(TemporalRehearsal.class)) {
+            settings.when(TemporalRehearsal::enabled).thenReturn(true);
+            when(messages.find(4616)).thenReturn(null, stored);
+            stored.setType("OTHER");
+            fileResult(MessageHandler.class, "7", ".*", "2024-07-01 10:00:00", entered, () -> {
+                assertThat(Hl7textResultsData.readMeasurementFiling("4616", "42").temporalAttempt()).isNull();
+                var other = Hl7textResultsData.readMeasurementFiling("4616", "42");
+                assertThat(other.temporalAttempt()).isNull();
+                assertThat(other.measurements().getFirst().measurement().getDateObserved()).isNotNull();
+                stored.setType("EPSILON");
+                assertThatThrownBy(() -> Hl7textResultsData.readMeasurementFiling("4616", "42"))
+                        .hasMessageContaining("Unexpected EPSILON");
+            });
+            fileResult(io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler.class, "7", ".*",
+                    "not a source timestamp", entered, () -> {
+                        var input = Hl7textResultsData.readMeasurementFiling("4616", "42");
+                        assertThat(input.temporalAttempt()).isZero();
+                        assertThat(input.measurements().getFirst().measurement().getDateObserved()).isNull();
+                    });
+        }
     }
 }

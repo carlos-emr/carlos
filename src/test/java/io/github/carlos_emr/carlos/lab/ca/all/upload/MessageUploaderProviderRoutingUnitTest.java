@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,6 +42,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler;
+import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
+import io.github.carlos_emr.carlos.temporal.TemporalPilotDao;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -254,4 +265,81 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         assertThat(MessageUploader.mergeLabLabels(null, " AST | ALT ")).isEqualTo("AST | ALT");
     }
 
+
+    private static EpsilonEnvelope envelope(String time, String restriction) throws Exception {
+        String body = "MSH|^~\\&|SYNTHETIC||||20240102120000-0500||ORU^R01|ABC|P|2.3\rPID|1||7\r"
+                + "OBR|1|||||" + time + "\rOBX|1|NM|TEST^Demo||9|mg|||||F||" + restriction
+                + "|20240701120000-0400\r";
+        return EpsilonEnvelope.parse(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRejectRehearsalBypassesAndWithholdRestrictedOrImpreciseReports() throws Exception {
+        var queue = createAndRegisterMock(LabMeasurementFilingQueueDao.class);
+        var dao = mock(TemporalPilotDao.class);
+        when(queue.rehearsal(any())).thenAnswer(call ->
+                call.<LabMeasurementFilingQueueDao.RehearsalWork<?>>getArgument(0).execute(dao));
+        try (var rehearsal = Mockito.mockStatic(TemporalRehearsal.class)) {
+            var settings = mock(TemporalRehearsal.class);
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(settings);
+            assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", null, "", 1, null, "epsilon"))
+                    .hasMessageContaining("complete envelope");
+            assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", mock(EpsilonHandler.class), "", 1, null, "OTHER"))
+                    .hasMessageContaining("complete envelope");
+            assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", null, "", 1, null, "OTHER"))
+                    .hasMessageContaining("No valid handler");
+            for (var file : List.of(envelope("20240102120000", "R"), envelope("202401", ""))) {
+                assertThatThrownBy(() -> MessageUploader.routeEpsilon(null, "test", file, 1))
+                        .hasMessageContaining("intake review");
+                verify(dao).claim(file, 1);
+            }
+            verify(dao, never()).capture(any(), any(), any());
+        }
+    }
+
+    @Test
+    void shouldCaptureAnUnmatchedRealEpsilonFragmentAndRefuseAnInvalidStoredId() throws Exception {
+        var file = envelope("20240102120000-0500", "");
+        var dao = mock(TemporalPilotDao.class);
+        var queue = createAndRegisterMock(LabMeasurementFilingQueueDao.class);
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        createAndRegisterMock(LabRoutingLookupDao.class);
+        registerMock(MrpRoutingService.class, mrpRouting);
+        var source = new TemporalPilotDao.Source(72, 1, 0, 3, file.bytes());
+        when(dao.source(72)).thenReturn(source);
+        when(queue.rehearsal(any())).thenAnswer(call ->
+                call.<LabMeasurementFilingQueueDao.RehearsalWork<?>>getArgument(0).execute(dao));
+        var id = new java.util.concurrent.atomic.AtomicInteger(72);
+        Mockito.doAnswer(call -> {
+            ReflectionTestUtils.setField((Hl7TextMessage) call.getArgument(0), "id", id.getAndSet(0));
+            return null;
+        }).when(messages).persist(any(Hl7TextMessage.class));
+
+        var previousMessages = ReflectionTestUtils.getField(MessageUploader.class, "hl7TextMessageDao");
+        var previousInfo = ReflectionTestUtils.getField(MessageUploader.class, "hl7TextInfoDao");
+        try (var rehearsal = Mockito.mockStatic(TemporalRehearsal.class);
+             var routes = Mockito.mockConstruction(ProviderLabRouting.class);
+             var merges = Mockito.mockConstruction(io.github.carlos_emr.carlos.demographic.data.DemographicMerged.class)) {
+            ReflectionTestUtils.setField(MessageUploader.class, "hl7TextMessageDao", messages);
+            ReflectionTestUtils.setField(MessageUploader.class, "hl7TextInfoDao", infos);
+            var settings = mock(TemporalRehearsal.class);
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(settings);
+            var routed = MessageUploader.routeEpsilon(null, "test", file, 3);
+            assertThat(routed.labIds()).containsExactly(72);
+            assertThat(routed.toString()).isEqualTo("EpsilonUpload[protected]");
+            var sequence = inOrder(dao, messages, infos);
+            sequence.verify(dao).claim(file, 3);
+            sequence.verify(messages).persist(any(Hl7TextMessage.class));
+            sequence.verify(infos).persist(any(Hl7TextInfo.class));
+            sequence.verify(dao).capture(source, file, file.fragments().getFirst());
+            assertThatThrownBy(() -> MessageUploader.routeEpsilon(null, "test", file, 3))
+                    .hasMessageContaining("Missing stored report");
+        } finally {
+            ReflectionTestUtils.setField(MessageUploader.class, "hl7TextMessageDao", previousMessages);
+            ReflectionTestUtils.setField(MessageUploader.class, "hl7TextInfoDao", previousInfo);
+        }
+    }
 }

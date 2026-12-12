@@ -48,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -448,5 +449,38 @@ class ReportingConnectionServiceUnitTest {
 
         assertThatThrownBy(() -> realConnector.openConnection(properties))
                 .isInstanceOf(ReportingAccountUnavailableException.class);
+    }
+
+    @Test
+    void shouldCloseAnInvalidRehearsalReportingSessionBeforeGrantQueries() throws Exception {
+        var config = mock(TemporalRehearsal.class);
+        var mismatch = new SQLException("wrong session zone");
+        org.mockito.Mockito.doThrow(mismatch).when(config).verify(connection, properties, true);
+        try (var rehearsal = org.mockito.Mockito.mockStatic(TemporalRehearsal.class)) {
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(config);
+            assertThatThrownBy(() -> service.openConnection(properties))
+                    .isInstanceOf(ReportingAccountUnavailableException.class).hasCause(mismatch);
+            verify(connection).close();
+            verify(connection, org.mockito.Mockito.never()).createStatement();
+        }
+    }
+
+    @Test
+    void shouldRespectTheReportDeadlineDuringRehearsalValidation() throws Exception {
+        assertThatThrownBy(() -> service.openConnection(properties, System.nanoTime() - 1))
+                .isInstanceOf(java.sql.SQLTimeoutException.class);
+        assertThat(connectedUrl.get()).isNull();
+        var config = mock(TemporalRehearsal.class);
+        var timeout = new java.sql.SQLTimeoutException("session deadline");
+        doThrow(timeout).when(config).verify(connection, properties, true);
+        try (var rehearsal = org.mockito.Mockito.mockStatic(TemporalRehearsal.class)) {
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(config);
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            assertThatThrownBy(() -> service.openConnection(properties, deadline)).isSameAs(timeout);
+            verify(connection).close();
+            verify(connection, never()).createStatement();
+        }
     }
 }

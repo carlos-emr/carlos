@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
+import org.mockito.Mockito;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -220,5 +222,27 @@ class LabMeasurementFilingQueueDaoIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> queueDao.deferAfterFailure(1, 1, Instant.now(), Instant.now().plusSeconds(60)))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    void shouldBorrowTheExistingTransactionalConnectionForRehearsalEvidence() throws Exception {
+        var settings = Mockito.mock(TemporalRehearsal.class);
+        var used = new java.util.concurrent.atomic.AtomicReference<java.sql.Connection>();
+        Mockito.doAnswer(invocation -> {
+            used.set(invocation.getArgument(0));
+            return null;
+        }).when(settings).requireDatabase(Mockito.any());
+        try (var configuration = Mockito.mockStatic(TemporalRehearsal.class)) {
+            configuration.when(TemporalRehearsal::configured).thenReturn(settings);
+            assertThatThrownBy(() -> queueDao.rehearsal(dao -> true))
+                    .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                var session = entityManager.unwrap(org.hibernate.Session.class);
+                var connection = session.doReturningWork(lease -> lease);
+                boolean sameLease = queueDao.rehearsal(dao -> used.get() == connection && !connection.getAutoCommit());
+                assertThat(sameLease).isTrue();
+                status.setRollbackOnly();
+            });
+        }
     }
 }

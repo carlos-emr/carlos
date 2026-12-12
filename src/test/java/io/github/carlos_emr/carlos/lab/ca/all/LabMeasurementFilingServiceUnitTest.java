@@ -32,13 +32,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.dao.CannotAcquireLockException;
@@ -56,6 +61,12 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
+import io.github.carlos_emr.carlos.commn.model.PendingLabMeasurementFiling;
+import io.github.carlos_emr.carlos.temporal.ClinicZone;
+import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
+import io.github.carlos_emr.carlos.temporal.TemporalPilotDao;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -731,6 +742,179 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(log.messages()).anySatisfy(message -> assertThat(message)
                     .contains("101").contains("IllegalStateException").contains("IllegalArgumentException"));
+        }
+    }
+
+    @Nested
+    class EpsilonRehearsal {
+        private final TemporalPilotDao dao = mock(TemporalPilotDao.class);
+        private final ZoneId clinic = ZoneId.of("America/Toronto");
+        private MockedStatic<TemporalRehearsal> switchboard;
+        private TemporalPilotDao.Evidence evidence;
+
+        @BeforeEach
+        void enableRehearsal() throws Exception {
+            switchboard = Mockito.mockStatic(TemporalRehearsal.class);
+            var config = mock(TemporalRehearsal.class);
+            switchboard.when(TemporalRehearsal::enabled).thenReturn(true);
+            switchboard.when(TemporalRehearsal::configured).thenReturn(config);
+            when(config.clinic()).thenReturn(new ClinicZone(clinic));
+            when(filingQueue.rehearsal(any())).thenAnswer(call ->
+                    call.<LabMeasurementFilingQueueDao.RehearsalWork<?>>getArgument(0).execute(dao));
+            var body = "MSH|^~\\&|SYNTHETIC||||20240701120000||ORU^R01|ABC|P|2.3\rPID|1||7\r"
+                    + "OBR|1|||||20240701110000|20240701090000\r"
+                    + "OBX|1|NM|A^Test||7|mg|||||F|||20240701100000-0400\r";
+            var file = EpsilonEnvelope.parse(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            evidence = new TemporalPilotDao.Evidence(file.fragments().getFirst(), "CANDIDATE", Optional.of(clinic));
+            for (int report : List.of(100, 101)) {
+                var source = new TemporalPilotDao.Source(report, report, 7, 1, file.bytes());
+                when(dao.tracked(report)).thenReturn(true);
+                when(dao.capturedFor(report, 7)).thenReturn(true);
+                when(dao.immediate(report, 7)).thenReturn(42L);
+                when(dao.source(report)).thenReturn(source);
+                when(dao.verify(source)).thenReturn(evidence);
+            }
+        }
+
+        @AfterEach
+        void restoreConfiguration() {
+            switchboard.close();
+        }
+
+        private LabMeasurementFilingDto epsilon(String lab) {
+            var row = new FiledMeasurementDto(stored(7), Map.of("lab_no", lab, "identifier", "A", "other_id", "0-0"));
+            return new LabMeasurementFilingDto(lab, 7, false, "ACC-1", "FILL-1", List.of(row)).withAttempt(0);
+        }
+
+        @Test
+        void shouldArchiveOnlyTheLinkedPriorReadingAndBindItsReplacement() throws Exception {
+            var prior = stored(7);
+            org.springframework.test.util.ReflectionTestUtils.setField(prior, "id", 68);
+            when(measurementDao.findByValue("lab_no", "100")).thenReturn(List.of(prior));
+            when(dao.linked(68, 100, 7)).thenReturn(true);
+            Mockito.doAnswer(call -> {
+                var rows = call.<List<MeasurementsDeleted>>getArgument(0);
+                org.springframework.test.util.ReflectionTestUtils.setField(rows.getFirst(), "id", 91);
+                return null;
+            }).when(measurementsDeletedDao).batchPersistAtomically(anyList());
+
+            assertThat(service("100,101").file(epsilon("101"))).isEqualTo(LabMeasurementFilingService.Result.FILED);
+            var order = inOrder(dao, measurementDao);
+            order.verify(dao).archive(68, 7, 91);
+            order.verify(measurementDao).batchRemoveAtomically(List.of(prior));
+            order.verify(dao).link(42, 101, 7, 1, 1, 1, 1);
+            order.verify(dao).finish(42, "FILED");
+        }
+
+        @Test
+        void shouldHoldBeforeArchivingForAnUntrustedSourceOwnerOrLink() throws Exception {
+            var filing = service("100,101");
+            var input = epsilon("101");
+            var held = LabMeasurementFilingService.Result.HELD;
+            when(dao.capturedFor(101, 7)).thenReturn(false, true);
+            assertThat(filing.file(input)).isEqualTo(held);
+            assertThat(filing.file(filing("101", 7, false).withAttempt(0))).isEqualTo(held);
+            when(dao.tracked(100)).thenReturn(false, true);
+            assertThat(filing.file(input)).isEqualTo(held);
+            var original = dao.source(100);
+            when(dao.source(100)).thenReturn(new TemporalPilotDao.Source(100, 100, 8, 1, new byte[0]), original);
+            assertThat(filing.file(input)).isEqualTo(held);
+            when(dao.verify(original)).thenReturn(new TemporalPilotDao.Evidence(evidence.group(), "HELD", Optional.empty()), evidence);
+            assertThat(filing.file(input)).isEqualTo(held);
+            var unlinked = stored(7);
+            org.springframework.test.util.ReflectionTestUtils.setField(unlinked, "id", 2);
+            when(measurementDao.findByValue("lab_no", "100")).thenReturn(List.of(stored(8))).thenReturn(List.of(unlinked));
+            assertThat(filing.file(input)).isEqualTo(held);
+            assertThat(filing.file(input)).isEqualTo(held);
+            verify(dao, times(7)).finish(42, "HELD");
+            verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @Test
+        void shouldRejectChangedSourcesAndPreserveAnUnrelatedLegacyChain() throws Exception {
+            var filing = service("100,101");
+            assertThat(filing.file(epsilon("100"))).isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+            assertThatThrownBy(() -> filing.file(filing("101", 7, false))).hasMessageContaining("source");
+            when(dao.tracked(101)).thenReturn(false);
+            assertThatThrownBy(() -> filing.file(epsilon("101"))).hasMessageContaining("source");
+            assertThatThrownBy(() -> filing.file(filing("101", 7, false))).hasMessageContaining("Mixed");
+            when(dao.tracked(100)).thenReturn(false);
+            assertThat(filing.file(filing("101", 7, false))).isEqualTo(LabMeasurementFilingService.Result.FILED);
+        }
+
+        @Test
+        void shouldSpendOnlyThePendingAttemptCommittedByThisUpload() throws Exception {
+            var filing = service("101");
+            when(dao.enqueue(101, 7)).thenReturn(9L, 10L, 11L);
+            when(dao.pending(101, 7)).thenReturn(0L, 11L, 11L);
+            inTransactionWithSynchronization();
+            for (int index = 0; index < 3; index++) filing.fileAfterCommit(epsilon("101"));
+            verify(filingQueue, never()).complete(101, 7);
+            commit();
+            verify(filingQueue).complete(101, 7);
+            verify(dao).finish(11, "FILED");
+            verify(measurementDao).persist(any(Measurement.class));
+        }
+
+        private LabMeasurementFilingService recovery(Integer patient) {
+            var entry = mock(PendingLabMeasurementFiling.class);
+            when(entry.getId()).thenReturn(101);
+            when(entry.getPatient()).thenReturn(patient);
+            when(filingQueue.pendingAfter(anyInt(), any(), anyInt())).thenReturn(List.of(entry));
+            return service("101");
+        }
+
+        @Test
+        void shouldRecoverOnlyTheCurrentAttemptAndRetireRemovedReports() throws Exception {
+            var filing = recovery(7);
+            var source = epsilon("101");
+            when(dao.pending(101, 7)).thenReturn(12L);
+            try (var data = Mockito.mockStatic(Hl7textResultsData.class)) {
+                data.when(() -> Hl7textResultsData.readMeasurementFiling("101", "7")).thenReturn(source)
+                        .thenThrow(new IllegalStateException("no source"));
+                data.when(() -> Hl7textResultsData.filterMatchingLabs(eq("101"), any())).thenReturn("101");
+                data.when(() -> Hl7textResultsData.currentVersion(any(), eq(false), eq(false))).thenReturn("101");
+                filing.recoverPendingFilings();
+                verify(dao).finish(12, "FILED");
+                when(filingQueue.discardIfReportInfoMissing(101, 7)).thenReturn(true);
+                filing.recoverPendingFilings();
+                verify(dao).finish(12, "LAB_REMOVED");
+            }
+        }
+
+        @Test
+        void shouldNeverDeferANewerAttemptOrAnUnversionedRehearsal() throws Exception {
+            var filing = recovery(null);
+            when(dao.pending(101, 0)).thenReturn(0L, 3L, 4L, 5L);
+            try (var data = Mockito.mockStatic(Hl7textResultsData.class)) {
+                data.when(() -> Hl7textResultsData.readMeasurementFiling("101", "0"))
+                        .thenReturn(filing("101", null, false));
+                filing.recoverPendingFilings(); // Missing revision
+                filing.recoverPendingFilings(); // Another attempt has already replaced it
+                when(dao.tracked(101)).thenReturn(true, false, false, true);
+                filing.recoverPendingFilings(); // Removed between read and deferral
+                data.when(() -> Hl7textResultsData.readMeasurementFiling("101", "0")).thenReturn(epsilon("101"));
+                filing.recoverPendingFilings(); // A legacy queue item became tracked
+            }
+            verify(filingQueue, never()).deferAfterFailure(anyInt(), any(), any(), any());
+            verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+        }
+
+        @Test
+        void shouldDeferOnlyAnUnchangedFailureAndDiscardMissingLegacyReports() throws Exception {
+            var filing = recovery(7);
+            when(dao.pending(101, 7)).thenReturn(14L);
+            try (var data = Mockito.mockStatic(Hl7textResultsData.class)) {
+                data.when(() -> Hl7textResultsData.readMeasurementFiling("101", "7"))
+                        .thenThrow(new IllegalStateException("unreadable"));
+                filing.recoverPendingFilings();
+                verify(filingQueue).deferAfterFailure(eq(101), eq(7), any(), any());
+                when(dao.tracked(101)).thenReturn(false);
+                when(filingQueue.discardIfReportInfoMissing(101, 7)).thenReturn(true);
+                filing.recoverPendingFilings();
+                verify(dao, never()).finish(anyInt(), any());
+            }
         }
     }
 }

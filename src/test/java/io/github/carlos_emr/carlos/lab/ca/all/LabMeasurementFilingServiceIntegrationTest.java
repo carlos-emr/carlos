@@ -95,6 +95,20 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         return new FiledMeasurementDto(m, extensions);
     }
 
+    /** Exercise the message foreign key used by the physical filing queue. */
+    private int uploadedReport(String accession) {
+        return new TransactionTemplate(transactions).execute(status -> persistUploadedReport(accession).getLabNumber());
+    }
+
+    private static FiledMeasurementDto invalidExtension(int lab) {
+        // The packaged value is MEDIUMTEXT. Use an overlong key to force the same
+        // extension-batch failure on MariaDB (20) and Hibernate's test schema (255).
+        var ordinary = result(lab, "5.2", "3767");
+        var extensions = new LinkedHashMap<>(ordinary.extensions());
+        extensions.put("x".repeat(256), "invalid");
+        return new FiledMeasurementDto(ordinary.measurement(), extensions);
+    }
+
     private static LabMeasurementFilingDto filing(int lab, String accession, FiledMeasurementDto... results) {
         return new LabMeasurementFilingDto(String.valueOf(lab), PATIENT, false, accession, null, List.of(results));
     }
@@ -151,7 +165,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldFileAfterTheUploadTransactionReleasesItsConnection() {
-        int lab = storedReport("ACC-INT-AFTER");
+        int lab = uploadedReport("ACC-INT-AFTER");
         var service = service(String.valueOf(lab));
         var upload = new TransactionTemplate(transactions) {
             @Override
@@ -172,7 +186,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldFileNothing_whenTheUploadRollsBack() {
-        int lab = storedReport("ACC-INT-ROLLEDBACK");
+        int lab = uploadedReport("ACC-INT-ROLLEDBACK");
         var service = service(String.valueOf(lab));
 
         LabMeasurementFilingService.executeWithFiling(new TransactionTemplate(transactions), status -> {
@@ -188,12 +202,12 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLetTheUploadCommitAndFileNothing_whenTheFilingAfterCommitFails() {
-        int lab = storedReport("ACC-INT-BROKEN");
+        int lab = uploadedReport("ACC-INT-BROKEN");
         var service = service(String.valueOf(lab));
 
         // The upload reports success (no exception reaches it) though its filing failed.
         new TransactionTemplate(transactions).executeWithoutResult(status -> service.fileAfterCommit(
-                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)))));
+                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), invalidExtension(lab))));
 
         assertThat(filedElsewhere(lab)).isEmpty();
         assertThat(filingQueue.find(lab)).isNotNull();
@@ -216,7 +230,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldDiscardPendingFiling_whenTheReportInformationWasRemoved() {
-        int lab = storedReport("ACC-INT-MISSING-REPORT");
+        int lab = uploadedReport("ACC-INT-MISSING-REPORT");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             filingQueue.enqueue(lab, PATIENT);
             entityManager.createQuery("delete from Hl7TextInfo h where h.labNumber = :lab")
@@ -265,7 +279,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         return new TransactionTemplate(transactions).execute(status -> {
             int lab = 0;
             for (int i = 0; i < count; i++) {
-                lab = persistReport(null).getLabNumber();
+                lab = persistUploadedReport(null).getLabNumber();
                 filingQueue.enqueue(lab, PATIENT);
             }
             return lab;
@@ -276,10 +290,9 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldKeepNothingOfTheFiling_whenOneResultsExtensionFails() {
         int lab = storedReport("ACC-INT-ROLLBACK");
-        var tooLong = "x".repeat(70_000);
         var filingService = service(String.valueOf(lab));
         var dto = filing(lab, "ACC-INT-ROLLBACK",
-                result(lab, "5.1", "3767"), result(lab, "5.2", tooLong), result(lab, "5.3", "3767"));
+                result(lab, "5.1", "3767"), invalidExtension(lab), result(lab, "5.3", "3767"));
 
         assertThatThrownBy(() -> filingService.file(dto))
                 .isInstanceOf(RuntimeException.class);
@@ -294,7 +307,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         int lab = storedReport("ACC-INT-RETRY");
         var service = service(String.valueOf(lab));
         var badDto = filing(lab, "ACC-INT-RETRY",
-                result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)));
+                result(lab, "5.1", "3767"), invalidExtension(lab));
         assertThatThrownBy(() -> service.file(badDto))
                 .isInstanceOf(RuntimeException.class);
 

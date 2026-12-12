@@ -30,6 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
@@ -239,4 +240,22 @@ class FlywaySchemaValidatorUnitTest extends CarlosUnitTestBase {
         return dataSource;
     }
 
+
+    @Test
+    void shouldRequireAnAlreadyVerifiedRehearsalEvenWhenFlywayIsDisabled() throws Exception {
+        var source = org.mockito.Mockito.mock(DataSource.class);
+        var lease = org.mockito.Mockito.mock(java.sql.Connection.class);
+        org.mockito.Mockito.when(source.getConnection()).thenReturn(lease);
+        var validator = new FlywaySchemaValidator(source, "off", null);
+        var settings = org.mockito.Mockito.mock(TemporalRehearsal.class);
+        try (var rehearsal = org.mockito.Mockito.mockStatic(TemporalRehearsal.class)) {
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(settings);
+            validator.afterPropertiesSet();
+            org.mockito.Mockito.verify(settings).requireVerifiedRun(lease);
+            org.mockito.Mockito.doThrow(new java.sql.SQLException("wrong generation")).when(settings).requireVerifiedRun(lease);
+            assertThatThrownBy(validator::afterPropertiesSet).hasMessageContaining("rehearsal startup");
+            org.mockito.Mockito.verify(lease, org.mockito.Mockito.times(2)).close();
+        }
+    }
 }

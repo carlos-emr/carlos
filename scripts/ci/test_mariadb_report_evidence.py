@@ -609,6 +609,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 'shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab',
                 'shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient',
                 'shouldRestoreCompletedEntry_whenFilingTransactionRollsBack',
+                'shouldBorrowTheExistingTransactionalConnectionForRehearsalEvidence',
                 'shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo',
                 'shouldDiscardPendingRow_onlyWhenReportInfoIsMissing',
                 'shouldRejectQueueMutations_whenNoTransactionIsActive',

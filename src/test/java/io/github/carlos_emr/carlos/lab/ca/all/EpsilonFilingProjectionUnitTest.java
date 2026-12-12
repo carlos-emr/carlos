@@ -48,6 +48,9 @@ class EpsilonFilingProjectionUnitTest {
 
     @Test
     void shouldHoldEntireReplacementForMissingOrLossyClocksOrMismatchedResultIdentities() throws Exception {
+        var unmatched = new LabMeasurementFilingDto("123", null, false, "ABC", "F", List.of());
+        assertThat(unmatched.routedPatient()).isZero();
+        assertThat(EpsilonFilingProjection.project(unmatched, evidence("20240701110000-0400"), CLINIC)).isEmpty();
         for (String time : List.of("", "202407011100", "20240701110000.0000-0400", "20251102013000-0400",
                 "20251102013000-0500", "20250309023000", "20241201110000-0400")) {
             assertThat(EpsilonFilingProjection.project(filing(value(22, "0-1", "8")), evidence(time), CLINIC)).isEmpty();

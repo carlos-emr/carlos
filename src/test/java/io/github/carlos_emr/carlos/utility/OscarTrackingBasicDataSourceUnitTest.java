@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -469,5 +470,30 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         Field field = OscarTrackingBasicDataSource.class.getDeclaredField("failedCloseRecoveryLeases");
         field.setAccessible(true);
         return (Set<Connection>) field.get(null);
+    }
+
+    @Test
+    void shouldValidateEveryBorrowAndCloseFailedLeasesBeforeTracking() throws Exception {
+        var settings = mock(TemporalRehearsal.class);
+        var cds = new java.util.Properties();
+        var attempts = new AtomicInteger();
+        try (var pool = createFirstCloseFailingH2Pool(attempts);
+             var rehearsal = org.mockito.Mockito.mockStatic(TemporalRehearsal.class)) {
+            rehearsal.when(TemporalRehearsal::enabled).thenReturn(true);
+            rehearsal.when(TemporalRehearsal::configured).thenReturn(settings);
+            var mismatch = new SQLException("wrong generation");
+            doThrow(mismatch).doNothing().when(settings).requireVerifiedRun(org.mockito.ArgumentMatchers.any());
+            assertThatThrownBy(pool::getConnection).isSameAs(mismatch);
+            assertThat(mismatch.getSuppressed()).singleElement()
+                    .satisfies(error -> assertThat(error).hasMessageContaining("rollback failure"));
+            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+            pool.setTemporalSettings(cds);
+            try (var lease = pool.getConnection()) {
+                assertThat(lease.isClosed()).isFalse();
+            }
+            verify(settings).verify(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.same(cds),
+                    org.mockito.ArgumentMatchers.eq(false));
+            verify(settings, times(2)).requireVerifiedRun(org.mockito.ArgumentMatchers.any());
+        }
     }
 }
