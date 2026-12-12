@@ -159,6 +159,7 @@ class MeasurementDaoImplDeduplicationUnitTest {
             verify(entityManager).createQuery("SELECT m FROM Measurement m WHERE m.demographicId IS NULL"
                     + " AND m.type IS NULL AND m.dataField IS NULL AND m.measuringInstruction IS NULL"
                     + " AND m.comments IS NULL AND m.dateObserved IS NULL ORDER BY m.id ASC", Measurement.class);
+            verify(query).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             verify(query, never()).setParameter(anyString(), any());
         }
 

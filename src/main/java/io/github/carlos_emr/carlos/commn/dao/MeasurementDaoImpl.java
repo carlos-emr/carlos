@@ -377,6 +377,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         jakarta.persistence.TypedQuery<Measurement> query = entityManager.createQuery(
                 buildDeduplicationJpql(candidate), Measurement.class);
         bindDeduplicationParameters(query, candidate);
+        // The patient lock serializes creates. A lab rematch updates the measurement itself.
+        query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         List<Measurement> rawResults = query.getResultList();
         List<Measurement> verified = new ArrayList<>(rawResults.size());
         for (Measurement existing : rawResults) {

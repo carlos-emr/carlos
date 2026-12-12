@@ -397,7 +397,8 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     /**
      * Finds stored measurements matching the deduplication identity of {@code candidate} inside an
-     * active {@code READ_COMMITTED} transaction, ordered ascending by primary key.
+     * active {@code READ_COMMITTED} transaction, ordered ascending by primary key. Matched rows
+     * remain locked until commit so that lab reassignment cannot change their owner during a retry.
      *
      * <p>Emits explicit {@code IS NULL} predicates for {@code null} fields rather than omitting them.
      * Callers serializing retries via {@link DemographicDao#lockForMerge(Integer)} must run at
@@ -415,8 +416,10 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     public List<Measurement> findForDeduplication(Measurement candidate);
 
     /**
-     * Verifies that the active Spring and JDBC transaction runs read-write at
+     * Production implementations verify that the active Spring and JDBC transaction runs read-write at
      * {@code READ_COMMITTED} isolation before acquiring patient-level row locks.
+     * The default is a no-op for test doubles without a Spring or JDBC transaction.
+     * Implementations backed by a database must override this method to enforce both checks.
      *
      * @throws org.springframework.transaction.IllegalTransactionStateException if the active
      *         transaction is read-only or uses an isolation level other than {@code READ_COMMITTED}
