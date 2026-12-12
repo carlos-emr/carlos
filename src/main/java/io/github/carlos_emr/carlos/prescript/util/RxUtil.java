@@ -39,6 +39,7 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
@@ -1019,7 +1020,8 @@ public class RxUtil {
     private record PeriodicFrequency(int doses, int days, String durationUnit) {}
 
     private static PeriodicFrequency periodicFrequency(String frequency) {
-        return switch (lowerCase(frequency.strip())) {
+        if (frequency == null) return null;
+        return switch (Ascii.toLowerCase(frequency.strip())) {
             case "q1week" -> new PeriodicFrequency(1, 7, "W");
             case TWICE_WEEKLY -> new PeriodicFrequency(2, 7, "W");
             case "q2week" -> new PeriodicFrequency(1, 14, "W");
@@ -1087,22 +1089,24 @@ public class RxUtil {
     private static String frequencyCodeForPhrase(String phrase) {
         Matcher count = WRITTEN_FREQUENCY.matcher(phrase.trim());
         if (!count.matches()) {
-            return switch (lowerCase(phrase)) {
+            return switch (Ascii.toLowerCase(phrase)) {
                 case "daily" -> "OD";
                 case "weekly" -> "Q1Week";
                 case "monthly" -> "Q1Month";
-                default -> phrase.contains(".") ? phrase.replace(".", "").toUpperCase(Locale.ROOT) : phrase;
+                default -> phrase.contains(".") ? Ascii.toUpperCase(phrase.replace(".", "")) : phrase;
             };
         }
-        String times = lowerCase(count.group(1) == null ? count.group(2) : count.group(1));
-        int doses = switch (times) {
+        String times = count.group(1) == null ? count.group(2) : count.group(1);
+        String period = count.group(3);
+        if (times == null || period == null) return "";
+        int doses = switch (Ascii.toLowerCase(times)) {
             case "once", "one", "1" -> 1;
             case "twice", "two", "2" -> 2;
             case "thrice", "three", "3" -> 3;
             case "four", "4" -> 4;
             default -> 0;
         };
-        return switch (lowerCase(count.group(3))) {
+        return switch (Ascii.toLowerCase(period)) {
             case "week", "weekly" -> switch (doses) {
                 case 1 -> "Q1Week";
                 case 2 -> TWICE_WEEKLY;

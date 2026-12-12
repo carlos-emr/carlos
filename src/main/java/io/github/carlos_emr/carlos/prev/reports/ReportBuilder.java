@@ -105,7 +105,11 @@ public class ReportBuilder {
     }
 
     private void populateDemographicInfo(LoggedInInfo loggedInInfo, ReportItem item, Demographic demographic, Date asofDate) {
-        item.setDob(demographic.getBirthDay().getTime());
+        Calendar birthDay = demographic.getBirthDay();
+        if (birthDay != null) {
+            item.setDob(birthDay.getTime());
+            item.setAge(demographic.getAgeAsOf(asofDate));
+        }
         item.setSex(demographic.getSex());
         item.setLastname(demographic.getLastName());
         item.setFirstname(demographic.getFirstName());
@@ -113,7 +117,6 @@ public class ReportBuilder {
         item.setPhone(demographic.getPhone());
         item.setAddress(demographic.getAddress());
         item.setEmail(demographic.getEmail());
-        item.setAge(demographic.getAgeAsOf(asofDate));
         try {
             Provider provider = providerDao.getProvider(demographic.getRosterEnrolledTo());
             if (provider != null) {

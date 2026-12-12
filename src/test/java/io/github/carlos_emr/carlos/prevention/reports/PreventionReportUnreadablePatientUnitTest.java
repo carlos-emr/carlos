@@ -508,6 +508,14 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(builder.runReport(user, "-1", search).getUp2date()).isOne();
             data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of(early, afterCutoff));
             assertThat(builder.runReport(user, "-1", search).getUp2date()).isZero();
+
+            senior.setMonthOfBirth(null);
+            var missingBirthDate = builder.runReport(user, "-1", search);
+            assertThat(missingBirthDate.getEligibilityReviewPatients()).isOne();
+            var item = missingBirthDate.getItems().getFirst();
+            assertThat(item.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            assertThat(item.getDob()).isNull();
+            assertThat(item.getAge()).isNull();
         } finally {
             ReportBuilder.demographicManager = previousManager;
         }
