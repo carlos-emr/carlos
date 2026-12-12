@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DemographicExtKey;
 import org.springframework.stereotype.Repository;
@@ -86,7 +88,8 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
                 + (latestOnly ? " desc, x.id desc" : ", x.id"), Object[].class)
                 .setParameter("key", key).setParameter("numbers", demographicNumbers);
         if (latestOnly) query.setMaxResults(1);
-        return query.getResultList().stream().map(row -> new ReportValue((Integer) row[0], (Integer) row[1], (String) row[2])).toList();
+        return query.getResultList().stream().map(row -> new ReportValue((Integer) row[0], (Integer) row[1],
+                PhoneColumn.shownKeyValue("demographicExt", key, (String) row[2]))).toList();
     }
 
     @Override
