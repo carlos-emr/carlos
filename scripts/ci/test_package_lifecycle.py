@@ -1,5 +1,7 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -11,6 +13,7 @@ import tempfile
 import subprocess
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import release_verification as gate
@@ -22,6 +25,44 @@ from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_confi
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_prebuilt_war_requires_both_phone_entry_points_and_exact_inputs(self):
+        exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))
+        verify = exporter['verify_phone_payload']
+        classes = 'WEB-INF/classes/'
+        package = classes + 'io/github/carlos_emr/carlos/phone/conversion/'
+        cli = package + 'PhoneNumberConversionCli.class'
+        converter = package + 'PhoneNumberConversion.class'
+        migration = classes + exporter['PHONE_SCRIPT'].replace('.', '/') + '.class'
+        corrections = classes + 'phone/public-source-corrections.json'
+        jar = 'WEB-INF/lib/libphonenumber-1.jar'
+        entries = {key: b'\xca\xfe\xba\xbe' for key in (cli, converter, migration)}
+        entries.update({corrections: b'[]', jar: b'locked metadata'})
+        digest = base64.b64encode(hashlib.sha512(entries[jar]).digest()).decode()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / 'scripts/fixtures/phone/public-source-corrections.json'
+            fixture.parent.mkdir(parents=True)
+            fixture.write_bytes(entries[corrections])
+            (root / 'dependencies-lock.json').write_text(json.dumps({'dependencies': [
+                {'artifactId': 'libphonenumber', 'version': '1', 'integrity': 'sha512:' + digest}]}))
+            with patch.dict(verify.__globals__, ROOT=root):
+                for missing in (None, *entries):
+                    with self.subTest(missing=missing), zipfile.ZipFile(root / 'candidate.war', 'w') as archive:
+                        for name, value in entries.items():
+                            if name != missing:
+                                archive.writestr(name, value)
+                        if missing is None:
+                            verify(archive)
+                        else:
+                            with self.assertRaises(SystemExit):
+                                verify(archive)
+                for changed in (corrections, jar):
+                    with self.subTest(changed=changed), zipfile.ZipFile(root / 'candidate.war', 'w') as archive:
+                        for name, value in entries.items():
+                            archive.writestr(name, b'stale' if name == changed else value)
+                        with self.assertRaises(SystemExit):
+                            verify(archive)
+
     def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
         root = gate.ROOT / 'database/mysql/schema-contract'
         # Canonical contract hashes from the published beta 10 EMR package.

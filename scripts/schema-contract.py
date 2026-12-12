@@ -7,6 +7,7 @@ an installed clinic database. Runtime metadata and data are deliberately absent.
 Credentials belong in a MariaDB defaults file, not client arguments.
 """
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -125,6 +126,31 @@ def export(client, schema, province):
     return {"format": FORMAT, "province": province, "migration_sha256": migration_digest(province), "schema": metadata}
 
 
+def verify_phone_payload(archive):
+    """A prebuilt WAR must support both Flyway and the installed import command."""
+    prefix = "WEB-INF/classes/io/github/carlos_emr/carlos/phone/conversion/"
+    classes = [prefix + name + ".class" for name in ("PhoneNumberConversion", "PhoneNumberConversionCli")]
+    classes.append("WEB-INF/classes/" + PHONE_SCRIPT.replace(".", "/") + ".class")
+    corrections = "WEB-INF/classes/phone/public-source-corrections.json"
+    entries = archive.namelist()
+    if any(entries.count(name) != 1 or not archive.read(name).startswith(b"\xca\xfe\xba\xbe")
+           for name in classes):
+        raise SystemExit("WAR is missing a unique phone migration, converter or command class")
+    if (entries.count(corrections) != 1 or archive.read(corrections)
+            != (ROOT / "scripts/fixtures/phone/public-source-corrections.json").read_bytes()):
+        raise SystemExit("WAR phone corrections differ from the reviewed source fixture")
+    # A different numbering plan can change an irreversible migration decision.
+    dependencies = json.loads((ROOT / "dependencies-lock.json").read_text())["dependencies"]
+    library, = (row for row in dependencies if row["artifactId"] == "libphonenumber")
+    expected = "WEB-INF/lib/libphonenumber-" + library["version"] + ".jar"
+    jars = [name for name in entries if name.startswith("WEB-INF/lib/libphonenumber-") and name.endswith(".jar")]
+    if jars != [expected]:
+        raise SystemExit("WAR must supply exactly the pinned libphonenumber jar")
+    digest = base64.b64encode(hashlib.sha512(archive.read(expected)).digest()).decode()
+    if "sha512:" + digest != library["integrity"]:
+        raise SystemExit("WAR libphonenumber differs from the dependency lock")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database")
@@ -149,6 +175,7 @@ def main():
                         for path in (ROOT / "database/mysql/migration" / location).glob("V*.sql")}
             expected_classes = {"WEB-INF/classes/" + PHONE_SCRIPT.replace(".", "/") + ".class"}
             with zipfile.ZipFile(args.verify_war) as archive:
+                verify_phone_payload(archive)
                 classes = {name for name in archive.namelist()
                            if name.startswith("WEB-INF/classes/db/migration/") and name.endswith(".class")}
                 if classes != expected_classes:
