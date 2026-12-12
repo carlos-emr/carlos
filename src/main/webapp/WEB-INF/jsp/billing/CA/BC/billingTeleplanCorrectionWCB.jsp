@@ -221,8 +221,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getFirstName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Middle Initial:</td>
-                            <td><input type="text" name="w_mname" maxlength="1"
+                            <td class="FormLabel"><label for="w_mname">Middle Initial:</label></td>
+                            <td><input type="text" name="w_mname" id="w_mname" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_mname()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -242,8 +242,8 @@
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">HIN (PHN):</td>
-                            <td><input type="text" name="hin" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
+                            <td class="FormLabel"><label for="hin">HIN (PHN):</label></td>
+                            <td><input type="text" name="hin" id="hin" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
                         </tr>
                         <tr>
                             <td class="FormLabel">Gender:</td>
@@ -255,8 +255,8 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td width="100" class="FormLabel">Area code:</td>
-                            <td><input type="text" name="w_area" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
+                            <td width="100" class="FormLabel"><label for="w_area">Area code:</label></td>
+                            <td><input type="text" name="w_area" id="w_area" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -270,8 +270,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">City:</td>
-                            <td><input type="text" name="city" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
+                            <td width="100" class="FormLabel"><label for="city">City:</label></td>
+                            <td><input type="text" name="city" id="city" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -280,8 +280,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Postal:</td>
-                            <td><input type="text" name="postal" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
+                            <td width="100" class="FormLabel"><label for="postal">Postal:</label></td>
+                            <td><input type="text" name="postal" id="postal" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                     </table>
@@ -464,14 +464,14 @@
                                     type="checkbox" name="adjType" value="1"/> debit </label></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">ICD 9:</td>
-                            <td><input type="text" name="w_icd9" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_icd9">ICD 9:</label></td>
+                            <td><input type="text" name="w_icd9" id="w_icd9" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popICD9List('TeleplanCorrectionFormWCB','w_icd9');">Codes</a>
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Body Part:</td>
-                            <td><input type="text" name="w_bp" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_bp">Body Part:</label></td>
+                            <td><input type="text" name="w_bp" id="w_bp" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popBodyPartList('TeleplanCorrectionFormWCB','w_bp');">Codes</a>
                             </td>
                         </tr>
@@ -485,8 +485,8 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Nature Of Injury:</td>
-                            <td><input type="text" name="w_noi" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_noi">Nature Of Injury:</label></td>
+                            <td><input type="text" name="w_noi" id="w_noi" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popNOIList('TeleplanCorrectionFormWCB','w_noi');">Codes</a>
                             </td>
                         </tr>
@@ -603,19 +603,19 @@
                                                        value="<carlos:encode value='<%= StringUtils.noNull(form.getW_ftreatment()) %>' context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Problem:</td>
+                                        <td class="FormLabel"><label for="w_problem">Prior or other problems:</label></td>
                                         <td><textarea style="width:100%" name="w_problem" id="w_problem"><carlos:encode value='<%= StringUtils.noNull(form.getW_problem()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Diagnosis:</td>
+                                        <td class="FormLabel"><label for="w_diagnosis">Diagnosis:</label></td>
                                         <td><textarea style="width:100%" name="w_diagnosis" id="w_diagnosis"><carlos:encode value='<%= StringUtils.noNull(form.getW_diagnosis()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Clinical Info:</td>
+                                        <td class="FormLabel"><label for="w_clinicinfo">Clinical Info:</label></td>
                                         <td><textarea style="width:100%" name="w_clinicinfo" id="w_clinicinfo"><carlos:encode value='<%= StringUtils.noNull(form.getW_clinicinfo()) %>' context="html"/></textarea></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Problem:</td>
+                                        <td class="FormLabel"><label for="w_capreason">Physical or psychological restrictions:</label></td>
                                         <td><textarea style="width:100%" name="w_capreason" id="w_capreason"><carlos:encode value='<%= StringUtils.noNull(form.getW_capreason()) %>' context="html"/></textarea></td>
                                     </tr>
                                 </table>

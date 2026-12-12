@@ -325,6 +325,16 @@ async function runScenario(s) {
 
   await s.step(STEP.settle, async () => {
     const form = correction.locator('form[action$="/billing/CA/BC/billingTeleplanCorrectionWCB"]');
+    const labels = {
+      w_mname: 'Middle Initial', hin: 'HIN (PHN)', w_area: 'Area code', city: 'City', postal: 'Postal',
+      w_icd9: 'ICD 9', w_bp: 'Body Part', w_noi: 'Nature Of Injury', w_problem: 'Prior or other problems',
+      w_diagnosis: 'Diagnosis', w_clinicinfo: 'Clinical Info', w_capreason: 'Physical or psychological restrictions',
+    };
+    for (const [name, label] of Object.entries(labels)) {
+      const control = form.getByLabel(label + ':', { exact: true });
+      h.assert(await control.count() === 1 && await control.getAttribute('name') === name,
+        'Missing or incorrect WorkSafeBC label for ' + name);
+    }
     const fields = await form.evaluate(el => Object.fromEntries(new FormData(el)));
     const openedForm = sql.value(`SELECT wcb_id FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`);
     h.assert(/^[1-9]\d*$/.test(openedForm) && fields.correctionFormId === openedForm,
