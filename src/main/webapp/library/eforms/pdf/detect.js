@@ -49,7 +49,7 @@ const TAG_FOR = {
     consultant: {}, // ("Referred to", "Sleep disorder physician / facility": whom the patient is sent to)
 };
 // What a field asks for, from the whole words of its label (lowercase, joined by "_").
-// A date is today's only when it is the form's ("Date", "Date signed", "Date of referral", "Date sent":
+// A date is today's only when it is the form's ( "Date signed", "Date of referral", "Date sent":
 // the day the clinician fills in, signs and sends it);
 // any other is the date of something else ("Date of loss", "LMP (date)", "Date seen"), and an
 // age is the patient's only when it is just "Age" ("Age at diagnosis", "Menopause (age)").
@@ -133,9 +133,8 @@ function askedFor(words) {
     // (a clinic's date or time is when, not the clinic: "BCW Clinic Date")
     if (hasWord('clinic') && !hasWord('date|time')) return 'clinic';
     if (
-        /^(date|today|todays_date|current_date|form_date)$/.test(words) ||
-        (hasWord('date') &&
-            hasWord('signed|referral|referred|request|requested|today|todays|sent|faxed|completed'))
+        /^(today|todays_date|current_date|form_date)$/.test(words) ||
+        /^(date_(of_)?(referral|request)|date_(signed|referred|requested|sent|faxed|completed))$/.test(words)
     )
         return 'today';
     if (/^(patient_)?age$/.test(words)) return 'age';
@@ -217,7 +216,6 @@ export function suggest(label, tags, type = 'text') {
     let kind = askedFor(words);
     if (!kind || ['sin', 'billing', 'history', 'meds', 'allergies'].includes(kind)) return '';
     if (!owner && !['today', 'sex', 'age', 'dob', 'hin', 'hinVersion'].includes(kind)) return '';
-    if (kind === 'today' && !/\btodays?\b/.test(phrase)) return '';
     if (owner === 'clinician' && !/\b(clinic|current user|office)\b/.test(phrase)) return '';
     if (owner === 'family' && kind === 'clinic') return '';
     const target = TAG_FOR[owner || 'patient'];
@@ -332,6 +330,18 @@ export function visual({ data, width, height }) {
         if (dark <= rect.w * rect.h * 0.025) fields.push(rect);
     }
     return fields;
+}
+
+// Prefer existing controls and embedded widgets to overlapping drawn boxes or lines.
+export function uncovered(drawn, existing) {
+    return drawn.filter(
+        (field) =>
+            !existing.some((other) => {
+                const overlapX = Math.min(field.x + field.w, other.x + other.w) - Math.max(field.x, other.x);
+                const overlapY = Math.min(field.y + field.h, other.y + other.h) - Math.max(field.y, other.y);
+                return overlapX > 0 && overlapY > 0;
+            })
+    );
 }
 
 export function labelFields(fields, words, width) {

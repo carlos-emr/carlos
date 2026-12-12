@@ -1,4 +1,4 @@
-# Visual editor PDF dependencies
+# CARLOS EMR visual editor PDF dependencies
 
 Detection and label rules adapted from jw098/eform-generator, eForm_Generator.html
 at 6c71460806daf88985c430673a5cbc81cafc787b (see LICENSE-generator.txt).

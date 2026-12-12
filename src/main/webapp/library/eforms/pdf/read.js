@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import { widgets, visual, labelFields } from './detect.js';
+import { widgets, visual, labelFields, uncovered } from './detect.js';
 
 const asset = (name) => new URL('vendor/' + name, import.meta.url).href;
 const limit = 12 * 1024 * 1024;
@@ -14,10 +14,16 @@ async function readScan(canvas, signal) {
         workerBlobURL: false,
         cacheMethod: 'none',
     });
+    // Cancellation should release the OCR worker even during recognition.
+    let stop;
+    const cancelled = new Promise((_, reject) => {
+        stop = () => reject(signal.reason);
+    });
+    signal.addEventListener('abort', stop, { once: true });
     try {
         signal.throwIfAborted();
-        await worker.setParameters({ tessedit_pageseg_mode: '11' });
-        const result = await worker.recognize(canvas, {}, { blocks: true });
+        await Promise.race([worker.setParameters({ tessedit_pageseg_mode: '11' }), cancelled]);
+        const result = await Promise.race([worker.recognize(canvas, {}, { blocks: true }), cancelled]);
         const words = [];
         for (const block of result.data.blocks || []) {
             for (const para of block.paragraphs) {
@@ -32,6 +38,7 @@ async function readScan(canvas, signal) {
         }
         return words;
     } finally {
+        signal.removeEventListener('abort', stop);
         await worker.terminate();
     }
 }
@@ -62,25 +69,25 @@ async function readPage(pdf, page, mode, signal) {
     if (!canvas.width || !canvas.height) throw new RangeError();
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     // Do not flatten filled-in form widget appearances into a shared template.
-    await page.render({ canvasContext: ctx, viewport, annotationMode: pdf.AnnotationMode.ENABLE_FORMS })
-        .promise;
+    await page.render({ canvasContext: ctx, viewport, annotationMode: pdf.AnnotationMode.DISABLE }).promise;
     signal.throwIfAborted();
     let fields = [];
     let unread = false;
     if (mode !== 'background') {
         if (mode !== 'visual') fields = widgets(await page.getAnnotations({ intent: 'display' }), viewport);
-        if (!fields.length) fields = visual(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        const drawn = visual(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        fields.push(...uncovered(drawn, fields));
         if (fields.length > 500) throw new RangeError();
-        let words = await extractWords(pdf, page, viewport);
-        if (!words.length && fields.length) {
+        labelFields(fields, await extractWords(pdf, page, viewport), canvas.width);
+        // A single extractable heading does not imply that the scan has a text layer.
+        if (fields.some((field) => !field.label)) {
             try {
-                words = await readScan(canvas, signal);
+                labelFields(fields, await readScan(canvas, signal), canvas.width);
             } catch {
                 unread = true;
             }
         }
         signal.throwIfAborted();
-        labelFields(fields, words, canvas.width);
     }
     return { url: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, fields, unread };
 }
@@ -100,13 +107,14 @@ export async function readPdf(file, mode, signal, progress) {
         stopAtErrors: true,
         enableXfa: false,
     });
-    const cancel = () => task.destroy();
+    const cancel = () => void task.destroy().catch(() => {});
     signal.addEventListener('abort', cancel, { once: true });
     try {
         const doc = await task.promise;
         if (doc.numPages > 20 || doc.isPureXfa) throw new RangeError();
         const pages = [];
-        let size = 0;
+        let size = 0,
+            count = 0;
         for (let i = 1; i <= doc.numPages; i++) {
             signal.throwIfAborted();
             progress(i, doc.numPages);
@@ -114,7 +122,8 @@ export async function readPdf(file, mode, signal, progress) {
             const result = await readPage(pdf, page, mode, signal);
             page.cleanup();
             size += result.url.length;
-            if (size > limit) throw new RangeError();
+            count += result.fields.length;
+            if (size > limit || count > 500) throw new RangeError();
             pages.push(result);
         }
         return pages;
@@ -124,7 +133,7 @@ export async function readPdf(file, mode, signal, progress) {
     }
 }
 
-export async function scanImage(img, signal) {
+export async function scanImage(img, signal, existing) {
     await img.decode();
     const canvas = document.createElement('canvas');
     const scale = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
@@ -134,11 +143,22 @@ export async function scanImage(img, signal) {
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const fields = visual(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    const box = img.getBoundingClientRect();
+    if (!box.width || !box.height) throw new RangeError();
+    const occupied = Array.from(existing, (el) => {
+        const rect = el.getBoundingClientRect();
+        return {
+            x: ((rect.left - box.left) * canvas.width) / box.width,
+            y: ((rect.top - box.top) * canvas.height) / box.height,
+            w: (rect.width * canvas.width) / box.width,
+            h: (rect.height * canvas.height) / box.height,
+        };
+    });
+    const fields = uncovered(visual(ctx.getImageData(0, 0, canvas.width, canvas.height)), occupied);
     if (fields.length > 500) throw new RangeError();
     let unread = false;
     try {
-        labelFields(fields, await readScan(canvas, signal), canvas.width);
+        if (fields.length) labelFields(fields, await readScan(canvas, signal), canvas.width);
     } catch {
         unread = true;
     }

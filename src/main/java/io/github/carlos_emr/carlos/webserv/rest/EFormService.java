@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.eform.EFormPdfPages;
+import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -194,6 +195,19 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> saveEForm(String jsonString) {
+		return saveTemplate(jsonString, false);
+	}
+
+	/** A distinct route prevents older servers from silently dropping the PNG batch. */
+	@POST
+	@Path("/pdf-pages")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public RestResponse<EFormTo1> saveWithPdfPages(String jsonString) {
+		return saveTemplate(jsonString, true);
+	}
+
+	private RestResponse<EFormTo1> saveTemplate(String jsonString, boolean withPages) {
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
@@ -213,6 +227,9 @@ public class EFormService extends AbstractServiceImpl {
 		String formName = jsonObject.path("formName").asText();
 		String formSubject = jsonObject.path("formSubject").asText();
 		String formHtml = jsonObject.path("formHtml").asText();
+		if (withPages != jsonObject.has("pdfPages")) {
+			return RestResponse.errorResponse("Invalid PDF page request");
+		}
 
 		JsonNode roleTypeNode = jsonObject.path("roleType");
 		String roleType = (!roleTypeNode.isMissingNode() && !roleTypeNode.isNull()) ? roleTypeNode.asText() : null;
@@ -242,7 +259,7 @@ public class EFormService extends AbstractServiceImpl {
 		if (isValidEformData(eForm)) {
 			try {
 				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> eFormDao.persist(eForm));
-			} catch (IOException | PersistenceException e) {
+			} catch (IOException | SecurityException | PersistenceException e) {
 				logger.error("Failed to persist eForm from JSON", e);
 				return RestResponse.errorResponse("Failed to save EForm");
 			}
@@ -326,6 +343,19 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> updateEFormJson(@PathParam("dataId") Integer dataId, String jsonString) {
+		return updateTemplate(dataId, jsonString, false);
+	}
+
+	/** Updates template HTML and publishes the imported PNGs together. */
+	@PUT
+	@Path("/{dataId}/pdf-pages")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public RestResponse<EFormTo1> updateWithPdfPages(@PathParam("dataId") Integer dataId, String jsonString) {
+		return updateTemplate(dataId, jsonString, true);
+	}
+
+	private RestResponse<EFormTo1> updateTemplate(Integer dataId, String jsonString, boolean withPages) {
 
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
@@ -345,6 +375,9 @@ public class EFormService extends AbstractServiceImpl {
 
 		String formName = jsonObject.path("formName").asText();
 		String formHtml = jsonObject.path("formHtml").asText();
+		if (withPages != jsonObject.has("pdfPages")) {
+			return RestResponse.errorResponse("Invalid PDF page request");
+		}
 
 		EForm eForm = eFormDao.findById(dataId);
 
@@ -370,8 +403,20 @@ public class EFormService extends AbstractServiceImpl {
 
 			if (isValidEformData(eForm)) {
 				try {
-					EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> eFormDao.merge(eForm));
-				} catch (IOException | PersistenceException e) {
+					EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> {
+						if (withPages) {
+							// Recheck under the publication lock after staging the pages. An
+							// identical retry is safe even if the first response was lost.
+							EForm currentForm = eFormDao.findById(dataId);
+							String stored = currentForm == null ? null : currentForm.getFormHtml();
+							if (stored == null || (!formHtml.equals(stored)
+									&& !EFormEditorResolver.fingerprint(stored).equals(jsonObject.path("baseFingerprint").asText()))) {
+								throw new PersistenceException("Template changed during PDF import");
+							}
+						}
+						eFormDao.merge(eForm);
+					});
+				} catch (IOException | SecurityException | PersistenceException e) {
 					logger.error("Failed to merge eForm id={}", dataId, e);
 					return RestResponse.errorResponse("Failed to update EForm");
 				}

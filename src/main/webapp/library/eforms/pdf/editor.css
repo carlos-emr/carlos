@@ -83,8 +83,7 @@
 #pdfResults img {
     display: block;
     width: 100%;
-    max-height: 59vh;
-    object-fit: fill;
+    height: auto;
 }
 #pdfResults span {
     position: absolute;
@@ -121,4 +120,12 @@
     #pdfResults img {
         max-height: none;
     }
+}
+#pdfResults h4 {
+    margin: 0;
+    padding: 6px;
+    background: #eef6fc;
+}
+#pdfResults section > div:last-child > div:focus-within {
+    background: #eef6fc;
 }

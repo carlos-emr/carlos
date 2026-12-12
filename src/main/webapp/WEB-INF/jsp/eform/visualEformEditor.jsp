@@ -1568,6 +1568,7 @@ var EFORM_I18N = {
 
         // stores the current eform id. 0 if new eform.
         var eFormFid = 0;
+        var eFormBaseFingerprint;
 
         // The stored template this page was opened for, loaded once init() has built the editor.
         // 0 when the editor was opened to create a new eForm.
@@ -1901,6 +1902,10 @@ var EFORM_I18N = {
                     $(this).removeAttr("checked");
                 }
             });
+            // A select's live selection is not reflected in its serialized markup.
+            $input_elem.find("select.pdf-choice option").each(function() {
+                this.toggleAttribute("selected", this.selected);
+            });
             // preserve text info, since jquery does not modify html
             $input_elem.find("input[type=text]").each(function(index) {
                 if ($(this).val() && $(this).val().length > 0) {
@@ -2164,7 +2169,8 @@ var EFORM_I18N = {
             }
             var pdfPages = window.pdfEditor ? {} : null;
             var eformCode = generate_eform_source_html(false, include_fax, pdfPages);
-            var url = OSCAR_EFORM_ENTITY_URL + ((eFormFid > 0) ? eFormFid + "/" : "") + "json";
+            var hasPages = pdfPages && Object.keys(pdfPages).length > 0;
+            var url = OSCAR_EFORM_ENTITY_URL + ((eFormFid > 0) ? eFormFid + "/" : "") + (hasPages ? "pdf-pages" : "json");
             var type = (eFormFid > 0) ? "PUT" : "POST";
 
             $.ajax({
@@ -2177,12 +2183,14 @@ var EFORM_I18N = {
                     "id": eFormFid,
                     "formName": eformName,
                     "formHtml": eformCode,
-                    "pdfPages": pdfPages && Object.keys(pdfPages).length ? pdfPages : undefined
+                    "baseFingerprint": hasPages && eFormFid > 0 ? eFormBaseFingerprint : undefined,
+                    "pdfPages": hasPages ? pdfPages : undefined
                 }),
                 success: function(data) {
                     console.info(data);
                     var status = data.status;
                     if (status === "SUCCESS") {
+                        eFormBaseFingerprint = eformFingerprint(eformCode);
                         if (pdfPages) window.pdfEditor.saved(pdfPages);
                         custom_alert(EFORM_I18N.alertSaveSuccessful);
                         setEformId(data.body.id);
@@ -3083,6 +3091,7 @@ var EFORM_I18N = {
                     if (!loaded) {
                         return;
                     }
+                    eFormBaseFingerprint = eformFingerprint(formHtml);
                     setEformId(data.body.id);
                     showEditingBanner(data.body.id, !authored);
                     if (!authored) {
@@ -5538,8 +5547,8 @@ var EFORM_I18N = {
         }
     </script>
 <% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/library/eforms/pdf/editor.css">
-    <script type="module" src="<%= request.getContextPath() %>/library/eforms/pdf/editor.js"></script>
+    <link rel="stylesheet" href="${carlos:forUri(pageContext.request.contextPath)}/library/eforms/pdf/editor.css">
+    <script type="module" src="${carlos:forUri(pageContext.request.contextPath)}/library/eforms/pdf/editor.js"></script>
     <% } %>
 </head>
 <body onload="if (!runStandaloneVersion) { init(); }">
@@ -5576,7 +5585,7 @@ var EFORM_I18N = {
                 <h3><fmt:message key="eform.visual.editor.heading.pageSetup"/></h3>
                 <div id="control_menu_1-page_setup" class="flexV">
                     <% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
-                    <div id="pdfTools" hidden>
+                    <div id="pdfTools" class="carlos-eform-ui" hidden>
                         <select id="pdfMode" aria-label="<fmt:message key="eform.visual.pdf.import"/>">
                             <option value="auto"><fmt:message key="eform.visual.pdf.automatic"/></option>
                             <option value="visual"><fmt:message key="eform.visual.pdf.visual"/></option>
@@ -5605,7 +5614,7 @@ var EFORM_I18N = {
         </div>
     </div>
 <% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
-<dialog id="pdfReview" aria-labelledby="pdfHeading">
+<dialog id="pdfReview" class="carlos-eform-ui" aria-labelledby="pdfHeading">
     <header><strong id="pdfHeading"><fmt:message key="eform.visual.pdf.review"/></strong> <output id="pdfStatus"></output></header>
     <p><fmt:message key="eform.visual.pdf.notice"/> <b id="pdfAppend"><fmt:message key="eform.visual.pdf.append"/></b></p>
     <div id="pdfResults"></div>

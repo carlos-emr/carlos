@@ -15,7 +15,9 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Base64;
@@ -32,6 +34,7 @@ public final class EFormPdfPages {
 
     private EFormPdfPages() { }
 
+    /** Whether the visual editor may import PDFs. The eform.pdf_import.enabled property defaults to true. */
     public static boolean enabled() {
         return Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("eform.pdf_import.enabled", "true"));
     }
@@ -85,7 +88,17 @@ public final class EFormPdfPages {
         try (var _ = EFormImagePublicationLock.acquire(directory)) {
             try {
                 for (var entry : staged.entrySet()) {
-                    Files.createLink(entry.getKey(), entry.getValue());
+                    try {
+                        Files.createLink(entry.getKey(), entry.getValue());
+                    } catch (FileAlreadyExistsException conflict) {
+                        // A retry after a lost response can reuse exactly the same published
+                        // bytes. Never replace or roll back a file from a previous request.
+                        if (Files.isRegularFile(entry.getKey(), LinkOption.NOFOLLOW_LINKS)
+                                && Files.mismatch(entry.getKey(), entry.getValue()) == -1) {
+                            continue;
+                        }
+                        throw conflict;
+                    }
                     published.put(entry.getKey(), entry.getValue());
                 }
                 persist.run();

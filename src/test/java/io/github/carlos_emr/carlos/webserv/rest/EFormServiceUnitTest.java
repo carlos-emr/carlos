@@ -132,6 +132,44 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         if (oscarPropertiesMock != null) oscarPropertiesMock.close();
     }
 
+    @Test
+    void shouldFailClosed_whenPdfPagesOrConfigurationMissing(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        String html = "{\"formName\":\"test\",\"formHtml\":\"html\"}";
+        String batch = "{\"formName\":\"test\",\"formHtml\":\"html\",\"pdfPages\":{}}";
+        assertThat(service.saveWithPdfPages(html).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.saveEForm(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("false", "true");
+        assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(props.getEformImageDirectory()).thenReturn(java.nio.file.Files.createFile(dir.resolve("file")).toString());
+        assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        verify(mockEFormDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldCheckStoredTemplateDuringPdfUpdate(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-" + "3".repeat(32) + ".png";
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 1), "png", png);
+        var json = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
+                .put("baseFingerprint", io.github.carlos_emr.carlos.eform.EFormEditorResolver.fingerprint("old"));
+        json.putObject("pdfPages").put(name, java.util.Base64.getEncoder().encodeToString(png.toByteArray()));
+        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", "newer"));
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        verify(mockEFormDao, never()).merge(any());
+        assertThat(dir.resolve(name)).doesNotExist();
+        when(mockEFormDao.findById(7)).thenAnswer(invocation -> buildValidEForm(7, "test", "old"));
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        verify(mockEFormDao).merge(any());
+        assertThat(dir.resolve(name)).isRegularFile();
+    }
+
     @Nested
     class LibraryWriteAuthorization {
 
@@ -146,6 +184,8 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
             EFormTo1 dto = new EFormTo1();
             assertDenied(service.saveEForm(dto));
             assertDenied(service.saveEForm("{}"));
+            assertDenied(service.saveWithPdfPages("{}"));
+            assertDenied(service.updateWithPdfPages(1, "{}"));
             assertDenied(service.updateEForm(1, dto));
             assertDenied(service.updateEFormJson(1, "{}"));
             org.mockito.Mockito.verifyNoInteractions(mockEFormDao);

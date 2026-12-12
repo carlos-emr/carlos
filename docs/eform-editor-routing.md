@@ -95,3 +95,30 @@ does.
 - `scripts/eform-visual-editor-routing.test.js` (`node --test`)
 - `scripts/eform-visual-editor-default-edit-playwright-checks.js`
   (`npm run test:eform-visual-editor-default-edit-playwright`)
+
+## Import a blank PDF in the Visual eForm Editor
+
+1. Open **Page Setup** and choose **Import PDF**. Use a blank template. A filled or flattened scan can
+   contain patient information in its pixels. Review every page before saving it to the shared library.
+2. **PDF fields first** keeps embedded form controls and looks for additional blank lines and boxes.
+   **Visual detection** uses lines and boxes alone. **Background only** adds the page images for manual
+   editing. The editor uses the empty first page when available and otherwise appends pages.
+3. Review the highlighted areas, exclude unwanted suggestions, and edit the generated names and
+   oscarDB tags. Names must be unique and start with `pdf_`. Verify each tag against the intended
+   person and date format. Only tags from the site's catalogue appear. Signatures require opt-in.
+4. Choose **Apply** to add editable widgets. **Undo last batch** reverses the last application before
+   saving. For an existing background, select a page or all pages and use **Detect missing fields**.
+   **Auto-tag untagged fields** proposes tags from existing text field names without replacing set tags.
+5. Save the template, reopen it, and check the layout and print preview. Pages of different shapes fit
+   proportionally inside the common editor page size. Check the margins on landscape pages.
+
+PDF parsing and English OCR run in the browser using local assets. The PDF stays on the workstation.
+Saving sends the template HTML and rendered PNG backgrounds to CARLOS EMR. Only use unencrypted PDFs
+up to 20 MiB. Save at most 20 new pages and about 9 MiB of PNG data at a time. If recognition misses
+a label, place or tag the field manually. For a large scan, import smaller sections.
+
+Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
+to use the ordinary eForm image directory. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
+or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access. The editor checks the stored
+template fingerprint on PDF updates. If someone else has changed the form, reopen the current version
+before applying the changes again.

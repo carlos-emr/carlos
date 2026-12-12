@@ -53,6 +53,19 @@ class EFormPdfPagesUnitTest {
     }
 
     @Test
+    @DisplayName("should reuse identical images on retry and preserve them if a later save fails")
+    void shouldKeepExistingImages_whenRetryFails() throws Exception {
+        EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> { });
+        EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> { });
+        Files.delete(images.resolve(TWO));
+        assertThatThrownBy(() -> EFormPdfPages.publish(images.toFile(), pages(), HTML, () -> {
+            throw new IllegalStateException("test");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(images.resolve(ONE)).isRegularFile();
+        assertThat(images.resolve(TWO)).doesNotExist();
+    }
+
+    @Test
     @DisplayName("should only roll back new images on a collision")
     void shouldRollbackNewImages_whenNameCollides() throws Exception {
         Files.writeString(images.resolve(TWO), "existing");

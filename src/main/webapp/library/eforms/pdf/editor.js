@@ -82,6 +82,8 @@ function addPage(item, changes) {
     pending.set(image[0], { url: item.url, name: 'pdf-' + hex() + '.png' });
     const control = createPageControlDiv(page).appendTo('#pagesControlGroup');
     changes.push(() => {
+        // Keep a page if the author has added their own controls or replaced its image.
+        if (page.find('.gen-widget').length || image[0].src !== item.url || !image[0].isConnected) return;
         control.remove();
         if (!reuse) page.remove();
         else {
@@ -123,16 +125,7 @@ function place(target, field, groups, changes) {
     const tick = type === 'checkbox';
     const radio = type === 'radio';
     const css = tick ? 'gen-xBox' : radio ? 'only-one-radio' : '';
-    const widget = createBasicDraggableDiv(id, w, h, css + ' gen-layer3')
-        .css({
-            position: 'absolute',
-            left: target.x + field.x * sx,
-            top: target.y + field.y * sy,
-        })
-        .appendTo(parent);
-    changes.push(() => widget.remove());
     if (type === 'signature') {
-        widget.remove();
         const pad = cloneWidgetAt(
             parent,
             {
@@ -147,6 +140,10 @@ function place(target, field, groups, changes) {
         changes.push(() => pad.remove());
         return;
     }
+    const widget = createBasicDraggableDiv(id, w, h, css + ' gen-layer3')
+        .css({ position: 'absolute', left: target.x + field.x * sx, top: target.y + field.y * sy })
+        .appendTo(parent);
+    changes.push(() => widget.remove());
     const input = document.createElement(type === 'select' || type === 'textarea' ? type : 'input');
     input.id = getUniqueId(baseInputName);
     input.name = field.name;
@@ -175,6 +172,8 @@ function place(target, field, groups, changes) {
         widget.attr('ondblclick', radio ? 'mydclick(this)' : 'mydclick2(this)');
     }
     widget.append(input, createInputOverrideDiv());
+    if (tick || radio) setNoborderStyle($(input), xboxBordersVisibleState);
+    else if (type !== 'select') setNoborderStyle($(input), textBordersVisibleState);
     makeDraggable(widget, false, '.gen-layer1, .gen-layer2, .gen-layer3');
     makeResizable(widget);
 }
@@ -215,8 +214,14 @@ function reviewRow(field, tags, names, overlay) {
     tag.add(new Option(messages.untagged, ''));
     tag.disabled = !tags.size || !['date', 'text', 'textarea'].includes(field.type);
     if (!tag.disabled) {
-        for (const value of tags) tag.add(new Option(value, value));
-        tag.value = suggest(field.label, tags, field.type);
+        // Only expand the full clinic catalogue for a dropdown the author opens.
+        const proposed = suggest(field.label, tags, field.type);
+        if (proposed) tag.add(new Option(proposed, proposed, true, true));
+        const expand = () => {
+            tag.onfocus = tag.onpointerdown = null;
+            for (const value of tags) if (value !== proposed) tag.add(new Option(value, value));
+        };
+        tag.onfocus = tag.onpointerdown = expand;
     }
     tag.setAttribute('aria-label', 'oscarDB');
     row.append(label, name, tag);
@@ -262,12 +267,19 @@ function review(items, importing) {
     const seen = new Set(names);
     for (const [i, item] of items.entries()) {
         const section = document.createElement('section');
+        if (item.url) {
+            const heading = document.createElement('h4');
+            heading.textContent =
+                '#' + (item.page ? pages().indexOf(item.page) + 1 : i + 1) + ' · ' + item.fields.length;
+            results.append(heading);
+        }
         const list = document.createElement('div');
         if (item.url) {
             const image = new Image();
             image.src = item.url;
             image.alt = '#' + (i + 1);
             item.preview = document.createElement('div');
+            item.preview.style.maxWidth = (59 * item.width) / item.height + 'vh';
             item.preview.append(image);
             section.append(item.preview);
         }
@@ -303,8 +315,8 @@ function review(items, importing) {
                 }
             });
             dragAndDropEnable(dragAndDropEnabled);
-            lastUndo = changes;
-            undo.disabled = !changes.length;
+            lastUndo = [...background, ...changes];
+            undo.disabled = !lastUndo.length;
             closeReview();
         } catch {
             changes.reverse().forEach((revert) => revert());
@@ -319,14 +331,15 @@ function selectedPages() {
 }
 
 async function scan(signal, progress) {
-    const available = selectedPages().filter(
-        (page) => page.querySelector(':scope > img') && !page.querySelector('.gen-widget')
-    );
+    const available = selectedPages().filter((page) => page.querySelector(':scope > img'));
+    if (available.length > 20) throw new RangeError();
     const items = [];
     for (const page of available) {
         signal.throwIfAborted();
         progress(items.length + 1, available.length);
-        items.push({ ...(await scanImage(page.querySelector(':scope > img'), signal)), page });
+        const image = page.querySelector(':scope > img');
+        const widgets = page.querySelectorAll('.gen-widget');
+        items.push({ ...(await scanImage(image, signal, widgets)), page });
     }
     return items;
 }
@@ -354,7 +367,8 @@ function untagged() {
 }
 
 async function start(file, tagOnly = false) {
-    if (eformLoadPending || dialog.open) return;
+    if (dialog.open) return;
+    if (eformLoadPending) return custom_alert(EFORM_I18N.alertLoadPending);
     controller = new AbortController();
     const { signal } = controller;
     apply.disabled = true;

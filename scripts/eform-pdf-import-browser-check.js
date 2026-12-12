@@ -15,6 +15,7 @@ const editor = fs
     .replace(/<%= visualEditorInitialFid %>/g, '0')
     .replace(/<%[^]*?%>/g, '')
     .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
+    .replace(/\$\{carlos:forUri\(pageContext.request.contextPath\)\}/g, '')
     .replace(/\$\{pageContext.request.contextPath\}/g, '')
     .replace(/\$\{"\$"\}/g, '$')
     .replace(/<c:set [^]*?<\/c:set>/g, '')
@@ -24,21 +25,23 @@ function fixture(jpeg) {
     const stream = (s, dict = '') =>
         '<< ' + dict + ' /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream';
     const objects = [
-        '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R] >> >>',
+        '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 13 0 R] >> >>',
         '<< /Type /Pages /Count 3 /Kids [3 0 R 7 0 R 10 0 R] >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [5 0 R 6 0 R] /Contents 4 0 R >>',
-        stream('120 700 200 20 re S 90 660 12 12 re S'),
-        '<< /Type /Annot /Subtype /Widget /T (Patient Name) /Rect [120 700 320 720] /FT /Tx /F 4 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [5 0 R 6 0 R 13 0 R] /Contents 4 0 R >>',
+        stream('120 700 200 20 re S 90 660 12 12 re S 140 400 m 410 400 l S'),
+        '<< /Type /Annot /Subtype /Widget /T (Patient Name) /Rect [120 700 320 720] /FT /Tx /V (Discard) /AP << /N 14 0 R >> /F 4 >>',
         '<< /Type /Annot /Subtype /Widget /T (Consent) /Rect [90 660 102 672] /FT /Btn /F 4 >>',
         '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 600] /Resources << /Font << /F1 8 0 R >> >> /Contents 9 0 R >>',
         '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
         stream('BT /F1 12 Tf 40 500 Td (Patient Name) Tj ET 120 500 m 420 500 l S'),
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /Scan 11 0 R >> >> /Contents 12 0 R >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 8 0 R >> /XObject << /Scan 11 0 R >> >> /Contents 12 0 R >>',
         stream(
             jpeg,
             '/Type /XObject /Subtype /Image /Filter /DCTDecode /ColorSpace /DeviceRGB /Width 1200 /Height 1600 /BitsPerComponent 8'
         ),
-        stream('q 600 0 0 800 0 0 cm /Scan Do Q'),
+        stream('q 600 0 0 800 0 0 cm /Scan Do Q BT /F1 12 Tf 10 760 Td (Heading) Tj ET'),
+        '<< /Type /Annot /Subtype /Widget /T (Answer) /Rect [110 560 260 580] /FT /Ch /Ff 131072 /Opt [(One) (Two)] /F 4 >>',
+        stream('0 g 0 0 200 20 re f', '/Type /XObject /Subtype /Form /BBox [0 0 200 20]'),
     ];
     let text = '%PDF-1.7\n',
         refs = '0000000000 65535 f \n';
@@ -69,6 +72,7 @@ async function run() {
         const errors = [],
             external = [];
         let saved;
+        const updates = [];
         page.on('console', (m) => {
             if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 500));
         });
@@ -87,10 +91,18 @@ async function run() {
             if (p === '/eform/visualEformEditor')
                 return route.fulfill({ contentType: 'text/html', body: editor });
             if (p.startsWith('/ws/rs/')) {
-                if (req.method() === 'POST') saved = req.postDataJSON();
+                if (req.method() === 'POST') {
+                    assert.ok(p.endsWith('/pdf-pages'));
+                    saved = req.postDataJSON();
+                }
+                if (req.method() === 'PUT') {
+                    updates.push({ path: p, ...req.postDataJSON() });
+                    if (updates.length === 1)
+                        return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry' } } });
+                }
                 const body = p.endsWith('databaseTags')
                     ? ['patient_name', 'hin', 'dobc2']
-                    : p.endsWith('json')
+                    : p.endsWith('json') || p.endsWith('pdf-pages')
                       ? { id: 42 }
                       : [];
                 return route.fulfill({ json: { status: 'SUCCESS', body } });
@@ -142,17 +154,63 @@ async function run() {
             );
         console.log(await page.innerText('#pdfStatus'), details);
         assert.equal(details.length, 3);
+        assert.equal(details[0].length, 4, 'include the extra line without duplicating embedded fields');
+        const pixel = await page
+            .locator('#pdfResults img')
+            .first()
+            .evaluate((img) => {
+                const ctx = document.createElement('canvas').getContext('2d');
+                ctx.drawImage(img, 450, 200, 1, 1, 0, 0, 1, 1);
+                return ctx.getImageData(0, 0, 1, 1).data[0];
+            });
+        assert.equal(pixel, 255, 'the filled widget appearance must be absent');
         for (const fields of details) assert.ok(fields.some(([, tag]) => tag === 'patient_name'));
         if (process.env.PDF_SCREENSHOT) await page.screenshot({ path: process.env.PDF_SCREENSHOT });
         await page.click('#pdfApply');
         assert.equal(await page.locator('#inputForm .page_container').count(), 3);
         assert.equal(await page.locator('#inputForm .xBox').count(), 1);
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
+        const pos = await page
+            .locator('#inputForm .page_container')
+            .first()
+            .locator('.gen-widget')
+            .first()
+            .evaluate((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+        assert.deepEqual(pos, [150, 100, 250, 25]);
+        await page.click('#pdfDetect');
+        await page.waitForFunction(() =>
+            document.querySelector('#pdfStatus').textContent.includes('No eligible')
+        );
+        await page.click('#pdfCancel');
         await page.click('#pdfUndo');
         assert.equal(await page.locator('#inputForm .gen-widget').count(), 0);
+        assert.equal(await page.locator('#inputForm .page_container').count(), 1);
+        assert.equal(await page.locator('#inputForm img.gen-layer1').count(), 0);
+        await page.selectOption('#pdfMode', 'background');
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfApply');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 3);
+        await page.click('#pdfUndo');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 1);
         await page.reload();
         await page.setInputFiles('#pdfFile', file);
         await page.click('#pdfApply');
+        // Re-scan one partially edited page without touching its other controls.
+        await page.locator('#inputForm [name=pdf_text]').evaluate((el) => el.closest('.gen-widget').remove());
+        await page.selectOption('#pdfScope', '1');
+        await page.click('#pdfDetect');
+        await page.click('#pdfApply');
+        assert.equal(await page.locator('#inputForm .gen-widget').count(), 6);
+        const first = page.locator('#inputForm [name=pdf_patient_name]');
+        await first.evaluate((el) => el.removeAttribute('oscarDB'));
+        await page.click('#pdfTag');
+        await page.click('#pdfApply');
+        assert.equal(await first.getAttribute('oscarDB'), 'patient_name');
+        await page.click('#pdfUndo');
+        assert.equal(await first.getAttribute('oscarDB'), null);
+        await page.click('#pdfTag');
+        await page.click('#pdfApply');
+        await page.selectOption('#inputForm .pdf-choice', 'Two');
         await page.evaluate(() => {
             window.custom_alert = () => {};
             eformName = 'Synthetic';
@@ -168,6 +226,26 @@ async function run() {
             true
         );
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
+        assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfCancel');
+        assert.equal(await page.locator('#inputForm .page_container').count(), 3);
+        await page.selectOption('#pdfMode', 'background');
+        await page.setInputFiles('#pdfFile', file);
+        await page.click('#pdfApply');
+        await page.evaluate(() => saveToOscarEforms(false));
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
+        await page.evaluate(() => saveToOscarEforms(false));
+        assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 0);
+        assert.equal(updates[0].path, '/ws/rs/eform/42/pdf-pages');
+        assert.equal(
+            updates[0].baseFingerprint,
+            await page.evaluate((html) => eformFingerprint(html), saved.formHtml)
+        );
+        assert.deepEqual(Object.keys(updates[0].pdfPages), Object.keys(updates[1].pdfPages));
+        await page.evaluate(() => saveToOscarEforms(false));
+        assert.equal(updates[2].path, '/ws/rs/eform/42/json');
+        assert.equal(updates[2].pdfPages, undefined);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         console.log('Import, detection, OCR, undo, serialization and reopen passed.');
