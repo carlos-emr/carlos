@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormTo1;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -240,8 +241,8 @@ public class EFormService extends AbstractServiceImpl {
 
 		if (isValidEformData(eForm)) {
 			try {
-				eFormDao.persist(eForm);
-			} catch (PersistenceException e) {
+				EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> eFormDao.persist(eForm));
+			} catch (IOException | PersistenceException e) {
 				logger.error("Failed to persist eForm from JSON", e);
 				return RestResponse.errorResponse("Failed to save EForm");
 			}
@@ -369,8 +370,8 @@ public class EFormService extends AbstractServiceImpl {
 
 			if (isValidEformData(eForm)) {
 				try {
-					eFormDao.merge(eForm);
-				} catch (PersistenceException e) {
+					EFormPdfPages.save(jsonObject.get("pdfPages"), formHtml, () -> eFormDao.merge(eForm));
+				} catch (IOException | PersistenceException e) {
 					logger.error("Failed to merge eForm id={}", dataId, e);
 					return RestResponse.errorResponse("Failed to update EForm");
 				}
