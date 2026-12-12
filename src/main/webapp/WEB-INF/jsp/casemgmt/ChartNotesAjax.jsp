@@ -625,7 +625,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 String url = request.getContextPath() + "/admin/ManageEmails?method=resendEmail&logId=" + SafeEncode.forUriComponent(dispDocNo);
 							if (fulltxt) {
 								%>
-									<img title='Minimize Display' id='quitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' data-note-action="minReadOnly" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>" src='<%=ctx %>/encounter/graphics/triangle_up.gif'>
+									<img title='Minimize Display' id='readOnlyQuitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' data-note-action="minReadOnly" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>" src='<%=ctx %>/encounter/graphics/triangle_up.gif'>
 								<%
 							} else {
                                 // STRUTS2 TODO - below image MaxDisplay.title might need further setup to be available to the fmt bundle below

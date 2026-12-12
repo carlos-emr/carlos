@@ -15,7 +15,7 @@ function initializeChartNotes(container) {
     requireIssue = data.requireIssue === 'true';
     requireObsDate = data.requireDate === 'true';
     strToday = data.today;
-    notesIncrement = parseInt(data.increment, 10);
+    notesIncrement = Number.parseInt(data.increment, 10);
     if (data.lockError) alert(data.lockError);
 
     // Let the caller finish restoring the filter selections first.
@@ -295,7 +295,7 @@ function initializeNoteIssues() {
             var savedNoteDiv = $("n" + newId);
             var noteContainer = savedNoteDiv != null ? savedNoteDiv.parentNode : null;
             if (noteContainer != null && noteContainer.id != null && noteContainer.id.indexOf("nc") == 0
-                    && typeof maxNcId == "number" && !isNaN(maxNcId)) {
+                    && typeof maxNcId == "number" && !Number.isNaN(maxNcId)) {
                 maxNcId = maxNcId + 1;
                 noteContainer.id = "nc" + maxNcId;
             }

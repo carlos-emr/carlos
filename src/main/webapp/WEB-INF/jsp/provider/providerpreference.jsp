@@ -1610,7 +1610,7 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-EvL7/jKmV90ERrlOCCO24hwDQgzAMexwoi4U1wcLLC1eb2TxAi8FLhjkGjW20V+j"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-504ZEShHLwUR7oxlGVWCFBNnIhScwSkcYZbpcJVEo9G3DwzuMsXVf+JXN4qTUbUn"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"

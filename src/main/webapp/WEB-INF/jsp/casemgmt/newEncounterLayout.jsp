@@ -362,7 +362,7 @@
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-qjfBFWyf73cFlWDIiRjySvjNjLXROzEkpbwFO+criFteyo5k4UC0Q1lrzsiHNvQe"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-/j2c/QJT3b2+5++S9W3BCMwWOF4uWsJeIF20fdbhtAxL5BhTJalEGvSRkZQJx9th"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-K8s5zeYcxECLkIFHkHVffmnHLtMUkvNG6uGtKp2Z0SCqHHiBbBA9nLeV0JP3D0NB"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
@@ -517,19 +517,19 @@
 				<input
                         type="image"
                         src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
-                        title='<fmt:message key="encounter.Index.btnCopy"/>'
+                        title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
                         data-encounter-action="copy"> <input type="image"
                                                                    src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
-                                                                   title='<fmt:message key="encounter.Index.btnArchive"/>'
+                                                                   title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
                                                                    data-encounter-action="archive"
                                                                    style="padding-right: 10px;">
 				<input type="image"
                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
-                       title='<fmt:message key="encounter.Index.btnSignSave"/>'
+                       title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
                        data-encounter-action="save" style="padding-right: 10px;">
 				<input type="image"
                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
-                       title='<fmt:message key="global.btnExit"/>'
+                       title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
                        data-encounter-action="cancel">
 			</span>
                 <label for="position">

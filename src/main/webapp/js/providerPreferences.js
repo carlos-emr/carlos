@@ -22,12 +22,12 @@ document.addEventListener('DOMContentLoaded', function () {
  * @returns {boolean} true if validation passes, false to prevent submission
  */
 function checkTypeInAll() {
-    var s = parseInt(document.UPDATEPRE.start_hour.value);
-    var e = parseInt(document.UPDATEPRE.end_hour.value);
-    var i = parseInt(document.UPDATEPRE.every_min.value);
+    var s = Number.parseInt(document.UPDATEPRE.start_hour.value, 10);
+    var e = Number.parseInt(document.UPDATEPRE.end_hour.value, 10);
+    var i = Number.parseInt(document.UPDATEPRE.every_min.value, 10);
 
     // All three schedule fields must be valid numbers
-    if (isNaN(s) || isNaN(e) || isNaN(i)) {
+    if (Number.isNaN(s) || Number.isNaN(e) || Number.isNaN(i)) {
         alert(_i18n.schedInvalidNumbers);
         return false;
     }

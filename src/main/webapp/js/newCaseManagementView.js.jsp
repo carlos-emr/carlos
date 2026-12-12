@@ -2231,11 +2231,6 @@ function updateCPPNote() {
 
 //Return display of Locked Note to normal
     function resetView(frm, error, e) {
-        var parent = Event.element(e).parentNode.id;
-        var nId = parent.substr(1);
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-
-
         Element.remove(Event.element(e).id);
         Event.stop(e);
     }
@@ -2410,6 +2405,24 @@ function updateCPPNote() {
             + "<img alt='Toggle Print Note' src='" + ctx + "/encounter/graphics/" + (selected ? "printerGreen.png" : "printer.png") + "'></button>";
     }
 
+    function minimizeNoteImage(id, readOnly = false, inObservation = false) {
+        if (!/^\d+(?:\.\d+)?$/.test(String(id))) return "";
+        const control = readOnly ? "readOnlyQuitImg" : "quitImg";
+        const action = readOnly ? "minReadOnly" : "min";
+        const style = inObservation ? "" : "float:right; margin-right:5px; margin-top:2px;";
+        return "<img title='Minimize Display' alt='Minimize Display' id='" + control + id
+            + "' data-note-action='" + action + "' data-note-id='" + id + "' style='" + style
+            + "' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+    }
+
+    function noteEditLink(id) {
+        if (!/^\d+(?:\.\d+)?$/.test(String(id))) return "";
+        const action = $F("editWarn" + id) === "true" ? "noPrivs" : "edit";
+        const label = String(editLabel || "Edit").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        return "<a title='Edit' id='edit" + id + "' href='#' data-note-action='" + action
+            + "' style='float:right; margin-right:5px;'>" + label + "</a>";
+    }
+
     function finishChangeToView(id, saving, tmp) {
         noteIssuesChanged = false;
         // The save response can rename the note container to its new database ID.
@@ -2499,19 +2512,11 @@ function updateCPPNote() {
             }
 
             var printImg = "print" + nId;
-            var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            var img = minimizeNoteImage(nId);
             var printimg = notePrintButton(nId);
             var input = "<div id='txt" + nId + "'>" + tmp + "<\/div>";
 
-            var func;
-            var editWarn = "editWarn" + nId;
-            if ($F(editWarn) == "true") {
-                func = "noPrivs";
-            } else {
-                func = "edit";
-            }
-
-            var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+            var editAnchor = noteEditLink(nId);
             var editId = "edit" + nId;
 
             $(parent).insertAdjacentHTML('afterbegin', editAnchor);
@@ -2573,23 +2578,14 @@ function updateCPPNote() {
 
         var input = "<span id='txt" + newId + "'>" + note + "<\/span>";
 
-        var imgId = "quitImg" + newId;
         var printId = "print" + newId;
-        var img = "<img title='Minimize Display' id='" + imgId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'/>";
+        var img = minimizeNoteImage(newId);
         var printimg = notePrintButton(newId);
         if ($(printId) != null) {
             Element.remove(printId);
         }
 
-        var func;
-        var editWarn = "editWarn" + newId;
-        if ($F(editWarn) == "true") {
-            func = "noPrivs";
-        } else {
-            func = "edit";
-        }
-
-        var anchor = "<a title='Edit' id='edit" + newId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
+        var anchor = noteEditLink(newId);
 
         $(parent).insertAdjacentHTML('afterbegin', input);
         $(parent).insertAdjacentHTML('afterbegin', anchor);
@@ -2646,14 +2642,7 @@ function updateCPPNote() {
 
 
         var print = 'print' + nId;
-        var func;
-        var editWarn = "editWarn" + nId;
-        if ($F(editWarn) === "true") {
-            func = "noPrivs";
-        } else {
-            func = "edit";
-        }
-        var anchor = "<a title='Edit' id='edit" + nId + "' href='#' data-note-action='" + func + "' style='float: right; margin-right: 5px;'>Edit</a>";
+        var anchor = noteEditLink(nId);
         $(print).insertAdjacentHTML('afterend', anchor);
 
 
@@ -2723,7 +2712,7 @@ function updateCPPNote() {
         var content = "c" + nId;
         var date = "d" + nId;
 
-        var imgTag = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var imgTag = minimizeNoteImage(nId);
 
 
         Element.remove(img);
@@ -2830,20 +2819,19 @@ function updateCPPNote() {
             }
         );
 
-        var imgTag1 = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='minReadOnly' data-note-id='" + nId + "' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-        const imgTag2 = "<img title='Minimize Display' id='quitImg" + nId + "' alt='Minimize Display' data-note-action='minReadOnly' data-note-id='" + nId + "' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-
+        // A shortened note and an email use different expand controls. Remove
+        // the one that was rendered before installing the collapse control.
         document.getElementById(img)?.remove();
-
-    const isEmailNote = document.getElementById("emailNote" + nId) !== null;
-
-        $(txt).style.height = 'auto';
-        const observationDivId = "#observation" + nId;
-    if (jQuery(observationDivId).length > 0 && !isEmailNote) {
-            jQuery(observationDivId).append(imgTag2);
-            jQuery(observationDivId).css('font-size', '10px');
+        document.getElementById("quitImg" + nId)?.remove();
+        document.getElementById("readOnlyQuitImg" + nId)?.remove();
+        const isEmailNote = document.getElementById("emailNote" + nId) !== null;
+        $(txt).style.height = "auto";
+        const observation = document.getElementById("observation" + nId);
+        if (observation && !isEmailNote) {
+            observation.insertAdjacentHTML("beforeend", minimizeNoteImage(nId, true, true));
+            observation.style.fontSize = "10px";
         } else {
-            $(txt).insertAdjacentHTML('afterbegin', imgTag1);
+            $(txt).insertAdjacentHTML("afterbegin", minimizeNoteImage(nId, true));
         }
         Element.stopObserving(noteTxtId, 'click', fullView);
     }
@@ -2851,7 +2839,7 @@ function updateCPPNote() {
     function minNonEditableNoteView(id) {
         const noteId = "n" + id;
         const noteTxtId = "txt" + id;
-        const quitImgId = "quitImg" + id;
+        const quitImgId = "readOnlyQuitImg" + id;
         $("full" + id).value = "false";
         const line = noteSummaryHtml($(noteTxtId), 50);
         $(noteTxtId).update(line);
@@ -2871,7 +2859,7 @@ function updateCPPNote() {
         var txt = Event.element(e).id;
         var nId = txt.substr(1);
 
-        var img = "<img title='Minimize Display' id='quitImg" + nId + "' data-note-action='min' style='float:right; margin-right:5px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = minimizeNoteImage(nId);
         var divHeight = 14;
         var divSize = "size";
 
@@ -2884,7 +2872,7 @@ function updateCPPNote() {
         Element.remove(caseNote);
 
         payload = payload.replace(/^\s+|\s+$/g, "");
-        var input = "<pre>" + payload + "\n<\/pre>";
+        var input = "<pre>" + escapeNoteText(payload) + "\n<\/pre>";
         $(txt).insertAdjacentHTML('afterbegin', input);
         $(txt).insertAdjacentHTML('afterbegin', img);
 
@@ -3302,7 +3290,7 @@ function updateCPPNote() {
     function viewNote(e) {
         var txt = Event.element(e).id;
         var html;
-        var img = "<img id='quitImg" + txt.substr(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img alt='Minimize Display' id='quitImg" + txt.substr(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         $(txt).style.height = "auto";
         //html = $(txt).innerHTML;

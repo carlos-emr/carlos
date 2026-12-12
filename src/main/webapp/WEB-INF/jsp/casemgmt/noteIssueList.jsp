@@ -115,7 +115,7 @@
             </a>
         </c:when>
         <c:otherwise>
-            <fmt:message key="encounter.encounterDate.title"/>&nbsp;
+            <label for="observationDate"><fmt:message key="encounter.encounterDate.title"/></label>&nbsp;
             <img src="${ctx}/images/cal.gif" id="observationDate_cal" alt="calendar">&nbsp;
             <input type="text" id="observationDate" name="observation_date" data-observation-date
                    style="border: none; width: 140px;" readonly

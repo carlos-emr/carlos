@@ -359,8 +359,8 @@
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
                                 <li>
-                                    <input type="checkbox" name="filter_providers" value="a" data-note-action="check" />
-                                    <fmt:message key="encounter.sortAll.title"/>
+                                    <label><input type="checkbox" name="filter_providers" value="a" data-note-action="check" />
+                                    <fmt:message key="encounter.sortAll.title"/></label>
                                 </li>
                                 <%
                                     @SuppressWarnings("unchecked")
@@ -376,7 +376,7 @@
                                             providerNo = prov.getProviderNo();
                                 %>
                                 <li>
-                                    <input type="checkbox" name="filter_providers" value="<%= providerNo %>" data-note-action="check" /><carlos:encode value='<%= prov.getFormattedName() %>' context="html"/>
+                                    <label><input type="checkbox" name="filter_providers" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>" data-note-action="check" /><carlos:encode value='<%= prov.getFormattedName() %>' context="html"/></label>
                                 </li>
                                 <%
                                         }
@@ -389,8 +389,8 @@
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
                                 <li>
-                                    <input type="checkbox" name="filter_roles" value="a" data-note-action="check" />
-                                    <fmt:message key="encounter.sortAll.title"/>
+                                    <label><input type="checkbox" name="filter_roles" value="a" data-note-action="check" />
+                                    <fmt:message key="encounter.sortAll.title"/></label>
                                 </li>
                                 <%
                                     @SuppressWarnings("unchecked")
@@ -400,8 +400,8 @@
                                             Secrole role = (Secrole) roles.get(num);
                                 %>
                                 <li>
-                                    <input type="checkbox" name="filter_roles" value="<%=String.valueOf(role.getId())%>" data-note-action="check" />
-                                    <carlos:encode value='<%= role.getName() %>' context="html"/>
+                                    <label><input type="checkbox" name="filter_roles" value="<%=String.valueOf(role.getId())%>" data-note-action="check" />
+                                    <carlos:encode value='<%= role.getName() %>' context="html"/></label>
                                 </li>
                                 <%
                                         }
@@ -413,20 +413,25 @@
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
-                                <li><input type="radio" name="note_sort" value="observation_date_asc"/>
-                                    <fmt:message key="encounter.sortDateAsc.title"/>
+                                <li>
+                                    <label><input type="radio" name="note_sort" value="observation_date_asc"/>
+                                    <fmt:message key="encounter.sortDateAsc.title"/></label>
                                 </li>
-                                <li><input type="radio" name="note_sort" value="observation_date_desc"/>
-                                    <fmt:message key="encounter.sortDateDesc.title"/>
+                                <li>
+                                    <label><input type="radio" name="note_sort" value="observation_date_desc"/>
+                                    <fmt:message key="encounter.sortDateDesc.title"/></label>
                                 </li>
-                                <li><input type="radio" name="note_sort" value="providerName"/>
-                                    <fmt:message key="encounter.provider.title"/>
+                                <li>
+                                    <label><input type="radio" name="note_sort" value="providerName"/>
+                                    <fmt:message key="encounter.provider.title"/></label>
                                 </li>
-                                <li><input type="radio" name="note_sort" value="programName"/>
-                                    <fmt:message key="encounter.program.title"/>
+                                <li>
+                                    <label><input type="radio" name="note_sort" value="programName"/>
+                                    <fmt:message key="encounter.program.title"/></label>
                                 </li>
-                                <li><input type="radio" name="note_sort" value="roleName"/>
-                                    <fmt:message key="encounter.role.title"/>
+                                <li>
+                                    <label><input type="radio" name="note_sort" value="roleName"/>
+                                    <fmt:message key="encounter.role.title"/></label>
                                 </li>
                             </ul>
                         </div>
@@ -435,11 +440,11 @@
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
                                 <li>
-                                    <input type="checkbox" name="issues" value="a" data-note-action="check" />
-                                    <fmt:message key="encounter.sortAll.title"/>
+                                    <label><input type="checkbox" name="issues" value="a" data-note-action="check" />
+                                    <fmt:message key="encounter.sortAll.title"/></label>
                                 </li>
                                 <li>
-                                    <input type="checkbox" name="issues" value="n" data-note-action="check" />None
+                                    <label><input type="checkbox" name="issues" value="n" data-note-action="check" />None</label>
                                 </li>
 
                                 <%
@@ -450,9 +455,9 @@
                                             CheckBoxBean issue_checkBoxBean = (CheckBoxBean) issues.get(num);
                                 %>
                                 <li>
-                                    <input type="checkbox" name="issues" value="<%=String.valueOf(issue_checkBoxBean.getIssue().getId())%>"
+                                    <label><input type="checkbox" name="issues" value="<%=String.valueOf(issue_checkBoxBean.getIssue().getId())%>"
                                                    data-note-action="check" />
-                                    <%=issue_checkBoxBean.getIssueDisplay().getResolved().equals("resolved") ? "* " : ""%> <carlos:encode value='<%= issue_checkBoxBean.getIssueDisplay().getDescription() %>' context="html"/>
+                                    <%=issue_checkBoxBean.getIssueDisplay().getResolved().equals("resolved") ? "* " : ""%> <carlos:encode value='<%= issue_checkBoxBean.getIssueDisplay().getDescription() %>' context="html"/></label>
                                 </li>
                                 <%
                                         }
@@ -718,7 +723,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-/j2c/QJT3b2+5++S9W3BCMwWOF4uWsJeIF20fdbhtAxL5BhTJalEGvSRkZQJx9th"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-K8s5zeYcxECLkIFHkHVffmnHLtMUkvNG6uGtKp2Z0SCqHHiBbBA9nLeV0JP3D0NB"></script>
 
 <%
     } catch (Exception e) {
