@@ -82,6 +82,22 @@ public class ContactDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldMergeActiveDirectoryChanges_andIgnoreEmptyPhoneSearches() {
+        var contact = new Contact();
+        contact.setLastName("FAKE-Original");
+        dao.persist(contact);
+        dao.flush();
+        dao.detach(contact);
+        contact.setLastName("FAKE-Updated");
+        dao.mergeActive(contact);
+        dao.flush();
+        var saved = dao.find(contact.getId());
+        dao.refresh(saved);
+        assertThat(saved.getLastName()).isEqualTo("FAKE-Updated");
+        assertThat(dao.search("workPhone", "c.id", "( )")).isEmpty();
+    }
+
+    @Test
     void shouldSearchNormalizedPhonePrefixes_inBothDirectories() {
         var contact = new Contact();
         contact.setFirstName("Fake");

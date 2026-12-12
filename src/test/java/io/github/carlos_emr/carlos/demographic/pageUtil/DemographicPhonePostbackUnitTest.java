@@ -49,6 +49,10 @@ class DemographicPhonePostbackUnitTest {
         request.setParameter("deleteConsent_alpha", "1");
         request.setParameter("deleteConsent_beta", "1", "1");
         request.setParameter("deleteConsent_gamma", "1");
+        request.setParameter("deleteConsent_disabled", "1");
+        request.setParameter("deleteConsent_bad", "2");
+        request.setParameter("deleteConsent_unrelated", "1");
+        request.setParameter("deleteConsent_", "1");
         String html = """
                 <form id="updatedelete">
                   <input type="radio" name="alpha" checked>
@@ -56,12 +60,20 @@ class DemographicPhonePostbackUnitTest {
                   <input type="radio" name="beta">
                   <input type="hidden" name="deleteConsent_beta" id="deleteConsent_beta" value="0">
                   <input type="hidden" name="deleteConsent_gamma" id="deleteConsent_gamma" value="0">
+                  <input type="radio" name="disabled" disabled>
+                  <input type="hidden" name="deleteConsent_disabled" id="deleteConsent_disabled" value="0">
+                  <input type="radio" name="bad">
+                  <input type="hidden" name="deleteConsent_bad" id="deleteConsent_bad" value="0">
+                  <input type="radio" name="unrelated">
+                  <input type="hidden" name="deleteConsent_unrelated" id="wrong" value="0">
+                  <input type="hidden" name="deleteConsent_" id="deleteConsent_" value="0">
                 </form>
                 """;
         var result = org.jsoup.Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete", "csrf", Map.of()));
         assertThat(result.select("#deleteConsent_alpha").val()).isEqualTo("1");
         assertThat(result.select("#deleteConsent_beta").val()).isEqualTo("0");
         assertThat(result.select("#deleteConsent_gamma").val()).isEqualTo("0");
+        assertThat(result.select("input[type=hidden][value=1]")).hasSize(1);
     }
 
     @Test

@@ -206,6 +206,9 @@ async function patientEntry(s) {
       h.assert(expected && (await alert.innerText()).includes(expected) && await home.getAttribute('aria-invalid') === 'true',
         'The server did not return its localized area-code message at the phone field');
       consumeExpectedFailure(s.recorder, mark, {status: 400, path: UPDATE});
+      h.assert(await master.locator('#editDemographicWrapper.editing #swipeButtonBottom').isVisible()
+        && !await master.locator('.record-alert-row').isVisible(),
+      'Phone correction lost the bottom swipe action or exposed the saved alert over its draft');
       h.assert(stored('phone') === '+16045550123' && stored('phone2') === '+14165550104',
         'A refused edit wrote part of the form');
       h.assert(await home.inputValue() === '555-0177' && await work.inputValue() === '416-555-0107',

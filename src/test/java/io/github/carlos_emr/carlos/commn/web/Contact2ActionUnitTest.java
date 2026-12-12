@@ -481,6 +481,36 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldLinkAnUnassignedProfessional_whenThePatientIsSupplied() {
+        registerContactActionBeans();
+        prepareFacility();
+        addRequestParameter("method", "saveProContact");
+        addRequestParameter("contactType", "2");
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("demographicContactId", "0");
+        withStaticWriteDependencies(() -> {
+            var directory = new ProfessionalContact();
+            directory.setId(37);
+            when(mockProfessionalContactDao.find((Object) 37)).thenReturn(directory);
+            doAnswer(call -> {
+                ReflectionTestUtils.setField(call.getArgument(0, DemographicContact.class), "id", 71);
+                return null;
+            }).when(mockDemographicContactDao).persist(any(DemographicContact.class));
+            var input = new ProfessionalContact();
+            input.setId(37);
+            input.setSpecialty("Physiotherapy");
+            var action = new Contact2Action();
+            action.setPcontact(input);
+            assertThat(action.execute()).isEqualTo("pForm");
+            assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo("71");
+            var link = ArgumentCaptor.forClass(DemographicContact.class);
+            verify(mockDemographicContactDao).persist(link.capture());
+            assertThat(link.getValue().getContactId()).isEqualTo("37");
+            assertThat(link.getValue().getDemographicNo()).isEqualTo(DEMOGRAPHIC_NUMBER);
+        });
+    }
+
+    @Test
     void shouldKeepProfessionalNameParts_whenCreatingAndEditingWorkPhoneTwice() {
         registerContactActionBeans();
         addRequestParameter("method", "saveProContact");
