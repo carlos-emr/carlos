@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3add602f03f6cd5da7aa9044ca5147684efa388d",
+  "comparisonSha256": "90ede8c552dd7ee695d3058349c3a12dd6d784eb24986b3a29d6fd64f96bc9de",
+  "baselineCommit": "8ff105a2d3f19168ba293137f3a0ad8aa693b362",
+  "baselineSourceTree": "3add602f03f6cd5da7aa9044ca5147684efa388d",
+  "baselineReportSha256": "cf2be917e04513f21e771b5602c42e4be4d56d772baf805d819f217581247e15",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only the Java files changed by this PR are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 2594,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "9c5eec5d674dd8bb25b9302d4eb832bea13cc1df615bb55e0d76b13632940625",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b84ab9f8b07df09b953cb7fa0e3064fed7a591e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultDocsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cbac907f5edf15eb2863d7fc956368aaa506fdad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5973d84f12125a100c3c5f5b07fae2913c734e81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "lines": 75.0,
+      "instructions": 77.14285714285714,
+      "branches": 83.33333333333333,
+      "sourceBlob": "9bb8645c674565bd67b94bfa22279cdb67d2258e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "89286a651fa746f1c33305333796147de1c2a445"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDaoImpl.java": {
+      "lines": 95.45454545454545,
+      "instructions": 95.32710280373831,
+      "branches": 62.5,
+      "sourceBlob": "63fb3c28777768c22e3f4cd75273071c7daed4b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/AttachmentSelectionAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a764abf587c93e2addeb170fc6c69d1711dd45a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.57412398921834,
+      "instructions": 98.1203007518797,
+      "branches": 86.89138576779027,
+      "sourceBlob": "98be807f755005890462ef5d85941b167d493756"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 20.0,
+      "instructions": 25.1621271076524,
+      "branches": 16.666666666666668,
+      "sourceBlob": "9bcaa72f5f90ac86b4ab8e9f6073dec0a2e1e2d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 94.82758620689656,
+      "instructions": 91.69363538295578,
+      "branches": 88.88888888888889,
+      "sourceBlob": "d3a3899d000985e03d8d9694247e70714f0e5a8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.85172241637544,
+      "branches": 90.0,
+      "sourceBlob": "5ab781036e6a0fa262bad25c412ecf0580db8d27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "00e2c7d631618f3d4f53c8f576ec927ccda81082"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java": {
+      "lines": 98.33333333333333,
+      "instructions": 99.33554817275747,
+      "branches": 82.0,
+      "sourceBlob": "8de3be4fb06f26f3c940be5c7e3dd2739a379004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0dd5cf8440ec3406275525982ab8d08eecb55ef4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c45f34ac698c4fc166153d82932e1a6b1a414ad4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c9bb076692255c519e5d1100ac61f5235bc26ac5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "lines": 85.71428571428571,
+      "instructions": 87.17948717948718,
+      "branches": 50.0,
+      "sourceBlob": "12f87db6956bcc91aec1ba5fe01d3a89a7281d98"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84196923ff9c1203641b0717756eb8e4adc69ccf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 97.36842105263158,
+      "instructions": 96.01990049751244,
+      "branches": 60.714285714285715,
+      "sourceBlob": "59d2fb79238595096f80890dd14a5c538eda06f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 99.54545454545455,
+      "branches": 90.47619047619048,
+      "sourceBlob": "e5338c223f884f7096928ea80f10b8bbb53841ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "495bf043fd75d6f0901d13f65bac38145780512a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 86.07594936708861,
+      "instructions": 84.87654320987654,
+      "branches": 65.71428571428571,
+      "sourceBlob": "c0e69b3b62c12430b7280ea07be272353bb369df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 99.28571428571429,
+      "instructions": 98.85222381635582,
+      "branches": 92.96875,
+      "sourceBlob": "bbcc7b55182129193d341481808b71efbd84b75c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EFormInstanceTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "324a1348031b44bcbd4fd705aa33efd4f6d5bf57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestDateSemantics.java": {
+      "lines": 100.0,
+      "instructions": 99.75308641975309,
+      "branches": 50.0,
+      "sourceBlob": "e399b8b58a4d6d824c13c98f5c39dac533123af1"
+    }
+  }
+}

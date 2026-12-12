@@ -1140,8 +1140,8 @@ public class EFormUtil {
 
             // <provider> is the tag eForm templates have always used; a 2025 package rename changed the
             // reader to <providers>. Read the old tag first and keep the new one working.
-            String preventionProvider = binder.content("provider", template, null);
-            if (preventionProvider == null) preventionProvider = binder.content("providers", template, eForm.getProviderNo());
+            String preventionProvider = binder.providerContent("provider", template, null, strict);
+            if (preventionProvider == null) preventionProvider = binder.providerContent("providers", template, eForm.getProviderNo(), strict);
             String preventionDate = binder.content("date", template, eForm.getFormDate());
             String preventionStatus = binder.content("status", template, "completed"); //completed(0)/refused(1)/ineligible(2)
 
@@ -1284,7 +1284,7 @@ public class EFormUtil {
 
             String referredToService = binder.content("referredToService", template, null);
             String referredToSpecialist = binder.content("referredToSpecialist", template, null);
-            String referredBy = binder.content("referredBy", template, null);
+            String referredBy = binder.providerContent("referredBy", template, null, strict);
 
             String urgency = binder.content("urgency", template, null);
             String referralDate = binder.content("referralDate", template, null);
@@ -1777,6 +1777,18 @@ public class EFormUtil {
         private String htmlContent(String template) {
             List<String> contents = getWithin("content", template);
             return contents.isEmpty() ? "" : trimWhitespace(bind(contents.get(0), true, true));
+        }
+
+        /** An authored provider number may credit a colleague. Submitted values cannot do so. */
+        private String providerContent(String tag, String template, String dflt, boolean strict) {
+            ArrayList<String> contents = getWithin(tag, template);
+            if (contents.isEmpty()) return dflt;
+            String raw = contents.get(0);
+            String provider = trimWhitespace(bind(raw, false));
+            if (strict && !provider.equals(trimWhitespace(raw))) {
+                requireChartWrite(true, provider.equals(eForm.getProviderNo()));
+            }
+            return provider;
         }
 
         private String content(String tag, String template, String dflt) {

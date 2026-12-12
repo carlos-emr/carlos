@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -60,11 +59,12 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private ConsultDocsDao docs;
-    private EFormDataDao eforms;
     private ConsultationManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo info;
     private DocumentAttach attach;
+    private ConsultationRequestDao parents;
+    private EFormDataDao forms;
 
     @BeforeEach
     void setUp() {
@@ -74,40 +74,49 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
-        eforms = mock(EFormDataDao.class);
+        forms = createAndRegisterMock(EFormDataDao.class);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                mock(DocumentDao.class), eforms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+                mock(DocumentDao.class), forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
         parent.setDemographicId(1);
-        var parents = createAndRegisterMock(ConsultationRequestDao.class);
+        parents = createAndRegisterMock(ConsultationRequestDao.class);
         lenient().when(parents.find((Object) 42)).thenReturn(parent);
         lenient().when(parents.lockForAttachmentSync(42)).thenReturn(parent);
         attach = new DocumentAttach(info, 1, false);
     }
 
     @Test
-    void shouldKeepTheSuccessorInThePacket_whenTheSelectedFormIsRevisedAfterPreflight() {
-        String type = DocumentType.EFORM.getType();
-        String[] selected = {"7"};
-        EFormData form = new EFormData();
+    void shouldStopBeforeLockingTheParent_whenTheAttachmentPatientIsMissing() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        assertThatThrownBy(() -> attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing attachment patient");
+        verify(parents, never()).lockForAttachmentSync(42);
+        verify(docs, never()).merge(any());
+    }
+
+    @Test
+    void shouldLockPatientBeforeParentAndLinks_whenSynchronizingEForms() {
+        var patients = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        when(patients.findForUpdate(1)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+        var form = new io.github.carlos_emr.carlos.commn.model.EFormData();
         form.setDemographicId(1);
         form.setCurrent(true);
-        when(eforms.find(7)).thenReturn(form);
-        when(docs.findByRequestIdDocType(42, type)).thenReturn(List.of(new ConsultDocs(42, 7, type, "999998")));
-        attach.verifyConsultAttachments(selected, DocumentType.EFORM, 42);
+        when(forms.lockForAttachmentSync(7)).thenReturn(form);
+        // New selections require an instance lock. Retained links can refer to historical rows.
+        when(docs.findByRequestIdDocTypeForUpdate(42, DocumentType.EFORM.getType())).thenReturn(List.of());
+        attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42);
+        var order = inOrder(patients, parents, docs, forms);
+        order.verify(patients).findForUpdate(1);
+        order.verify(parents).lockForAttachmentSync(42);
+        order.verify(docs).findByRequestIdDocTypeForUpdate(42, DocumentType.EFORM.getType());
+        order.verify(forms).lockForAttachmentSync(7);
 
-        // PUT has now moved the packet link. The old selection is an addition under the lock.
-        form.retireForRevision(8);
-        when(eforms.lockForAttachmentSync(7)).thenReturn(form);
-        when(docs.findByRequestIdDocTypeForUpdate(42, type)).thenReturn(List.of(new ConsultDocs(42, 8, type, "999998")));
-        assertThatThrownBy(() -> attach.attachToConsult(selected, DocumentType.EFORM, "999998", 42))
-                .isInstanceOf(IllegalArgumentException.class);
-        verify(eforms).lockForAttachmentSync(7);
-        verify(docs, never()).findByRequestIdDocNoDocType(any(), any(), any());
-        verify(docs, never()).merge(any());
-        verify(docs, never()).persist(any());
+        when(forms.lockForAttachmentSync(9)).thenReturn(form);
+        attach.attachToEForm(new String[0], DocumentType.EFORM, "999998", 9);
+        order.verify(patients).findForUpdate(1);
+        order.verify(forms).lockForAttachmentSync(9);
     }
 
     private ConsultDocs stored(DocumentType type) {

@@ -1785,9 +1785,12 @@ async function runCheck(options) {
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
     }
-    if (cancellation.exitCode !== undefined && outcome !== 'FAIL') {
+    if (cancellation.exitCode !== undefined) {
       outcome = 'FAIL';
-      detail = 'interrupted';
+      failedStep = undefined;
+      if (!detail.startsWith('interrupted')) {
+        detail = detail ? 'interrupted; ' + detail : 'interrupted';
+      }
     }
     cancellation.dispose();
   }
