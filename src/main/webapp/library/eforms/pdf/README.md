@@ -10,7 +10,7 @@ and run the PDF import browser check before updating.
 
 * pdfjs-dist 6.5.438 (Apache-2.0), build/pdf.min.mjs and build/pdf.worker.min.mjs
   with .js extensions for Tomcat, standard_fonts and wasm except QuickJS.
-* tesseract.js 7.0.0 (Apache-2.0), dist/{tesseract,worker}.min.js and their licence files.
+* tesseract.js 7.0.0 (Apache-2.0), dist/tesseract.esm.min.js as tesseract.min.js, dist/worker.min.js and their licence files.
 * tesseract.js-core 7.0.0 (Apache-2.0), tesseract-core-lstm.wasm.js as core.min.js.
 * @tesseract.js-data/eng 1.0.0, 4.0.0_best_int/eng.traineddata.gz
   (Tesseract English, Apache-2.0).

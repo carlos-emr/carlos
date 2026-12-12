@@ -1931,7 +1931,7 @@ var EFORM_I18N = {
             return selected;
         }
 
-        function generate_eform_source_html(escapeHtml, include_fax) {
+        function generate_eform_source_html(escapeHtml, include_fax, pdfPages) {
             write_values_to_html();
 
             var $input_elements = $(".input_elements");
@@ -2087,7 +2087,8 @@ var EFORM_I18N = {
             }
 
             source += "<div id='eform_container' " + "style='max-width: " + eFormPageWidth + "px'>";
-            source += htmlElements.innerHTML;
+            // Substitute the final image filenames before calculating the visual fingerprint.
+            source += pdfPages ? window.pdfEditor.serialize(htmlElements, pdfPages) : htmlElements.innerHTML;
 
             source += "</div></body></html>";
             source = addOscarImagePath(source);
@@ -2161,7 +2162,8 @@ var EFORM_I18N = {
                 custom_alert(EFORM_I18N.alertLoadPending);
                 return;
             }
-            var eformCode = generate_eform_source_html(false, include_fax);
+            var pdfPages = window.pdfEditor ? {} : null;
+            var eformCode = generate_eform_source_html(false, include_fax, pdfPages);
             var url = OSCAR_EFORM_ENTITY_URL + ((eFormFid > 0) ? eFormFid + "/" : "") + "json";
             var type = (eFormFid > 0) ? "PUT" : "POST";
 
@@ -2174,12 +2176,14 @@ var EFORM_I18N = {
                 data: JSON.stringify({
                     "id": eFormFid,
                     "formName": eformName,
-                    "formHtml": eformCode
+                    "formHtml": eformCode,
+                    "pdfPages": pdfPages && Object.keys(pdfPages).length ? pdfPages : undefined
                 }),
                 success: function(data) {
                     console.info(data);
                     var status = data.status;
                     if (status === "SUCCESS") {
+                        if (pdfPages) window.pdfEditor.saved(pdfPages);
                         custom_alert(EFORM_I18N.alertSaveSuccessful);
                         setEformId(data.body.id);
                         // Saved here, so it now carries the marker: no longer a converted form.
@@ -2786,6 +2790,7 @@ var EFORM_I18N = {
             eformName = importedName;
             $("#eformNameInput").val(eformName);
 
+            if (window.pdfEditor) window.pdfEditor.reset();
             var $inputForm = $("#inputForm");
             if (ferengi) {
                 // loadPages now returns a DocumentFragment — use .append() not .html()
@@ -2956,6 +2961,7 @@ var EFORM_I18N = {
             });
             $pages.find(XBOX_INPUT_SELECTOR).parent().append(createInputOverrideDiv());
             $pages.find(CHEK_INPUT_SELECTOR).parent().append(createInputOverrideDiv());
+            $pages.find("select.pdf-choice").parent().append(createInputOverrideDiv());
             $pages.find(TEXT_INPUT_SELECTOR).parent().append(createInputOverrideDiv());
             $pages.find(".signature_data").parent().append(createInputOverrideDiv());
             $pages.find(".signaturePad").each(function() {
@@ -5531,6 +5537,10 @@ var EFORM_I18N = {
             $('#subject').val($('#subject').val()+text+" ");
         }
     </script>
+<% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
+    <link rel="stylesheet" href="<%= request.getContextPath() %>/library/eforms/pdf/editor.css">
+    <script type="module" src="<%= request.getContextPath() %>/library/eforms/pdf/editor.js"></script>
+    <% } %>
 </head>
 <body onload="if (!runStandaloneVersion) { init(); }">
     <!--Float bar Main Gen-->
@@ -5565,6 +5575,22 @@ var EFORM_I18N = {
                 </div>
                 <h3><fmt:message key="eform.visual.editor.heading.pageSetup"/></h3>
                 <div id="control_menu_1-page_setup" class="flexV">
+                    <% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
+                    <div id="pdfTools" hidden>
+                        <select id="pdfMode" aria-label="<fmt:message key="eform.visual.pdf.import"/>">
+                            <option value="auto"><fmt:message key="eform.visual.pdf.automatic"/></option>
+                            <option value="visual"><fmt:message key="eform.visual.pdf.visual"/></option>
+                            <option value="background"><fmt:message key="eform.visual.pdf.background"/></option>
+                        </select>
+                        <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+                        <button type="button" id="pdfImport"><fmt:message key="eform.visual.pdf.import"/></button>
+                        <select id="pdfScope" aria-label="<fmt:message key="eform.visual.pdf.all"/>"><option value=""><fmt:message key="eform.visual.pdf.all"/></option></select>
+                        <button type="button" id="pdfDetect"><fmt:message key="eform.visual.pdf.detect"/></button>
+                        <button type="button" id="pdfTag"><fmt:message key="eform.visual.pdf.tag"/></button>
+                        <button type="button" id="pdfUndo" disabled><fmt:message key="eform.visual.pdf.undo"/></button>
+                        <p><fmt:message key="eform.visual.pdf.notice"/></p>
+                    </div>
+                    <% } %>
                 </div>
                 <h3><fmt:message key="eform.visual.editor.heading.formBuilding"/></h3>
                 <div id="control_menu_1-placement" class="flexV gen-allow_drag">
@@ -5578,6 +5604,28 @@ var EFORM_I18N = {
             </div>
         </div>
     </div>
+<% if (io.github.carlos_emr.carlos.eform.EFormPdfPages.enabled()) { %>
+<dialog id="pdfReview" aria-labelledby="pdfHeading">
+    <header><strong id="pdfHeading"><fmt:message key="eform.visual.pdf.review"/></strong> <output id="pdfStatus"></output></header>
+    <p><fmt:message key="eform.visual.pdf.notice"/> <b id="pdfAppend"><fmt:message key="eform.visual.pdf.append"/></b></p>
+    <div id="pdfResults"></div>
+    <footer>
+        <button type="button" id="pdfCancel"><fmt:message key="eform.visual.pdf.cancel"/></button>
+        <button type="button" id="pdfApply" disabled><fmt:message key="eform.visual.pdf.apply"/></button>
+    </footer>
+    <div hidden id="pdfMessages">
+        <span data-key="error"><fmt:message key="eform.visual.pdf.error"/></span>
+        <span data-key="limit"><fmt:message key="eform.visual.pdf.limit"/></span>
+        <span data-key="empty"><fmt:message key="eform.visual.pdf.empty"/></span>
+        <span data-key="unread"><fmt:message key="eform.visual.pdf.unread"/></span>
+        <span data-key="untagged"><fmt:message key="eform.visual.pdf.untagged"/></span>
+        <span data-key="signature"><fmt:message key="eform.visual.pdf.signature"/></span>
+        <span data-key="missing"><fmt:message key="eform.visual.pdf.missing"/></span>
+        <span data-key="reading"><fmt:message key="eform.visual.pdf.reading"/></span>
+        <span data-key="name"><fmt:message key="eform.visual.pdf.name"/></span>
+    </div>
+</dialog>
+<% } %>
 <div id="dialog-form" title="<fmt:message key="eform.visual.editor.dialog.attachNewFunction"/>">
   <p class="validateTips"><fmt:message key="eform.visual.editor.dialog.functionParticularsPrefix"/><span id="typeFlag"></span><fmt:message key="eform.visual.editor.dialog.functionParticularsSuffix"/></p>
   <form>
