@@ -40,8 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The professional contact form (demographic/addEditProfessionalContact.jsp) hands a saved contact back to the Health
- * Care Team panel, with its name and specialty, from its own script (#4986). A contact named O'Brien has to reach the
- * panel like any other, so every value the script quotes passes through the JavaScript encoder. Unit tests have no EL
+ * Care Team panel, with its name and specialty, through a linked script (#4986). A contact named O'Brien has to reach the
+ * panel like any other, so each data value passes through the HTML attribute encoder. Unit tests have no EL
  * implementation, so this reads the page.
  *
  * @since 2026-10-18
@@ -56,7 +56,10 @@ class ProfessionalContactFormJspUnitTest {
     /** Values supplied to the linked script through its data attributes. */
     private static List<String> scriptInputs() throws IOException {
         String page = Files.readString(PAGE, StandardCharsets.UTF_8);
-        Matcher value = Pattern.compile("data-[a-z-]+=\"(\\$\\{[^}]+})\"").matcher(page);
+        int start = page.indexOf("/js/demographic/professional-contact-editor.js");
+        assertThat(start).as("linked professional contact editor").isNotNegative();
+        String attributes = page.substring(start, page.indexOf("></script>", start));
+        Matcher value = Pattern.compile("data-[a-z-]+=\"(\\$\\{[^}]+})\"").matcher(attributes);
         List<String> values = new ArrayList<>();
         while (value.find()) {
             values.add(value.group(1));
@@ -73,9 +76,9 @@ class ProfessionalContactFormJspUnitTest {
     }
 
     @Test
-    void shouldQuoteNoValueInThePageScript_withoutTheHtmlAttributeEncoder() throws IOException {
+    void shouldEncodeEveryDynamicAttribute_onTheLinkedEditorScript() throws IOException {
         List<String> values = scriptInputs();
-        assertThat(values).as("the values the page's script quotes").hasSizeGreaterThanOrEqualTo(8)
+        assertThat(values).as("data attributes on the editor script").hasSizeGreaterThanOrEqualTo(11)
                 .allSatisfy(value -> assertThat(value).startsWith("${carlos:forHtmlAttribute("));
     }
 
