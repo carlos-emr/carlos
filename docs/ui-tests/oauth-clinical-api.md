@@ -12,7 +12,9 @@ together.
 - Out-of-band OAuth request-token, browser consent, access-token exchange, and a
   signed token-identity request.
 - Scoped demographic list/detail/basic/summary reads, both search forms,
-  create/update/delete, and database-backed read-after-write.
+  create/update/delete, and database-backed read-after-write. The synthetic
+  patient is created without a program ID. The check verifies that no legacy
+  CAISI admission was created.
 - Scoped measurement read and new-measurement write using an owned synthetic BP
   measurement. Two concurrent requests for the same dated reading must return one ID and
   the same whole-second observation time. The check verifies that exactly one row was stored

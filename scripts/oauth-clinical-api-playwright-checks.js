@@ -672,9 +672,6 @@ async function setUpRun(state) {
     [config.testUser],
   );
   if (!providerNo) throw new SkipCheck(`${config.testUser} has no security row; a real provider login is required`);
-  const admissionProgramId = sql.value('SELECT id FROM program ORDER BY id LIMIT 1');
-  assert(/^[1-9]\d*$/.test(admissionProgramId),
-    'The install has no program to admit the synthetic demographic to');
 
   state.marker = marker;
   state.formName = formName;
@@ -713,7 +710,7 @@ async function setUpRun(state) {
 
   const ctx = {
     state, sql, config, recorder, endpointResults, recordEndpoint, recordFailure, signedRequest,
-    authorize, sessionContext, fullToken, limitedToken, runMarker, marker, formName, providerNo, admissionProgramId,
+    authorize, sessionContext, fullToken, limitedToken, runMarker, marker, formName, providerNo,
     today, isoDate, nextIsoDate,
   };
   await verifyTokenIdentity(ctx);
@@ -735,7 +732,7 @@ async function verifyTokenIdentity({ signedRequest, fullToken, providerNo, recor
  */
 async function createPatientFixture(ctx) {
   const {
-    state, sql, signedRequest, fullToken, recordEndpoint, runMarker, marker, providerNo, admissionProgramId,
+    state, sql, signedRequest, fullToken, recordEndpoint, runMarker, marker, providerNo,
   } = ctx;
   // The patient's first name as CARLOS currently stores it. The demographics group renames the
   // patient; later fixtures that identify the patient by name (the HL7 PID segment) read this
@@ -751,7 +748,6 @@ async function createPatientFixture(ctx) {
     patientStatus: 'AC',
     rosterStatus: 'NR',
     providerNo,
-    admissionProgramId: Number(admissionProgramId),
     hin: '',
     hcType: 'ON',
     address: { address: '', city: '', province: 'ON', postal: '' },
@@ -763,8 +759,10 @@ async function createPatientFixture(ctx) {
   assert(createdDemographic.firstName === 'FAKE-OAuth' && createdDemographic.lastName === marker,
     'Demographic create did not return the uniquely owned synthetic record');
   state.patientNo = patientNo;
+  assert(sql.value('SELECT COUNT(*) FROM admission WHERE client_id=?', [patientNo]) === '0',
+    'Synthetic demographic creation unexpectedly created a retired CAISI admission');
   recordEndpoint('POST', '/ws/services/demographics/', createDemographicResponse,
-    'temporary patient created as selected-workflow setup');
+    'temporary patient created without a legacy admission');
 
   const measurementComment = `OAuth clinical API measurement ${runMarker}`;
   sql.execute(`INSERT INTO measurements
@@ -1127,7 +1125,7 @@ async function checkLabs(ctx) {
       'OBX|1|ST|7010^SYNTHETIC RESULT|^^CHEMISTRY|NORMAL|||N|||F||765^1007010||70',
     ];
     const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const hl7Xml = `<messages><message>${hl7Segments.map(escapeXml).join('&#13;')}</message></messages>`;
+    const hl7Xml = `<HL7Messages><Message>${hl7Segments.map(escapeXml).join('&#13;')}</Message></HL7Messages>`;
     const labFileName = `oauth-clinical-${runMarker}.xml`;
     const uploadLabResponse = await signedRequest(
       'POST', '/ws/services/labs/hl7LabUpload', fullToken,
