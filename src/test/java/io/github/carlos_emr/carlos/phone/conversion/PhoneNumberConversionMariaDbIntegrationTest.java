@@ -273,28 +273,52 @@ class PhoneNumberConversionMariaDbIntegrationTest extends CarlosTestBase {
                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='604-555-0124 private'
                     """);
             var creds = credentials();
-            var env = Map.of("FLYWAY_URL", serverUrl().replace("jdbc:mariadb:", "jdbc:mysql:") + schema,
-                    "FLYWAY_USER", creds.getProperty("user"), "FLYWAY_PASSWORD", creds.getProperty("password"));
-            var output = new ByteArrayOutputStream();
-            var errors = new ByteArrayOutputStream();
-            String[] args = "convert --route import --stale-archive-tables clinic".split(" ");
-            assertThat(PhoneNumberConversionCli.execute(args, env, new PrintStream(output), new PrintStream(errors)))
-                    .isEqualTo(1);
-            assertThat(output.size()).isZero();
-            assertThat(errors.toString()).doesNotContain("private", "604-555", env.get("FLYWAY_URL"));
-            assertThat(scalar(db, "SELECT count(*) FROM phone_number_original")).isEqualTo("3");
-            execute(db, "DROP TRIGGER fail_phone");
-            db.setAutoCommit(true);
-            for (int i = 0; i < 2; i++) {
-                output.reset();
-                assertThat(PhoneNumberConversionCli.execute(args, env, new PrintStream(output), new PrintStream(errors)))
-                        .isZero();
-                assertThat(output.toString().lines()).hasSize(1);
-                assertThat(JSON.readTree(output.toString()).path("changed").asInt()).isEqualTo(1 - i);
-                assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE kind<>'run'")).isEqualTo("2");
-                assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE route='form'")).isEqualTo("1");
+            if (!creds.getProperty("password").isEmpty()) {
+                verifyImportRollback(db, schema, creds.getProperty("user"), creds.getProperty("password"));
+                return;
+            }
+            // CI starts MariaDB with an empty root password. The installed CLI requires a password.
+            // Use a short-lived account scoped to this generated scratch schema for the CLI calls.
+            String user = "phone" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+            String password = UUID.randomUUID().toString();
+            String account = "'" + user + "'@'%'";
+            try (var create = db.prepareStatement("CREATE USER " + account + " IDENTIFIED BY ?")) {
+                create.setString(1, password);
+                create.execute();
+            }
+            try {
+                String literalSchema = schema.replace("_", "\\_");
+                execute(db, "GRANT SELECT, INSERT, UPDATE, DELETE ON `" + literalSchema + "`.* TO " + account);
+                verifyImportRollback(db, schema, user, password);
+            } finally {
+                execute(db, "DROP USER " + account);
             }
         });
+    }
+
+    private static void verifyImportRollback(Connection db, String schema, String user, String password)
+            throws Exception {
+        var env = Map.of("FLYWAY_URL", serverUrl().replace("jdbc:mariadb:", "jdbc:mysql:") + schema,
+                "FLYWAY_USER", user, "FLYWAY_PASSWORD", password);
+        var output = new ByteArrayOutputStream();
+        var errors = new ByteArrayOutputStream();
+        String[] args = "convert --route import --stale-archive-tables clinic".split(" ");
+        assertThat(PhoneNumberConversionCli.execute(args, env, new PrintStream(output), new PrintStream(errors)))
+                .isEqualTo(1);
+        assertThat(output.size()).isZero();
+        assertThat(errors.toString()).doesNotContain("private", "604-555", env.get("FLYWAY_URL"));
+        assertThat(scalar(db, "SELECT count(*) FROM phone_number_original")).isEqualTo("3");
+        execute(db, "DROP TRIGGER fail_phone");
+        db.setAutoCommit(true);
+        for (int i = 0; i < 2; i++) {
+            output.reset();
+            assertThat(PhoneNumberConversionCli.execute(args, env, new PrintStream(output), new PrintStream(errors)))
+                    .isZero();
+            assertThat(output.toString().lines()).hasSize(1);
+            assertThat(JSON.readTree(output.toString()).path("changed").asInt()).isEqualTo(1 - i);
+            assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE kind<>'run'")).isEqualTo("2");
+            assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE route='form'")).isEqualTo("1");
+        }
     }
 
     @Test
