@@ -667,8 +667,7 @@
                                 <input type="button" id="btnSwipeCard" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard"/>"
-                                       onclick="window.open('zadddemographicswipe.htm','', 'scrollbars=yes,resizable=yes,width=600,height=300')"
-                                       ;>
+                                       onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
                                 <input type="button" name="closeButton"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnCancel"/>"

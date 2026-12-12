@@ -435,7 +435,7 @@
                 document.getElementById('updateButton').style.display = 'block';
                 document.getElementById("editDemographicWrapper").classList.add("editing");
                 var swipeBtn = document.getElementById('swipeButton');
-                if (swipeBtn) swipeBtn.style.display = 'block';
+                if (swipeBtn) swipeBtn.style.display = 'none';
                 var editBtn = document.getElementById('editBtn');
                 if (editBtn) editBtn.style.display = 'none';
                 var closeBtn = document.getElementById('closeBtn');
@@ -1321,7 +1321,7 @@
                                                     <span id="swipeButton" style="display: inline;">
                                                         <input type="button" name="Button"
                                                                value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                                               onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
+                                                               onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
                                                     </span>
                                                 </c:if>
                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">

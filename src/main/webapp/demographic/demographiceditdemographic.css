@@ -502,6 +502,7 @@ div.leftBox { border-color: var(--carlos-border, #ddd); }
 /* ============================================================
    21. Record toolbar
    ============================================================ */
+#editDemographicWrapper:not(.editing) #swipeButtonBottom,
 #editDemographicWrapper.editing #toggleEmptyFields { display: none; }
 .demo-toolbar { padding: 2px 0; }
 .record-actions { border-top: 1px solid var(--record-rule); padding: 2px 0; }

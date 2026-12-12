@@ -107,7 +107,7 @@ async function workflow(s) {
     WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)}`);
   h.assert(sql.value(`SELECT GROUP_CONCAT(demographic_no) FROM demographic WHERE hin=${h.sqlString(hin)}`) === patient,
     'The synthetic HIN was not given to the owned patient alone');
-  const card = { hin, last: marker, first: 'WO', sex: '2', dob: '19800102', version: 'AB', expiry: '3012', issued: '250115' };
+  const card = { hin, last: marker, first: 'WO', sex: '2', dob: '19820402', version: 'AB', expiry: '3012', issued: '250115' };
   const stripe = track(card);
   const malformed = track({ ...card, hin: `${hin.slice(0, 5)}X${hin.slice(6)}` });
 
@@ -160,12 +160,17 @@ async function workflow(s) {
     { searchTerm: marker, preferredDemographicNo: patient, timeout: 20000 });
   h.assert(new URL(master.url()).searchParams.get('demographic_no') === patient, 'Search opened a patient other than the owned one');
   await searchPage.close();
-  // Swipe Card sits in the record's view-mode toolbar (Edit hides it); Confirm writes the card
-  // into the record's edit form, which the clinician then opens and saves.
+  // The upper action bar is optional. Clinics without it use the Edit toolbar.
+  async function openSwipe(label) {
+    const top = master.locator('#swipeButton input[type="button"]');
+    if (await top.isVisible()) return s.popup(master, top, label);
+    await master.locator('#editBtn').click();
+    return s.popup(master, master.locator('#swipeButtonBottom input[type="button"]'), label);
+  }
   let swipe;
 
   await s.step('the Swipe Card popup refuses a malformed track without asking the server', async () => {
-    swipe = await s.popup(master, master.locator('#swipeButton input[type="button"]').first(), 'swipe-card');
+    swipe = await openSwipe('swipe-card');
     const before = s.recorder.requestLog.length;
     const seen = await h.withExpectedDialogs(swipe, async () => {
       await swipe.locator('input[name="magneticStripe"]').type(stripe.slice(0, 40), { delay: 1 });
@@ -205,6 +210,16 @@ async function workflow(s) {
     h.assert(/Valid/i.test(await swipe.locator('table').nth(1).innerText()), 'The card was not reported as a valid health number');
   });
 
+  await s.step('dismissing the confirmation leaves the original form untouched', async () => {
+    const original = await master.locator('#updatedelete').evaluate(form => Array.from(new FormData(form)));
+    const dialogs = await h.withExpectedDialogs(swipe,
+      () => swipe.getByRole('button', { name: 'Confirm' }).click(), { accept: false });
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && !swipe.isClosed(),
+      'Refusing replacement did not leave the card open for review');
+    const current = await master.locator('#updatedelete').evaluate(form => Array.from(new FormData(form)));
+    h.assert(JSON.stringify(current) === JSON.stringify(original), 'Cancelled replacement changed the patient form');
+  });
+
   await s.step('Confirm copies the card into the record and Update Record stores its version and dates', async () => {
     const closed = swipe.waitForEvent('close');
     const seen = await h.withExpectedDialogs(swipe, async () => {
@@ -219,8 +234,10 @@ async function workflow(s) {
     });
     await closed;
     h.assert(seen.length === 1 && /replace the existing patient/.test(seen[0].text), 'Confirm did not ask before replacing');
-    await master.locator('#editBtn').click();
+    if (await master.locator('#editBtn').isVisible()) await master.locator('#editBtn').click();
     await master.locator('#editDemographic').waitFor({ state: 'visible' });
+    h.assert(await master.locator('#dob').inputValue() === '1982-04-02',
+      'The displayed birth date did not change to the card date');
     h.assert(await master.locator('#hinBox').inputValue() === hin && await master.locator('#verBox').inputValue() === 'AB',
       'The card was not copied into the edit form');
     await ui.clickAndAwaitReload(master, master.locator('#updateButton input[type="submit"]').first(), { label: 'Update Record' });
@@ -258,14 +275,19 @@ async function workflow(s) {
     h.assert(JSON.stringify(sql.rows(`SELECT hin,ver,eff_date,hc_renew_date,last_name,first_name
       FROM demographic WHERE demographic_no=${patient}`)) === JSON.stringify(before),
     'Refusing malformed tracks changed the patient record');
-    const retry = await s.popup(master, master.locator('#swipeButton input[type="button"]').first(), 'swipe-card-retry');
+    const retry = await openSwipe('swipe-card-retry');
     await retry.locator('input[name="magneticStripe"]').fill(stripe);
     await validateCard(retry, 'Validate after refusal');
     h.assert(await retry.locator('input[name="hin"]').inputValue() === hin,
       'The swipe form was not usable after the bad requests');
+    // Reopening the record invalidates the previous window, even for the same patient.
+    await master.reload({ waitUntil: 'load' });
+    const dialogs = await h.withExpectedDialogs(retry, () => retry.getByRole('button', { name: 'Confirm' }).click());
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'alert' && /patient form changed/.test(dialogs[0].text),
+      'The stale card popup did not report that the original form is gone');
     await retry.close();
   });
 }
 
 if (require.main === module) runWorkflow('patient-swipe-card-search', workflow, { openMaster: false });
-module.exports = { workflow, registerSwipeSupportCleanup };
+module.exports = { workflow, registerSwipeSupportCleanup, track };

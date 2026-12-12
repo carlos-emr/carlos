@@ -21,6 +21,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { freshOntarioHin, removeMarkedPatients } = require('./lib/gap-records-fixtures');
+const { track } = require('./patient-swipe-card-search-playwright-checks');
 
 const TIMEOUT = 30000;
 
@@ -262,6 +263,33 @@ async function workflow(s) {
     }
     await add.close();
     h.assert(problems.length === 0, `Typed dates were lost or refused: ${problems.join('; ')} (the date boxes do not fill their hidden year/month/day parts)`);
+  });
+  await s.step('Swipe Card fills the visible dates and Add Record saves the confirmed card', async () => {
+    const last = marker + 'C';
+    const card = { hin: freshOntarioHin(sql), last, first: 'A', sex: '2', dob: '19820402',
+      version: 'AB', expiry: '3012', issued: '250115' };
+    s.cleanup(() => removeMarkedPatients(sql, last));
+    add = await openAddForm(s, last);
+    const swipe = await s.popup(add, add.locator('#btnSwipeCard'), 'registration-card');
+    await swipe.locator('input[name="magneticStripe"]').fill(track(card));
+    await ui.clickAndAwaitReload(swipe, swipe.getByRole('button', { name: 'Validate' }), { label: 'Validate card' });
+    h.assert(await swipe.locator('input[name="hin"]').inputValue() === card.hin, 'The validated card changed');
+    h.assert(await swipe.getByRole('textbox', { name: '', exact: true }).count() === 0,
+      'A card field has no accessible name');
+    await swipe.getByRole('button', { name: 'Confirm' }).click();
+    if (!swipe.isClosed()) await swipe.waitForEvent('close');
+    for (const [name, value] of Object.entries({ inputDOB: '1982-04-02', eff_date: '2025-01-15',
+      hc_renew_date: '2030-12-02', first_name: card.first, hin: card.hin, ver: card.version, sex: 'F' })) {
+      h.assert(await add.locator(`#adddemographic [name="${name}"]`).inputValue() === value,
+        `The confirmed swipe did not fill ${name}`);
+    }
+    await add.locator('#adddemographic input[name="postal"]').fill(typed.postal);
+    await add.locator('#btnAddRecord').click();
+    await add.getByText(/Successful Addition of a Demographic Record/i).waitFor({ timeout: TIMEOUT });
+    await expectValue(sql, `SELECT CONCAT_WS('|',first_name,sex,hin,ver,year_of_birth,month_of_birth,date_of_birth,
+      DATE(eff_date),DATE(hc_renew_date)) FROM demographic WHERE last_name=${h.sqlString(last)}`,
+      `${card.first}|F|${card.hin}|${card.version}|1982|04|02|2025-01-15|2030-12-02`, 'The registration lost card fields on save');
+    await add.close();
   });
 }
 

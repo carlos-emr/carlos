@@ -47,7 +47,7 @@
         function verifyInput() {
             var input = document.forms[0].magneticStripe.value;
             var tracks = input.split(";");
-            track1 = tracks[0];
+            var track1 = tracks[0];
 
             if (track1.length == 78 || track1.length == 79) {
                 return true;
@@ -66,7 +66,7 @@
     </script>
 </head>
 <body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" onLoad="setfocus()" topmargin="0" leftmargin="0"
-      rightmargin="0" onload="setfocus()">
+      rightmargin="0">
 
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
@@ -81,10 +81,10 @@
 
         <p class="row">
         <p class="span">
-            Swipe card
+            <label for="magneticStripe">Swipe card</label>
         </p>
         <p class="span">
-            <input type="text" name="magneticStripe" size="79" />
+            <input type="text" name="magneticStripe" id="magneticStripe" autocomplete="off" size="79" class="form-control" />
         </p>
         </p>
 

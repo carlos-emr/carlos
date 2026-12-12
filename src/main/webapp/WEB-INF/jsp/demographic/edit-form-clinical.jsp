@@ -1362,10 +1362,10 @@
                                                     </div>
                                                     <div class="toolbar-right">
                                                         <c:if test="${requestScope.masterRecordEditable}">
-                                                            <span id="swipeButtonBottom" style="display: none;">
+                                                            <span id="swipeButtonBottom">
                                                                 <input type="button" name="Button" class="btn-toolbar-secondary"
                                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
-                                                                       onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
+                                                                       onclick="window.demographicSwipePopup = window.open('${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe', '_blank', 'scrollbars=yes,resizable=yes,width=720,height=480')">
                                                             </span>
                                                         </c:if>
                                                         <div class="dropdown">
