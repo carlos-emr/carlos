@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "35f52e08f43244fe867b15d2c88492d2ef924ac5",
+  "comparisonSha256": "d2d0d6ded6c7bf9fc4752d7a641a500d4248bf0c6349fa1cc563b150ae96ae8e",
+  "baselineCommit": "f7cc2083609bff4261b7785f97cfb2b2bc89fd00",
+  "baselineSourceTree": "35f52e08f43244fe867b15d2c88492d2ef924ac5",
+  "baselineReportSha256": "23c33c87d104047363a347f64be52c68ad7c2912c9f598c1d23734ff85d56588",
+  "baselineLane": "Combined #6121 and #6122 lab measurement filter, synthetic H2 filing, cumulative JSP and unit cases on JDK 25.0.5.1 with JaCoCo 0.8.16.",
+  "baselineTestCounts": {
+    "tests": 662,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "9e0d13f70bca4aec34484a72b281cfbe5858d1938c9b75877cc2b2da5a39306a",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "HL7 lab results filed as measurements",
+    "Hl7textResultsData Ontario version history",
+    "LabMeasurementFilingService",
+    "LabMeasurementFilingService refusals",
+    "OBX result status: final or not",
+    "Text lab results are labelled in the lab views",
+    "a final result the shipped filter does not match",
+    "a final word result, through the real lab handlers",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandlerUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementChartDataUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphErrorResponseUnitTest",
+    "io.github.carlos_emr.carlos.lab.CumulativeLabGridRenderIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValuesUnitTest",
+    "io.github.carlos_emr.carlos.lab.gate.LabValuesPatientLockUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "results left out of filing",
+    "with the shipped HL7_LAB_MEASUREMENT_FILTER"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "sourceBlob": "32f42c2712c137e4b139f0ef57fd8e9f2f258c4f"
+    }
+  }
+}
