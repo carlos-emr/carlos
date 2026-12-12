@@ -276,8 +276,13 @@ async function workflow(s) {
     h.assert(await swipe.locator('input[name="hin"]').inputValue() === card.hin, 'The validated card changed');
     h.assert(await swipe.getByRole('textbox', { name: '', exact: true }).count() === 0,
       'A card field has no accessible name');
-    await swipe.getByRole('button', { name: 'Confirm' }).click();
-    if (!swipe.isClosed()) await swipe.waitForEvent('close');
+    await Promise.all([
+      swipe.waitForEvent('close', { timeout: TIMEOUT }),
+      swipe.getByRole('button', { name: 'Confirm' }).click({ noWaitAfter: true }).catch(error => {
+        // Chromium can acknowledge window.close() before it acknowledges the click.
+        if (!/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }),
+    ]);
     for (const [name, value] of Object.entries({ inputDOB: '1982-04-02', eff_date: '2025-01-15',
       hc_renew_date: '2030-12-02', first_name: card.first, hin: card.hin, ver: card.version, sex: 'F' })) {
       h.assert(await add.locator(`#adddemographic [name="${name}"]`).inputValue() === value,

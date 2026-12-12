@@ -72,10 +72,10 @@ public class DemographicSetsDaoImpl extends AbstractDaoImpl<DemographicSets> imp
             if (locked.size() != batch.size()) {
                 throw new IllegalArgumentException("A selected patient no longer exists");
             }
-        }
-
-        for (DemographicSets member : findBySetName(setName)) {
-            missing.remove(member.getDemographicNo());
+            missing.removeAll(entityManager.createQuery(
+                    "select x.demographicNo from DemographicSets x where x.archive != '1' "
+                            + "and x.name = :name and x.demographicNo in :ids", Integer.class)
+                    .setParameter("name", setName).setParameter("ids", batch).getResultList());
         }
         for (int demographicNo : missing) {
             DemographicSets member = new DemographicSets();

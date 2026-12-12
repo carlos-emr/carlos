@@ -60,7 +60,7 @@ async function workflow(s) {
     // Clinics without the Health Care Team panel enter the specialty as free text.
     const field = search.locator('[name="pcontact.specialty"]');
     if (await field.evaluate(element => element.tagName === 'SELECT')) {
-      await field.selectOption({ index: 1 });
+      await field.selectOption({ index: 0 });
     } else {
       await field.fill('Cardiology');
     }
