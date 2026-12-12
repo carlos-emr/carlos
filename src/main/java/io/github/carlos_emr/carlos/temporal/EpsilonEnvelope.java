@@ -32,6 +32,16 @@ public final class EpsilonEnvelope {
     /** Preserve repetition counts even where the legacy handler sees only the first value. */
     public record Result(Clock clock, String identifier, List<String> values, String status) {
         public Result { values = List.copyOf(values); }
+
+        /** Empty fields and the HL7 explicit null marker cannot identify a replacement value. */
+        public boolean singleFinalValue() {
+            return "F".equals(status) && values.size() == 1 && present(identifier) && present(values.getFirst());
+        }
+
+        private static boolean present(String raw) {
+            return !raw.isBlank() && !"\"\"".equals(raw.strip());
+        }
+
         @Override public String toString() { return "Result[protected]"; }
     }
 

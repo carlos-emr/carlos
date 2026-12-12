@@ -203,7 +203,7 @@ public final class TemporalPilotDao {
         if ("FRAGMENT".equals(kind)) return "HISTORICAL";
         if (utc(group.reportClock().interpret(sender)) == null) return "REPORT_REVIEW";
         for (var result : group.results()) {
-            if (result.values().size() != 1 || !"F".equals(result.status())) return "RESULT_REVIEW";
+            if (!result.singleFinalValue()) return "RESULT_REVIEW";
             if (utc(result.clock().interpret(sender)) == null) return "CLOCK_REVIEW";
         }
         return "CANDIDATE";
@@ -399,50 +399,62 @@ public final class TemporalPilotDao {
                 archive, settings.actor(), run, measurement, patient);
     }
 
-    /** Verify filed and archived chart identities in both directions, including stale partial attempts. */
     /**
-     * Restricted comparison only. The chart service must supply its authorized report IDs.
-     * Repeat the route, source, mirror and visibility checks before returning any rows or counts.
+     * Restricted comparison only. Supply report IDs authorized by the chart service.
+     * Read routing, evidence and the chart in one snapshot. Never infer a complete
+     * history from a partial filing, a missing event or a stale projection.
      */
     public TemporalObservationHistory observations(int patient, java.util.Set<Integer> authorized) throws SQLException {
         require(patient > 0 && authorized.size() <= 256);
-        if (authorized.isEmpty()) return new TemporalObservationHistory(List.of());
+        var history = new ArrayList<TemporalObservationHistory.Observation>();
+        if (authorized.isEmpty()) return new TemporalObservationHistory(history);
+        require(db.getTransactionIsolation() == Connection.TRANSACTION_REPEATABLE_READ);
+        settings.requireVerifiedRun(db);
         var parameters = new ArrayList<Object>();
         parameters.add(run);
-        parameters.add(settings.snapshot());
-        parameters.add(settings.rules());
-        parameters.add(settings.revision());
         parameters.add(patient);
         parameters.addAll(authorized);
         String placeholders = String.join(",", java.util.Collections.nCopies(authorized.size(), "?"));
-        return new TemporalObservationHistory(rows("""
-                SELECT e.lab_no,e.obr_no,e.obx_no,e.disposition,e.source_precision,e.occurred_utc,
+        record Report(int lab, boolean held, boolean archived) {}
+        var reports = rows("""
+                SELECT t.lab_no,
                        (t.disposition <> 'CANDIDATE' OR NOT (a.disposition <=> 'FILED')
-                        OR EXISTS(SELECT 1 FROM labMeasurementFilingQueue q WHERE q.lab_no=e.lab_no))
-                FROM lab_temporal_event e
-                JOIN temporal_run g ON g.run_id=e.run_id AND g.state='VERIFIED'
-                JOIN lab_temporal_report t ON t.run_id=e.run_id AND t.lab_no=e.lab_no AND t.patient_no=e.patient_no
+                        OR EXISTS(SELECT 1 FROM labMeasurementFilingQueue q WHERE q.lab_no=t.lab_no)),
+                       EXISTS(SELECT 1 FROM lab_measurement_time v WHERE v.attempt=a.attempt AND v.archive_id IS NOT NULL)
+                FROM lab_temporal_report t
                 JOIN hl7TextMessage m ON m.lab_id=t.lab_no AND BINARY m.type='EPSILON'
-                    AND m.fileUploadCheck_id=t.upload_id AND UNHEX(SHA2(FROM_BASE64(m.message),256))=t.fragment_hash
-                JOIN hl7TextInfo i ON i.lab_no=t.lab_no AND i.id=t.report_id
-                JOIN patientLabRouting p ON p.lab_no=e.lab_no AND p.lab_type='HL7' AND p.demographic_no=e.patient_no
+                JOIN patientLabRouting p ON p.lab_no=t.lab_no AND p.lab_type='HL7' AND p.demographic_no=t.patient_no
                 LEFT JOIN lab_temporal_attempt a ON a.attempt=(SELECT MAX(w.attempt) FROM lab_temporal_attempt w
-                    WHERE w.run_id=e.run_id AND w.lab_no=e.lab_no)
-                WHERE g.run_id=? AND g.snapshot_id=? AND g.rules_id=? AND g.site_revision=? AND e.patient_no=?
-                    AND e.event_role='OBSERVATION' AND t.disposition NOT IN ('RESTRICTED','UNMATCHED')
-                    AND (SELECT COUNT(*) FROM patientLabRouting r WHERE r.lab_no=e.lab_no AND r.lab_type='HL7')=1
-                    AND NOT EXISTS(SELECT 1 FROM cds_laboratory_result l WHERE l.nativeLabNo=e.lab_no)
+                    WHERE w.run_id=t.run_id AND w.lab_no=t.lab_no)
+                WHERE t.run_id=? AND t.patient_no=? AND t.disposition NOT IN ('RESTRICTED','UNMATCHED')
+                    AND (SELECT COUNT(*) FROM patientLabRouting r WHERE r.lab_no=t.lab_no AND r.lab_type='HL7')=1
+                    AND NOT EXISTS(SELECT 1 FROM cds_laboratory_result l WHERE l.nativeLabNo=t.lab_no)
                     AND (a.disposition IS NULL OR a.disposition NOT IN ('LAB_REMOVED','PATIENT_CHANGED','NOT_CURRENT'))
-                    AND NOT EXISTS(SELECT 1 FROM lab_measurement_time v WHERE v.attempt=a.attempt AND v.archive_id IS NOT NULL)
-                    AND e.lab_no IN (
-                """ + placeholders + ")", r -> new TemporalObservationHistory.Observation(
-                        r.getInt(1), r.getInt(2), r.getInt(3), ClinicalMoment.Status.valueOf(r.getString(4)),
-                        ClinicalMoment.Precision.valueOf(r.getString(5)),
-                        Optional.ofNullable(r.getObject(6, LocalDateTime.class)).map(UtcDateTime::decode),
-                        r.getBoolean(7)), parameters.toArray()));
+                    AND t.lab_no IN (
+                """ + placeholders + ")", r -> new Report(r.getInt(1), r.getBoolean(2), r.getBoolean(3)),
+                parameters.toArray());
+        for (var report : reports) {
+            verifyLinks(report.lab());
+            if (report.archived()) continue;
+            var source = one(SOURCES + " AND m.lab_id=?", TemporalPilotDao::source, report.lab());
+            require(source.patient() == patient);
+            var evidence = verify(source);
+            for (var result : evidence.group().results()) {
+                var clock = result.clock();
+                var moment = clock.interpret(evidence.sender());
+                history.add(new TemporalObservationHistory.Observation(report.lab(), clock.order(), clock.observation(),
+                        moment.status(), moment.precision(), moment.resolvedInstant(), report.held()));
+            }
+        }
+        return new TemporalObservationHistory(history);
     }
 
+    /** Verify the entire generation during conversion or one authorized report during comparison. */
     public void verifyLinks() throws SQLException {
+        verifyLinks(0);
+    }
+
+    private void verifyLinks(int lab) throws SQLException {
         require(one("""
                 SELECT COUNT(*) FROM lab_measurement_time t
                 LEFT JOIN measurements m ON m.id=t.measurement_id
@@ -450,24 +462,33 @@ public final class TemporalPilotDao {
                 JOIN lab_temporal_attempt a ON a.attempt=t.attempt
                 JOIN lab_temporal_event e ON e.run_id=t.run_id AND e.lab_no=t.lab_no AND e.patient_no=t.patient_no
                     AND e.obr_no=t.obr_no AND e.obx_no=t.obx_no AND e.event_role=t.event_role
-                WHERE t.run_id=? AND (a.disposition<>'FILED' OR e.disposition<>'RESOLVED'
+                WHERE t.run_id=? AND (?=0 OR t.lab_no=?) AND (a.disposition<>'FILED' OR e.disposition<>'RESOLVED'
                     OR (t.archive_id IS NULL AND (m.id IS NULL OR NOT (m.demographicNo <=> t.patient_no)))
                     OR (t.archive_id IS NOT NULL AND (m.id IS NOT NULL OR d.id IS NULL
                         OR NOT (d.originalId <=> t.measurement_id) OR NOT (d.demographicNo <=> t.patient_no))))
-                """, r -> r.getLong(1), run) == 0);
+                """, r -> r.getLong(1), run, lab, lab) == 0);
         require(one("""
                 SELECT COUNT(*) FROM lab_temporal_report f
                 JOIN measurementsExt x ON x.keyval='lab_no' AND x.val=CAST(f.lab_no AS CHAR)
                 JOIN measurements m ON m.id=x.measurement_id
                 LEFT JOIN lab_measurement_time t ON t.run_id=f.run_id AND t.lab_no=f.lab_no
                     AND t.measurement_id=m.id AND t.archive_id IS NULL
-                WHERE f.run_id=? AND f.evidence_kind='FILE' AND t.measurement_id IS NULL
-                """, r -> r.getLong(1), run) == 0);
+                WHERE f.run_id=? AND (?=0 OR f.lab_no=?) AND f.evidence_kind='FILE' AND t.measurement_id IS NULL
+                """, r -> r.getLong(1), run, lab, lab) == 0);
+        // All observations in one filing move to the archive together. Only the newest
+        // successful filing can be live, even when a later attempt was held for review.
         require(one("""
-                SELECT COUNT(*) FROM lab_temporal_attempt a WHERE a.run_id=? AND a.disposition='FILED'
-                AND (SELECT COUNT(*) FROM lab_measurement_time t WHERE t.attempt=a.attempt)
-                 <> (SELECT COUNT(*) FROM lab_temporal_event e WHERE e.run_id=a.run_id
-                     AND e.lab_no=a.lab_no AND e.event_role='OBSERVATION')
-                """, r -> r.getLong(1), run) == 0);
+                SELECT COUNT(*) FROM lab_temporal_attempt a
+                WHERE a.run_id=? AND (?=0 OR a.lab_no=?) AND a.disposition='FILED'
+                AND ((SELECT COUNT(*) FROM lab_measurement_time t WHERE t.attempt=a.attempt)
+                     <> (SELECT COUNT(*) FROM lab_temporal_event e WHERE e.run_id=a.run_id
+                         AND e.lab_no=a.lab_no AND e.event_role='OBSERVATION')
+                    OR (EXISTS(SELECT 1 FROM lab_measurement_time t WHERE t.attempt=a.attempt AND t.archive_id IS NULL)
+                        AND (EXISTS(SELECT 1 FROM lab_measurement_time t
+                                    WHERE t.attempt=a.attempt AND t.archive_id IS NOT NULL)
+                            OR EXISTS(SELECT 1 FROM lab_temporal_attempt newer
+                                      WHERE newer.run_id=a.run_id AND newer.lab_no=a.lab_no
+                                        AND newer.disposition='FILED' AND newer.attempt>a.attempt))))
+                """, r -> r.getLong(1), run, lab, lab) == 0);
     }
 }

@@ -37,7 +37,7 @@ public final class TemporalObservationHistory {
             };
             var format = new java.time.format.DateTimeFormatterBuilder().appendPattern("uuuu-MM-dd'T'HH:mm:ss");
             if (digits > 0) format.appendFraction(java.time.temporal.ChronoField.NANO_OF_SECOND, digits, digits, true);
-            return format.appendOffset("+HH:MM", "+00:00").toFormatter(java.util.Locale.ROOT)
+            return format.appendOffset("+HH:MM:ss", "+00:00").toFormatter(java.util.Locale.ROOT)
                     .format(instant.orElseThrow().atZone(clinic));
         }
 
@@ -62,9 +62,14 @@ public final class TemporalObservationHistory {
 
     /** Display ties together. Stable identifiers are never evidence of clinical priority. */
     public List<Observation> latestKnown() {
-        if (history.isEmpty() || history.getFirst().instant().isEmpty()) return List.of();
-        var newest = history.getFirst().instant();
-        return history.stream().takeWhile(row -> row.instant().equals(newest)).toList();
+        var latest = new java.util.ArrayList<Observation>();
+        for (var row : history) {
+            if (row.held()) continue;
+            if (row.instant().isEmpty()) break;
+            if (!latest.isEmpty() && !latest.getFirst().instant().equals(row.instant())) break;
+            latest.add(row);
+        }
+        return List.copyOf(latest);
     }
 
     /** Consult only after checking the entire authorized history including non-pilot sources. */

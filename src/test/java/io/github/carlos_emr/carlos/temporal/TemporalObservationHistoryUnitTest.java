@@ -21,6 +21,26 @@ class TemporalObservationHistoryUnitTest {
     }
 
     @Test
+    void shouldDisplayOnlyEligibleTiesAndWithholdRecencyWhenANewerObservationIsHeld() {
+        var first = at(1, Instant.EPOCH, false);
+        var second = at(2, Instant.EPOCH, false);
+        var held = at(3, Instant.EPOCH.plusSeconds(1), true);
+        var older = at(4, Instant.EPOCH.minusSeconds(1), false);
+        var history = new TemporalObservationHistory(List.of(older, held, second, first));
+        assertThat(history.rows()).containsExactly(held, first, second, older);
+        assertThat(history.latestKnown()).containsExactly(first, second);
+        assertThat(new TemporalObservationHistory(List.of(held)).latestKnown()).isEmpty();
+        assertThat(new TemporalObservationHistory(List.of(first, held)).unambiguousLatest(true)).isEmpty();
+    }
+
+    @Test
+    void shouldRoundTripHistoricalOffsetsIncludingTheirSeconds() {
+        var instant = Instant.parse("1800-01-01T12:00:00Z");
+        String rendered = at(1, instant, false).display(CLINIC);
+        assertThat(java.time.OffsetDateTime.parse(rendered).toInstant()).isEqualTo(instant);
+    }
+
+    @Test
     void shouldKeepTiesAndSuppressAutomaticDecisionsWhenHistoryIsIncompleteOrUncertain() {
         var first = at(1, Instant.EPOCH.minusSeconds(1), false);
         var second = at(2, Instant.EPOCH.minusSeconds(1), false);

@@ -222,12 +222,26 @@ public final class TemporalRehearsalProbe {
         assertThat(dao.observations(1, Set.of(id)).unambiguousLatest(true)).isPresent();
         readerControls(db, dao, id);
         service.execute(RECHECK);
-        dao.write("UPDATE measurements SET dataField='10' WHERE id=?", id);
+        for (String change : List.of(
+                "UPDATE measurements SET dataField='10' WHERE id=?",
+                "UPDATE measurements SET demographicNo=2 WHERE id=?",
+                "UPDATE measurementsExt SET val='0-1' WHERE measurement_id=? AND keyval='other_id'",
+                "UPDATE lab_temporal_event SET occurred_utc=occurred_utc+INTERVAL 1 MICROSECOND"
+                        + " WHERE lab_no=? AND event_role='OBSERVATION' AND run_id=?",
+                "DELETE FROM lab_measurement_time WHERE measurement_id=? AND run_id=?",
+                "DELETE FROM measurements WHERE id=?")) {
+            if (change.endsWith("run_id=?")) dao.write(change, id, dao.run);
+            else dao.write(change, id);
+            assertThatThrownBy(() -> dao.observations(1, Set.of(id))).isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
+        }
+        long duplicate = dao.immediate(id, 1);
+        measurement(dao, id + 100, id);
+        dao.link(duplicate, id, 1, id + 100, 1, 1, 1);
+        dao.finish(duplicate, "FILED");
+        assertThatThrownBy(() -> dao.observations(1, Set.of(id))).isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("UPDATE measurementsExt SET val='0-1' WHERE measurement_id=? AND keyval='other_id'", id);
-        assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
-        dao.write("DELETE FROM lab_measurement_time WHERE run_id=? AND measurement_id=?", dao.run, id);
-        assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
+        assertThat(dao.observations(1, Set.of(id)).unambiguousLatest(true)).isPresent();
         for (boolean commit : new boolean[]{false, true}) {
             dao.write("""
                     INSERT INTO measurementsDeleted(id,originalId,demographicNo,type,dataField,
@@ -282,8 +296,10 @@ public final class TemporalRehearsalProbe {
         assertThat(graph.held()).isEqualTo(2);
         assertThat(dao.observations(2, authorized).rows()).extracting(TemporalObservationHistory.Observation::lab)
                 .containsExactly(anotherPatient);
-        assertThat(dao.observations(1, Set.of(newer, filed)).rows()).extracting(TemporalObservationHistory.Observation::lab)
-                .containsExactly(newer, filed);
+        var mixed = dao.observations(1, Set.of(newer, filed));
+        assertThat(mixed.rows()).extracting(TemporalObservationHistory.Observation::lab).containsExactly(newer, filed);
+        assertThat(mixed.latestKnown()).extracting(TemporalObservationHistory.Observation::lab).containsExactly(filed);
+        assertThat(mixed.unambiguousLatest(true)).isEmpty();
 
         // A duplicate routing must not multiply an observation or confer access.
         dao.write("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
@@ -303,11 +319,15 @@ public final class TemporalRehearsalProbe {
     }
 
     private static void measurement(TemporalPilotDao dao, int id) throws SQLException {
+        measurement(dao, id, id);
+    }
+
+    private static void measurement(TemporalPilotDao dao, int id, int report) throws SQLException {
         dao.write("""
                 INSERT INTO measurements(id,demographicNo,type,dataField,measuringInstruction,dateObserved,dateEntered)
                 VALUES(?,1,'TEST','9','test','2025-07-01 12:00:00',CURRENT_TIMESTAMP)
                 """, id);
-        for (var item : java.util.Map.of("lab_no", String.valueOf(id), "identifier", "TEST", "other_id", "0-0").entrySet()) {
+        for (var item : java.util.Map.of("lab_no", String.valueOf(report), "identifier", "TEST", "other_id", "0-0").entrySet()) {
             dao.write("INSERT INTO measurementsExt(measurement_id,keyval,val) VALUES(?,?,?)",
                     id, item.getKey(), item.getValue());
         }

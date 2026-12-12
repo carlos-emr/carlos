@@ -29,7 +29,7 @@ final class EpsilonFilingProjection {
             if (ext.containsKey("blocked") || !filing.labNo().equals(ext.get("lab_no"))
                     || !coordinate.equals(ext.get("other_id")) || !result.identifier().equals(ext.get("identifier"))
                     || !filing.patient().equals(measurement.getDemographicId())
-                    || result.values().size() != 1 || !"F".equals(result.status())
+                    || !result.singleFinalValue()
                     || !result.values().getFirst().equals(measurement.getDataField())) return List.of();
 
             var moment = clock.interpret(evidence.sender());

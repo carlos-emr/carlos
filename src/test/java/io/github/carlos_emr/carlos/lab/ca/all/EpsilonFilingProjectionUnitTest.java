@@ -38,6 +38,24 @@ class EpsilonFilingProjectionUnitTest {
     }
 
     @Test
+    void shouldHoldTheWholeSetEvenWhenTheAdapterEchoesAMissingCodeOrExplicitNull() throws Exception {
+        String time = "20240701110000-0400";
+        var group = evidence(time).group();
+        for (String missing : List.of("", " ", "\"\"", " \"\" ")) {
+            for (boolean code : List.of(true, false)) {
+                String identifier = code ? missing : "A";
+                String data = code ? "8" : missing;
+                var body = group.body().replace("A^Test||8", identifier + "^Test||" + data);
+                var parsed = EpsilonEnvelope.parse(body.getBytes(UTF_8)).fragments().getFirst();
+                var source = new Evidence(parsed, "CANDIDATE", Optional.of(CLINIC));
+                var second = new FiledMeasurementDto(value(22, "0-1", data).newTransientMeasurement(),
+                        Map.of("lab_no", "123", "other_id", "0-1", "identifier", identifier));
+                assertThat(EpsilonFilingProjection.project(filing(second), source, CLINIC)).isEmpty();
+            }
+        }
+    }
+
+    @Test
     void shouldBindRepeatedCodesToOriginalOrderedClocksAndPreserveTheRetryDto() throws Exception {
         var input = filing(value(22, "0-1", "8"));
         var output = EpsilonFilingProjection.project(input, evidence("20240701110000-0400"), CLINIC);
