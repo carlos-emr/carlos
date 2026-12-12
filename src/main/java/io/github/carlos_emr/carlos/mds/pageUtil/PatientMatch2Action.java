@@ -38,10 +38,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 
 import org.owasp.encoder.Encode;
 import org.springframework.http.MediaType;
@@ -56,7 +58,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Invoked after {@code SearchPatient2Action} resolves (or the user manually
  * selects) a demographic match for an MDS lab. Updates the lab-to-demographic
- * routing and MRP access atomically via {@link MrpRoutingService#matchPatientLab} then
+ * routing and MRP access atomically via {@link MrpRoutingService#matchSelectedPatientLab} then
  * redirects to {@code /oscarMDS/ViewOpenEChart} (the {@code _lab r} gate
  * for {@code OpenEChart.jsp}) rather than self-redirecting.
  *
@@ -65,9 +67,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>{@code demographicNo} — target demographic id</li>
  *   <li>{@code labNo} — lab segment id being linked</li>
  *   <li>{@code labType} — lab result type (e.g. {@code HL7})</li>
+ *   <li>{@code assignmentRevision} — stored assignment shown when the form opened</li>
  * </ul>
  *
- * <p>When the clinic has Provider Linking Rules turned on, the lab (every version of it) is also
+ * <p>When the clinic has Provider Linking Rules turned on, the selected report is also
  * routed to the patient's Most Responsible Provider; see {@link MrpRoutingService}.
  *
  * <p>Security: POST only (GET and HEAD answer 405 before anything else runs), then {@code _lab}
@@ -127,15 +130,21 @@ public class PatientMatch2Action extends ActionSupport {
         String newURL;
 
         try {
-            mrpRoutingService.matchPatientLab(labNo, labType, Integer.valueOf(demographicNo == null ? "" : demographicNo.trim()),
-                    loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo());
+            mrpRoutingService.matchSelectedPatientLab(labNo, labType, Integer.parseInt(demographicNo == null ? "" : demographicNo.trim()),
+                    request.getParameter("assignmentRevision"), loggedInInfo);
             newURL = request.getContextPath() + "/oscarMDS/ViewOpenEChart"
                     + "?demographicNo=" + Encode.forUriComponent(demographicNo == null ? "" : demographicNo);
+        } catch (LabAssignmentReviewService.Changed conflict) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
+            return NONE;
+        } catch (SecurityException denied) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
         } catch (IllegalArgumentException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("exception in PatientMatch2Action", e);
+            MiscUtils.getLogger().error("Patient match failed: {}", LogSafe.exceptionTrace(e));
             // The popup uses fetch(response.ok); redirecting to a 200 error page falsely closes it.
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;

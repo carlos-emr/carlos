@@ -84,6 +84,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         request.setParameter("labNo", "555");
         request.setParameter("labType", "HL7");
+        request.setParameter("assignmentRevision", "visible-revision");
         request.setParameter("demographicNo", "42");
         response = new MockHttpServletResponse();
 
@@ -133,7 +134,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(mrpRouting).matchPatientLab("555", "HL7", 42, "999998");
+        verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oscarMDS/ViewOpenEChart?demographicNo=42");
     }
 
@@ -147,7 +148,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(mrpRouting).matchPatientLab("555", "HL7", 42, "999998");
+        verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/json");
         assertThat(response.getRedirectedUrl()).isNull();
@@ -161,7 +162,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
         request.addHeader("Accept", accept);
         new PatientMatch2Action(mrpRouting).execute();
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oscarMDS/ViewOpenEChart?demographicNo=42");
-        verify(mrpRouting).matchPatientLab("555", "HL7", 42, "999998");
+        verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
     }
 
     @Test
@@ -176,11 +177,21 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnConflictWhenAnotherSessionChangedTheAssignment() throws Exception {
+        when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
+        doThrow(new io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.Changed())
+                .when(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
+        new PatientMatch2Action(mrpRouting).execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
     @DisplayName("should show failure when the atomic patient and MRP match fails")
     void shouldShowError_whenMrpRoutingThrows() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         doThrow(new IllegalStateException("database down"))
-                .when(mrpRouting).matchPatientLab(eq("555"), eq("HL7"), eq(42), eq("999998"));
+                .when(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
 
         assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
 

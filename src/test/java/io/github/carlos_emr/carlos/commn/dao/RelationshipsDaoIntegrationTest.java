@@ -30,9 +30,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,6 +57,28 @@ public class RelationshipsDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private RelationshipsDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    @Test
+    void shouldRetainRecordedPairingAndUnknownHistoricalOrigins_whenRowsAreReloaded() throws Exception {
+        List<String> markers = Arrays.asList(UUID.randomUUID().toString(), Relationships.UNPAIRED_TOKEN, null);
+        var ids = new ArrayList<Integer>();
+        for (String marker : markers) {
+            var row = new Relationships();
+            EntityDataGenerator.generateTestDataForModelClass(row);
+            row.setDeleted(false);
+            row.setReciprocalToken(marker);
+            dao.persist(row);
+            ids.add(row.getId());
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(ids.stream().map(id -> dao.findActive(id).getReciprocalToken()).toList())
+                .containsExactlyElementsOf(markers);
+    }
 
     @Nested
     @DisplayName("Read operations")

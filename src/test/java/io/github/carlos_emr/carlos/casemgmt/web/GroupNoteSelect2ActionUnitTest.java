@@ -21,14 +21,12 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -63,7 +61,6 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private SecurityInfoManager security;
     private CaseManagementManager notes;
-    private AdmissionManager admissions;
     private DemographicDao demographics;
     private GroupNoteDao links;
     private LoggedInInfo login;
@@ -87,7 +84,6 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach void prepare() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
-        admissions = createAndRegisterMock(AdmissionManager.class);
         demographics = createAndRegisterMock(DemographicDao.class);
         links = createAndRegisterMock(GroupNoteDao.class);
         login = mock(LoggedInInfo.class);
@@ -113,8 +109,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         // Native edit publishes the selected clinical note without populating the legacy noteId field.
         form = new CaseManagementEntryFormBean(); form.setCaseNote(note);
         key = ChartProgramContext.formKey(request, "101"); session.setAttribute(key, form);
-        Admission admission = mock(Admission.class); when(admission.getClientId()).thenReturn(202);
-        when(admissions.getCurrentAdmissionsByProgramId("7")).thenReturn(List.of(admission));
+        when(demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true)).thenReturn(List.of(202));
         Demographic client = new Demographic(); client.setDemographicNo(202); client.setLastName("Recipient <患者>");
         when(demographics.getDemographic("202")).thenReturn(client);
         when(links.findLinksByNoteId(51)).thenReturn(List.of());
@@ -132,7 +127,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("groupNoteContext")).isEqualTo(token);
         assertThat(request.getAttribute("groupNoteId")).isEqualTo("51");
         assertThat((List<?>) request.getAttribute("groupNoteMembers")).hasSize(1);
-        verify(admissions).getCurrentAdmissionsByProgramId("7");
+        verify(demographics).getDemographicNosByProvider(login.getLoggedInProviderNo(), true);
         assertThat(action.saved).isNull();
     }
     @Test
@@ -168,13 +163,13 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.isGroupNote()).isTrue();
     }
     @ParameterizedTest @NullSource @ValueSource(longs={0,-1})
-    void shouldPreserveNativeUnsavedMessageWithoutLoadingAdmissionsOrNote_whenUsingNativeGroupSelection(Long selectedId) throws Exception {
+    void shouldPreserveNativeUnsavedMessageWithoutLoadingPatientRosterOrNote_whenUsingNativeGroupSelection(Long selectedId) throws Exception {
         var unsaved = new CaseManagementNote(); unsaved.setId(selectedId); unsaved.setDemographic_no("101");
         form.setCaseNote(unsaved); request.setParameter("noteId","0");
         assertThat(action.execute()).isEqualTo("success");
         assertThat(request.getAttribute("groupNoteUnsaved")).isEqualTo(true);
         verify(notes,never()).getNote(anyString());
-        verifyNoInteractions(admissions, demographics, links);
+        verifyNoInteractions(demographics, links);
         assertThat(action.saved).isNull();
     }
     @Test
@@ -182,7 +177,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("noteId","0");
         String result = action.execute();
         assertThat(response.getStatus()).isEqualTo(409); assertThat(result).isEqualTo("none");
-        verify(notes,never()).getNote(anyString()); verifyNoInteractions(admissions,demographics,links);
+        verify(notes,never()).getNote(anyString()); verifyNoInteractions(demographics,links);
         assertThat(action.saved).isNull();
     }
     @ParameterizedTest @ValueSource(strings={"GET","POST"})
@@ -191,7 +186,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         String result = "POST".equals(method) ? action.save() : action.execute();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(result).isEqualTo("none");
-        verify(notes,never()).getNote(anyString()); verifyNoInteractions(admissions,demographics,links);
+        verify(notes,never()).getNote(anyString()); verifyNoInteractions(demographics,links);
         assertThat(action.saved).isNull(); assertThat(form.isGroupNote()).isFalse();
     }
     @Test
@@ -238,13 +233,13 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         assertThat(action.save()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(security, notes, admissions, demographics, links);
+        verifyNoInteractions(security, notes, demographics, links);
     }
     @ParameterizedTest @ValueSource(strings={"POST","PUT","DELETE"})
     void shouldKeepPopupReadOnly_whenUsingNativeGroupSelection(String method) throws Exception {
         request.setMethod(method); assertThat(action.execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        verifyNoInteractions(security, notes, admissions, demographics, links);
+        verifyNoInteractions(security, notes, demographics, links);
     }
     @Test
     void shouldAllowHeadWithoutSaving_whenUsingNativeGroupSelection() throws Exception {
@@ -254,7 +249,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseMalformedPatientBeforeAnyLookup_whenUsingNativeGroupSelection(String patient) throws Exception {
         if (patient == null) request.removeParameter("demographicNo"); else request.setParameter("demographicNo", patient);
         assertThat(action.execute()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(security, notes, admissions, demographics, links);
+        verifyNoInteractions(security, notes, demographics, links);
     }
     @Test
     void shouldRefuseForgedOrForeignContextBeforeClinicalLookup_whenUsingNativeGroupSelection() {
@@ -262,31 +257,31 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("chartContext", token.substring(0, signature)
                 + (token.charAt(signature) == 'A' ? "B" : "A") + token.substring(signature + 1));
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(security, notes, admissions, demographics, links);
+        verifyNoInteractions(security, notes, demographics, links);
     }
     @ParameterizedTest @ValueSource(strings={"_eChart","_casemgmt.notes"})
     void shouldRefuseMissingWritePrivilege_whenUsingNativeGroupSelection(String module) throws Exception {
         request.setMethod("POST"); when(security.hasPrivilege(login,module,"w","101")).thenReturn(false);
         assertThat(action.save()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(action.saved).isNull(); verifyNoInteractions(notes, admissions, demographics, links);
+        assertThat(action.saved).isNull(); verifyNoInteractions(notes, demographics, links);
     }
     @Test
     void shouldRefuseRecordExclusionBeforeClinicalLookup_whenUsingNativeGroupSelection() throws Exception {
         when(security.isAllowedAccessToPatientRecord(login,101)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(notes, admissions, demographics, links);
+        verifyNoInteractions(notes, demographics, links);
     }
     @Test
     void shouldRefuseMissingFacility_beforeReadingClinicalRows() throws Exception {
         when(login.getCurrentFacility()).thenReturn(null);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(notes,admissions,demographics,links);
+        verifyNoInteractions(notes,demographics,links);
     }
     @Test
-    void shouldRefuseSourceOutsideDomain_beforeReadingAdmissions() throws Exception {
+    void shouldRefuseSourceOutsideDomain_beforeReadingPatientRoster() throws Exception {
         when(notes.isClientInProgramDomain("4250","101")).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(admissions,demographics,links);
+        verifyNoInteractions(demographics,links);
     }
     @Test
     void shouldAllowSourceReferral_whenTheNativeChartUsesReferralAuthority() throws Exception {
@@ -301,10 +296,10 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);assertThat(action.saved).isNull();
     }
     @Test
-    void shouldRefuseReadOnlyProgramBeforeAdmissions_whenUsingNativeGroupSelection() throws Exception {
+    void shouldRefuseReadOnlyProgramBeforePatientRoster_whenUsingNativeGroupSelection() throws Exception {
         when(notes.hasAccessRight("note-read-only","access","4250","101","7")).thenReturn(true);
         assertThat(action.execute()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(admissions, demographics, links);
+        verifyNoInteractions(demographics, links);
     }
     @ParameterizedTest @ValueSource(strings={"GET","POST"})
     void shouldRefuseStalePopupBeforeLoadingNoteOrChangingForm_whenUsingNativeGroupSelection(String method) throws Exception {
@@ -313,19 +308,19 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(result).isEqualTo("none");
         assertThat(form.isGroupNote()).isFalse(); verify(notes,never()).getNote(anyString());
-        verifyNoInteractions(admissions, demographics, links);
+        verifyNoInteractions(demographics, links);
     }
     @Test
-    void shouldRefuseForeignOrRoleHiddenNoteBeforeAdmissions_whenUsingNativeGroupSelection() throws Exception {
+    void shouldRefuseForeignOrRoleHiddenNoteBeforePatientRoster_whenUsingNativeGroupSelection() throws Exception {
         note.setDemographic_no("303");
         assertThat(action.execute()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(admissions, demographics, links);
+        verifyNoInteractions(demographics, links);
     }
     @Test
-    void shouldRefuseRoleHiddenNoteBeforeAdmissions_whenUsingNativeGroupSelection() throws Exception {
+    void shouldRefuseRoleHiddenNoteBeforePatientRoster_whenUsingNativeGroupSelection() throws Exception {
         when(notes.filterNotes(eq(login),eq("4250"),anyCollection(),eq("7"))).thenReturn(List.of());
         assertThat(action.execute()).isEqualTo("none"); assertThat(response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(admissions, demographics, links);
+        verifyNoInteractions(demographics, links);
     }
     @ParameterizedTest @ValueSource(strings={"303","101"})
     void shouldRefuseUnenrolledOrOwnerRecipientWithoutMutation_whenUsingNativeGroupSelection(String patient) throws Exception {
@@ -338,7 +333,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login,202)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("success");
         assertThat((List<?>)request.getAttribute("groupNoteMembers")).isEmpty();
-        verifyNoInteractions(demographics);
+        verify(demographics, never()).getDemographic("202");
         request.setMethod("POST");request.setParameter("group_client_id","202");
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         assertThat(action.saved).isNull();

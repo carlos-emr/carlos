@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -65,7 +64,7 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
     @Autowired private PlatformTransactionManager transactions;
 
     @ParameterizedTest @ValueSource(booleans={false,true}) @Transactional(propagation=Propagation.NOT_SUPPORTED)
-    void shouldKeepAnonymousAdmissionAndSharingConsistent_whenCreationSucceedsOrTheSecondAdmissionFails(boolean fail) throws Exception {
+    void shouldShareAnonymousNotesWithoutAdmissionsAndRollBackOnPatientCreationFailure(boolean fail) throws Exception {
         var transaction=new TransactionTemplate(transactions);
         var groups=new GroupNoteDaoImpl();ReflectionTestUtils.setField(groups,"entityManager",entityManager);
         var program=transaction.execute(status->{var value=new Program();value.setName("Synthetic anonymous group");value.setType("service");
@@ -91,39 +90,34 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
             var manager=mock(CaseManagementManager.class);when(manager.isClientInProgramDomain(eq("999998"),anyString())).thenReturn(true);
             when(manager.getNote(source.getId().toString())).thenReturn(source);
             when(manager.filterNotes(eq(login),eq("999998"),anyCollection(),eq(program.getId().toString()))).thenReturn(List.of(source));
-            var clients=mock(ClientManager.class);
-            doAnswer(call->{var client=(Demographic)call.getArgument(0);entityManager.persist(client);entityManager.flush();created.add(client.getDemographicNo());return null;})
-                    .when(clients).saveClient(any(Demographic.class));
-            var programs=mock(ProgramManager.class);when(programs.getProgram(program.getId())).thenReturn(program);
-            var admissions=mock(AdmissionManager.class);when(admissions.getCurrentAdmissionsByProgramId(program.getId().toString())).thenReturn(List.of());
-            var attempts=new AtomicInteger();
-            doAnswer(call->{
-                if(fail&&attempts.incrementAndGet()==2)throw new IllegalStateException("Owned second admission failure probe");
-                var admission=new Admission();admission.setClientId(call.getArgument(0));admission.setProviderNo(call.getArgument(1));
-                admission.setProgramId(program.getId());admission.setAdmissionDate(new java.util.Date());admission.setAdmissionStatus(Admission.STATUS_CURRENT);
-                admission.setAdmissionNotes(call.getArgument(4));entityManager.persist(admission);entityManager.flush();return null;
-            }).when(admissions).processAdmission(anyInt(),eq("999998"),eq(program),anyString(),anyString());
-            when(admissions.getAdmissions(anyInt())).thenAnswer(call->entityManager.createQuery("from Admission where clientId=:patient",Admission.class)
-                    .setParameter("patient",call.getArgument(0)).getResultList());
-            doAnswer(call->{entityManager.merge((Admission)call.getArgument(0));return null;}).when(admissions).saveAdmission(any(Admission.class));
+            var clients = mock(ClientManager.class);
+            var attempts = new AtomicInteger();
+            doAnswer(call -> {
+                var client = (Demographic) call.getArgument(0);
+                entityManager.persist(client);
+                entityManager.flush();
+                created.add(client.getDemographicNo());
+                if (fail && attempts.incrementAndGet() == 2) {
+                    throw new IllegalStateException("Owned second patient creation failure probe");
+                }
+                return null;
+            }).when(clients).saveClient(any(Demographic.class));
             var demographics=mock(DemographicDao.class);when(demographics.getDemographic(anyString())).thenAnswer(call->entityManager.find(Demographic.class,Integer.valueOf((String)call.getArgument(0))));
             var response=new MockHttpServletResponse();
             try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)) {
                 beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
                 beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-                beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
                 beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
                 beans.when(()->SpringUtils.getBean(ClientManager.class)).thenReturn(clients);
-                beans.when(()->SpringUtils.getBean(ProgramManager.class)).thenReturn(programs);
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
-                Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao"),oldAdmissions=ReflectionTestUtils.getField(GroupNoteAction.class,"admissionManager"),oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
+                Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao"),oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
                 try {
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",admissions);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
+                    ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
                     if(fail) {
                         assertThatThrownBy(()->new GroupNoteSelect2Action().save()).isInstanceOf(IllegalStateException.class)
-                                .hasMessage("Anonymous group client admission failed").hasRootCauseMessage("Owned second admission failure probe");
+                                .hasMessage("Owned second patient creation failure probe");
                         assertThat(created).hasSize(2);
                         assertThat(entityManager.createNativeQuery("SELECT * FROM demographic WHERE 1=1 ORDER BY demographic_no").getResultList()).usingRecursiveComparison().isEqualTo(demographicsBefore);
                         assertThat(entityManager.createNativeQuery("SELECT * FROM admission WHERE 1=1 ORDER BY am_id").getResultList()).usingRecursiveComparison().isEqualTo(admissionsBefore);
@@ -135,14 +129,25 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
                         for(int id:created) {
                             var client=entityManager.find(Demographic.class,id);assertThat(client.getAnonymous()).isEqualTo("one-time-anonymous");
                             assertThat(client.getFirstName()).isEqualTo("Anonymous");assertThat(client.getYearOfBirth()).isEqualTo("1800");
-                            assertThat(admissions.getAdmissions(id)).hasSize(1).allMatch(value->value.getProgramId().equals(program.getId())&&Admission.STATUS_CURRENT.equals(value.getAdmissionStatus()));
+                            assertThat(entityManager.createQuery("from Admission where clientId=:patient", Admission.class).setParameter("patient", id).getResultList()).isEmpty();
                         }
+                        when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(created);
+                        request.setMethod("GET");
+                        assertThat(new GroupNoteSelect2Action().execute()).isEqualTo("success");
+                        assertThat((List<?>) request.getAttribute("groupNoteMembers")).isEmpty();
+                        assertThat((List<?>) request.getAttribute("groupNoteCurrentMembers")).hasSize(2);
+                        request.setMethod("POST");
+                        request.setParameter("group_client_id", created.getFirst().toString());
+                        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+                        assertThat(response.getStatus()).isEqualTo(403);
+                        assertThat(groups.findLinksByNoteId(source.getId().intValue())).allMatch(GroupNoteLink::isAnonymous);
+                        request.removeParameter("group_client_id");
                         request.setParameter("num_anonymous","0");assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");
                         assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
                         for(int id:created) {assertThat(entityManager.find(Demographic.class,id).getPatientStatus()).isEqualTo("DL");
-                            assertThat(admissions.getAdmissions(id)).hasSize(1).allMatch(value->Admission.STATUS_DISCHARGED.equals(value.getAdmissionStatus()));}
+                            assertThat(entityManager.createQuery("from Admission where clientId=:patient", Admission.class).setParameter("patient", id).getResultList()).isEmpty();}
                     }
-                } finally {ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",oldAdmissions);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);}
+                } finally {ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);}
             }
             assertThat(entityManager.createNativeQuery("SELECT * FROM casemgmt_note WHERE note_id=:note").setParameter("note",source.getId()).getResultList()).usingRecursiveComparison().isEqualTo(sourceBefore);
         } finally {

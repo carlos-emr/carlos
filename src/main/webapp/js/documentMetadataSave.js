@@ -42,6 +42,7 @@
         const current = byId(entry.form.id);
         // A replacement row must not bypass an uncertain operation for this document.
         if (current) {
+            current.setAttribute('data-document-mutation-state', state);
             const requestForm = entry.requestForm && byId(entry.requestForm.id);
             const buttons = controls(current).concat(requestForm ? controls(requestForm) : []);
             for (const control of buttons) {

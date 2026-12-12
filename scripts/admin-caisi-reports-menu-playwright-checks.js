@@ -9,7 +9,7 @@
  * stops at its first failing step). Unset, it runs both, Activity first.
  *
  * Activity: Schedule ▸ Administration ▸ Reports offers no "Activity Report" entry. The report's
- * pages were removed in ee972fcfd2 (ActivityReport2Action remains, with no route), and the entry
+ * pages were removed in ee972fcfd2, and the entry
  * left behind points at PMmodule/Reports/ProgramActivityReport, which answers 404; the fix
  * (issue #4855) removes the entry, which can come back when a report exists.
  *

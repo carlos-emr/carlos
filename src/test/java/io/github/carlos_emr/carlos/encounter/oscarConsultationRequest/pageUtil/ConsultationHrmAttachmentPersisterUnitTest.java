@@ -50,6 +50,25 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         return row;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void returnsTheVersionAfterOwnDetachOnlyForACurrentEditForm(boolean stale) {
+        var owner = new ConsultationRequest();
+        org.springframework.test.util.ReflectionTestUtils.setField(owner, "id", 11);
+        owner.setDemographicId(42);
+        var attached = row(7, 11, 128);
+        String openedVersion = ConsultationEditVersion.of(owner, List.of(), List.of(attached));
+        if (stale) owner.setStatus("4");
+        when(requests.lockForEdit(11)).thenReturn(owner);
+        when(attachments.find(7)).thenReturn(attached);
+        when(attachments.findByRequestIdDocTypeForUpdate(11, ConsultDocs.DOCTYPE_HRM)).thenReturn(List.of(attached));
+        when(attachments.findByRequestId(11)).thenAnswer(call -> attached.getDeleted() == null ? List.of(attached) : List.of());
+        String updatedVersion = persister.detach(info, 11, 7, openedVersion);
+        assertThat(attached.getDeleted()).isEqualTo("Y");
+        if (stale) assertThat(updatedVersion).isNull();
+        else assertThat(updatedVersion).isEqualTo(ConsultationEditVersion.of(owner, List.of(), List.of())).isNotEqualTo(openedVersion);
+    }
+
     @Test
     void shouldSoftDeleteOnlySelectedRelationships_withoutRequiringTheDeletedReport() {
         var first = row(7, 11, 128);
