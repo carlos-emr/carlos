@@ -2512,15 +2512,17 @@ public class ProviderProperty2Action extends ActionSupport {
     private UserProperty shownCardValue(String provider, AppointmentCardContact.Field field) {
         UserProperty shown = new UserProperty();
         shown.setName(field.key());
-        shown.setValue(AppointmentCardContact.shownValue(this.userPropertyDAO, provider, field));
+        String value = AppointmentCardContact.shownValue(this.userPropertyDAO, provider, field);
+        if (field == AppointmentCardContact.Field.PHONE) request.setAttribute("cardPhoneShown", value);
+        if (field == AppointmentCardContact.Field.FAX) request.setAttribute("cardFaxShown", value);
+        shown.setValue(value);
         return shown;
     }
 
     public String viewAppointmentCardPrefs() {
         String provider = (String) request.getSession().getAttribute("user");
 
-        // The values the card prints, older APPT_CARD_* ones included, so saving the page carries
-        // them into the keys it saves (issue #5134). Fresh objects: the loaded rows stay untouched.
+        // The page displays the effective values. An unchanged legacy fallback stays in its original row.
         UserProperty name = shownCardValue(provider, AppointmentCardContact.Field.NAME);
         UserProperty phone = shownCardValue(provider, AppointmentCardContact.Field.PHONE);
         UserProperty fax = shownCardValue(provider, AppointmentCardContact.Field.FAX);
@@ -2549,14 +2551,23 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
         UserProperty n = this.getAppointmentCardName();
-        UserProperty p = this.getAppointmentCardPhone();
-        UserProperty f = this.getAppointmentCardFax();
-
         String name = n != null ? n.getValue() : "";
-        String phone = p != null ? p.getValue() : "";
-        String fax = f != null ? f.getValue() : "";
-
         String provider = (String) request.getSession().getAttribute("user");
+        var phones = new ProviderPhoneProperties(userPropertyDAO, provider);
+        for (String key : List.of("appointmentCardPhone", "appointmentCardFax")) {
+            String input = key + ".value";
+            phones.add(key, input, request.getParameter(input), null);
+        }
+        var checked = phones.check();
+        if (checked.refused()) {
+            io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, "/setProviderStaleDate",
+                    java.util.Map.of("appointmentCardPhone.value", "provider.appointmentCardPrefs.labelPhone",
+                            "appointmentCardFax.value", "provider.appointmentCardPrefs.labelFax"),
+                    java.util.List.of("appointmentCardName.value"),
+                    java.util.Map.of("method", "saveAppointmentCardPrefs"));
+            return phones.refuse(request, response, checked);
+        }
+        phones.save(checked);
 
         UserProperty wProperty = this.userPropertyDAO.getProp(provider, "appointmentCardName");
         if (wProperty == null) {
@@ -2567,24 +2578,6 @@ public class ProviderProperty2Action extends ActionSupport {
         wProperty.setValue(name);
 
         userPropertyDAO.saveProp(wProperty);
-
-        UserProperty hProperty = this.userPropertyDAO.getProp(provider, "appointmentCardPhone");
-        if (hProperty == null) {
-            hProperty = new UserProperty();
-            hProperty.setProviderNo(provider);
-            hProperty.setName("appointmentCardPhone");
-        }
-        hProperty.setValue(phone);
-        userPropertyDAO.saveProp(hProperty);
-
-        UserProperty mProperty = this.userPropertyDAO.getProp(provider, "appointmentCardFax");
-        if (mProperty == null) {
-            mProperty = new UserProperty();
-            mProperty.setProviderNo(provider);
-            mProperty.setName("appointmentCardFax");
-        }
-        mProperty.setValue(fax);
-        userPropertyDAO.saveProp(mProperty);
 
         request.setAttribute("status", "success");
         request.setAttribute("providertitle", "provider.appointmentCardPrefs.title"); //=Set Configuration

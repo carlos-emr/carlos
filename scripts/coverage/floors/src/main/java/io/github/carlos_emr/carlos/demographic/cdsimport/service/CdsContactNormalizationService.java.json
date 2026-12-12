@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactNormalizationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.56701030927834,
+    "instructions": 89.84674329501915,
+    "branches": 79.36507936507937,
+    "sourceBlob": "cc6d10e91f96425974be9621c7d6979f01c84dbb"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

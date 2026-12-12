@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS;
@@ -40,6 +42,7 @@ public class FaxRecipient {
     private String name;
     private String fax;
     private String rawFax;
+    private PhoneNumber typedNumber;
     private Date sent;
     private STATUS status;
 
@@ -61,6 +64,29 @@ public class FaxRecipient {
     }
 
     
+    /** Form posts carry the two JSON members without the outer braces, including the original fax text. */
+    public String getFormFragment() {
+        var object = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        object.put("name", name);
+        object.put("fax", rawFax);
+        String json = object.toString();
+        return json.substring(1, json.length() - 1);
+    }
+
+    /** A recipient already read at the interactive send boundary. */
+    public static FaxRecipient typed(String name, PhoneNumber number) {
+        FaxRecipient recipient = new FaxRecipient();
+        recipient.name = name;
+        recipient.rawFax = number.toString();
+        recipient.fax = number.dialDigits();
+        recipient.typedNumber = number;
+        return recipient;
+    }
+
+    public PhoneNumber getTypedNumber() {
+        return typedNumber;
+    }
+
     public String getName() {
         return name;
     }
@@ -74,13 +100,13 @@ public class FaxRecipient {
     }
 
     public void setFax(String fax) {
+        typedNumber = null;
         rawFax = fax;
-        // Normalize then assign consistently. Previously a blank/null input was a silent no-op (it kept
-        // a stale previous value) while a non-blank input with no digits stored "" — two trap states on
-        // a mutable, reusable bean that could send a fax to a stale or empty destination. Now: strip to
-        // digits; an absent or digit-less input clears the field to null.
-        String digits = (fax == null) ? null : fax.replaceAll("\\D", "");
-        this.fax = (digits == null || digits.isEmpty()) ? null : digits;
+        // Keep the submitted spelling for validation. A legacy digits-only caller
+        // receives the base alone when this is a recognized contact.
+        var number = FaxDestination.storedContact(fax);
+        String digits = number.isNumber() ? number.dialDigits() : number.digits();
+        this.fax = digits.isEmpty() ? null : digits;
     }
 
     /** Original destination, preserving '+' for provider-aware international validation. */

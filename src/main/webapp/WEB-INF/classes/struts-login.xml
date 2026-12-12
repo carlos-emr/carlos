@@ -111,6 +111,7 @@
             <result name="success">/WEB-INF/jsp/admin/uploadEntryText.jsp</result>
         </action>
         <action name="FacilityManager" class="io.github.carlos_emr.carlos.facility.FacilityManager2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="list">/WEB-INF/jsp/admin/facility/ListFacilities.jsp</result>
             <result name="edit">/WEB-INF/jsp/admin/facility/EditFacility.jsp</result>
         </action>

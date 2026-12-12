@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxCoverForm.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 89.10891089108911,
+    "branches": 55.55555555555556,
+    "sourceBlob": "7e4b890d26038a4a9fd5442153bf24f57568ef7b"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

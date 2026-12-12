@@ -23,11 +23,14 @@ package io.github.carlos_emr.carlos.daos.security;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.model.security.SecProvider;
+import io.github.carlos_emr.carlos.phone.PhoneStorageStateTestSupport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -1020,7 +1023,37 @@ public class SecProviderDaoIntegrationTest extends CarlosTestBase {
      */
     @Nested
     @DisplayName("findByPhone()")
+    @ResourceLock(PhoneStorageStateTestSupport.LOCK)
     class FindByPhone {
+
+        /**
+         * The setter stores a typed number in the stored form ({@code +16045550199}); an equality
+         * parameter is read the same way once a conversion is on record, so these lookups run with
+         * one on record.
+         */
+        @BeforeEach
+        void recordAConversion() {
+            PhoneStorageStateTestSupport.activate();
+        }
+
+        @AfterEach
+        void resetPhoneStorageState() {
+            PhoneStorageStateTestSupport.reset();
+        }
+
+        @Test
+        void shouldMatchExtensionsExactly_evenBeforeConversion() {
+            PhoneStorageStateTestSupport.reset();
+            SecProvider row = createFullProvider(uniquePrefix + "PH", "Phone", "Test", "1", "doctor",
+                    "", null, "M", null, "604-555-0198 x22", "+16045550197;ext=01",
+                    null, null, null, null, null, null);
+            hibernateTemplate.flush();
+            assertThat(secProviderDao.findByPhone("+16045550198")).contains(row);
+            assertThat(secProviderDao.findByPhone("6045550198 ext. 23")).doesNotContain(row);
+            assertThat(secProviderDao.findByWorkPhone("6045550197 x01")).contains(row);
+            assertThat(secProviderDao.findByWorkPhone("6045550197 x1")).doesNotContain(row);
+            assertThat(secProviderDao.findByPhone("%")).isEmpty();
+        }
 
         @Test
         @Tag("query")
@@ -1066,7 +1099,23 @@ public class SecProviderDaoIntegrationTest extends CarlosTestBase {
      */
     @Nested
     @DisplayName("findByWorkPhone()")
+    @ResourceLock(PhoneStorageStateTestSupport.LOCK)
     class FindByWorkPhone {
+
+        /**
+         * The setter stores a typed number in the stored form ({@code +16045550199}); an equality
+         * parameter is read the same way once a conversion is on record, so these lookups run with
+         * one on record.
+         */
+        @BeforeEach
+        void recordAConversion() {
+            PhoneStorageStateTestSupport.activate();
+        }
+
+        @AfterEach
+        void resetPhoneStorageState() {
+            PhoneStorageStateTestSupport.reset();
+        }
 
         @Test
         @Tag("query")

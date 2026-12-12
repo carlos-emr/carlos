@@ -156,7 +156,7 @@ class RxSatelliteClinicAddressUnitTest extends CarlosUnitTestBase {
         List<String> blocks = RxSatelliteClinicAddress.blocksFor("999998", "Tel", "Fax");
 
         assertThat(blocks).containsExactly(RxSatelliteClinicAddress.html("", "North Site", "2 North Ave", "Barrie", "ON",
-                "L4M 1A1", "7055551111", "7055552222", "Tel", "Fax"));
+                "L4M 1A1", "705-555-1111", "705-555-2222", "Tel", "Fax"));
     }
 
     @Test

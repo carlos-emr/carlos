@@ -57,7 +57,6 @@ public class WCBTeleplanSubmission {
 
     //Misc misc = new Misc();
     public String getHtmlLine(WCB wcb, Billingmaster bm) {
-        log.debug("WCB " + wcb + " BM " + bm);
         return getHtmlLine("" + bm.getBillingmasterNo(), "" + bm.getBillingNo(), wcb.getW_lname() + "," + wcb.getW_fname(), wcb.getW_phn(), dateFormat(wcb.getW_servicedate()), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), "", "");
 
 
@@ -164,19 +163,16 @@ public class WCBTeleplanSubmission {
 
 
     private String replaceExtendedAskiiValues(String s) {
-        log.debug("s " + s.length());
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             int j = c;
-            MiscUtils.getLogger().debug(j + " : " + c);
             if (j < 32 || j > 126) {
                 c = '?';
             }
             sb.append(c);
 
         }
-        log.debug("sb " + sb.toString().length());
         return sb.toString();
     }
 
@@ -254,7 +250,6 @@ public class WCBTeleplanSubmission {
 
     String dateFormat(Date date) {
         Format formatterDate = new SimpleDateFormat("yyyyMMdd");
-        log.debug("DATE try to convert " + date);
         if (date == null) {
             log.error("DATE CAN NOT BE NULL FOR WCB CLAIM");
             return "00000000";

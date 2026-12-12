@@ -107,4 +107,40 @@ class PatientUnitTest {
         assertThat(wrapper.getFhirResource().getNameFirstRep().getGiven().get(0).getValue()).isEqualTo(" ");
         assertThat(json.path("telecom").get(0).has("value")).isFalse();
     }
+    @Test
+    void shouldJoinACompanionExtension_inTheEncodedHomeTelecom() throws Exception {
+        demographic.setPhone("416-555-0100");
+        var exported = new Patient(demographic).applyPhoneExtras(
+                java.util.Map.of("hPhoneExt", "22", "phone_preference", "home"));
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(exported.getFhirJSON());
+        assertThat(json.path("telecom").get(0).path("value").asText()).isEqualTo("416-555-0100 ext. 22");
+        assertThat(json.path("telecom").get(0).path("rank").asInt()).isEqualTo(1);
+        demographic.setPhone("416-555-0100 ext. 23");
+        var unranked = new Patient(demographic).applyPhoneExtras(java.util.Map.of("hPhoneExt", "22"));
+        var unrankedJson = new com.fasterxml.jackson.databind.ObjectMapper().readTree(unranked.getFhirJSON());
+        assertThat(unrankedJson.path("telecom").get(0).path("value").asText()).isEqualTo("416-555-0100 ext. 23");
+        assertThat(unrankedJson.path("telecom").get(0).has("rank")).isFalse();
+    }
+
+    @Test
+    void shouldInterpretASingleLegacyMarkAndRespectAnExplicitClear() {
+        var source = new Demographic();
+        source.setDemographicNo(122345);
+        source.setFirstName("Test");
+        source.setLastName("Synthetic");
+        source.setSex("M");
+        source.setBirthDay(demographic.getBirthDay());
+        source.setPhone("416-555-0100*");
+        var home = new Patient(source).applyPhoneExtras(java.util.Map.of("hPhoneExt", "22"))
+                .getFhirResource().getTelecomFirstRep();
+        assertThat(home.getValue()).isEqualTo("416-555-0100 ext. 22");
+        assertThat(home.getRank()).isEqualTo(1);
+        assertThat(new Patient(source).applyPhoneExtras(java.util.Map.of("phone_preference", ""))
+                .getFhirResource().getTelecomFirstRep().hasRank()).isFalse();
+        assertThat(io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer.toTransfer(source).getPhone())
+                .isEqualTo("416-555-0100");
+        assertThat(io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer2.toTransfer(source).getPhone())
+                .isEqualTo("416-555-0100");
+        assertThat(source.phoneAsNumber().stored()).isEqualTo("416-555-0100*");
+    }
 }

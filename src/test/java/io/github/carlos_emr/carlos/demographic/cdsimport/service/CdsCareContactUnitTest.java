@@ -330,7 +330,7 @@ class CdsCareContactUnitTest {
         source.put("Name/LastName", "Source family");
         source.put("PhoneNumber[1]/@phoneNumberType", "W");
         source.put("PhoneNumber[1]/areaCode", "416");
-        source.put("PhoneNumber[1]/number", "5551234");
+        source.put("PhoneNumber[1]/number", "1234");
         source.put("PhoneNumber[1]/exchange", "555");
         source.put("PhoneNumber[1]/extension", "123");
         var value = contacts.normalize(CdsClinicalFixture.record(directory, "Contact", source));
@@ -472,5 +472,20 @@ class CdsCareContactUnitTest {
                 shift,
                 1,
                 true);
+    }
+
+    @Test
+    void shouldKeepANondigitExtensionInContactNotes_andLeaveRelationshipNotesAlone() throws Exception {
+        var source = new LinkedHashMap<String, String>();
+        source.put("ContactPurpose[1]/PurposeAsEnum", "EC");
+        source.put("PhoneNumber[1]/@phoneNumberType", "W");
+        source.put("PhoneNumber[1]/phoneNumber", "416-555-0101");
+        source.put("PhoneNumber[1]/extension", "AB");
+        var value = contacts.normalize(CdsClinicalFixture.record(directory, "Contact", source));
+        assertEquals("+14165550101", value.phones().get("W").number());
+        assertNull(value.phones().get("W").extension());
+        assertEquals("Work phone: ext AB", value.note());
+        assertNull(value.associationNote());
+        assertEquals(2, value.phoneChanges().size());
     }
 }

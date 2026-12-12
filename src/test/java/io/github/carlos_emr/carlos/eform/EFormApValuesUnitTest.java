@@ -51,11 +51,83 @@ class EFormApValuesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldFormatEverySitePhoneBeforeJoining_theBundledList() {
+        String alias = "carlos_phone_list_json";
+        var row = new ClinicalDataRow(java.util.Map.of(alias, "[\"+14165550100;ext=22\",\"416-555-0101\",null]"));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row));
+        assertThat(EFormUtil.getValuesOrNull(List.of(alias), query))
+                .containsExactly("416-555-0100 ext. 22;416-555-0101");
+        assertThat(EFormUtil.getJsonValuesOrNull(List.of(alias), query).get(0).get(alias).asText())
+                .isEqualTo("416-555-0100 ext. 22;416-555-0101");
+    }
+
+    @Test
     void shouldKeepLegacyPlaceholderAndStrictFailure_whenRequestedColumnIsMissing() {
         when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row("present")));
         assertThat(EFormUtil.getValues(List.of("missing"), query)).containsExactly("<(missing)NotFound>");
         assertThat(EFormUtil.getValuesOrNull(List.of("missing"), query)).isNull();
         assertThat(EFormUtil.getJsonValuesOrNull(List.of("missing"), query)).isNull();
         assertThat(EFormUtil.getJsonValues(List.of("missing"), query).get(0).get("missing").asText()).isEqualTo("<(missing)NotFound>");
+    }
+    @Test
+    void shouldFormatBundledSinglePhones_withoutChangingCustomOutputs() {
+        var raw = "+14165550100;ext=22";
+        var row = new ClinicalDataRow(java.util.Map.of("carlos_patient_phone", raw,
+                "carlos_contact_phone", raw, "custom_phone", raw));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row));
+        assertThat(EFormUtil.getValuesOrNull(List.of("carlos_patient_phone", "carlos_contact_phone", "custom_phone"), query))
+                .containsExactly("416-555-0100 ext. 22", "416-555-0100 ext. 22", raw);
+    }
+
+    @Test
+    void shouldUseOnlyAnUnambiguousLegacyMark_whenNoSettingExists() {
+        String alias = "carlos_preferred_phone_json";
+        for (String work : List.of("*+14165550101;ext=22", "+14165550101;ext=22*")) {
+            var columns = new ClinicalDataRow(java.util.Map.of(alias,
+                    """
+                    {"home":"416-555-0100","work":"%s","preference":null}
+                    """.formatted(work)));
+            when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+            assertThat(EFormUtil.getValuesOrNull(List.of(alias), query)).containsExactly("416-555-0101 ext. 22");
+            assertThat(EFormUtil.getJsonValuesOrNull(List.of(alias), query).get(0).get(alias).asText())
+                    .isEqualTo("416-555-0101 ext. 22");
+        }
+    }
+
+    @Test
+    void shouldHonorExplicitAndClearedSettings_beforeCheckingLegacyMarks() {
+        String alias = "carlos_preferred_phone_json";
+        List<ClinicalDataRow> rows = List.of(
+                """
+                {"home":"416-555-0100","work":"*416-555-0101","cell":"+14165550102","preference":"cell"}
+                """,
+                """
+                {"home":"416-555-0100","work":"416-555-0101*","preference":""}
+                """,
+                """
+                {"home":"416-555-0100","work":"*416-555-0101","cell":"416-555-0102*","preference":null}
+                """,
+                """
+                {"home":null,"work":"416-555-0101","cell":"+14165550102","preference":null}
+                """).stream().map(text -> new ClinicalDataRow(java.util.Map.of(alias, text))).toList();
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(rows);
+        var json = EFormUtil.getJsonValuesOrNull(List.of(alias), query);
+        assertThat(json.get(0).get(alias).asText()).isEqualTo("416-555-0102");
+        assertThat(json.get(1).get(alias).asText()).isEqualTo("416-555-0100");
+        assertThat(json.get(2).get(alias).asText()).isEqualTo("416-555-0100");
+        assertThat(json.get(3).get(alias).asText()).isEqualTo("416-555-0102");
+    }
+
+    @Test
+    void shouldFormatBundledLabelAndPipeLists_preservingCustomAndEmptyPositions() {
+        String raw = "+14165550100;ext=22";
+        var columns = new ClinicalDataRow(java.util.Map.of(
+                "carlos_label_home_phone", raw, "carlos_label_work_phone", "+14165550101",
+                "carlos_delimited_phone", "|" + raw + "||+14165550101|", "phone", raw));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+        assertThat(EFormUtil.getValuesOrNull(List.of("carlos_label_home_phone", "carlos_label_work_phone",
+                "carlos_delimited_phone", "phone"), query))
+                .containsExactly("416-555-0100 ext. 22", "416-555-0101",
+                        "|416-555-0100 ext. 22||416-555-0101|", raw);
     }
 }

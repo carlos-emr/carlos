@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b42b5773c30a8f6fce48d8c65341806b9cf5605605d1b5fb59a3c972e0130c59",
+ "migration_sha256": "d4b7f486d4475d4d1c5632332917c8e039b82532676777244b7fa04694651c6d",
  "province": "bc",
  "schema": {
   "checks": [
@@ -1275,7 +1275,7 @@
    [
     "Contact",
     "fax",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -1419,7 +1419,7 @@
    [
     "Contact",
     "workPhone",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -4419,7 +4419,7 @@
    [
     "Institution",
     "fax",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -4455,7 +4455,7 @@
    [
     "Institution",
     "phone",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -9867,7 +9867,7 @@
    [
     "billing_on_3rdPartyAddress",
     "fax",
-    "varchar(15)",
+    "varchar(32)",
     "NO",
     "''",
     "",
@@ -9915,7 +9915,7 @@
    [
     "billing_on_3rdPartyAddress",
     "telephone",
-    "varchar(15)",
+    "varchar(32)",
     "NO",
     "''",
     "",
@@ -12003,7 +12003,7 @@
    [
     "billingreferral",
     "fax",
-    "varchar(16)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -12039,7 +12039,7 @@
    [
     "billingreferral",
     "phone",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -17451,7 +17451,7 @@
    [
     "clinic",
     "clinic_fax",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "''",
     "",
@@ -21027,7 +21027,7 @@
    [
     "demographic",
     "phone",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -21039,7 +21039,7 @@
    [
     "demographic",
     "phone2",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -21723,7 +21723,7 @@
    [
     "demographicArchive",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -21735,7 +21735,7 @@
    [
     "demographicArchive",
     "phone2",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -74187,7 +74187,7 @@
    [
     "formBCINR",
     "c_phone1",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -74199,7 +74199,7 @@
    [
     "formBCINR",
     "c_phone2",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -87939,7 +87939,7 @@
    [
     "formBPMH",
     "familyDrFax",
-    "varchar(15)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -87963,7 +87963,7 @@
    [
     "formBPMH",
     "familyDrPhone",
-    "varchar(15)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89775,7 +89775,7 @@
    [
     "formConsult",
     "cl_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89799,7 +89799,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89943,7 +89943,7 @@
    [
     "formConsult",
     "p_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89991,7 +89991,7 @@
    [
     "formConsult",
     "t_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90027,7 +90027,7 @@
    [
     "formConsult",
     "t_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90867,7 +90867,7 @@
    [
     "formCounseling",
     "cl_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90891,7 +90891,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -91035,7 +91035,7 @@
    [
     "formCounseling",
     "p_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -99759,7 +99759,7 @@
    [
     "formIntakeInfo",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -100851,7 +100851,7 @@
    [
     "formLabReq",
     "phoneNumber",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -106131,7 +106131,7 @@
    [
     "formMentalHealth",
     "c_homePhone",
-    "varchar(10)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -169515,7 +169515,7 @@
    [
     "pharmacyInfo",
     "fax",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169551,7 +169551,7 @@
    [
     "pharmacyInfo",
     "phone1",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169563,7 +169563,7 @@
    [
     "pharmacyInfo",
     "phone2",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169643,6 +169643,150 @@
     null,
     null,
     15
+   ],
+   [
+    "phone_number_original",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "phone_number_original",
+    "detail",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "phone_number_original",
+    "field_name",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "phone_number_original",
+    "fix",
+    "char(1)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "phone_number_original",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "phone_number_original",
+    "kind",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "phone_number_original",
+    "route",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "phone_number_original",
+    "row_key",
+    "varchar(191)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "phone_number_original",
+    "run_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "phone_number_original",
+    "table_name",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "phone_number_original",
+    "value_after",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "phone_number_original",
+    "value_before",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
    ],
    [
     "pmm_log",
@@ -170199,7 +170343,7 @@
    [
     "professionalSpecialists",
     "cellPhoneNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170319,7 +170463,7 @@
    [
     "professionalSpecialists",
     "fax",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170379,7 +170523,7 @@
    [
     "professionalSpecialists",
     "pagerNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170391,7 +170535,7 @@
    [
     "professionalSpecialists",
     "phone",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170403,7 +170547,7 @@
    [
     "professionalSpecialists",
     "privatePhoneNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -171879,7 +172023,7 @@
    [
     "provider",
     "phone",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -172227,7 +172371,7 @@
    [
     "providerArchive",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -190132,6 +190276,127 @@
     "NO"
    ],
    [
+    "phone_number_original",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    1,
+    "table_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    2,
+    "field_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    3,
+    "row_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    4,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_kind",
+    1,
+    1,
+    "kind",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_kind",
+    1,
+    2,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    1,
+    "run_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    2,
+    "table_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    3,
+    "field_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    4,
+    "row_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "pmm_log",
     "PRIMARY",
     0,
@@ -197041,6 +197306,15 @@
     null
    ],
    [
+    "phone_number_original",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
     "pmm_log",
     "PRIMARY",
     1,
@@ -201024,6 +201298,12 @@
    ],
    [
     "pharmacyInfo",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "phone_number_original",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

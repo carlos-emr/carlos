@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.File;
@@ -160,7 +161,8 @@ public class FaxSender {
                         log.debug("Sending fax id {} via {}", faxJob.getId(), faxConfig.getProviderType());
 
                         FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
-                        FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
+                        FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath,
+                                FaxDestination.fromQueue(faxJob.getDestination()));
                         faxStatus = sentFax.getStatus();
                         faxJob.setJobId(sentFax.getJobId());
                         if (sentFax.getStatusString() != null) {

@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,59 +69,37 @@ public class AddReferralDoc2Action extends ActionSupport {
             return NONE;
         }
 
-        String af = SUCCESS;
-        
         String id = request.getParameter("id");
-        if (id == null) {
-
-            List<Billingreferral> billingReferrals = billingReferralDao.getBillingreferral(referral_no);
-
-            if (billingReferrals == null) {
-                Billingreferral billingReferral = new Billingreferral();
-                billingReferral.setReferralNo(referral_no);
-                billingReferral.setLastName(last_name);
-                billingReferral.setFirstName(first_name);
-                billingReferral.setAddress1(address1);
-                billingReferral.setAddress2(address2);
-                billingReferral.setCity(city);
-                billingReferral.setProvince(province);
-                billingReferral.setPostal(postal);
-                billingReferral.setPhone(phone);
-                billingReferral.setFax(fax);
-                billingReferral.setSpecialty(specialty);
-                billingReferral.setCountry("Canada");
-                billingReferralDao.updateBillingreferral(billingReferral);
-            } else {
-                request.setAttribute("Error", "Billing # already in use");
-                af = ERROR;
-            }
-
-        } else {
-            Billingreferral billingReferral = billingReferralDao.getById(Integer.parseInt(id));
-            if (billingReferral != null) {
-                // Same rule as adding: a billing number belongs to one doctor. Keeping the doctor's own number is fine.
-                List<Billingreferral> holders = billingReferralDao.getBillingreferral(referral_no);
-                if (holders != null && holders.stream().anyMatch(holder -> !billingReferral.getBillingreferralNo().equals(holder.getBillingreferralNo()))) {
-                    request.setAttribute("Error", "Billing # already in use");
-                    return ERROR;
-                }
-                billingReferral.setReferralNo(referral_no);
-                billingReferral.setLastName(last_name);
-                billingReferral.setFirstName(first_name);
-                billingReferral.setAddress1(address1);
-                billingReferral.setAddress2(address2);
-                billingReferral.setCity(city);
-                billingReferral.setProvince(province);
-                billingReferral.setPostal(postal);
-                billingReferral.setPhone(phone);
-                billingReferral.setFax(fax);
-                billingReferral.setSpecialty(specialty);
-                billingReferralDao.updateBillingreferral(billingReferral);
-            }
+        Billingreferral row = id == null ? new Billingreferral() : billingReferralDao.getById(Integer.parseInt(id));
+        if (row == null) return SUCCESS;
+        List<Billingreferral> holders = billingReferralDao.getBillingreferral(referral_no);
+        if (holders != null && (id == null || holders.stream()
+                .anyMatch(holder -> !row.getBillingreferralNo().equals(holder.getBillingreferralNo())))) {
+            request.setAttribute("Error", "Billing # already in use");
+            return ERROR;
         }
 
-        //af.setRedirect(true);
-        return af;
+        var phones = new PhoneColumnForm(request, "billingreferral", null);
+        phones.add("phone", "phone", "admin.billingreferralAdmin.col.phone", row.getPhone(), row::setPhone,
+                () -> row.phoneAsNumber().stored());
+        phones.add("fax", "fax", "admin.billingreferralAdmin.col.fax", row.getFax(), row::setFax,
+                () -> row.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+        phones.save(checked, () -> {
+            row.setReferralNo(referral_no);
+            row.setLastName(last_name);
+            row.setFirstName(first_name);
+            row.setAddress1(address1);
+            row.setAddress2(address2);
+            row.setCity(city);
+            row.setProvince(province);
+            row.setPostal(postal);
+            row.setSpecialty(specialty);
+            if (id == null) row.setCountry("Canada");
+            billingReferralDao.updateBillingreferral(row);
+        }, row::getBillingreferralNo);
+        return SUCCESS;
     }
 
     public AddReferralDoc2Action() {

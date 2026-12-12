@@ -414,7 +414,7 @@ public final class JspRenderServer implements AutoCloseable {
         }
         Path lib = Files.createDirectories(webapp.resolve("WEB-INF/lib"));
         for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class,
-                org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class)) {
+                org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class, org.owasp.csrfguard.tag.TokenNameTag.class)) {
             Path jar = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
             Files.copy(jar, lib.resolve(jar.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
         }
