@@ -1772,7 +1772,7 @@
         "TimelineNoteDaoIntegrationTest": 8,
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
@@ -5646,7 +5646,7 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1
       },
@@ -5732,7 +5732,7 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
