@@ -104,7 +104,7 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
             patients.add(patient);
             ids.add(id);
         }
-        when(demographics.searchDemographicByName("Synthetic", 100, 0, "999998", false))
+        when(demographics.searchDemographicByName("Synthetic", 100, 0, "999998", true))
                 .thenReturn(patients);
         return ids;
     }
