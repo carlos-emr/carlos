@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartHeaderViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.5909090909091,
-    "instructions": 97.69673704414588,
-    "branches": 88.33333333333333,
-    "sourceBlob": "2874ab5c7e04b2f39b337bd7a61e9dd3f99d45e1"
+    "lines": 97.91666666666667,
+    "instructions": 98.25949367088607,
+    "branches": 92.85714285714286,
+    "sourceBlob": "03ae0030b93bbcbe9fc59cd9d4ff892bafc72736"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "ee3fc56b807bd4efc8be0c5918d29c5c82e417d77e8e20bdddedff03f01242f0"
 }
