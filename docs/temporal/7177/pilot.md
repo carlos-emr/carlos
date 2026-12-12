@@ -18,7 +18,7 @@ For native EPSILON events preserve the raw token, offset and supplied precision.
 
 ## Implemented checks and remaining decisions
 
-The new classes have no live filing caller. They can be exercised separately from the clinical rollout.
+The [rehearsal adapters](rehearsal.md) require an explicitly selected disposable database. The ordinary filing and reader paths retain their previous defaults.
 
 | Interface | Contract under test |
 | --- | --- |
@@ -31,9 +31,9 @@ The new classes have no live filing caller. They can be exercised separately fro
 
 The two repository EPSILON fixtures have 108 empty OBX-14 fields across 12 orders. All 12 OBR-7 fields are empty and the OBR-14 receipt fields contain minute precision. The test checks them separately. Neither these samples nor the synthetic suite establish a policy for real clinic data.
 
-A one-connection `OscarTrackingBasicDataSource` test deliberately returns the Toronto connection in UTC. It checks the physical connection ID on the next borrow and requires the verifier to reject clinical use without changing the clock. The test then explicitly sets Regina, Dawson Creek, Vancouver and Toronto in turn and checks their clocks against Java. A third borrow must still match Toronto. The release pool retained the UTC setting on both MariaDB 11.4.14 and 11.8.8 in this test. Checking only the connection creation settings would miss that change. This is a controlled test of the verifier. The application does not yet enforce the check.
+A one-connection `OscarTrackingBasicDataSource` test deliberately returns the Toronto connection in UTC. It checks the physical connection ID on the next borrow and requires the verifier to reject clinical use without changing the clock. The test then explicitly sets Regina, Dawson Creek, Vancouver and Toronto in turn and checks their clocks against Java. A third borrow must still match Toronto. The release pool retained the UTC setting on both MariaDB 11.4.14 and 11.8.8 in this test. Checking only the connection creation settings would miss that change. The application enforces the check on each borrow when a rehearsal is configured.
 
-Keep the independent CDS parser and its ruleset fingerprint unchanged until CDS actually uses the new classes. At that point include every new rules dependency and nested class in the fingerprint and confirm recovery of prepared imports. The site preflight still needs an approved persistent configuration, launcher and pool integration, reporting and CLI checks and a restored-site rehearsal. Existing clinical reader, permission and export evidence remains required.
+Keep the independent CDS parser and its ruleset fingerprint unchanged until CDS actually uses the new classes. At that point include every new rules dependency and nested class in the fingerprint and confirm recovery of prepared imports. The rehearsal uses the persistent configuration, launcher, pool, reporting and CLI checks. Site approval and a restored-site exercise remain open. Existing clinical reader, permission and export evidence remains required.
 
 ### Independent checks for the isolated pilot
 
@@ -41,7 +41,7 @@ The session validator checks the four pilot regions only. It compares seven samp
 
 Call `TemporalSessionValidator.verifySite` only on a restricted pilot connection. The caller supplies the independently approved zone, revision, original launcher setting and CDS properties. The check compares the effective JVM zone, both CDS settings, the borrowed session and exactly one row in `temporal_configuration`. A missing table or row, a second row, a mismatched revision or a changed Java rules version blocks the check. Recheck after every borrow. Close the lease on failure and keep ordinary clinical work separate. Do not grant reporting users access to the site table.
 
-The only schema for this preflight is a disposable fixture. It stores `zone_id`, positive `revision` and `tzdb_version`. The native test simulates a restored revision, verifies refusal on the same physical connection, explicitly restores the fixture through a separate maintenance connection and tests a physical reconnect with a mismatched JVM. Production startup and connection handling are unchanged.
+The native preflight test uses a disposable fixture. The application migration creates the empty single-site table. It stores `zone_id`, positive `revision` and `tzdb_version`. The native test simulates a restored revision, verifies refusal on the same physical connection, explicitly restores the fixture through a separate maintenance connection and tests a physical reconnect with a mismatched JVM. Production startup and connection handling are unchanged.
 
 The storage probe takes separate execution counter deltas for Hibernate and the JDBC batch. Prepared preflight queries cannot count towards either set of writes. Both SQL modes are checked as complete sets on the connection.
 

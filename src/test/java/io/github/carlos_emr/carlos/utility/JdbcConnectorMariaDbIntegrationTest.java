@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_URL", matches = "jdbc:mariadb:.*")
 class JdbcConnectorMariaDbIntegrationTest {
-    private final String database = "carlos_test_jdbc_" + UUID.randomUUID().toString().replace("-", "");
+    private final String database = "temporal_rehearsal_jdbc_" + UUID.randomUUID().toString().replace("-", "");
     private final Properties credentials = new Properties();
     private String server;
     private boolean created;
@@ -86,6 +86,18 @@ class JdbcConnectorMariaDbIntegrationTest {
                  Statement statement = connection.createStatement()) {
                 statement.executeUpdate("DROP DATABASE " + database);
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRehearseEpsilonOnBothProvincialSchemas(boolean bc) throws Exception {
+        var actual = java.nio.file.Files.createTempFile("synthetic-epsilon-", ".tsv");
+        try {
+            new io.github.carlos_emr.carlos.temporal.TemporalRehearsalProbe(server, database, credentials)
+                    .run(bc, actual);
+        } finally {
+            java.nio.file.Files.deleteIfExists(actual);
         }
     }
 

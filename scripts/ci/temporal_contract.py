@@ -21,6 +21,11 @@ READERS = KIT / 'CARLOS-2026.08-reader-candidates.csv'
 CHECKLIST = KIT / 'release-checklist.csv'
 RELEASE = '489299ebf2ff31208d093583673bc5fb3b12df7f'
 PHONE_RELEASE = '07fca47e14af22397df4fcd44dcc8ceaaea16fde'
+PILOT_SCHEMA = '1a4fedce663cf85f73b5120d0df8575ab4f0157c'
+PILOT_TABLES = {
+    'lab_measurement_time', 'lab_temporal_attempt', 'lab_temporal_event', 'lab_temporal_report',
+    'temporal_configuration', 'temporal_original', 'temporal_run',
+}
 READER_HEADER = ('release_path', 'lexical_rule', 'matches', 'lines_in_first_20_matches',
                  'first_match', 'status')
 # The lexical search is a frozen snapshot. Pin its verified locations independently
@@ -79,7 +84,7 @@ HEADER = ('province', 'table', 'column', *COMPARE, 'proposed_track', 'review_top
 # Match the handler spelling getTimeStamp without flagging unrelated JDBC getTimestamp.
 LAB_ACCESS = re.compile(
     rb'\b(?:getTimeStamp|ObservationTime|getDateTimeOfTheObservation|getObservationDateTime|'
-    rb'request_datetime|getRequestDate|'
+    rb'request_datetime|getRequestDate|occurred_utc|sort_utc|lab_temporal_event|lab_measurement_time|'
     rb'(?i:(?:[gs]et)?(?:obr_?date|date_?observed|(?:collection|(?:lab)?requisition)'
     rb'_?(?:date(?:_?time)?|precision))))\b|\b(?:getExtVal|get|put)\(\s*"datetime"')
 LAB_SOURCE = re.compile(
@@ -239,6 +244,10 @@ def field_errors(rows, expected):
         if not row['review_topic'].strip() or not row['proposed_handling'].strip():
             yield f'{label} requires a review topic and handling rule'
         revision = PHONE_RELEASE if key[1:] == ('phone_number_original', 'created_at') else RELEASE
+        if key[1] in PILOT_TABLES:
+            revision = PILOT_SCHEMA
+            if row['proposed_track'] != 'protect':
+                yield f'{label} must remain restricted'
         if row['release_commit'] != revision:
             yield f'{label} requires the pinned release commit'
     for key in sorted(expected.keys() - seen):

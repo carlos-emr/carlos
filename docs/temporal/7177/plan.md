@@ -44,7 +44,7 @@ The import counts match physical table and column names to each shipped profileâ
 
 ### How to use the field and reader inventories
 
-The field inventory has 2,581 provincial entries. Filter `discovery` to `typed` for all 2,102 physical date and time columns across the two contracts, or 1,285 distinct table and column pairs after deduplication. The remaining entries are 471 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
+The field inventory has 2,601 provincial entries. Filter `discovery` to `typed` for all 2,120 physical date and time columns across the two contracts, or 1,294 distinct table and column pairs after deduplication. The remaining entries are 473 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
 
 The code search covers 1,133 distinct paths under `src/main` and 1,718 path and rule combinations. Each entry links to the first match and lists line numbers from up to 20 matches. Start with the lab rules and trace actual call sites. The scan includes comments, generated code and vendor files, can miss indirect access, and does not cover SQL written at clinics.
 

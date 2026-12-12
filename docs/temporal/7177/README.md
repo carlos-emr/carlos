@@ -2,13 +2,14 @@
 
 [Investigation #7177](https://github.com/carlos-emr/carlos/issues/7177) follows [phone normalization #7173](https://github.com/carlos-emr/carlos/issues/7173) and [draft PR #7174](https://github.com/carlos-emr/carlos/pull/7174).
 
-**Approved scope.** Establish the field and reader contracts, then implement and rehearse an isolated EPSILON pilot. Keep existing clinical behaviour, schema and patient data unchanged in this first step. Both live shadow comparisons and clinical activation require separate decisions.
+**Approved scope.** Establish the field and reader contracts, then implement and rehearse an isolated EPSILON pilot. The additive migration creates seven empty restricted tables. It leaves existing columns and clinical rows untouched. Only a separately configured disposable database can run the new paths. Both live shadow comparisons and clinical activation require separate decisions.
 
 | Review material | Purpose |
 | --- | --- |
 | [Approved design and seven stages](plan.md) | Storage, DAO queries and value objects, filing, reader compatibility, rollout and recovery |
 | [Pilot roles and consumer matrix](pilot.md) | Links to the field registry, current writers, readers, tests and remaining evidence |
-| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,581 provincial candidates, including 2,102 typed columns across the ON and BC contracts |
+| [Rehearsal procedure and limits](rehearsal.md) | Run the converter, verify committed evidence and rehearse recovery on a disposable database |
+| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,601 provincial candidates, including 2,120 typed columns across the ON and BC contracts |
 | [Reader inventory](CARLOS-2026.08-reader-candidates.csv) | 1,718 path and rule pairs across 1,133 paths. These are search results for review, not confirmed clinical classifications. |
 | [Independent storage experiment](storage-probe.md) | Why the SQL value must be checked even when the ORM read appears correct |
 | [Synthetic inputs](cases.tsv) and [Java checker](TemporalReview.java) | Proposed precision, offset and uncertainty contract |
@@ -43,13 +44,13 @@ Review new reads, writes and removals before accepting any new fingerprint. Reco
 After an approved kit change, regenerate the manifest from this directory and inspect its diff.
 
 ```bash
-sha256sum README.md plan.md pilot.md storage-probe.md CARLOS-2026.08-*.csv cases.tsv TemporalReview.java ParserCheck.java verify_temporal_snapshots.py release-checklist.csv > SHA256SUMS
+sha256sum README.md plan.md pilot.md rehearsal.md storage-probe.md CARLOS-2026.08-*.csv cases.tsv TemporalReview.java ParserCheck.java verify_temporal_snapshots.py release-checklist.csv > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
 ## Verification kit
 
-For review of `carlos-emr/carlos` at `489299ebf2ff31208d093583673bc5fb3b12df7f` on `release/2026.08`. The proposed policy is provisional until clinical approval. The kit exercises synthetic data only. It contains no application migration. It cannot approve a site or replace native release qualification.
+For review of `carlos-emr/carlos` at `489299ebf2ff31208d093583673bc5fb3b12df7f` on `release/2026.08`. The proposed policy is provisional until clinical approval. The kit exercises synthetic data only. The standalone kit contains no application migration. The companion application branch includes the schema and rehearsal adapters. It cannot approve a site or replace native release qualification.
 
 ## What runs today
 
@@ -91,9 +92,11 @@ The native report must include both JDBC URL forms for each of these cases. The 
 - `shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect` tests an isolated configuration row, a stale restore, a dedicated unpooled CDS maintenance connection and the JVM setting after a new physical connection. The validator only reads. The test owns all fixture writes.
 - `shouldDetectUtcSession_whenReborrowedForClinicalUse` exercises the CARLOS pool using one physical connection. It detects a UTC session returned to a clinical caller and verifies the reset across four named zones. See the [pilot observations](pilot.md).
 
-## What needs the future CARLOS integration test
+## Committed results and remaining end-to-end checks
 
-Run the sixteen cases through the implemented upload, filing or explicit hold, commit and fresh read. Use the actual adapters and an independent SQL read. Generate a synthetic `actual.tsv` from persisted results, including unresolved dispositions. Do not construct it from the expected answers or copy the input columns without checking the retained evidence and bindings.
+The native JDBC matrix now includes `shouldRehearseEpsilonOnBothProvincialSchemas` for Ontario and BC. It migrates an empty database, writes complete synthetic files through the evidence DAO and checks fresh SQL results with the standalone Java checker. The [procedure](rehearsal.md) distinguishes this test from authenticated entry through the application.
+
+For release qualification repeat the sixteen cases through authenticated upload, filing or explicit hold, commit and fresh read. Use the actual adapters and an independent SQL read. Generate a synthetic `actual.tsv` from persisted results, including unresolved dispositions. Do not construct it from the expected answers or copy the input columns without checking the retained evidence and bindings.
 
 ```bash
 java TemporalReview.java --verify actual.tsv

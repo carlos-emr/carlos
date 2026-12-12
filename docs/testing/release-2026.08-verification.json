@@ -403,6 +403,10 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalObservationHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampParserUnitTest.java",
@@ -1803,6 +1807,9 @@
         "StoredLabUploadIntegrationTest": 1,
         "ClinicalDateUnitTest": 7,
         "ClinicZoneUnitTest": 1,
+        "EpsilonEnvelopeUnitTest": 5,
+        "TemporalObservationHistoryUnitTest": 2,
+        "EpsilonFilingProjectionUnitTest": 2,
         "EpsilonTimestampParserUnitTest": 21,
         "ScheduledTimeUnitTest": 4,
         "UtcDateTimeUnitTest": 2,
@@ -2560,6 +2567,20 @@
                 },
                 {
                   "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldRehearseEpsilonOnBothProvincialSchemas(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldRehearseEpsilonOnBothProvincialSchemas(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRehearseEpsilonOnBothProvincialSchemas(boolean)[2]",
                   "container": ""
                 }
               ]
@@ -5718,7 +5739,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 53,
+        "JdbcConnectorMariaDbIntegrationTest": 55,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -11233,6 +11254,93 @@
       "reason": "Keep year and month bounds separate from exact calendar days, including early dates and leap years.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelope.java": {
+      "reason": "Check full file framing, group boundaries, restrictions, repetitions and clock roles before routing.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalPilotDao.java": {
+      "reason": "Require committed occurrence keys, retry revisions, active and archived result links and mutation detection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalConversionService.java": {
+      "reason": "Require interrupted conversion, repeat application, source drift refusal and complete generation checks.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsal.java": {
+      "reason": "Verify original authentication and generation binding on a disposable database.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalObservationHistory.java": {
+      "reason": "Distinguish known instants from uncertain recency, with independent clinical day bounds and held counts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalObservationHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalRehearsalProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjection.java": {
+      "reason": "Hold a lossy or mismatched replacement before archiving any prior measurement.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/EpsilonFilingProjectionUnitTest.java"
       ],
       "checks": [
         "java-all"
