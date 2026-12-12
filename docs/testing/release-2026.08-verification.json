@@ -1895,6 +1895,22 @@
           "check": "java-native-bc-flyway",
           "cases": [
             {
+              "name": "shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheRefusalAndHistoryOnce_whenReplayedAfterAStatusChange",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackTheRefusalAndStatus_whenHistoryCannotBeArchived",
+              "container": ""
+            },
+            {
               "name": "shouldMatchPackagedSqlSettings_forApplicationConnections",
               "container": ""
             },
@@ -5695,7 +5711,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 22,
+        "BcBillingNativeMariaDbIntegrationTest": 26,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -10926,6 +10942,60 @@
         "T08"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
+      "reason": "Replay C12 refusals through MariaDB and check claim status, history, settled and missing claims, and rollback on archive failure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00Dao.java": {
+      "reason": "Keep transferred S00 records visible for review without matching local folios or settling a local claim.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00DaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "reason": "Verify that remittance and payment reports only join local payments to patient and invoice rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDao.java": {
+      "reason": "Check a local S02 and a moved S00 sharing a folio in the billed CSV.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDaoUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java": {
       "reason": "Teleplan 4.8 examples and invalid inputs exercise registration numbers, ICBC check digits, C02 field edits and exact-cent limits.",
       "tests": [
@@ -10985,13 +11055,15 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
-      "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees.",
+      "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees. Check refusal ownership across payees and retries.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-bc-flyway"
       ],
       "workstreams": [
         "T16"
@@ -11011,7 +11083,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp": {
-      "reason": "Compile the upload page, check its filename handoff and moved-payee handling, and exercise the shared remittance layout and summary rules.",
+      "reason": "Compile the upload page and verify it delegates to the billing-authorized importer before any remittance write.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java"
@@ -13880,12 +13952,14 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
-      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them.",
+      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-bc-flyway"
       ],
       "workstreams": [
         "T16",
