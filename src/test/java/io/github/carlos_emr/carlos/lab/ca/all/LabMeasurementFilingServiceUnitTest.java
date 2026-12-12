@@ -896,6 +896,16 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRejectAMalformedLegacyVersionBeforeCrossingARehearsalBoundary() throws Exception {
+            when(dao.tracked(101)).thenReturn(false);
+            var worker = new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao,
+                    measurementsExtDao, measurementsDeletedDao, filingQueue, (lab, include) -> "invalid,101");
+            assertThatThrownBy(() -> worker.file(filing("101", 7, true)))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Malformed lab number");
+            verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
+        }
+
+        @Test
         void shouldSpendOnlyThePendingAttemptCommittedByThisUpload() throws Exception {
             var filing = service("101");
             when(dao.enqueue(101, 7)).thenReturn(9L, 10L, 11L);

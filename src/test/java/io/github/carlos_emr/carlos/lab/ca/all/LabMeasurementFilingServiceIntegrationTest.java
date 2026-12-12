@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 
@@ -72,7 +73,11 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     }
 
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
+        return service(chain, measurementsExtDao);
+    }
+
+    private LabMeasurementFilingService service(String chain, MeasurementsExtDao extensions) {
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, extensions,
                 measurementsDeletedDao, filingQueue, (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include));
     }
 
@@ -100,13 +105,22 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         return new TransactionTemplate(transactions).execute(status -> persistUploadedReport(accession).getLabNumber());
     }
 
-    private static FiledMeasurementDto invalidExtension(int lab) {
-        // The packaged value is MEDIUMTEXT. Use an overlong key to force the same
-        // extension-batch failure on MariaDB (20) and Hibernate's test schema (255).
-        var ordinary = result(lab, "5.2", "3767");
-        var extensions = new LinkedHashMap<>(ordinary.extensions());
-        extensions.put("x".repeat(256), "invalid");
-        return new FiledMeasurementDto(ordinary.measurement(), extensions);
+    /** MariaDB's packaged SQL mode can truncate oversize strings. A duplicate primary key fails on both databases. */
+    private LabMeasurementFilingService failFirstExtensionBatch(int lab) {
+        var extensions = mock(MeasurementsExtDao.class);
+        var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            List<MeasurementsExt> rows = invocation.getArgument(0);
+            measurementsExtDao.batchPersistAtomically(rows, invocation.getArgument(1));
+            if (first.getAndSet(false)) {
+                // The real DAO already flushed the entire batch. Reinsert one of this fixture's rows
+                // in that same transaction, after all the measurements and their extensions exist.
+                entityManager.createNativeQuery("INSERT INTO measurementsExt SELECT * FROM measurementsExt WHERE id=?1")
+                        .setParameter(1, rows.getLast().getId()).executeUpdate();
+            }
+            return null;
+        }).when(extensions).batchPersistAtomically(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt());
+        return service(Integer.toString(lab), extensions);
     }
 
     private static LabMeasurementFilingDto filing(int lab, String accession, FiledMeasurementDto... results) {
@@ -203,11 +217,11 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLetTheUploadCommitAndFileNothing_whenTheFilingAfterCommitFails() {
         int lab = uploadedReport("ACC-INT-BROKEN");
-        var service = service(String.valueOf(lab));
+        var service = failFirstExtensionBatch(lab);
 
         // The upload reports success (no exception reaches it) though its filing failed.
         new TransactionTemplate(transactions).executeWithoutResult(status -> service.fileAfterCommit(
-                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), invalidExtension(lab))));
+                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "3767"))));
 
         assertThat(filedElsewhere(lab)).isEmpty();
         assertThat(filingQueue.find(lab)).isNotNull();
@@ -290,14 +304,13 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldKeepNothingOfTheFiling_whenOneResultsExtensionFails() {
         int lab = storedReport("ACC-INT-ROLLBACK");
-        var filingService = service(String.valueOf(lab));
+        var filingService = failFirstExtensionBatch(lab);
         var dto = filing(lab, "ACC-INT-ROLLBACK",
-                result(lab, "5.1", "3767"), invalidExtension(lab), result(lab, "5.3", "3767"));
+                result(lab, "5.1", "3767"), result(lab, "5.2", "3767"), result(lab, "5.3", "3767"));
 
-        assertThatThrownBy(() -> filingService.file(dto))
-                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> filingService.file(dto)).hasRootCauseInstanceOf(java.sql.SQLException.class);
 
-        // Not one of the three results, though the first was fully written before the second failed.
+        // No measurement may escape even when the extension batch was flushed before failure.
         assertThat(filed(lab)).isEmpty();
     }
 
@@ -305,13 +318,12 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLeaveOneCompleteSet_whenAFailedFilingIsRetried() {
         int lab = storedReport("ACC-INT-RETRY");
-        var service = service(String.valueOf(lab));
-        var badDto = filing(lab, "ACC-INT-RETRY",
-                result(lab, "5.1", "3767"), invalidExtension(lab));
-        assertThatThrownBy(() -> service.file(badDto))
-                .isInstanceOf(RuntimeException.class);
-
-        service.file(filing(lab, "ACC-INT-RETRY", result(lab, "5.1", "3767"), result(lab, "5.2", "3767")));
+        var service = failFirstExtensionBatch(lab);
+        var retryable = filing(lab, "ACC-INT-RETRY",
+                result(lab, "5.1", "3767"), result(lab, "5.2", "3767"));
+        assertThatThrownBy(() -> service.file(retryable)).hasRootCauseInstanceOf(java.sql.SQLException.class);
+        assertThat(filed(lab)).isEmpty();
+        service.file(retryable);
 
         assertThat(filed(lab)).extracting(Measurement::getDataField).containsExactlyInAnyOrder("5.1", "5.2");
     }
