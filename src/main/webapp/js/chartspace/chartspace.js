@@ -823,7 +823,8 @@
         error.hidden = true;
       }
       function draw() {
-        cs.header.apply({ doc: doc, rows: rows, values: options.headerValues, i18n: i18n.header || {} });
+        cs.header.apply({ doc: doc, rows: rows, template: !!template, values: options.headerValues,
+          i18n: i18n.header || {} });
       }
       draw();
       if (template || !options.canEdit || !cs.fetchHeader) {

@@ -270,7 +270,7 @@
    * everything goes back to #cs-header-parts first, so an item left out of the rows is kept, not
    * lost, and a patient detail is built once.
    *
-   * @param {object} options doc, rows (normalize), values (item id -> {text, href}), i18n
+   * @param {object} options doc, rows (normalize), template (sample patient), values (item id -> {text, href}), i18n
    *        ({labels, clickToCopy, copied})
    * @return {?{placed: string[]}} the ids shown, or null when the page has no header
    */
@@ -299,7 +299,8 @@
         if (child.className === WRAPPER) {
           rowEl.removeChild(child);
           var inside = child.children[1];
-          if (inside && inside.getAttribute('data-header-item') !== SPACER) {
+          var id = inside && inside.getAttribute('data-header-item');
+          if (id && id !== SPACER) {
             parts.appendChild(inside);
           }
         } else {
@@ -314,10 +315,18 @@
       if (found) {
         return found;
       }
-      if (ITEMS[id] === 'patient' && own(values, id)) {
-        return detail(doc, id, values[id], labels, i18n);
+      if (ITEMS[id] !== 'patient') {
+        return null;
       }
-      return null;
+      var item = own(values, id) ? detail(doc, id, values[id], labels, i18n) : null;
+      if (!item && options.template) {
+        // Keep the editor controls available even when the sample has no value. This label
+        // has no data-header-item, so it never replaces a real detail in the parts collection.
+        item = doc.createElement('span');
+        item.className = 'cs-hd-label';
+        item.textContent = typeof labels[id] === 'string' ? labels[id] : id;
+      }
+      return item;
     }
 
     var shown = [];

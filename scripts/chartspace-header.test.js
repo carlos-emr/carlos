@@ -96,6 +96,21 @@ test('apply puts each item in its row, builds the patient details as text, and h
   assert.equal(p.title.className, 'cs-title');
 });
 
+test('the template keeps a missing patient field movable and removable without inventing a value', () => {
+  const p = page();
+  const options = { doc: p.doc, rows: [['name'], ['gender']], template: true,
+    i18n: { labels: { gender: 'Gender' }, remove: 'Remove {0}' } };
+  header.apply(options);
+  const field = p.rows[1].children[0];
+  assert.equal(p.rows[1].hidden, false);
+  assert.equal(byClass(field, 'cs-hd-label')[0].textContent, 'Gender');
+  assert.equal(byClass(field, 'cs-hi-grip').length, 1);
+  assert.equal(byClass(field, 'cs-hi-remove')[0].getAttribute('aria-label'), 'Remove Gender');
+  assert.equal(byClass(field, 'cs-hd-value').length, 0);
+  header.apply({ ...options, values: { gender: { text: 'Woman' } } });
+  assert.equal(byClass(p.rows[1], 'cs-hd-value')[0].textContent, 'Woman');
+});
+
 test('apply again moves items back, keeps those left out, and a detail without a value is not shown', () => {
   const p = page();
   const values = { hin: { text: 'FAKE 123', href: '' } };

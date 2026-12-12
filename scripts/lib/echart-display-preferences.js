@@ -102,7 +102,9 @@ function providerPropertyRows(sql, provider) {
     restore() {
       const statements = [`DELETE FROM property WHERE provider_no=${owner}`];
       for (const [id, name, hex, valueIsNull] of snapshot) {
-        h.assert(/^[1-9]\d*$/.test(id) && /^[0-9A-F]*$/i.test(hex), 'Invalid property snapshot row');
+        // The batch client prints HEX(NULL) as "NULL". Only non-null values go through UNHEX.
+        h.assert(/^[1-9]\d*$/.test(id) && (valueIsNull === '1' || /^[0-9A-F]*$/i.test(hex)),
+          'Invalid property snapshot row');
         statements.push(`INSERT INTO property (id, name, \`value\`, provider_no) VALUES (${id}, ${h.sqlString(name)},
           ${valueIsNull === '1' ? 'NULL' : `UNHEX('${hex}')`}, ${owner})`);
       }
