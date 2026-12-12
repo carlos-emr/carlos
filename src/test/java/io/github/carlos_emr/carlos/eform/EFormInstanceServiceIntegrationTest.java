@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.Date;
@@ -54,6 +55,8 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -73,6 +76,7 @@ import io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogActionTestHooks;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.EformDataManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -123,6 +127,8 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private ConsultDocsDao consultDocsDao;
     @Autowired
+    private ConsultResponseDocDao consultResponseDocDao;
+    @Autowired
     private PlatformTransactionManager transactionManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -147,6 +153,8 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), anyString(), nullable(String.class)))
                 .thenReturn(true);
         for (int demographicNo : allowedPatients) {
+            when(security.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq(SecurityInfoManager.WRITE),
+                    eq(String.valueOf(demographicNo)))).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(demographicNo))).thenReturn(true);
         }
 
@@ -154,7 +162,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(dataManager, "eFormDataDao", eFormDataDao);
 
         EFormInstanceService target = new EFormInstanceService(security, dataManager, eFormDao, eFormDataDao,
-                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, mock(EctProgramManager.class));
+                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, consultResponseDocDao, mock(EctProgramManager.class));
 
         ProxyFactory proxyFactory = new ProxyFactory(target);
         proxyFactory.setProxyTargetClass(true);
@@ -312,6 +320,13 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
             ConsultDocs consultLink = new ConsultDocs(consult.getId(), created.getId(), ConsultDocs.DOCTYPE_EFORM, PROVIDER_NO);
             consultDocsDao.persist(consultLink);
+            var active = new ConsultResponseDoc(108, created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            var removed = new ConsultResponseDoc(109, created.getId(), ConsultResponseDoc.DOCTYPE_EFORM, PROVIDER_NO);
+            removed.setDeleted(ConsultResponseDoc.DELETED);
+            var document = new ConsultResponseDoc(108, created.getId(), "D", PROVIDER_NO);
+            consultResponseDocDao.persist(active);
+            consultResponseDocDao.persist(removed);
+            consultResponseDocDao.persist(document);
 
             EFormDocs currentParentLink = new EFormDocs(currentParentForm.getId(), created.getId(), EFormDocs.DOCTYPE_EFORM, PROVIDER_NO);
             eFormDocsDao.persist(currentParentLink);
@@ -326,6 +341,9 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             entityManager.flush();
             entityManager.clear();
 
+            assertThat(consultResponseDocDao.find(active.getId()).getDocumentNo()).isEqualTo(revised.getId());
+            assertThat(consultResponseDocDao.find(removed.getId()).getDocumentNo()).isEqualTo(created.getId());
+            assertThat(consultResponseDocDao.find(document.getId()).getDocumentNo()).isEqualTo(created.getId());
             List<EFormDocs> revisedLabs = eFormDocsDao.findByFdid(revised.getId());
             assertThat(revisedLabs).singleElement().satisfies(lab -> {
                 assertThat(lab.getDocumentNo()).isEqualTo(9101);
@@ -351,6 +369,24 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             assertThat(eFormDocsDao.findByFdidIdDocType(retiredParentForm.getId(), EFormDocs.DOCTYPE_EFORM))
                     .extracting(EFormDocs::getDocumentNo).containsExactly(latest.getId());
             assertThat(eFormDataDao.restoreDeleted(retiredParentForm.getId())).isTrue();
+        }
+
+        @Test
+        void shouldKeepTheOrdinaryCopyVisible_whenLatestOnlyWasEnabledAfterBothSaves() {
+            var original = service.create(caller, activeTemplateId, patient, "First", Map.of("bp", "110/70"), CONTEXT);
+            var newer = service.create(caller, activeTemplateId, patient, "Second", Map.of("bp", "120/80"), CONTEXT);
+            eFormDao.find(activeTemplateId).setShowLatestFormOnly(true);
+            entityManager.flush();
+            entityManager.clear();
+
+            var revised = service.revise(caller, original.getId(), null, Map.of("bp", "115/75"), CONTEXT);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(eFormDataDao.find(original.getId()).getReplacedByFdid()).isEqualTo(revised.getId());
+            assertThat(eFormDataDao.find(newer.getId()).isCurrent()).isTrue();
+            assertThat(eFormDataDao.find(newer.getId()).isShowLatestFormOnly()).isFalse();
+            assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(revised.getId())).isTrue();
         }
 
         @Test
@@ -401,6 +437,38 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             if (patient > 0) {
                 entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
                         .setParameter("demo", patient).executeUpdate();
+            }
+        }
+
+        @Test
+        void shouldRestoreCurrentInstance_whenUpdateOrDeleteAuditFails() {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            int[] ids = tx.execute(status -> new int[] {
+                    persistPatient("FAKE-Audit", "FAKE-Patient"), persistTemplate("FAKE-Audit", false)});
+            int patient = ids[0];
+            try {
+                LoggedInInfo caller = buildCaller();
+                EFormInstanceService service = buildTransactionalService(patient);
+                int original = service.create(caller, ids[1], patient, "Initial", Map.of("bp", "122/78"), CONTEXT).getId();
+                try (var audit = mockStatic(LogAction.class)) {
+                    // Let the replacement ADD complete. Fail only after the old row has been retired.
+                    for (String action : List.of(LogConst.UPDATE, LogConst.DELETE)) {
+                        audit.when(() -> LogAction.addLogStrict(eq(caller), eq(action), anyString(), anyString(),
+                                anyString(), any())).thenThrow(new IllegalStateException("audit failed"));
+                    }
+                    assertThatThrownBy(() -> service.revise(caller, original, null, Map.of("bp", "118/74"), CONTEXT))
+                            .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+                    assertThatThrownBy(() -> service.delete(caller, original))
+                            .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+                }
+                tx.executeWithoutResult(status -> assertThat(eFormDataDao.findByDemographicIdAndFormId(patient, ids[1]))
+                        .singleElement().satisfies(row -> {
+                            assertThat(row.getId()).isEqualTo(original);
+                            assertThat(row.isCurrent()).isTrue();
+                            assertThat(row.getReplacedByFdid()).isNull();
+                        }));
+            } finally {
+                tx.executeWithoutResult(status -> removeCommittedForm(patient, ids[1]));
             }
         }
 

@@ -53,6 +53,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -60,6 +61,8 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
@@ -121,6 +124,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     private DigitalSignatureManager digitalSignatureManager;
     private ConsultationManager consultationManager;
     private ConsultationRequestDao consultationRequestDao;
+    private DemographicDao demographicDao;
     private EctConsultationFormRequest2Action action;
 
     @BeforeEach
@@ -136,6 +140,8 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         digitalSignatureManager = mock(DigitalSignatureManager.class);
         consultationManager = mock(ConsultationManager.class);
         consultationRequestDao = mock(ConsultationRequestDao.class);
+        demographicDao = createAndRegisterMock(DemographicDao.class);
+        when(demographicDao.findForUpdate(1)).thenReturn(new Demographic());
 
         var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
@@ -613,6 +619,49 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(existing.getSignatureImg()).isEqualTo("55");
         verify(consultationSignatureService).saveConsultationStamp(loggedInInfo, "999998", 1);
         verify(consultationRequestDao).merge(existing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Submit", "Update"})
+    void shouldLockPatientBeforeParentAndLinks_whenSavingConsultationWithAttachments(String submission) throws Exception {
+        if ("Submit".equals(submission)) capturePersistedConsultationRequest();
+        action.setSubmission(submission);
+        action.setService("1");
+        action.setSpecialist("7");
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+        action.setDocNo(new String[]{"10"});
+        action.seteFormNo(new String[]{"11"});
+
+        action.execute();
+
+        var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var order = org.mockito.Mockito.inOrder(transactions, demographicDao, consultationRequestDao, documentAttachmentManager);
+        order.verify(transactions).getTransaction(any());
+        order.verify(demographicDao).findForUpdate(1);
+        if ("Submit".equals(submission)) order.verify(consultationRequestDao).persist(any());
+        else order.verify(consultationRequestDao).merge(any());
+        order.verify(documentAttachmentManager).attachToConsult(eq(loggedInInfo), eq(DocumentType.DOC), any(), any(), any(), eq(1));
+        order.verify(documentAttachmentManager).attachToConsult(eq(loggedInInfo), eq(DocumentType.EFORM), any(), any(), any(), eq(1));
+        order.verify(transactions).commit(any());
+    }
+
+    @Test
+    void shouldRollBackBeforeParentOrLinks_whenConsultationPatientDisappears() throws Exception {
+        when(demographicDao.findForUpdate(1)).thenReturn(null);
+        action.setSubmission("Update");
+        action.setService("1");
+        action.setSpecialist("7");
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(consultationRequestDao, never()).merge(any());
+        verify(documentAttachmentManager, never()).attachToConsult(any(), any(), any(), any(), any(), any());
+        var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        verify(transactions).rollback(any());
     }
 
     @Test
@@ -1103,9 +1152,8 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Issue #3867: the create path persists the consultation and then each attachment type in its
-     * own transaction, so a foreign attachment must be refused before the first write rather than
-     * half-way through, and the user gets the form's alert instead of the raw error page.
+     * Issue #3867: reject foreign attachments before saving the signature or consultation
+     * so the user gets the form's alert and can correct the selection.
      */
     @Test
     @DisplayName("rejects a create with a foreign attachment before the consultation or signature is saved")
@@ -1399,6 +1447,13 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(cover.documents()).containsExactly("CHEM");
             assertThat(cover.labsNotIncluded()).containsExactly("MDS lab result: Hem/Chem/Other, 2024-03-05 10:22:00");
+
+            request.addPreferredLocale(Locale.ENGLISH);
+            EctConsultationFormRequest2Action.describeFaxCoverAttachments(request, loggedInInfo, "9", "1", consultationManager);
+            assertThat(request.getAttribute("documents")).isEqualTo(cover.documents());
+            assertThat(request.getAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE)).isEqualTo(cover.labsNotIncluded());
+            assertThat(request.getAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE))
+                    .isEqualTo(cover.attachmentsNotIncluded());
         }
     }
 }

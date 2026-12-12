@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eeb7b0464b2ffc53841aa090970752301a3154dc",
+  "comparisonSha256": "06d00a6a23d3dd7a1b586d790666f3705f0b743ed06d0117b8b43083ea71346b",
+  "baselineCommit": "be1b3900adbb6a841a37fcf9e8e9cb7fb9e312d0",
+  "baselineSourceTree": "eeb7b0464b2ffc53841aa090970752301a3154dc",
+  "baselineReportSha256": "05a01099263b3c7a5d7688ec30df4d9c62e8003c30b0b553e1a155066be5258e",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only sources changed for measurement correction and provider availability are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 3051,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "ebda9f9a3207b1ef3f76221c3842c8c3359b20cf319e7d38b1c40dd53769ebe9",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormAttachDocs2ActionIntegrationTest,LabAttachmentSourceDaoIntegrationTest,ScheduleManagerUnitTest,ScheduleServiceAppointmentEndpointsUnitTest,ScheduleServiceEndpointTest,ScheduleServiceProxiedWriteModeEndpointTest,ScheduleServiceReadAccessUnitTest,ScheduleServiceSearchConfigAccessUnitTest,ScheduleServiceUnitTest,ScheduleDateDaoIntegrationTest,ScheduleTemplateDaoIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2ca96f2149c7ac2c163d97ba4e3aab910825627b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 55.0,
+      "instructions": 56.41025641025641,
+      "branches": 100.0,
+      "sourceBlob": "59191a39c22b10883336509a9f5c8160c2e2a3d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementCorrectionException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fe043839fb0e1c7df2e1500b75063d98be873b6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0eb5f159d653b9a0cd082d2b883c98e31f725837"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 96.66666666666667,
+      "instructions": 95.76547231270358,
+      "branches": 71.42857142857143,
+      "sourceBlob": "a1432810946a5ea32bfc557fa28ab900adcf9595"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 64.28571428571429,
+      "instructions": 61.76470588235294,
+      "branches": 100.0,
+      "sourceBlob": "8e00fe595863699c279ce04ce669ac1bbc46d6f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 88.27586206896552,
+      "instructions": 89.3348623853211,
+      "branches": 90.98360655737704,
+      "sourceBlob": "2a9580538d33638b6d2eccc044dfa810fae840cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 99.4047619047619,
+      "instructions": 99.07407407407408,
+      "branches": 92.71523178807946,
+      "sourceBlob": "606fe9d77881307c1f28e5eebd1fe9e0441b27c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 93.65079365079364,
+      "instructions": 93.36188436830835,
+      "branches": 83.46456692913385,
+      "sourceBlob": "2958e709fbc269f55ae23dd6cd513fceb61e12bc"
+    }
+  }
+}

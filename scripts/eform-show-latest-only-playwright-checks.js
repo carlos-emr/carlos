@@ -5,8 +5,8 @@
 // E-Chart's eForms box, while the patient's eForm list keeps every copy.
 // User path: E-Chart ▸
 //   1. the eForms box (EctDisplayEForm2Action ▸ EFormDataDao.isLatestShowLatestFormOnlyPatientForm) lists the
-//      newest live copy of that eForm, and neither its older copy nor a newer deleted one; it lists both copies of
-//      an ordinary eForm;
+//      newest live flagged copy and a copy that predates enabling the setting. The older flagged copy and
+//      deleted copy are hidden. Both copies of the ordinary eForm remain visible.
 //   2. the eForms box's list link (eform/efmpatientformlist) shows every live copy of both eForms.
 // No other check sets showLatestFormOnly (the eForm seeds all write 0).
 // Fixtures: the owned FAKE- patient; two marker-named eForms in the clinic's eForm library (status 1), one with
@@ -51,7 +51,8 @@ async function workflow(s) {
   // The newest copy is saved first, so it has the lower id: the box must go by the copy's date, not its id.
   const newest = copy(latestFid, latestName, 1, 'newest', '2026-02-10');
   const older = copy(latestFid, latestName, 1, 'older', '2026-01-10');
-  const latest = { older, newest, deleted: copy(latestFid, latestName, 1, 'deleted', '2026-03-10', 0) };
+  const ordinary = copy(latestFid, latestName, 0, 'before setting change', '2026-01-01');
+  const latest = { older, newest, ordinary, deleted: copy(latestFid, latestName, 1, 'deleted', '2026-03-10', 0) };
   const every = { older: copy(everyFid, everyName, 0, 'older', '2026-01-11'), newer: copy(everyFid, everyName, 0, 'newer', '2026-02-11') };
   const listed = async (scope, ids) => {
     const shown = {};
@@ -60,12 +61,12 @@ async function workflow(s) {
   };
 
   const chart = await s.chart();
-  await s.step('the E-Chart eForms box lists only the newest live copy of a show-latest-only eForm', async () => {
+  await s.step('the E-Chart eForms box uses each saved copy’s latest-only flag', async () => {
     const box = chart.locator('#eformslist');
     await box.waitFor({ state: 'attached' });
     const shown = { latest: await listed(box, latest), every: await listed(box, every) };
     h.assert(JSON.stringify(shown) === JSON.stringify({
-      latest: { older: false, newest: true, deleted: false }, every: { older: true, newer: true },
+      latest: { older: false, newest: true, ordinary: true, deleted: false }, every: { older: true, newer: true },
     }), `The E-Chart eForms box lists ${JSON.stringify(shown)}`);
   });
 
@@ -75,7 +76,7 @@ async function workflow(s) {
     await table.waitFor();
     const shown = { latest: await listed(table, latest), every: await listed(table, every) };
     h.assert(JSON.stringify(shown) === JSON.stringify({
-      latest: { older: true, newest: true, deleted: false }, every: { older: true, newer: true },
+      latest: { older: true, newest: true, ordinary: true, deleted: false }, every: { older: true, newer: true },
     }), `The patient's eForm list shows ${JSON.stringify(shown)}`);
     await list.close();
   });

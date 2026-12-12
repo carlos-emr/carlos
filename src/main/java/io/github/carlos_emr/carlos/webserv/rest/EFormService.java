@@ -56,6 +56,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.function.Supplier;
 
 /**
  * REST service for managing individual eForms in CARLOS EMR.
@@ -403,19 +404,13 @@ public class EFormService extends AbstractServiceImpl {
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.READ, null)) {
 			return RestResponse.errorResponse("Access Denied");
 		}
-		try {
+		return existingInstanceResponse(() -> {
 			EFormInstanceService.Instance instance = eFormInstanceService.get(getLoggedInInfo(), fdid);
 			EFormInstanceTo1 transferObj = toInstanceTransferObject(instance.data());
 			transferObj.setValues(new LinkedHashMap<>(instance.values()));
 			transferObj.setFormHtml(instance.data().getFormData());
 			return RestResponse.successResponse(transferObj);
-		} catch (EFormInstanceService.InstanceAccessDeniedException _) {
-			return instanceHiddenResponse();
-		} catch (SecurityException _) {
-			return RestResponse.errorResponse("Access Denied");
-		} catch (EFormInstanceException e) {
-			return instanceErrorResponse(e);
-		}
+		});
 	}
 
 	/**
@@ -463,8 +458,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * keeps a stored value the current template cannot show (one with no control, or no longer one
 	 * of its control's choices). If a removed option would cause the browser to display another
 	 * nonblank choice, the revision is refused. {@code fid} and {@code demographicNo} cannot be changed and
-	 * are ignored in the body. For a template that shows only its latest form, a revision of a row
-	 * that a newer form of the same template has replaced in the chart is refused with HTTP 409.</p>
+	 * are ignored in the body. HTTP 409 protects superseded latest-only copies and newer
+	 * copies that the revision would hide from the chart.</p>
 	 *
 	 * <p>HTTP: {@code PUT /eform/instance/{fdid}} — consumes and produces {@code application/json}</p>
 	 *
@@ -488,17 +483,11 @@ public class EFormService extends AbstractServiceImpl {
 		if (request == null) {
 			return RestResponse.errorResponse("Request body is required");
 		}
-		try {
+		return existingInstanceResponse(() -> {
 			EFormData saved = eFormInstanceService.revise(getLoggedInInfo(), fdid, request.getSubject(),
 					request.getValues(), applicationUrl());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
-		} catch (EFormInstanceService.InstanceAccessDeniedException _) {
-			return instanceHiddenResponse();
-		} catch (SecurityException _) {
-			return RestResponse.errorResponse("Access Denied");
-		} catch (EFormInstanceException e) {
-			return instanceErrorResponse(e);
-		}
+		});
 	}
 
 	/**
@@ -522,16 +511,10 @@ public class EFormService extends AbstractServiceImpl {
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.WRITE, null)) {
 			return RestResponse.errorResponse("Access Denied");
 		}
-		try {
+		return existingInstanceResponse(() -> {
 			eFormInstanceService.delete(getLoggedInInfo(), fdid);
 			return RestResponse.successResponse(fdid);
-		} catch (EFormInstanceService.InstanceAccessDeniedException _) {
-			return instanceHiddenResponse();
-		} catch (SecurityException _) {
-			return RestResponse.errorResponse("Access Denied");
-		} catch (EFormInstanceException e) {
-			return instanceErrorResponse(e);
-		}
+		});
 	}
 
 	/** The application base URL used in links added to patient notes. */
@@ -569,33 +552,35 @@ public class EFormService extends AbstractServiceImpl {
 	}
 
 	/**
-	 * Answers an instance the caller may not see (its patient, patient record or role) exactly as a
-	 * missing one, so a caller who passes the global {@code _eform} gate cannot tell which fdids
-	 * exist for other patients. Checked before the retired state, so 409 only reaches callers
-	 * allowed to see the row.
+	 * GET, PUT and DELETE use the same response for missing instances and those hidden
+	 * by patient or role restrictions. Only a caller allowed to see a row can receive
+	 * a conflict about its retirement. Creation has no existing instance to conceal.
 	 */
-	private <T> RestResponse<T> instanceHiddenResponse() {
-		return instanceErrorResponse(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
+	private static <T> RestResponse<T> existingInstanceResponse(Supplier<RestResponse<T>> operation) {
+		try {
+			return operation.get();
+		} catch (EFormInstanceService.InstanceAccessDeniedException e) {
+			throw instanceHttpError(Response.Status.NOT_FOUND, EFormInstanceException.Reason.NOT_FOUND);
+		} catch (SecurityException e) {
+			return RestResponse.errorResponse("Access Denied");
+		} catch (EFormInstanceException e) {
+			return instanceErrorResponse(e);
+		}
 	}
 
-	/**
-	 * Maps a refused instance operation to a response. A missing instance is a 404, as for
-	 * templates, and a retired or superseded one is a 409, so a client can tell "re-read for the
-	 * newer revision" apart from a bad request. Other refusals keep this service's 200-with-error
-	 * convention.
-	 */
-	private <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
-		Response.Status status = switch (e.getReason()) {
-			case NOT_FOUND -> Response.Status.NOT_FOUND;
+	/** Keep the existing HTTP 200 error envelope for validation failures. */
+	private static <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
+		return switch (e.getReason()) {
+			case NOT_FOUND -> throw instanceHttpError(Response.Status.NOT_FOUND, e.getReason());
 			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT,
-					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
-			default -> null;
+					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> throw instanceHttpError(Response.Status.CONFLICT, e.getReason());
+			default -> RestResponse.errorResponse(e.getReason().message());
 		};
-		if (status == null) {
-			return RestResponse.errorResponse(e.getReason().message());
-		}
-		throw new WebApplicationException(Response.status(status)
-				.entity(RestResponse.errorResponse(e.getReason().message())).build());
+	}
+
+	private static WebApplicationException instanceHttpError(Response.Status status, EFormInstanceException.Reason reason) {
+		return new WebApplicationException(Response.status(status)
+				.entity(RestResponse.errorResponse(reason.message())).build());
 	}
 
 	/**

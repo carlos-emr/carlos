@@ -21112,6 +21112,11 @@
     {
       "name": "oauth-clinical-api",
       "script": "scripts/oauth-clinical-api-playwright-checks.js",
+      "strictReleaseRequires": ["LAB_UPLOAD_DOCUMENT_STORE"],
+      "strictReleaseSelector": {
+        "name": "OAUTH_CLINICAL_API_ONLY",
+        "full": "all"
+      },
       "tiers": [
         "extended"
       ],
@@ -21135,10 +21140,11 @@
       "mutates": [
         "file:document-dir",
         "eform",
+        "measurementType",
         "ServiceClient"
       ],
-      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (read and the measurement.write create), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
+      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one temporary free-text measurement type, one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (create, read, correct, retry and 4,000-character text in history and eChart), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
     }
   ]
 }

@@ -37,7 +37,7 @@ Names shared by several enabled controls are writable only for radio and checkbo
 or select value must match one of its choices. A new nonblank select value must match an enabled
 option outside any disabled option group. A single `<select>`
 accepts `""` when one of its options has an empty value. An unselected single-select listbox
-contributes no chart value. For a `<select multiple>`, `""` clears all selections. A checked
+contributes no chart value. For a `<select multiple>`, `""` clears all selections except when echoing a blank first choice as described below. A checked
 checkbox or radio submits its `value` attribute, or `"on"` when the attribute is absent.
 An empty value unchecks every box of that name. A new nonempty value needs a unique checkbox
 name. A revision can also echo a stored group selection as described below. Any other value (a name not on the template, `type="number"`, a control the form
@@ -48,6 +48,8 @@ value the form never shows.
 `values` holds one value per field. A `<select multiple>` is stored, as in the browser save, with
 its first choice as its value. An unchanged PUT restores the enabled selections from the saved
 form if the control still allows multiple choices. A changed value selects just that choice.
+If the first of several selected choices has an empty value, GET returns `""`.
+Echoing that value retains the other choices. To clear that particular combination, use the chart.
 An empty selection remains empty if an old option reappears. PUT returns **409** if duplicate
 values make the prior choice ambiguous, reordering would change the first submitted value,
 or a removed first choice would cause the chart to record a different one. With no chart actions,
@@ -92,10 +94,14 @@ A save through the API does what the browser save does, apart from the handoffs 
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
   Before filing the form or any chart entries, the API checks write access for every
   directive the template declares. Documents, preventions and messages require `_edoc`,
-  `_prevention` and `_msg` respectively. Consultation requests require `_con` for the patient.
+  `_prevention` and `_msg` respectively. Preventions also require patient-scoped write access.
+  Consultation requests and changes to attached consultation requests or responses require
+  `_con` write access for the patient.
   Ticklers require `_tickler` both globally and for the patient. Encounter and CPP notes
   require `_eChart` and `_casemgmt.notes` for the patient. CPP notes also require
   `_casemgmt.issues` for the patient.
+  A template may name another provider for a prevention or referral. Provider numbers
+  derived from submitted fields must match the signed-in provider.
   Notes use the provider's default program and link to the form at the application's base URL.
   The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
   and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
@@ -143,11 +149,12 @@ that rule:
   eForm list in the chart.
 - **A browser re-save is not visible as a retirement.** The browser stores a new row and leaves the
   opened one current, so a PUT built from an older read can still succeed and replace a clinician's
-  later edit. For a template that shows only its latest form (`showLatestFormOnly`), the API refuses
-  that case with **409** ("A newer form of this template exists for the patient"), because the
-  chart would otherwise show the revision and hide the clinician's form. Other templates list every
-  form, so both stay visible; re-read the patient's chart before revising a form a clinician may
-  also be editing.
+  later edit. The API returns **409** for a superseded latest-only copy or if a revision
+  would hide a newer copy from the eChart eForms box. The flags on the saved copies govern
+  this check. A template edit only changes the flag applied to future saves.
+  The chart compares form date, form time and then `fdid`. Missing dates and times sort before
+  known ones. When both copies stay visible, re-read the chart before revising a form another
+  clinician may be editing.
 - The revision is rebuilt from the template **as it is now** plus the submitted `values`, the same
   way a browser re-save works. PUT replaces all values the current template can show: leaving such a
   field out gives it the template default, not its earlier value (stored values the current template
@@ -182,7 +189,7 @@ The authentication layer and the instance service can return these HTTP errors.
 | **401** | authentication is missing or invalid |
 | **403** | the OAuth client lacks the required scope (`insufficient_scope`) or the endpoint requires scoped mode (`restricted_endpoint`) |
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter, ambiguous checkbox group or conflicting field value requires revision in the chart |
+| **409** | the instance was already deleted or revised, or a PUT would displace a latest-only copy, or a signature, letter, ambiguous checkbox group or conflicting field value requires revision in the chart |
 
 The instance service also returns HTTP **200** with `"status": "ERROR"` and a message for
 `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons

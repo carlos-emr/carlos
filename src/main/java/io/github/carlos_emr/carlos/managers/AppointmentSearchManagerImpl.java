@@ -143,7 +143,8 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                 /// keep? or change ? Element searchedProviderRecord = recordProviderSearched(doc,searchRecord,providers.getProviderNo(),dayWorkScheduleTransfer, providerMap.get(providers));
 
 
-                if (dayWorkSchedule == null || dayWorkSchedule.isHoliday()) continue;
+                if (dayWorkSchedule == null || dayWorkSchedule.isHoliday()
+                        || dayWorkSchedule.getTimeSlots().isEmpty()) continue;
                 // Is this still needed?  probably if (BookingLearningManager.isDaySetToSkip(clinic, providers.getProviderNo(), calDayToSearch, appointmentTypeId)) continue;
 
                 List<TimeSlot> providerAppointments = AppointmentSearchManager.getAllowedTimesByType(dayWorkSchedule, providerMap.get(provider), provider.getProviderNo());

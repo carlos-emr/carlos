@@ -59,6 +59,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -139,6 +141,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographicDao;
     private EFormDocsDao eFormDocsDao;
     private ConsultDocsDao consultDocsDao;
+    private ConsultResponseDocDao consultResponseDocDao;
     private EctProgramManager ectProgramManager;
     private LoggedInInfo loggedInInfo;
     private EFormInstanceService service;
@@ -213,6 +216,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         demographicDao = mock(DemographicDao.class);
         eFormDocsDao = mock(EFormDocsDao.class);
         consultDocsDao = mock(ConsultDocsDao.class);
+        consultResponseDocDao = mock(ConsultResponseDocDao.class);
+        when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID)).thenReturn(5);
         ectProgramManager = mock(EctProgramManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -234,13 +239,13 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(SAVED_FDID)).thenAnswer(invocation -> savedRows.get(SAVED_FDID));
 
         service = new EFormInstanceService(securityInfoManager, eformDataManager, eFormDao, eFormDataDao,
-                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+                eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, consultResponseDocDao, ectProgramManager);
     }
 
     @ParameterizedTest
     @CsvSource({
             "consultRequest,_con,42", "tickler,_tickler,", "tickler,_tickler,42",
-            "prevention,_prevention,", "message,_msg,", "EncounterNote,_eChart,42",
+            "prevention,_prevention,", "prevention,_prevention,42", "message,_msg,", "EncounterNote,_eChart,42",
             "EncounterNote,_casemgmt.notes,42", "SocialHistory,_casemgmt.issues,42"
     })
     void shouldRejectCreateAndRevision_beforeFilingAnUnauthorizedChartAction(String tag, String object, String scope) {
@@ -315,6 +320,21 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         assertThat(tickler.getValue().getTaskAssignedTo()).isEqualTo("222");
         assertThat(tickler.getValue().getCreator()).isEqualTo("999998");
         assertThat(tickler.getValue().getMessage()).isEqualTo("Review results");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"provider", "providers"})
+    void shouldRefuseCreditingAnotherProvider_whenSubmittedThroughAFormField(String tag) {
+        var manager = createAndRegisterMock(PreventionManager.class);
+        when(manager.getPreventionTypeList()).thenReturn(new ArrayList<>(List.of("MMR")));
+        when(createAndRegisterMock(ProviderDao.class).getProvider("222")).thenReturn(new Provider());
+        useChartTemplate("<prevention><type>MMR</type><" + tag + ">$t{answer}</" + tag
+                + "><date>2026-08-04</date></prevention>");
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                Map.of("answer", "222"), CONTEXT)).isInstanceOf(EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.CHART_WRITE_FAILED);
+        verify(manager, never()).addPreventionWithExts(any(), any());
     }
 
     @Test
@@ -1429,7 +1449,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormDao.findById(FID)).thenReturn(template);
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            // A clinician re-saved the form in the browser: a newer row, and the opened one still current.
+            EFormData newer = instance(9, true);
+            newer.setShowLatestFormOnly(true);
+            when(eFormDataDao.lockForAttachmentSync(9)).thenReturn(newer);
             when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID))
                     .thenReturn(9);
 
@@ -1474,14 +1496,38 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
         }
 
-        @Test
-        @DisplayName("should not look for newer forms of a template that lists every form")
-        void shouldRevise_whenNewerFormExistsForOrdinaryTemplate() {
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldRespectSavedVisibility_whenTheTemplateFlagChanges(boolean currentlyLatestOnly) {
+            EForm current = template(true, null);
+            current.setShowLatestFormOnly(currentlyLatestOnly);
+            when(eFormDao.findById(FID)).thenReturn(current);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            EFormData newer = instance(9, true);
+            newer.setShowLatestFormOnly(!currentlyLatestOnly);
+            when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID)).thenReturn(9);
+            when(eFormDataDao.lockForAttachmentSync(9)).thenReturn(newer);
 
-            service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
+            if (currentlyLatestOnly) {
+                assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
+            } else {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SUPERSEDED);
+                verifyNoInteractions(eformDataManager);
+            }
+        }
 
-            verify(eFormDataDao, never()).latestCurrentIdForUpdate(anyInt(), anyInt());
+        @Test
+        void shouldRefuseBeforeWriting_whenConsultationResponseAccessIsMissing() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            var response = new ConsultResponseDoc(109, 5, ConsultResponseDoc.DOCTYPE_EFORM, "111");
+            when(consultResponseDocDao.findActiveEFormLinksForUpdate(5)).thenReturn(List.of(response));
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, "42")).thenReturn(false);
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
+                    .isInstanceOf(SecurityException.class);
+            verifyNoInteractions(eformDataManager);
+            assertThat(response.getDocumentNo()).isEqualTo(5);
         }
 
         @Test
@@ -2262,6 +2308,70 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of());
 
             assertThat(service.get(loggedInInfo, 5).values()).isEmpty();
+        }
+
+        @Test
+        void shouldNotInventAClear_whenDisabledDropdownBecomesEnabled() {
+            EForm template = template(true, null);
+            template.setFormHtml("<form><select name=dose><option selected>5</option><option>10</option></select></form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace("name=dose", "disabled name=dose"));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(data);
+            var read = service.get(loggedInInfo, 5).values();
+            assertThat(read).doesNotContainKey("dose");
+            var revision = service.revise(loggedInInfo, 5, null, read, CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("option[selected]").eachText()).containsExactly("5");
+        }
+
+        @Test
+        void shouldKeepMultipleSelections_whenTheFirstSelectedChoiceIsBlank() {
+            String options = "<select name=sites multiple><option value=''>None</option>"
+                    + "<option value=b>B</option></select>";
+            EForm template = template(true, null);
+            template.setFormHtml("<form>" + options + "</form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace("<option ", "<option selected "));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(data);
+            Map<String, String> read = service.get(loggedInInfo, 5).values();
+            assertThat(read).containsEntry("sites", "");
+            EFormData revised = service.revise(loggedInInfo, 5, null, read, CONTEXT);
+            assertThat(Jsoup.parse(revised.getFormData()).select("option[selected]"))
+                    .extracting(option -> option.attr("value")).containsExactly("", "b");
+        }
+
+        @Test
+        void shouldNotReportAClear_whenTheSavedDropdownImplicitlySelectsTheFirstEnabledChoice() {
+            EForm template = template(true, null);
+            template.setFormHtml("<form><select name=dose><option disabled></option>"
+                    + "<option selected>5</option><option>10</option></select></form>");
+            EFormData data = instance(5, true);
+            data.setFormData(template.getFormHtml().replace(" selected", ""));
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.find(5)).thenReturn(data);
+            assertThat(service.get(loggedInInfo, 5).values()).doesNotContainKey("dose");
+        }
+
+        @Test
+        @DisplayName("should retain browser input types and option text when a template uses legacy markup")
+        void shouldUseBrowserValues_whenInputCaseAndOptionWhitespaceVary() {
+            EForm template = template(true, " null ");
+            template.setFormHtml("<form><input type=TEXT name=note><input type=Checkbox name=smoker>"
+                    + "<select name=route><option>Other</option><option>A&nbsp;B</option></select></form>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData old = instance(5, true);
+            old.setRoleType("null");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(old);
+            EFormData revision = service.revise(loggedInInfo, 5, null,
+                    Map.of("note", "updated", "smoker", "on", "route", "A\u00a0B"), CONTEXT);
+            Document rendered = Jsoup.parse(revision.getFormData());
+            assertThat(rendered.selectFirst("[name=note]").val()).isEqualTo("updated");
+            assertThat(rendered.selectFirst("[name=smoker]").hasAttr("checked")).isTrue();
+            assertThat(rendered.selectFirst("option[selected]").wholeText()).isEqualTo("A\u00a0B");
+            verify(securityInfoManager, never()).hasPrivilege(any(), eq("_eform.null"), anyString(), nullable(String.class));
         }
 
         @Test

@@ -411,6 +411,27 @@ function classifyResult(check, raw) {
   return { outcome: 'failed-elsewhere', detail: `expected to fail at ${label} but ${reasons.join(' and ')}` };
 }
 
+/**
+ * A strict release run must cover a check in full. A check whose script can be narrowed by a
+ * selector variable names it as `strictReleaseSelector: {name, full}`; when the effective value
+ * (the caller's environment, then envSet, exactly as the child would see it) is set to anything
+ * but `full`, a strict run fails the check instead of reporting a partial run as a PASS. A focused
+ * run outside strict mode is unaffected. Returns the failure detail, or null.
+ */
+function strictReleaseProblem(check, options) {
+  const selector = check.strictReleaseSelector;
+  if (!options.strictRelease) return null;
+  const env = { ...(options.env || process.env), ...check.envSet };
+  if (selector?.name) {
+    const value = env[selector.name]?.trim().toLowerCase();
+    if (value && value !== selector.full) {
+      return `strict release: ${selector.name}=${value} runs only part of this check; unset it or set ${selector.full}`;
+    }
+  }
+  const missing = check.strictReleaseRequires?.find((name) => !env[name]?.trim());
+  return missing ? `strict release: ${missing} is required for ${check.name}` : null;
+}
+
 function runOne(check, options, run = spawnSync) {
   const started = Date.now();
   // Resolved against the repository, not the working directory. Manifest paths
@@ -431,6 +452,11 @@ function runOne(check, options, run = spawnSync) {
     // with an expectedFailure then reads failed-elsewhere, which fails safe.
   }
   const resultPath = resultDirectory ? path.join(resultDirectory, 'result.json') : null;
+  const narrowed = strictReleaseProblem(check, options);
+  if (narrowed) {
+    if (resultDirectory) fs.rmSync(resultDirectory, { recursive: true, force: true });
+    return {name: check.name, outcome: 'FAIL', durationMs: Date.now() - started, detail: narrowed};
+  }
   if (options.strictRelease && !resultPath) {
     return {name: check.name, outcome: 'FAIL', durationMs: Date.now() - started,
       detail: 'strict release: cannot create a private structured result'};
@@ -456,7 +482,7 @@ function runOne(check, options, run = spawnSync) {
       // SURFACE happened to be exported, i.e. the same surface ten times.
       env: {
         ...(options.env || process.env),
-        ...(check.envSet || {}),
+        ...check.envSet,
         ...(resultPath ? { RESULT_JSON: resultPath } : {}),
       },
     });

@@ -40,5 +40,8 @@ public interface ConsultResponseDocDao extends AbstractDao<ConsultResponseDoc> {
 
     List<ConsultResponseDoc> findByResponseId(Integer responseId);
 
+    /** Locks active links to a saved eForm in ID order while the instance is revised. */
+    List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid);
+
     List<Object[]> findLabs(Integer consultResponseId);
 }

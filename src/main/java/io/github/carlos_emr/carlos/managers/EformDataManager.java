@@ -48,6 +48,15 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 public interface EformDataManager {
 
+    /**
+     * Stores a new current {@code eform_data} row and its ADD audit entry in one transaction.
+     * Patient forms acquire the patient lock before assigning the save timestamp and ID.
+     * This keeps browser saves and REST revisions in chart order even if a template flag changes.
+     *
+     * @param loggedInInfo the caller; needs {@code _eform} update access
+     * @param eform the filled form
+     * @return the new row's fdid
+     */
     public Integer saveEformData(LoggedInInfo loggedInInfo, EForm eform);
 
     public Integer saveEFormWithAttachmentsAsEDoc(LoggedInInfo loggedInInfo, String fdid, String demographicId, Path eFormPDFPath) throws PDFGenerationException;

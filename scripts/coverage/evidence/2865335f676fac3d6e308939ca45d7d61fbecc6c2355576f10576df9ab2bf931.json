@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5222e5d90d9d29eda357f25586a4975aaf28ddfa",
+  "comparisonSha256": "22255dffaa991907ef52c276ec403908e5704235b59b9a500bb861e8ee394f34",
+  "baselineCommit": "c52e8da6364aab11acf097ba15642283a9a697d3",
+  "baselineSourceTree": "5222e5d90d9d29eda357f25586a4975aaf28ddfa",
+  "baselineReportSha256": "157b71efb6ac452f14a85a618729d1a11ea3d7bf9d1dfc24f458f7b60cb9f1e4",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only sources changed for eForm control rendering, chart actions, audits and measurement validation are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 2669,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "a06491a7a1f4d42f906c71157d7bd2ce14438fd30dd04e054572c732024d5a6c",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.41602067183463,
+      "instructions": 98.58942065491183,
+      "branches": 86.24161073825503,
+      "sourceBlob": "91f361d0f99d10177f20f6d740d1db404a7984f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 63.41463414634146,
+      "instructions": 64.71558120362737,
+      "branches": 59.21052631578947,
+      "sourceBlob": "ca7899c4418f4cd382664d477ec41b782fd59dca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 95.40229885057471,
+      "instructions": 92.01725997842503,
+      "branches": 90.1639344262295,
+      "sourceBlob": "f5be9e8927a146135e17a57a0dfad1dbf0b0a72f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.75683739433119,
+      "branches": 89.78494623655914,
+      "sourceBlob": "04812d5c49636ad37381cbe01cac6db78a765536"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 99.29078014184397,
+      "instructions": 98.8555078683834,
+      "branches": 92.96875,
+      "sourceBlob": "01631af547e4076da0b7a33d0c088d11e68e4050"
+    }
+  }
+}

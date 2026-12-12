@@ -90,6 +90,21 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipEmptySchedulesBeforeInvokingFilters() {
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(scheduleManager.getDayWorkSchedule(eq("200"), any(Calendar.class))).thenReturn(new DayWorkSchedule());
+
+        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, Calendar.getInstance())).isEmpty();
+        org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).getFilter();
+    }
+
+    @Test
     @DisplayName("should throw AppointmentSearchException when provider filter key is unknown")
     void shouldThrowAppointmentSearchException_whenFilterKeyIsUnknown() {
         Calendar startDate = Calendar.getInstance();

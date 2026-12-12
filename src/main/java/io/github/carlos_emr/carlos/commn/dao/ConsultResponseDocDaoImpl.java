@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
@@ -91,6 +92,15 @@ public class ConsultResponseDocDaoImpl extends AbstractDaoImpl<ConsultResponseDo
 
         List<ConsultResponseDoc> results = query.getResultList();
         return results;
+    }
+
+    @Override
+    public List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid) {
+        return entityManager.createQuery("select x from ConsultResponseDoc x where x.docType = :docType"
+                        + " and x.documentNo = :fdid and x.deleted is null order by x.id", ConsultResponseDoc.class)
+                .setParameter("docType", ConsultResponseDoc.DOCTYPE_EFORM)
+                .setParameter("fdid", fdid)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     public List<Object[]> findLabs(Integer consultResponseId) {

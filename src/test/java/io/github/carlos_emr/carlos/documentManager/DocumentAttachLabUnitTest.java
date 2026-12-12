@@ -53,15 +53,14 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseAttachmentEdits_whenTheParentHasBeenRetired() {
+    void shouldRejectChangesToRetiredParent_whenRevisionWonTheLock() {
         EFormData owner = new EFormData();
         owner.setDemographicId(42);
-        owner.retireForRevision(13);
+        owner.setCurrent(false);
         when(eforms.lockForAttachmentSync(12)).thenReturn(owner);
-        DocumentAttach writer = new DocumentAttach(42, false);
-        assertThatThrownBy(() -> writer.attachToEForm(new String[0], DocumentType.LAB, "p", 12))
+        assertThatThrownBy(() -> attachments.attachToEForm(new String[0], DocumentType.LAB, "provider", 12))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("retired");
-        verifyNoInteractions(eformDocs);
+        verifyNoInteractions(eformDocs, routing);
     }
 
     private void routed(String source, int id, int patient) {

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9e8d0c1fc660e848bea0c58c8b8981190dd8408b",
+  "comparisonSha256": "02817968e644ee05eee7362abe0ad5a144a1189eb46c36b15fff6d447dc4ee53",
+  "baselineCommit": "20635d0d710b2b89e6c2cca20d679464dc73313a",
+  "baselineSourceTree": "9e8d0c1fc660e848bea0c58c8b8981190dd8408b",
+  "baselineReportSha256": "0a62a90b454bbb303e04546a83698421fa2cac6ada1d422eb7c177af391dcf9c",
+  "baselineLane": "PR #6337 focused JDK 25 H2, REST, eForm, measurement, encounter, OAuth and XML compatibility tests. Maven 3.9.11, JaCoCo 0.8.16. Only reviewed changes to measurement, appointment, eForm and attachment paths, including the two phone integration merges, are imported. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 3145,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "119e3cd1a552ec14875912319aadf88064597103d224213d89cd81e464216e53",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ConsultDocsDaoIntegrationTest,CdsEndpointProjectionInjectionUnitTest,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,EFormInstanceServiceIntegrationTest,EFormInstanceServiceUnitTest,EFormUtilTemplateDocumentUnitTest,EctMeasurementsDataBeanHandlerUnitTest,EctMeasurements2ActionUnitTest,EctDisplayMeasurements2ActionPreviewUnitTest,DrugLookUpManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,MeasurementManagerUnitTest,ResponseDefaultsFilterUnitTest,OAuthScopesUnitTest,OAuthInterceptorScopeEnforcementUnitTest,EFormServiceEndpointTest,MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,RestTransferObjectDateShapeContractUnitTest,*Xml*Baseline*Test,*Jaxb*Test,EFormDataDaoIntegrationTest,EFormUtilTemplate*Test,EForm*Select*Test,EFormSubmittedValueSaveUnitTest,*HealthTracker*Test,RestPrivilegeGuardContractUnitTest,*DocumentAttach*Test,*Measurement*Test,EctDisplayStoredTitleEncodingUnitTest,EncounterPanelPrivilegeRegressionUnitTest,*EForm*DaoIntegrationTest,*EForm*Template*Test,*EformDataManager*Test,ChartProgramContextUnitTest,Rest*Date*Test,MeasurementDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,EFormUtilUnitTest,EFormUtilIntegrationTest,EFormUtilAttributeUnitTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormAttachDocs2ActionIntegrationTest,LabAttachmentSourceDaoIntegrationTest,ScheduleManagerUnitTest,ScheduleServiceAppointmentEndpointsUnitTest,ScheduleServiceEndpointTest,ScheduleServiceProxiedWriteModeEndpointTest,ScheduleServiceReadAccessUnitTest,ScheduleServiceSearchConfigAccessUnitTest,ScheduleServiceUnitTest,ScheduleDateDaoIntegrationTest,ScheduleTemplateDaoIntegrationTest,AppointmentSearchManagerImplUnitTest,AbstractWsPrivilegeUnitTest,BookingWsEndpointTest,EFormApValuesUnitTest,PhoneNumberParserUnitTest,PhoneNumberUnitTest,AppointmentArchiveDateTimeContractUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "85eacc75db7d9dc4bf31965edc83f39473fa0106"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 70.96774193548387,
+      "instructions": 71.97802197802197,
+      "branches": 66.66666666666667,
+      "sourceBlob": "9102ae22c1fa1189d624ca03de0655f484c22121"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttach.java": {
+      "lines": 96.875,
+      "instructions": 97.59036144578313,
+      "branches": 89.1304347826087,
+      "sourceBlob": "b92e2e700a5317736d52c1a15c79a5810b5cdf5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "lines": 97.71573604060913,
+      "instructions": 98.7192118226601,
+      "branches": 86.51315789473684,
+      "sourceBlob": "8ed05c24333c3cf463b678d241d55d290748293b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 80.0,
+      "instructions": 79.50963222416813,
+      "branches": 75.92592592592592,
+      "sourceBlob": "a859603cb7e50b3fc45eddf5d6fc5757f8520424"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 94.89795918367346,
+      "instructions": 92.20532319391636,
+      "branches": 88.73239436619718,
+      "sourceBlob": "31af37845b181a511c7eeebdf66037aaa3301b90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 100.0,
+      "instructions": 98.76176324913324,
+      "branches": 89.8936170212766,
+      "sourceBlob": "04df91e8b520a3b55bde653f6433a52e8a98ae05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 66.66666666666667,
+      "sourceBlob": "439b3ae0d986a44baa5f12a844ddf701e2bc2ce2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 96.7741935483871,
+      "instructions": 95.89905362776025,
+      "branches": 72.72727272727273,
+      "sourceBlob": "6284d6d235999cc9120eec7c23ad1f5dd57a5f85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 64.28571428571429,
+      "instructions": 61.76470588235294,
+      "branches": 100.0,
+      "sourceBlob": "3bd7ef037e76e7b42be5bd68146fce35f5224511"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 89.01734104046243,
+      "instructions": 90.01919385796545,
+      "branches": 90.38461538461539,
+      "sourceBlob": "1da66904836d28588e06dff3c975f60918b3af78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 62.5,
+      "instructions": 58.8235294117647,
+      "branches": 50.0,
+      "sourceBlob": "8f7f349a494fead911fda1c8568bacd0c42ee489"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 99.41520467836257,
+      "instructions": 99.08151549942595,
+      "branches": 92.71523178807946,
+      "sourceBlob": "70c814f1083c2731acd6dc7e1d2833be209f7a66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 93.75,
+      "instructions": 93.4873949579832,
+      "branches": 83.46456692913385,
+      "sourceBlob": "1dca6c6d0a7d6e248dcb2a02ccce0ecd40d49b49"
+    }
+  }
+}

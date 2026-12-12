@@ -39,12 +39,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
+import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
@@ -135,13 +137,25 @@ public class EFormInstanceService {
     private final DemographicDao demographicDao;
     private final EFormDocsDao eFormDocsDao;
     private final ConsultDocsDao consultDocsDao;
+    private final ConsultResponseDocDao consultResponseDocDao;
     private final EctProgramManager ectProgramManager;
+
+    /** Retain the release constructor for callers that construct this service directly. */
+    public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
+                                EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,
+                                DemographicDao demographicDao, EFormDocsDao eFormDocsDao,
+                                ConsultDocsDao consultDocsDao, EctProgramManager ectProgramManager) {
+        this(securityInfoManager, eformDataManager, eFormDao, eFormDataDao, eFormValueDao, demographicDao,
+                eFormDocsDao, consultDocsDao,
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ConsultResponseDocDao.class), ectProgramManager);
+    }
 
     @Autowired
     public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
                                 EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,
                                 DemographicDao demographicDao, EFormDocsDao eFormDocsDao,
-                                ConsultDocsDao consultDocsDao, EctProgramManager ectProgramManager) {
+                                ConsultDocsDao consultDocsDao, ConsultResponseDocDao consultResponseDocDao,
+                                EctProgramManager ectProgramManager) {
         this.securityInfoManager = securityInfoManager;
         this.eformDataManager = eformDataManager;
         this.eFormDao = eFormDao;
@@ -150,6 +164,7 @@ public class EFormInstanceService {
         this.demographicDao = demographicDao;
         this.eFormDocsDao = eFormDocsDao;
         this.consultDocsDao = consultDocsDao;
+        this.consultResponseDocDao = consultResponseDocDao;
         this.ectProgramManager = ectProgramManager;
     }
 
@@ -262,9 +277,8 @@ public class EFormInstanceService {
      * and consultation packets and other current eForms that attached the old row attach the
      * revision instead. The template's chart writes run, as they do on every browser save.</p>
      *
-     * <p>For a template that shows only its latest form ({@code showLatestFormOnly}), a revision of
-     * a row that is no longer the newest one for the patient is refused: the chart would then show
-     * the revision and hide the newer form a clinician saved in the browser.</p>
+     * <p>Refuse revisions of superseded latest-only copies and revisions that would hide
+     * a more recent copy. The chart uses the flags stored when the copies were saved.</p>
      *
      * @param loggedInInfo LoggedInInfo the caller, recorded as the revision's provider
      * @param fdid int the instance to replace; it must still be current
@@ -314,7 +328,7 @@ public class EFormInstanceService {
         // to this caller: refuse plainly ("Access Denied") rather than answer "not found" to a caller
         // who can GET and DELETE the same fdid.
         requireRoleTypeAccess(loggedInInfo, template.getRoleType());
-        if ((template.isShowLatestFormOnly() || previous.isShowLatestFormOnly()) && hasNewerCurrentForm(previous)) {
+        if (wouldDisplaceForm(previous)) {
             throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
         }
 
@@ -329,25 +343,38 @@ public class EFormInstanceService {
                             && values.get(entry.getKey()) == null))) {
             throw new EFormInstanceException(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
         }
+        ConsultationLinks links = lockConsultationLinks(loggedInInfo, previous.getDemographicId(), fdid);
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
                 new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl));
 
         previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
-        moveAttachments(fdid, revision.getId());
+        moveAttachments(links, fdid, revision.getId());
 
         LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
                 String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
         return revision;
     }
 
-    /**
-     * Whether the patient has a current form of the same template saved after this one. A browser
-     * re-save stores a new row and leaves the opened one current, so this is the only sign of it.
-     */
-    private boolean hasNewerCurrentForm(EFormData previous) {
+    /** Follow the chart's saved flags even after a template setting changes. */
+    private boolean wouldDisplaceForm(EFormData previous) {
         Integer latest = eFormDataDao.latestCurrentIdForUpdate(previous.getDemographicId(), previous.getFormId());
-        return !previous.getId().equals(latest);
+        if (previous.getId().equals(latest)) return false;
+        if (latest == null || previous.isShowLatestFormOnly()) return true;
+        EFormData newest = eFormDataDao.lockForAttachmentSync(latest);
+        return newest == null || newest.isShowLatestFormOnly();
+    }
+
+    private record ConsultationLinks(List<ConsultDocs> requests, List<ConsultResponseDoc> responses) { }
+
+    private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid) {
+        var requests = consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid);
+        var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid);
+        if ((!requests.isEmpty() || !responses.isEmpty())
+                && !securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
+            throw new SecurityException("Updating consultation attachments requires consultation write access");
+        }
+        return new ConsultationLinks(requests, responses);
     }
 
     /**
@@ -361,7 +388,7 @@ public class EFormInstanceService {
      * an unresolved source, the revision is refused cleanly with
      * {@link EFormInstanceException.Reason#ATTACHMENT_UNAVAILABLE} and rolled back.</p>
      */
-    private void moveAttachments(int oldFdid, int newFdid) {
+    private void moveAttachments(ConsultationLinks links, int oldFdid, int newFdid) {
         for (EFormDocs attached : eFormDocsDao.findByFdidForUpdate(oldFdid)) {
             EFormDocs copy = new EFormDocs(newFdid, attached.getDocumentNo(), attached.getDocType(),
                     attached.getProviderNo());
@@ -376,9 +403,13 @@ public class EFormInstanceService {
                 throw e;
             }
         }
-        for (ConsultDocs packet : consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, oldFdid)) {
+        for (ConsultDocs packet : links.requests()) {
             packet.setDocumentNo(newFdid);
             consultDocsDao.merge(packet);
+        }
+        for (ConsultResponseDoc response : links.responses()) {
+            response.setDocumentNo(newFdid);
+            consultResponseDocDao.merge(response);
         }
         for (EFormDocs attaching : eFormDocsDao.findActiveByAttachedDocumentForUpdate(EFormDocs.DOCTYPE_EFORM, oldFdid)) {
             attaching.setDocumentNo(newFdid);
@@ -506,6 +537,7 @@ public class EFormInstanceService {
         }
         if (EFormUtil.declaresAction(template, "prevention")) {
             requireWrite(caller, "_prevention", null);
+            requireWrite(caller, "_prevention", patient);
         }
         if (EFormUtil.declaresAction(template, "message")) {
             requireWrite(caller, "_msg", null);
@@ -701,18 +733,17 @@ public class EFormInstanceService {
      */
     private static void restoreMultipleSelections(ControlIndex previous, ControlIndex template,
                                                    Map<String, String> values, Map<String, String> stored, ValuePlan plan) {
-        for (Map.Entry<String, String> entry : stored.entrySet()) {
-            String name = entry.getKey();
-            String submitted = values == null ? null : values.get(name);
-            String value = plan.carried().getOrDefault(name, submitted);
-            if (StringUtils.isBlank(value) || !entry.getValue().equals(value)) continue;
+        // The scalar value table omits blanks. An echo of a blank first option must
+        // still round-trip the other selected options recorded in the saved HTML.
+        for (String name : previous.groups().keySet()) {
             Element before = previous.multipleSelect(name);
             Element after = template.multipleSelect(name);
             if (before == null || after == null) continue;
-
-            List<String> chosen = EFormSelectMarkup.ownedOptions(before).stream()
-                    .filter(option -> option.hasAttr("selected") && !EFormSelectMarkup.isDisabled(option, before))
-                    .map(EFormInstanceService::optionValue).toList();
+            String submitted = values == null ? null : values.get(name);
+            String value = plan.carried().getOrDefault(name, submitted);
+            if (value == null || !value.equals(stored.getOrDefault(name, ""))) continue;
+            List<String> chosen = selectedOptions(before);
+            if (StringUtils.isBlank(value) && !hasBlankFirstSelection(chosen)) continue;
             // A repeated value does not identify which label was chosen. Never silently take
             // the first occurrence, even if an edit removed one of the original options.
             Set<String> selected = new LinkedHashSet<>(chosen);
@@ -721,6 +752,16 @@ public class EFormInstanceService {
             // An explicit empty list preserves a prior revision with no surviving selections.
             plan.submittedSelections().put(name, chosen);
         }
+    }
+
+    private static List<String> selectedOptions(Element select) {
+        return EFormSelectMarkup.ownedOptions(select).stream()
+                .filter(option -> option.hasAttr("selected") && !EFormSelectMarkup.isDisabled(option, select))
+                .map(EFormInstanceService::optionValue).toList();
+    }
+
+    private static boolean hasBlankFirstSelection(List<String> selected) {
+        return selected.size() > 1 && selected.getFirst().isEmpty();
     }
 
     private static void requireUnambiguousOptions(Element select, Set<String> selected) {
@@ -762,7 +803,7 @@ public class EFormInstanceService {
 
     private void requireRoleTypeAccess(LoggedInInfo loggedInInfo, String roleType) {
         String role = StringUtils.trimToNull(roleType);
-        if (role == null) {
+        if (role == null || "null".equals(role)) {
             return;
         }
         String objectName = "_eform." + role;
@@ -821,7 +862,7 @@ public class EFormInstanceService {
             return plan;
         }
         ControlIndex template = ControlIndex.parseControls(templateHtml);
-        ControlIndex previousDoc = ControlIndex.parseControls(previousValues.isEmpty() ? null : previousHtml);
+        ControlIndex previousDoc = ControlIndex.parseControls(previousHtml);
         planSubmittedValues(template, previousDoc, values, previousValues, plan);
         planOmittedStoredValues(template, previousDoc, values, previousValues, plan);
         restoreMultipleSelections(previousDoc, template, values, previousValues, plan);
@@ -1059,8 +1100,11 @@ public class EFormInstanceService {
                 continue;
             }
             String type = settableType(template, name);
-            if (type != null && type.equals(settableType(instance, name))
-                    && hasValue(template, name, type) && !hasValue(instance, name, type)
+            if (type == null || !type.equals(settableType(instance, name))) continue;
+            Element saved = instance.multipleSelect(name);
+            if (saved != null && template.multipleSelect(name) != null && hasBlankFirstSelection(selectedOptions(saved))) {
+                values.put(name, "");
+            } else if (hasValue(template, name, type) && !hasValue(instance, name, type)
                     && applies(template, name, type, "", null, null)) {
                 values.put(name, "");
             }

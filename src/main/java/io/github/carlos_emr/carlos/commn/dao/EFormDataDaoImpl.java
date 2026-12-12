@@ -453,44 +453,12 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
 
     @Override
     public boolean isLatestShowLatestFormOnlyPatientForm(Integer fdid) {
-        // return true if:
-        // 1) this is a ShowLatestFormOnly eform AND
-        // 2.1) the patient has only 1 eform of the same fid OR
-        // 2.2) this is the patient's latest eform of the same fid
-
-        EFormData eformData = this.find(fdid);
-        if (eformData == null)
+        EFormData candidate = find(fdid);
+        if (candidate == null || !candidate.isCurrent() || !candidate.isShowLatestFormOnly()) {
             return false;
-        if (!eformData.isShowLatestFormOnly())
-            return false;
-
-        List<EFormData> sameEformList = this.getFormsSameFidSamePatient(fdid);
-        if (sameEformList.size() == 1)
-            return true;
-
-        for (EFormData otherEform : sameEformList) {
-            if (otherEform.getId().equals(fdid))
-                continue; // current eform
-
-            Date eformDataDate = eformData.getFormDate();
-            Date eformDataTime = eformData.getFormTime();
-            Date otherEformDate = otherEform.getFormDate();
-            Date otherEformTime = otherEform.getFormTime();
-
-            if (eformDataDate != null && otherEformDate != null) {
-                if (otherEformDate.after(eformDataDate))
-                    return false;
-
-                if (eformDataTime != null && otherEformTime != null) {
-                    if (eformDataDate.equals(otherEformDate) && otherEformTime.after(eformDataTime))
-                        return false;
-                }
-            }
-            if (eformDataDate.equals(otherEformDate) && eformDataTime.equals(otherEformTime)
-                    && otherEform.getId() > fdid)
-                return false;
         }
-        return true;
+        return getFormsSameFidSamePatient(fdid).stream()
+                .noneMatch(other -> CHART_ORDER.compare(other, candidate) > 0);
     }
 
     @Override

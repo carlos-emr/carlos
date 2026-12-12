@@ -19,6 +19,11 @@ together.
   and the earlier measurement remains unchanged. Two concurrent corrections of that
   reading must produce one replacement and one conflict. The check verifies both
   measurement tables, the patient audit entry and the history returned by the API.
+- Free-text reports of exactly 4,000 characters must survive creation, retry, history,
+  correction and archival. Two reports that differ only in case must stay distinct.
+  The browser checks the complete report in history and its shortened eChart preview.
+  Both views must display embedded markup as text. A 4,001-character submission must
+  return HTTP 400 with `INVALID_VALUE` and leave the stored rows unchanged.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
@@ -57,9 +62,9 @@ New patient measurements use `POST /ws/services/measurements/{demographicNo}/new
 with a measurement `type` and `dataField`, plus optional comments, instructions,
 and observation timestamp. This records a separate reading and does not edit a
 previous measurement, preserving CARLOS EMR's measurement immutability and audit
-history. `dataField` is limited to 255 characters, further limited by the
-type's configured validation rule. `comments` and `measuringInstruction` are
-also limited to 255.
+history. The API accepts up to 4,000 Unicode code points in `dataField`.
+The configured validation rule can impose a shorter limit. The native entry limit
+remains 255. Both `comments` and `measuringInstruction` accept up to 255 characters.
 The type must be a configured measurement type. `measuringInstruction` may be
 left out only when the type is configured with one instruction. For a type such
 as BP or WT, configured per site with several, send the exact configured
@@ -85,6 +90,12 @@ Send `PUT /ws/services/measurements/{demographicNo}` with the positive integer
 ```json
 {"id":61,"dataField":"123/81"}
 ```
+
+Clients that put the original ID in the path can send
+`POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`.
+Include the original `type` and the replacement `dataField` in the body. Omit `id`.
+This route returns the original ID as `archivedMeasurementId` alongside `measurement`.
+Both routes apply the same write and archive rules.
 
 The caller needs `measurement.write`, access to the patient record and both
 write and delete privileges for `_measurement`. The patient and type stay fixed.
@@ -114,8 +125,9 @@ return 400. The historical spelling of `checkProvAvali` is part of the path.
 The response contains only `{"available":true}` or `{"available":false}`.
 The provider must be active and working for the whole interval. Holidays,
 missing or closed schedules and overlapping bookings block availability.
-Cancelled appointments (`C`, `CS`, `CV`) do not block a slot. The lowercase custom
-status `c` still blocks it. The check does not reserve time.
+Cancelled appointments (`C`, `CS`, `CV`) and no-shows (`N`, `NS`, `NV`) release
+the slot. The lowercase custom status `c` still blocks it. An interval spanning
+a missing local time during the spring clock change is unavailable. The check does not reserve time.
 
 ### Lab upload verification
 
@@ -206,7 +218,8 @@ The Rx lookup details check requires a DrugRef service that supports both
 that details can be loaded.
 
 The check creates one uniquely marked synthetic demographic, a BP fixture,
-an API reading and its correction, a temporary schedule template, one day
+an API reading and its correction, a temporary free-text type and its reports,
+a temporary schedule template, one day
 of provider hours, an overlapping appointment, one synthetic
 medication/prescription, two eForm templates with
 the patient's saved instances, and

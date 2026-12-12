@@ -163,10 +163,13 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldIgnoreOnlyUppercaseCancelledStatuses_whenCheckingAvailability() {
+    void shouldIgnoreUppercaseCancelledAndNoShowStatuses_whenCheckingAvailability() {
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CS", time0900, time1000);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "CV", time1100, time1200);
         createAndPersistWithTimes(today, PROVIDER_NO, 1, "c", time1300, time1400);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "N", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "NS", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "NV", time1100, time1200);
         entityManager.clear();
 
         assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isFalse();

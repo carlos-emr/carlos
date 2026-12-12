@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,15 @@ import java.util.TreeSet;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 
 public interface EFormDataDao extends AbstractDao<EFormData> {
+
+    /**
+     * Saved copies in ascending chart order. As in MariaDB, a missing date or time
+     * precedes a known one. The saved id breaks ties, including two null timestamps.
+     */
+    Comparator<EFormData> CHART_ORDER = Comparator
+            .comparing(EFormData::getFormDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(EFormData::getFormTime, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(EFormData::getId);
 
     List<EFormListingRow> findLegacyPatientFormsInGroup(Boolean current, int demographicNo, String group, String sort);
 
