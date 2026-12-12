@@ -175,8 +175,11 @@ public class RxUtil {
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
-            + "(?:recheck|check|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
+            + "(?:recheck|check|review|reassess|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
             + "|return\\h++(?:in|to\\h++clinic|for)|dispense|disp|qty|quantity|supply|mitte)\\b");
+    // "In 7 days" specifies a delay or an appointment, never a seven-day supply.
+    private static final Pattern DELAY_INTERVAL = Pattern.compile(
+            "(?i)\\bin\\h++[0-9]++\\h*+(?:days?|weeks?|months?|mo|[dwm]|/\\h*+(?:7|52|12))\\b");
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -209,8 +212,13 @@ public class RxUtil {
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     // The first count is an administered total when the second allocates it across both eyes.
     private static final Pattern ALLOCATED_DROPS = Pattern.compile(
-            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++total)?[\\s,(:;–—-]*+"
+            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in\\s++)?total)?[\\s,(:;–—-]*+"
             + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
+    // Only an adjacent dose total qualifies. A subsequent dispense instruction is a supply count.
+    private static final Pattern PER_EYE_WITH_TOTAL = Pattern.compile(
+            "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
+            + "(?:each|per)\\s++eye[\\s,(:;–—-]*+(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
+            + "|(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:in\\s++)?total\\b)");
     private static final String CLARIFY_ALLOCATION = "Check that the total drop count equals the sum of the doses for both eyes.";
     private static final String CLARIFY_FREQUENCY = "Write one supported administration frequency for each dosing step.";
     private static final String CLARIFY_TAPER = "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
@@ -1216,17 +1224,25 @@ public class RxUtil {
         if (!perEye.find()) return 1;
         Matcher allocation = ALLOCATED_DROPS.matcher(dosing).region(0, perEye.end());
         if (allocation.find() && !isLabelledNotADose(dosing, allocation.start())) {
-            ExactAmount total = ExactAmount.parse(convertWordToNumerical(allocation.group(1)));
-            ExactAmount each = ExactAmount.parse(convertWordToNumerical(allocation.group(2)));
-            return total.compareValueTo(each.times(2)) == 0 ? 1 : 0;
+            return consistentDropCounts(allocation.group(1), allocation.group(2)) ? 1 : 0;
         }
-        // An administered total can introduce the allocation, e.g. "2 drops total (1 in each eye)".
-        // A subsequent total explains the per-eye count or describes the pharmacy supply.
+        Matcher breakdown = PER_EYE_WITH_TOTAL.matcher(dosing);
+        if (breakdown.find() && !isLabelledNotADose(dosing, breakdown.start())) {
+            String total = Objects.requireNonNullElse(breakdown.group(2), breakdown.group(3));
+            return consistentDropCounts(total, breakdown.group(1)) ? 2 : 0;
+        }
+        // A total without a numeric breakdown already accounts for both eyes.
         Matcher total = TOTAL_DROPS.matcher(dosing).region(0, perEye.start());
         while (total.find()) {
             if (!isLabelledNotADose(dosing, total.start())) return 1;
         }
         return 2;
+    }
+
+    private static boolean consistentDropCounts(String total, String each) {
+        ExactAmount dose = ExactAmount.parse(convertWordToNumerical(total));
+        ExactAmount perEye = ExactAmount.parse(convertWordToNumerical(each));
+        return dose.compareValueTo(perEye.times(2)) == 0;
     }
 
     /**
@@ -1547,7 +1563,7 @@ public class RxUtil {
 
         // Follow-up and monitoring intervals do not set the prescription duration.
         // A supply label can precede the actual schedule, e.g. "dispense 30 tabs po tid x 7 days".
-        String dosing = dosingClause(instructions, Math.max(0, frequencyEnd));
+        String dosing = DELAY_INTERVAL.matcher(dosingClause(instructions, Math.max(0, frequencyEnd))).replaceAll(" ");
         String instructionToCheck = checkInstructionStr(dosing, matchedFrequencyPhrase);
         for (String s : durationUnits) {
             Pattern p = Pattern.compile(s);

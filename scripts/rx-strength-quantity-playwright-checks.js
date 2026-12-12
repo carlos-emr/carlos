@@ -218,6 +218,20 @@ async function workflow(s) {
     await enterInstructions(rx, card, '1 drop in each eye BID x 7 days; dispense 28 drops total');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'The bilateral course lost its site');
+    const conflict = 'Instill 1 drop in each eye (3 drops total per dose) BID x 7 days';
+    const rejected = await enterInstructions(rx, card, conflict);
+    h.assert(rejected.clearCalculatedQuantity === true && rejected.calQuantity === '',
+      'A contradictory per-eye total must clear the previous calculation');
+    await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /total drop count/ }).waitFor();
+    h.assert(await rx.locator(`#instructions_${card}`).inputValue() === conflict, 'The disputed allocation changed');
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'The disputed allocation retained a quantity');
+
+    const weekly = await enterInstructions(rx, card, 'Instill 1 drop OD twice weekly x 4 weeks; review in 7 days');
+    h.assert(weekly.frequency === 'twice weekly' && String(weekly.duration) === '4'
+      && weekly.durationUnit === 'W' && String(weekly.calQuantity) === '8',
+    'The review interval changed the twice-weekly course');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '8', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OD', 'The weekly course lost its right-eye site');
     const ambiguous = '1 drop OD x 7 days';
     await enterInstructions(rx, card, ambiguous);
     await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /site and frequency/ }).waitFor();

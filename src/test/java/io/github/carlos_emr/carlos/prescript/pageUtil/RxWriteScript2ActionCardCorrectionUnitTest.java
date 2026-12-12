@@ -348,6 +348,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+            "Instill 3 drops in total (1 in each eye) BID x 7 days",
+            "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
             "Instill 3 drops: 1 in each eye BID x 7 days",
             "Instill 2 drops - 2 in each eye BID x 7 days",
             "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})

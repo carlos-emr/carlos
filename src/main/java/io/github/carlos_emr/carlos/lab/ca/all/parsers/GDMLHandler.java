@@ -287,7 +287,7 @@ public class GDMLHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        String abnormalFlag = getOBXAbnormalFlag(i, j);
+        String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
         if (abnormalFlag.equals("") || abnormalFlag.equals("N"))
             return (false);
         else
@@ -299,7 +299,7 @@ public class GDMLHandler implements MessageHandler {
 
         try {
 
-            return (getString(((obrSegMap.get(obrSegKeySet.get(i))).get(j)).getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(observation(i, j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Exception retrieving abnormal flag", e);
             return ("");

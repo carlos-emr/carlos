@@ -317,8 +317,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRetainSourceFlagsAndInterpretations_whenClsResultsAreFiledAndReadByTheCumulativeView() {
-        List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED", "low");
-        List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U", "L");
+        List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED", "low", "N~AA", "LL~N", "N~N", "N~UNLISTED");
+        List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U", "L", "A", "L", "N", "U");
         StringBuilder body = new StringBuilder("MSH|^~\\&|CLS|QALAB|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|2.3\r"
                 + "PID||9999999999|" + accession + "||FAKE^RESULT||19800102|F\r"
                 + "OBR|1||" + accession + "|CHEM^Synthetic panel|||20260310080000\r");
@@ -544,6 +544,27 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
             assertThat(detail).singleElement().satisfies(row -> assertThat(row)
                     .containsEntry("result", "5").containsEntry("measurementFlag", "N")
                     .containsEntry("collDate", "2026-03-10 08:00:00"));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"N~AA,A", "N~LL,L", "N~N,N"})
+    void shouldPreserveAllDynacareFlags_whenACorrectionRepeatsObx8(String flags, String expected) {
+        ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "5"), patient);
+        int revised = ingestDynacare(dynacareReading("SECOND", "QAGLU^Glucose", "4")
+                .replace("|N|||F|", "|" + flags + "|||C|"), patient);
+        assertThat(filed()).containsExactly("4");
+        assertThat(infos.findLabId(revised).getResultStatus()).isEqualTo("N".equals(expected) ? null : "A");
+        tx.executeWithoutResult(status -> {
+            var detail = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues
+                    .findValuesForTest("HL7", patient, "Glucose", "QAGLU");
+            assertThat(detail).singleElement().satisfies(row -> assertThat(row)
+                    .containsEntry("abn", flags).containsEntry("measurementFlag", expected));
+            var stored = em.createQuery("""
+                    select e.val from MeasurementsExt e join Measurement m on m.id=e.measurementId
+                    where m.demographicId=:patient and e.keyVal in ('abnormal', 'abnormal_source')
+                    """, String.class).setParameter("patient", patient).getResultList();
+            assertThat(stored).containsExactlyInAnyOrder(expected, flags);
         });
     }
 

@@ -168,6 +168,19 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         assertThat(handler.isCurrentMeasurement(1, 0)).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource({"N~AA,A", "C~N,A", "N~LL,L", "N~N,N", "N~H~L,A", "LL~HH,A"})
+    void shouldReadEveryFlag_whenTheSourceRepeatsObx8(String flags, String interpretation) throws Exception {
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of());
+        for (MessageHandler parser : List.of(handler, new CMLHandler(), new CLSHandler(), new PATHL7Handler())) {
+            parser.init(FIRST.replace("|N|||F", "|" + flags + "|||F"));
+            String source = parser.getOBXAbnormalFlag(0, 0);
+            assertThat(source).as(parser.getClass().getSimpleName()).isEqualTo(flags);
+            assertThat(MessageHandler.measurementFlag(parser, 0, 0, source)).isEqualTo(interpretation);
+            assertThat(MessageHandler.hasCurrentAbnormalResult(parser)).isEqualTo(!"N".equals(interpretation));
+        }
+    }
+
     @Test
     void shouldClearTheInboxFlag_whenACorrectionReplacesTheOnlyAbnormalObservation() throws Exception {
         String abnormal = FIRST.replace("|140|g/L|120-160|N", "|80|g/L|120-160|LL");
