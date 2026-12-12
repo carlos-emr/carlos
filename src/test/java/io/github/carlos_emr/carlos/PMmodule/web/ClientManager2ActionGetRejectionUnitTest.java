@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.PMmodule.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -44,17 +43,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientManagerFormBean;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -144,10 +148,10 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
                 .containsExactlyInAnyOrderElementsOf(ClientManager2Action.POST_ONLY_METHODS);
     }
 
-    @ParameterizedTest(name = "method={0} on GET and HEAD")
+    @ParameterizedTest(name = "method={0} on GET, HEAD and PUT")
     @MethodSource("writeMethods")
     void shouldRefuseAWrite_whenTheRequestIsNotAPost(String method) {
-        for (String verb : List.of("GET", "HEAD")) {
+        for (String verb : List.of("GET", "HEAD", "PUT")) {
             request.setMethod(verb);
             request.setParameter("method", method);
             // Everything each write would need, so only the request method can stop it.
@@ -183,19 +187,50 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "method={0} opens on GET")
-    @ValueSource(strings = {"edit", "admit_select_program", "discharge_select_program", "refer_select_program",
-            "restrict_select_program", "view_admission"})
-    void shouldNotRefuse_whenAReadIsAGet(String method) {
+    @CsvSource({"edit,", "admit_select_program,do_admit", "discharge_select_program,do_discharge",
+            "refer_select_program,do_refer", "restrict_select_program,do_restrict"})
+    void shouldRenderTheClientView_whenAReadIsAGet(String method, String pickerFlag) {
         request.setParameter("method", method);
         request.setParameter("id", "20");
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        Facility facility = new Facility();
+        facility.setId(1);
+        when(user.getCurrentFacility()).thenReturn(facility);
+        Demographic client = new Demographic();
+        when(clientManager.getClientByDemographicNo("20")).thenReturn(client);
+        Program program = new Program();
+        program.setId(10);
+        when(programManager.getProgram(10)).thenReturn(program);
+        when(programManager.getProgram(10L)).thenReturn(program);
+        ClientManagerFormBean view = new ClientManagerFormBean();
+        view.setTab("Forms");
+        ClientManager2Action action = new ClientManager2Action();
+        action.setProgram(program);
+        action.setView(view);
 
-        // The read itself may stop on the bare mocks; only the method guard is under test here.
-        try {
-            new ClientManager2Action().execute();
-        } catch (RuntimeException ignored) {
-            // past the guard
+        assertThat(action.execute()).isEqualTo("edit");
+
+        assertThat(request.getAttribute("client")).isSameAs(client);
+        for (String flag : List.of("do_admit", "do_discharge", "do_refer", "do_restrict")) {
+            assertThat(request.getAttribute(flag)).as(flag).isEqualTo(flag.equals(pickerFlag) ? Boolean.TRUE : null);
         }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Allow")).isNull();
+    }
 
+    @Test
+    void shouldRenderTheAdmissionDetails_whenTheRequestIsAGet() {
+        request.setParameter("method", "view_admission");
+        request.setParameter("admissionId", "40");
+        Admission admission = new Admission();
+        admission.setClientId(20);
+        admission.setProviderNo("999998");
+        when(admissionManager.getAdmission(40L)).thenReturn(admission);
+        ClientManager2Action action = new ClientManager2Action();
+
+        assertThat(action.execute()).isEqualTo("view_admission");
+
+        assertThat(action.getAdmission()).isSameAs(admission);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
     }

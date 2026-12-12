@@ -97,9 +97,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ClientManager2Action extends ActionSupport {
     /**
      * The {@code method} values that write: admissions, discharges, referrals, service
-     * restrictions and joint admissions. Each is refused unless the request is a POST. The other
-     * values open a page or a program picker and stay open to GET ({@code save} and
-     * {@code update} only reopen the client page).
+     * restrictions and joint admissions. Each is refused unless the request is a POST. GET can
+     * open {@code edit}, the program pickers and the admission and referral detail views. Callers
+     * opening the client page with GET should use {@code edit}. Although {@code save} and
+     * {@code update} delegate to {@code edit}, the HTTP method filter refuses GET for those names.
      */
     static final Set<String> POST_ONLY_METHODS = Set.of(
             "admit", "discharge", "discharge_community", "refer", "service_restrict",

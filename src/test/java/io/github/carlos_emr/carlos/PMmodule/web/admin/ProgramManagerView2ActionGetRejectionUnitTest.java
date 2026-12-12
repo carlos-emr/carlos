@@ -44,8 +44,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -53,6 +53,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
@@ -133,10 +134,10 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
                 .containsExactlyInAnyOrderElementsOf(ProgramManagerView2Action.POST_ONLY_METHODS);
     }
 
-    @ParameterizedTest(name = "method={0} on GET and HEAD")
+    @ParameterizedTest(name = "method={0} on GET, HEAD and PUT")
     @MethodSource("writeMethods")
-    void shouldRefuseAWrite_whenTheRequestIsNotAPost(String method) throws Exception {
-        for (String verb : List.of("GET", "HEAD")) {
+    void shouldRefuseAWrite_whenTheRequestIsNotAPost(String method) {
+        for (String verb : List.of("GET", "HEAD", "PUT")) {
             request.setMethod(verb);
             request.setParameter("method", method);
             // Everything each write would need, so only the request method can stop it.
@@ -218,17 +219,23 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "method={0} opens on GET")
-    @ValueSource(strings = {"view", "select_client_for_admit", "select_client_for_reject"})
-    void shouldNotRefuse_whenAReadIsAGet(String method) {
+    @CsvSource({"view,", "select_client_for_admit,do_admit", "select_client_for_reject,do_reject"})
+    void shouldRenderTheProgramView_whenAReadIsAGet(String method, String pickerFlag) {
         request.setParameter("method", method);
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
+        request.setParameter("queueId", "30");
+        Program program = new Program();
+        program.setFacilityId(1);
+        when(programManager.getProgram("10")).thenReturn(program);
+        when(programQueueManager.getActiveProgramQueuesByProgramId(10L)).thenReturn(List.of());
 
-        // The read itself may stop on the bare mocks; only the method guard is under test here.
-        try {
-            new ProgramManagerView2Action().execute();
-        } catch (RuntimeException ignored) {
-            // past the guard
+        assertThat(new ProgramManagerView2Action().execute()).isEqualTo("view");
+
+        assertThat(request.getAttribute("program")).isSameAs(program);
+        for (String flag : List.of("do_admit", "do_reject")) {
+            assertThat(request.getAttribute(flag)).as(flag).isEqualTo(flag.equals(pickerFlag) ? Boolean.TRUE : null);
         }
-
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
     }
