@@ -1035,8 +1035,11 @@ public class EFormUtil {
             String docDesc = DocumentDescription.fit(fields.content("docdesc", template, eForm.getFormName()));
             String docText = fields.html(getContent("content", template, ""));
 
-            if (instance && "demographic".equals(belong) && !eForm.getDemographicNo().equals(docOwner)) {
-                throw new SecurityException("The document must belong to the eForm patient");
+            if (instance) {
+                String owner = "demographic".equals(belong) ? eForm.getDemographicNo() : eForm.getProviderNo();
+                if (!Objects.equals(owner, docOwner)) {
+                    throw new SecurityException("The document must belong to the eForm patient or filing provider");
+                }
             }
             if (NumberUtils.isDigits(docOwner)) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
@@ -1206,6 +1209,15 @@ public class EFormUtil {
             String referredToService = fields.content("referredToService", template, null);
             String referredToSpecialist = fields.content("referredToSpecialist", template, null);
             String referredBy = fields.content("referredBy", template, null);
+            if (instance) {
+                SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+                int patient = Integer.parseInt(eForm.getDemographicNo());
+                if (!security.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, patient)
+                        || !security.isAllowedAccessToPatientRecord(loggedInInfo, patient)
+                        || !Objects.equals(loggedInInfo.getLoggedInProviderNo(), referredBy)) {
+                    throw new SecurityException("Consultation requires the filing provider and patient consultation write access");
+                }
+            }
 
             String urgency = fields.content("urgency", template, null);
             String referralDate = fields.content("referralDate", template, null);

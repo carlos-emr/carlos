@@ -23,6 +23,8 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -91,8 +93,31 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                     new ArrayList<>(), new ArrayList<>(), form, "5", null, "/carlos",
                     "<document belong=\"patient\"><docowner>8</docowner><content>Summary</content></document>"))
                     .isInstanceOf(SecurityException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null,
+                    new ArrayList<>(List.of("owner")), new ArrayList<>(List.of("222")), form, "5", null, "/carlos",
+                    "<document><docowner>$t{owner}</docowner><content>Summary</content></document>"))
+                    .isInstanceOf(SecurityException.class);
             documents.verifyNoMoreInteractions();
         }
+    }
+
+    @Test
+    void shouldRefuseConsultation_whenCallerLacksWriteOrNamesAnotherProvider() {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        EForm form = new EForm();
+        form.setDemographicNo("7");
+        form.setProviderNo("111");
+        String actions = "<consultRequest><referredBy>$t{provider}</referredBy></consultRequest>";
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(info,
+                new ArrayList<>(List.of("provider")), new ArrayList<>(List.of("111")), form, "5", null, "/carlos", actions))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.when(security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, 7)).thenReturn(true);
+        org.mockito.Mockito.when(security.isAllowedAccessToPatientRecord(info, 7)).thenReturn(true);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("111");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(info,
+                new ArrayList<>(List.of("provider")), new ArrayList<>(List.of("222")), form, "5", null, "/carlos", actions))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test

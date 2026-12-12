@@ -55,7 +55,7 @@ class AttachmentSelectionAccessUnitTest {
                 EFormData form = new EFormData();
                 form.setDemographicId(patient);
                 form.setCurrent(true);
-                when(eforms.find(7)).thenReturn(form);
+                when(eforms.lockForAttachmentSync(7)).thenReturn(form);
             }
             case HRM -> {
                 HRMDocumentToDemographic link = new HRMDocumentToDemographic();
@@ -73,7 +73,7 @@ class AttachmentSelectionAccessUnitTest {
         EFormData retired = new EFormData();
         retired.setDemographicId(42);
         retired.setCurrent(false);
-        when(eforms.find(7)).thenReturn(retired);
+        when(eforms.lockForAttachmentSync(7)).thenReturn(retired);
         assertThatThrownBy(() -> access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("8")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Reload");
         assertThat(access.validate(info, DocumentType.EFORM, 42, List.of("7"), List.of("7"))).isTrue();

@@ -53,7 +53,9 @@ public class AttachmentSelectionAccess {
                 case DOC -> documents.findCtlDocsAndDocsByDocNo(id).stream()
                         .anyMatch(row -> isLiveDemographicLink(row, patient));
                 case EFORM -> {
-                    var form = eforms.find(id);
+                    // Keep the selection current through the attachment write. A revision either
+                    // moves the committed link or finishes first and the stale selection is refused.
+                    var form = eforms.lockForAttachmentSync(id);
                     // Existing historical links may be retained or removed. A stale picker
                     // must never replace a moved link with its retired predecessor.
                     if (form != null && !form.isCurrent() && !existing.contains(value)) {

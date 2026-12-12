@@ -66,8 +66,10 @@ A save through the API does what the browser save does, apart from the handoffs 
   them as stored values to send back.
 - **Chart actions.** Only the original template defines actions. Field values and the
   subject are literal text in those actions. The server escapes them in HTML bodies
-  and keeps plain-text fields such as tickler messages readable. A patient document
-  must belong to the patient whose form is being saved. A failed mutation audit rolls
+  and keeps plain-text fields such as tickler messages readable. Patient documents
+  must belong to this patient and provider documents to the filing provider. A consultation
+  action requires patient-scoped consultation write access and must name the filing provider
+  as the referrer. A failed mutation audit rolls
   back the save. A failed read audit prevents GET from returning the instance.
 - **Chart writes.** Every POST and PUT runs the template's chart writes, exactly once: encounter and
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
