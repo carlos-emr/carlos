@@ -54,9 +54,9 @@ class PhoneConversionReportUnitTest {
         var result = JSON.readTree(report.toJson());
         assertThat(result.path("changed").asLong()).isOne();
         assertThat(result.at("/emptied/text-moved").asLong()).isOne();
-        assertThat(result.path("byFix").fieldNames()).containsExactlyInAnyOrder("A", "B", "C", "D", "E", "G", "I", "J", "K");
+        assertThat(result.path("byFix").fieldNames()).toIterable().containsExactlyInAnyOrder("A", "B", "C", "D", "E", "G", "I", "J", "K");
         assertThat(JSON.readTree(new PhoneConversionReport(new Options(Mode.CHECK, "import", null, null,
-                List.of()), null).toJson()).fieldNames()).containsExactlyInAnyOrder(
+                List.of()), null).toJson()).fieldNames()).toIterable().containsExactlyInAnyOrder(
                 "mode", "route", "byField", "skipped", "notStored");
     }
 
