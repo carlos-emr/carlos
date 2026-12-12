@@ -832,25 +832,15 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         }
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean isOBXAbnormal(int i, int j) {
-        try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
-            if (!abnormalFlag.equals("") && !abnormalFlag.equalsIgnoreCase("N")) {
-                return (true);
-            } else {
-                return (false);
-            }
-
-        } catch (Exception e) {
-            return (false);
-        }
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
+        return !flag.isEmpty() && !"N".equals(flag);
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX().getAbnormalFlags(0).getValue()));
+            var obx = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX();
+            return MessageHandler.abnormalFlags(obx.getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);
             return ("");

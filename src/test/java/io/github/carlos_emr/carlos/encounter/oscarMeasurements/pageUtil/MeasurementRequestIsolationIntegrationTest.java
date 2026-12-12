@@ -1,7 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
@@ -29,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -50,6 +58,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private MeasurementDao measurements;
+    @Autowired @Qualifier("CaseManagementNoteDAO") private CaseManagementNoteDAO noteDao;
     private TransactionTemplate tx;
     private Demographic a;
     private Demographic b;
@@ -214,6 +223,82 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         assertThat(tombstones()).isEmpty();
         assertThat(session.getAttribute("textOnEncounter")).isEqualTo("Retained note draft");
         assertGlobalUnchanged();
+    }
+
+    @Test
+    void shouldRollBackTheWholeGroupThenSaveOneNotePerIntentionalObservation() throws Exception {
+        String patient = a.getDemographicNo().toString();
+        var request = new MockHttpServletRequest("POST", "/carlos/encounter/Measurements2");
+        request.setSession(session);
+        request.setParameter("demographicNo", patient);
+        request.setParameter("ajax", "true");
+        request.setParameter("numType", "2");
+        for (int index = 0; index < 2; ++index) {
+            MeasurementType type = index == 0 ? common : aOnly;
+            request.setParameter("inputType-" + index, type.getType());
+            request.setParameter("inputTypeDisplayName-" + index, type.getTypeDisplayName());
+            request.setParameter("inputValue-" + index, index == 0 ? "72" : "98");
+            request.setParameter("inputMInstrc-" + index, "");
+            request.setParameter("comments-" + index, prefix);
+            request.setParameter("date-" + index, index == 0 ? "2026-10-15 15:42" : "2026-10-15");
+        }
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(session,
+                FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, patient));
+        var writer = mock(CaseManagementManager.class);
+        doAnswer(call -> {
+            noteDao.saveNote(call.getArgument(0));
+            throw new IllegalStateException("Synthetic failure after the note insert");
+        }).doAnswer(call -> {
+            noteDao.saveNote(call.getArgument(0));
+            return null;
+        }).when(writer).saveNoteSimple(any(CaseManagementNote.class));
+        var secRoles = mock(SecRoleDao.class);
+        var role = mock(SecRole.class);
+        when(secRoles.findByName("doctor")).thenReturn(role);
+        when(role.getId()).thenReturn(1);
+        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
+                var programs = mockConstruction(EctProgram.class, (mock, context) ->
+                        when(mock.getProgram("999998")).thenReturn("0"));
+                var servlet = mockStatic(ServletActionContext.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(writer);
+            spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(secRoles);
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenAnswer(call -> new MockHttpServletResponse());
+
+            var before = measurementSnapshot();
+            var failedSubmission = new EctMeasurements2Action();
+            assertThatThrownBy(failedSubmission::execute).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Synthetic failure after the note insert");
+            assertThat(measurementSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(noteCount(a)).isZero();
+
+            assertThat(new EctMeasurements2Action().execute()).isEqualTo("none");
+            assertThat(new EctMeasurements2Action().execute()).isEqualTo("none");
+            assertThat(measurementSnapshot()).hasSize(before.size() + 2);
+            assertThat(noteCount(a)).isOne();
+            List<Date> observed = tx.execute(status -> entityManager.createQuery(
+                    "select m.dateObserved from Measurement m where m.demographicId=:patient and m.comments=:marker and m.type=:type",
+                    Date.class).setParameter("patient", a.getDemographicNo()).setParameter("marker", prefix)
+                    .setParameter("type", common.getType()).getResultList());
+            assertThat(observed).singleElement().satisfies(date -> assertThat(date.toInstant()
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalTime()).isEqualTo(java.time.LocalTime.of(15, 42)));
+
+            request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(session,
+                    FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, patient));
+            assertThat(new EctMeasurements2Action().execute()).isEqualTo("none");
+            assertThat(measurementSnapshot()).hasSize(before.size() + 4);
+            assertThat(noteCount(a)).isEqualTo(2);
+            assertThat(tx.execute(status -> entityManager.createQuery(
+                    "select n.note from CaseManagementNote n where n.demographic_no = :patient", String.class)
+                    .setParameter("patient", patient).getResultList()).stream().toList())
+                    .allSatisfy(note -> assertThat(note).contains(common.getType() + "    72", aOnly.getType() + "    98", prefix));
+        } finally {
+            tx.executeWithoutResult(status -> {
+                entityManager.createQuery("delete from CaseManagementNote n where n.demographic_no = :patient")
+                        .setParameter("patient", patient).executeUpdate();
+            });
+        }
     }
 
     private List<?> measurementSnapshot() {

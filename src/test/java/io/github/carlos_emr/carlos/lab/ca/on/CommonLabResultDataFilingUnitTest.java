@@ -33,6 +33,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     final SecurityInfoManager security = mock(SecurityInfoManager.class);
     final QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
     final DocumentDao documents = mock(DocumentDao.class);
+    final PatientLabRoutingDao patientRoutingDao = mock(PatientLabRoutingDao.class);
     final ProviderLabRoutingDao routingDao = mock(ProviderLabRoutingDao.class);
     final LoggedInInfo info = mock(LoggedInInfo.class);
     final Map<String, Object> originals = new LinkedHashMap<>();
@@ -44,13 +45,14 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach void fixture() {
         registerMock(SecurityInfoManager.class, security);
-        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(PatientLabRoutingDao.class, patientRoutingDao);
         registerMock(ProviderLabRoutingDao.class, routingDao);
         registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(DocumentDao.class, documents);
-        for (String field : new String[]{"securityInfoManager", "queueDocumentLinkDao", "providerLabRoutingDao"}) {
+        for (String field : new String[]{"securityInfoManager", "queueDocumentLinkDao", "patientLabRoutingDao", "providerLabRoutingDao"}) {
             originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
         }
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRoutingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", queues);
@@ -237,6 +239,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldCommitOrRollbackWholeForward_whenLaterVersionFails(boolean fail) {
         jdbc.execute("CREATE TABLE forwarded(id INT PRIMARY KEY)");
+        var attemptedVersions = new ArrayList<Integer>();
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", "CML"});
         try (var lookup = mockConstruction(CommonLabResultData.class,
                 (bean, context) -> when(bean.getMatchingLabsForMutation("42", "CML")).thenReturn("41,42"));
@@ -244,11 +247,13 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 (bean, context) -> doAnswer(call -> {
                     int id = call.getArgument(0);
                     jdbc.update("INSERT INTO forwarded VALUES(?)", id);
+                    attemptedVersions.add(id);
                     if (fail && id == 42) throw new IllegalStateException("injected failure");
                     return null;
                 }).when(bean).routeMagic(anyInt(), anyString(), eq("CML")))) {
             assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, null)).isEqualTo(!fail);
         }
+        assertThat(attemptedVersions).containsExactly(41, 42);
         assertThat(jdbc.queryForList("SELECT id FROM forwarded ORDER BY id", Integer.class))
                 .containsExactlyElementsOf(fail ? java.util.List.of() : java.util.List.of(41, 42));
     }

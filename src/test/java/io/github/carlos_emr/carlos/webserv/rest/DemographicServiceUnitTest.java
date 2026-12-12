@@ -112,6 +112,7 @@ import static org.mockito.Mockito.*;
 @Tag("demographic")
 class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
+
     @Mock
     private SecurityInfoManager securityInfoManager;
 
@@ -373,13 +374,17 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             var measurement = new Measurement();
             measurement.setDemographicId(42); measurement.setType("wt");
             measurement.setDataField("72.4"); measurement.setDateObserved(observed);
+            var other = new Measurement();
+            other.setDemographicId(42); other.setType("ht"); other.setDataField("162"); other.setDateObserved(observed);
+            when(measurements.getLatestMeasurementsByDemographicIdObservedAfter(eq(loggedInInfo), eq(42), any()))
+                    .thenReturn(List.of(other));
             when(measurements.getMeasurementByType(eq(loggedInInfo), eq(42), any()))
                     .thenAnswer(call -> List.of("wt").equals(call.getArgument(2)) ? List.of(measurement) : List.of());
             when(medications.getCurrentSingleLineMedications(loggedInInfo, 42)).thenReturn(List.of("Existing medication"));
             var result = service.getDemographicData(42, List.of("allergies", "measurements", "notes", "medications"));
-            assertThat(result.getMeasurements()).hasSize(1);
+            assertThat(result.getMeasurements()).hasSize(2);
             assertThat(result.getMeasurements().getFirst().getDateObserved()).isEqualTo(observed);
-            assertThat(result.getMeasurements().getFirst().getDataField()).isEqualTo("72.4");
+            assertThat(result.getMeasurements()).extracting(row -> row.getDataField()).containsExactly("162", "72.4");
             assertThat(result.getMedicationSummary()).containsExactly("Existing medication");
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var wire = mapper.readTree(mapper.writeValueAsBytes(result.getMeasurements().getFirst()));

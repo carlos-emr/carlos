@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportNoteAccessDto;
 import java.util.List;
@@ -171,7 +172,7 @@ public class CdsExportNoteAccessDao extends AbstractJpaDao {
 
     /**
      * Fresh scalar equivalent of the active chart's program-domain and filterNotes rules.
-     * Unscoped/zero-program chart reads still require the patient program domain. A scoped
+     * Unscoped/zero-program chart reads require the patient program domain while Programs is enabled. A scoped
      * note uses its own program context, one unambiguous membership role, the same-role
      * default or the active "read ROLE notes" grants, and the configured facility boundary.
      * No dormant first-space/"ROLEnotes" compatibility grant is consulted.
@@ -405,6 +406,7 @@ public class CdsExportNoteAccessDao extends AbstractJpaDao {
     }
 
     private boolean inPatientDomain(String provider, int patient) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
         List<?> admissions =
                 waiting(
                                 entityManager()

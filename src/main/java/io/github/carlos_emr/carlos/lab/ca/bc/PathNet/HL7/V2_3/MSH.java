@@ -50,7 +50,12 @@ public class MSH extends Node {
     private Hl7MshDao dao = SpringUtils.getBean(Hl7MshDao.class);
 
     public Node Parse(String line) {
-        return super.Parse(line, 1, 1);
+        super.Parse(line, 1, 1);
+        // Splitting on the field separator consumes MSH-1 itself.
+        if (line.startsWith("MSH|")) {
+            data.put("seperator", "|");
+        }
+        return this;
     }
 
 

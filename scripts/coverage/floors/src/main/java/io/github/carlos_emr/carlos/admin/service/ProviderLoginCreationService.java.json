@@ -3,10 +3,18 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.88,
-    "instructions": 87.8,
-    "branches": 66.66,
-    "sourceBlob": "ea4b55ef4e60305b1759430ba3753f590dabbb85"
+    "lines": 90.0,
+    "instructions": 89.36170212765957,
+    "branches": 80.0,
+    "missedLines": [
+      187
+    ],
+    "missedBranchLines": [
+      185,
+      186
+    ],
+    "executableLines": 10,
+    "sourceBlob": "19601e28c710fee7631977e93ee0619b2bce1898"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "81be8712a62fd9703017e6590d0beb3d5e134ee5f8f3144796e26755d7f223d1"
 }
