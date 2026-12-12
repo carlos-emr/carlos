@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.46449136276391,
+    "instructions": 98.19559725730782,
+    "branches": 90.04629629629629,
+    "sourceBlob": "043691a31e408cd609fbe1e6e55fc0fe1fd93bba"
+  },
+  "evidenceSha256": "05dfbd5d904e918826b7a52239f87d0339bb6e1eec4539bdc6efb7228cd626a5"
+}

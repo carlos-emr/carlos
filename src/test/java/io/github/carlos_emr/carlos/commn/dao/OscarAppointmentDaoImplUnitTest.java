@@ -41,6 +41,18 @@ class OscarAppointmentDaoImplUnitTest {
     private EntityManager entityManager;
     private Query query;
 
+    @Test
+    void shouldRefuseUnsupportedQueries_whenExtensionHasNoAvailabilityOrPagingImplementation() {
+        OscarAppointmentDao extension = mock(OscarAppointmentDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        var day = java.sql.Date.valueOf("2026-08-03");
+        assertThatThrownBy(() -> extension.hasBooking("999001", day, java.sql.Time.valueOf("09:00:00"),
+                java.sql.Time.valueOf("09:30:00"))).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> extension.findByUpdateDateAndId(day, 0, 10))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> extension.findByProgramProviderDemographicDateAndId(1, "999001", 123, day, 0, 10))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
     @BeforeEach
     void setUp() {
         dao = new OscarAppointmentDaoImpl();
