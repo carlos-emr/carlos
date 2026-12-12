@@ -120,6 +120,7 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
             var demo = new Demographic();
             demo.setFirstName("Workflow");
             demo.setLastName(surname);
+            demo.setPrefName("");
             demo.setHin(hin);
             demo.setYearOfBirth("1980");
             demo.setMonthOfBirth("01");
