@@ -10,14 +10,24 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
+import org.hibernate.Session;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -26,11 +36,15 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
+import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -56,6 +70,7 @@ import jakarta.ws.rs.BadRequestException;
 @Tag("read")
 @DisplayName("MeasurementService write then read against the database")
 @Transactional
+@Isolated("Temporarily binds LogAction to this Spring test context")
 class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER_NO = "999998";
@@ -68,6 +83,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     private ValidationsDao validationsDao;
     @Autowired
     private DemographicDao demographicDao;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -75,18 +92,33 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     private MeasurementService service;
     private int patient;
 
+    private OscarLogDao previousAuditDao;
+    private final Validations bloodPressure = new Validations();
+    private final MeasurementType bp = new MeasurementType();
+
     @BeforeEach
-    void setUp() {
-        Validations bloodPressure = new Validations();
+    void bindAuditDao() {
+        previousAuditDao = (OscarLogDao) ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        LogActionTestHooks.useOscarLogDao(getBean(OscarLogDao.class));
+    }
+
+    @AfterEach
+    void restoreAuditDao() {
+        LogActionTestHooks.useOscarLogDao(previousAuditDao);
+    }
+
+    private void prepareReading(String type) {
         bloodPressure.setName("Blood Pressure");
         bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
         validationsDao.persist(bloodPressure);
 
-        for (MeasurementType existing : measurementTypeDao.findByType("BP")) {
-            measurementTypeDao.remove(existing.getId());
+        if ("BP".equals(type)) {
+            // Only the rollback-only tests replace the seed rows.
+            for (MeasurementType existing : measurementTypeDao.findByType(type)) {
+                measurementTypeDao.remove(existing.getId());
+            }
         }
-        MeasurementType bp = new MeasurementType();
-        bp.setType("BP");
+        bp.setType(type);
         bp.setTypeDisplayName("BP");
         bp.setTypeDescription("Blood Pressure");
         bp.setMeasuringInstruction("sitting position");
@@ -97,6 +129,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         demographic.setFirstName("FAKE-Reading");
         demographic.setLastName("FAKE-Measurement6136");
         demographic.setSex("U");
+        demographic.setPrefName("");
         demographic.setProviderNo(PROVIDER_NO);
         entityManager.persist(demographic);
         entityManager.flush();
@@ -119,7 +152,9 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             }
         };
         service.setSecurityInfoManager(security);
-        service.setMeasurementManager(manager);
+        // Apply the production @Transactional advice to the manager, including on the retry thread.
+        var beans = applicationContext.getAutowireCapableBeanFactory();
+        service.setMeasurementManager((MeasurementManager) beans.initializeBean(manager, "measurementWriteManager"));
         service.setDemographicDao(demographicDao);
         service.setMeasurementTypeDao(measurementTypeDao);
         service.setValidationsDao(validationsDao);
@@ -129,6 +164,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should persist a seeded-rule blood pressure and return it from the measurement read")
     void shouldReadBackMeasurement_whenRecordedThroughWriteEndpoint() throws Exception {
+        prepareReading("BP");
         long observed = 1_770_000_000_000L;
         EmbeddedMeasurementTo1 written = service.addMeasurement((ObjectNode) mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\","
@@ -156,6 +192,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should store a retried dated reading once")
     void shouldStoreOnce_whenDatedRequestIsRepeated() throws Exception {
+        prepareReading("BP");
         String body = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
                 + "\"dateObserved\":1770000000000}";
         EmbeddedMeasurementTo1 first = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
@@ -167,8 +204,64 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("an overlapping retry waits for the same patient and reads the committed measurement")
+    void shouldStoreOneReading_whenDatedRequestsOverlap() throws Exception {
+        // Use our own type so that committing fixtures never replaces a clinic's seeded BP rule.
+        String type = "Q739";
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading(type));
+        ObjectNode body = mapper.createObjectNode().put("type", type).put("dataField", "118/76")
+                .put("measuringInstruction", "sitting position").put("dateObserved", 1_770_000_000_456L);
+        record Attempts(EmbeddedMeasurementTo1 first, Future<EmbeddedMeasurementTo1> retry) { }
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Attempts attempts = tx.execute(status -> {
+                EmbeddedMeasurementTo1 first = service.addMeasurement(body.deepCopy(), patient);
+                entityManager.flush();
+                Future<EmbeddedMeasurementTo1> retry = executor.submit(() -> service.addMeasurement(body.deepCopy(), patient));
+                awaitPatientLock(retry);
+                return new Attempts(first, retry);
+            });
+            EmbeddedMeasurementTo1 retried = attempts.retry().get(15, TimeUnit.SECONDS);
+            assertThat(retried.getId()).isNotNull().isEqualTo(attempts.first().getId());
+            List<Measurement> rows = tx.execute(status -> measurementDao.findByType(patient, List.of(type)));
+            assertThat(rows).extracting(Measurement::getId).containsExactly(retried.getId());
+        } finally {
+            tx.executeWithoutResult(status -> {
+                entityManager.createQuery("delete from OscarLog l where l.demographicId=:patient and l.content='measurement'")
+                        .setParameter("patient", patient).executeUpdate();
+                entityManager.createQuery("delete from Measurement m where m.demographicId=:patient")
+                        .setParameter("patient", patient).executeUpdate();
+                entityManager.remove(entityManager.find(Demographic.class, patient));
+                measurementTypeDao.remove(bp.getId());
+                validationsDao.remove(bloodPressure.getId());
+            });
+        }
+    }
+
+    /** Observe a wait blocked by this connection, so a slow worker alone cannot pass the test. */
+    private void awaitPatientLock(Future<?> retry) {
+        boolean h2 = entityManager.unwrap(Session.class).doReturningWork(
+                connection -> "H2".equals(connection.getMetaData().getDatabaseProductName()));
+        String probe = h2
+                ? "select count(*) from information_schema.sessions where blocker_id = session_id()"
+                : "select count(*) from information_schema.innodb_lock_waits w join information_schema.innodb_trx t "
+                        + "on w.blocking_trx_id = t.trx_id where t.trx_mysql_thread_id = connection_id()";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!retry.isDone() && System.nanoTime() < deadline) {
+            Number blocked = (Number) entityManager.createNativeQuery(probe).getSingleResult();
+            if (blocked.longValue() > 0) return;
+            // InnoDB caches lock metadata for 100 ms. H2 has a much shorter lock timeout.
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(h2 ? 10 : 200));
+        }
+        if (retry.state() == Future.State.FAILED) throw new AssertionError("Retry failed", retry.exceptionNow());
+        throw new AssertionError("The retry did not wait for the first measurement transaction");
+    }
+
+    @Test
     @DisplayName("should refuse a value the seeded blood pressure rule rejects and store nothing")
     void shouldStoreNothing_whenValueViolatesSeededRule() throws Exception {
+        prepareReading("BP");
         ObjectNode body = (ObjectNode) mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"high\",\"measuringInstruction\":\"sitting position\"}");
 

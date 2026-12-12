@@ -14,13 +14,16 @@ together.
 - Scoped demographic list/detail/basic/summary reads, both search forms,
   create/update/delete, and database-backed read-after-write.
 - Scoped measurement read and new-measurement write using an owned synthetic BP
-  measurement. Each new reading is saved separately; existing measurements
-  remain unchanged. A `PUT` correction of a measurement is recorded as a `GAP`
+  measurement. Two concurrent requests for the same dated reading must return one ID and
+  the same whole-second observation time. The check verifies that exactly one row was stored
+  and the earlier measurement remains unchanged. A `PUT` correction of a measurement is recorded as a `GAP`
   (HTTP 404/405, see #6136).
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
-  Two concurrent PUTs send the GET response back with new values. One creates a
+  The check rejects a disabled option, then removes IV from the template and verifies that
+  an unchanged PUT returns 409. The original still shows IV in the provider’s browser.
+  Two concurrent PUTs send the GET response back with an explicit change to PO. One creates a
   revision and the other receives HTTP 409. Revising or deleting a retired row
   returns 409, and an unknown `fdid` returns 404. Before an `fdid` is looked for in or
   missing from the patient's eForm list, the page is confirmed to be that

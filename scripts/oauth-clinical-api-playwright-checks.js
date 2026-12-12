@@ -913,6 +913,15 @@ async function checkMeasurementRead({
     'limited token (demographic.read measurement.read) accepted for the measurement read');
 }
 
+/** Let both requests settle before inspecting the database or cleaning up the patient. */
+async function concurrentWrites(submit) {
+  const attempts = await Promise.allSettled([submit(), submit()]);
+  return attempts.map(attempt => {
+    if (attempt.status === 'rejected') throw attempt.reason;
+    return attempt.value;
+  });
+}
+
 async function checkMeasurementWrite({
   sql, signedRequest, fullToken, limitedToken, recordEndpoint, runMarker, patientNo,
   measurementComment, measurementId,
@@ -943,9 +952,10 @@ async function checkMeasurementWrite({
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', limitedMeasurementCreate,
     'missing measurement.write refused with insufficient_scope');
 
-  const newMeasurementResponse = await signedRequest(
+  const submitReading = () => signedRequest(
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, newMeasurementPayload,
   );
+  const [newMeasurementResponse, retryResponse] = await concurrentWrites(submitReading);
   await expectStatus(newMeasurementResponse, 200, 'OAuth new measurement create');
   const newMeasurement = await newMeasurementResponse.json();
   const newMeasurementId = sqlId(newMeasurement.id, 'created new measurement id');
@@ -957,6 +967,17 @@ async function checkMeasurementWrite({
   'OAuth new measurement did not return the saved patient reading');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', newMeasurementResponse,
     'new BP measurement recorded for the patient');
+  await expectStatus(retryResponse, 200, 'OAuth dated measurement retry');
+  const retry = await retryResponse.json();
+  const observed = Math.floor(newMeasurementPayload.dateObserved / 1000) * 1000;
+  assert(String(retry.id) === newMeasurementId && retry.dateObserved === observed
+    && newMeasurement.dateObserved === observed, 'The two dated submissions returned different readings or dates');
+  const matching = sql.rows('SELECT id FROM measurements WHERE demographicNo=? AND comments=?',
+    [patientNo, newMeasurementComment]);
+  assert(matching.length === 1 && matching[0][0] === newMeasurementId,
+    'Concurrent dated submissions must store one row matching both response IDs');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryResponse,
+    'overlapping dated requests returned the same ID and stored one reading');
 
   const newMeasurementReadResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
@@ -1461,6 +1482,8 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     + '<label>Plan <textarea name="ais_plan">template plan</textarea></label>'
     + '<label>Kept <input type="text" name="ais_kept" value="template kept"></label>'
     + '<label>Status <select name="ais_status"><option>Normal</option><option value="">Not assessed</option></select></label>'
+    + '<label>Route <select name="ais_route"><option>PO</option><option>IV</option>'
+    + '<optgroup disabled label="Retired"><option>IM</option></optgroup></select></label>'
     + '</form></body></html>';
   const instanceTemplateResponse = await signedRequest('POST', '/ws/services/eform/json', fullToken, {
     formName: instanceFormName,
@@ -1474,7 +1497,7 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
     'The instance template was not stored as an active template');
   recordEndpoint('POST', '/ws/services/eform/json', instanceTemplateResponse,
     'active template with text, textarea, select and default-only fields created for instances');
-  return { instanceFid, instanceFormName };
+  return { instanceFid, instanceFormName, instanceTemplateHtml };
 }
 
 /**
@@ -1559,11 +1582,20 @@ async function checkInstanceCreate(run) {
   const summary = `OAuth clinical API summary ${runMarker}: BP < 140 & "stable" <b id="ais-inject-1">bold</b>`;
   const plan = `Plan ${runMarker}</textarea><i id="ais-inject-2">x</i>`;
   const instanceSubject = `OAuth clinical API instance ${runMarker}`;
+  const disabled = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
+    fid: Number(instanceFid), demographicNo: Number(patientNo), values: { ais_route: 'IM' },
+  });
+  await expectStatus(disabled, 200, 'OAuth disabled eForm option');
+  const refusal = await disabled.json();
+  assert(refusal.status === 'ERROR' && JSON.stringify(refusal).includes('cannot be set through the API')
+    && run.patientInstanceCount() === '0', 'A disabled option was not refused before saving');
+  recordEndpoint('POST', '/ws/services/eform/instance', disabled, 'disabled route refused without storing a form');
+
   const createInstanceResponse = await signedRequest('POST', '/ws/services/eform/instance', fullToken, {
     fid: Number(instanceFid),
     demographicNo: Number(patientNo),
     subject: instanceSubject,
-    values: { ais_summary: summary, ais_plan: plan, ais_kept: null, ais_status: '' },
+    values: { ais_summary: summary, ais_plan: plan, ais_kept: null, ais_status: '', ais_route: 'IV' },
   });
   const createdInstance = await expectSuccessJson(createInstanceResponse, 'OAuth eForm instance create');
   const firstFdid = sqlId(createdInstance.fdid, 'created eForm instance fdid');
@@ -1578,8 +1610,8 @@ async function checkInstanceCreate(run) {
     && createdRow.provider === String(providerNo) && createdRow.subject === instanceSubject,
   'The created eForm instance was not stored as a current row for the patient and the token\'s provider');
   const createdValues = instanceValueRows(firstFdid);
-  assert(JSON.stringify(createdValues) === JSON.stringify({ ais_plan: plan, ais_summary: summary }),
-    'eform_values for the created instance do not hold exactly the two nonblank submitted values');
+  assert(JSON.stringify(createdValues) === JSON.stringify({ ais_plan: plan, ais_route: 'IV', ais_summary: summary }),
+    'eform_values for the created instance do not hold exactly the three nonblank submitted values');
   recordEndpoint('POST', '/ws/services/eform/instance', createInstanceResponse,
     'instance stored as current eform_data row with only the nonblank submitted eform_values');
 
@@ -1587,7 +1619,7 @@ async function checkInstanceCreate(run) {
   const readInstance = await expectSuccessJson(readInstanceResponse, 'OAuth eForm instance read');
   assert(String(readInstance.fdid) === firstFdid && readInstance.current === true
     && readInstance.values?.ais_summary === summary && readInstance.values?.ais_plan === plan
-    && readInstance.values?.ais_status === ''
+    && readInstance.values?.ais_status === '' && readInstance.values?.ais_route === 'IV'
     && !('ais_kept' in (readInstance.values || {})),
   'OAuth eForm instance read did not return the stored values and cleared implicit select default');
   assert(typeof readInstance.formHtml === 'string' && readInstance.formHtml.includes(runMarker)
@@ -1613,9 +1645,31 @@ async function checkInstanceCreate(run) {
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-created', firstFdid,
-    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept', ais_status: '' },
+    { ais_summary: summary, ais_plan: plan, ais_kept: 'template kept', ais_status: '', ais_route: 'IV' },
     'saved form opens with API values, cleared implicit select, kept default, and no injected elements');
   return { summary, firstFdid, createdValues, readInstance };
+}
+
+/** Remove the saved route from this run's template and check that an unchanged PUT cannot substitute PO. */
+async function checkRemovedRoute(run, { firstFdid, readInstance, createdValues }) {
+  const { signedRequest, fullToken, recordEndpoint, instanceFid, instanceFormName, instanceTemplateHtml } = run;
+  const edited = await signedRequest('PUT', `/ws/services/eform/${instanceFid}/json`, fullToken, {
+    formName: instanceFormName,
+    formHtml: instanceTemplateHtml.replace('<option>IV</option>', ''),
+    formSubject: 'OAuth clinical API updated routes',
+  });
+  const template = await expectSuccessJson(edited, 'OAuth remove saved route');
+  assert(String(template.id) === instanceFid, 'Route change updated the wrong template');
+  recordEndpoint('PUT', '/ws/services/eform/{id}/json', edited, 'removed IV from the owned instance template');
+
+  const conflict = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, readInstance);
+  await expectInstanceRefusal(conflict, 409, 'previous selection', 'OAuth unavailable route');
+  assert(run.patientInstanceCount() === '1' && run.instanceRow(firstFdid).status === '1'
+    && JSON.stringify(run.instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
+  'A refused route substitution changed the original or added a revision');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', conflict, 'refused route substitution without changing IV');
+  await run.checkFormInBrowser('oauth-clinical-api-eform-original-route', firstFdid,
+    { ais_route: 'IV' }, 'original still shows IV after template change and refused revision');
 }
 
 /** The GET response sent back with new values, as the API doc allows. */
@@ -1630,14 +1684,9 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
   const submitRevision = () => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
     ...readInstance,
     subject: revisedSubject,
-    values: { ...readInstance.values, ais_summary: revisedSummary, ais_plan: '' },
+    values: { ...readInstance.values, ais_summary: revisedSummary, ais_plan: '', ais_route: 'PO' },
   });
-  // Wait for both writes before inspecting the database or cleaning up the patient.
-  const attempts = await Promise.allSettled([submitRevision(), submitRevision()]);
-  const responses = attempts.map(attempt => {
-    if (attempt.status === 'rejected') throw attempt.reason;
-    return attempt.value;
-  });
+  const responses = await concurrentWrites(submitRevision);
   const reviseResponse = responses.find(response => response.status() === 200);
   const conflict = responses.find(response => response.status() === 409);
   assert(reviseResponse && conflict,
@@ -1654,7 +1703,7 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
   assert(instanceRow(firstFdid).status === '0' && instanceRow(revisedFdid).status === '1'
     && patientInstanceCount() === '2',
   'Revising did not retire the old row and store exactly one new current row');
-  assert(JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_summary: revisedSummary })
+  assert(JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_route: 'PO', ais_summary: revisedSummary })
     && JSON.stringify(instanceValueRows(firstFdid)) === JSON.stringify(createdValues),
   'The revision\'s eform_values are wrong, or the old row\'s values were changed');
   recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', reviseResponse,
@@ -1688,7 +1737,7 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
     }
   }
   await checkFormInBrowser('oauth-clinical-api-eform-show-revised', revisedFdid,
-    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept', ais_status: '' },
+    { ais_summary: revisedSummary, ais_plan: '', ais_kept: 'template kept', ais_status: '', ais_route: 'PO' },
     'revision opens with new value, cleared textarea and select, and template default for the omitted field');
   return { revisedFdid, revisedSummary };
 }
@@ -1744,7 +1793,7 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
   const deletedFdid = await expectSuccessJson(deleteInstanceResponse, 'OAuth eForm instance delete');
   assert(String(deletedFdid) === revisedFdid, 'OAuth eForm instance delete returned a different fdid');
   assert(instanceRow(revisedFdid).status === '0' && patientInstanceCount() === '2'
-    && JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_summary: revisedSummary }),
+    && JSON.stringify(instanceValueRows(revisedFdid)) === JSON.stringify({ ais_route: 'PO', ais_summary: revisedSummary }),
   'Delete did not retire the row while keeping it and its values');
   recordEndpoint('DELETE', '/ws/services/eform/instance/{fdid}', deleteInstanceResponse,
     'instance retired (status=0), row and values kept for restore');
@@ -1794,6 +1843,7 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
 async function checkEformInstances(ctx) {
   const run = { ...ctx, ...await createInstanceTemplate(ctx), ...createInstanceProbes(ctx) };
   const created = await checkInstanceCreate(run);
+  await checkRemovedRoute(run, created);
   const revised = await checkInstanceRevise(run, created);
   await checkInstanceRefusals(run, revised);
   await checkInstanceDelete(run, { firstFdid: created.firstFdid, ...revised });
