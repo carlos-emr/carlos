@@ -51,7 +51,7 @@
         "ON",
         "BC"
       ],
-      "purpose": "Exercise V1.0.59.27\u201332 on existing data and carlos-ctl 1.3.0 to 1.3.1, separately from current main.",
+      "purpose": "Exercise V1.0.59.27–32 on existing data and carlos-ctl 1.3.0 to 1.3.1, separately from current main.",
       "assets": [
         {
           "name": "carlos-ctl_1.3.0_all.deb",
@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.5.0",
-    "version": "1.5.0",
-    "name": "carlos-ctl_1.5.0_all.deb",
-    "bytes": 439298,
-    "sha256": "3f684bbc50f8f766d3d4144bff7a64c8e9d790e93a289451f06d5e354865d82a",
+    "tag": "1.5.1",
+    "version": "1.5.1",
+    "name": "carlos-ctl_1.5.1_all.deb",
+    "bytes": 441064,
+    "sha256": "1a7f84d86b67bd46487067dbbce3968f55d9b5d743cdfb2ec2588408ee74c422",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "ba5e87d8ce9f6b7d801c1de3076fdc3159081049"
+    "sourceCommit": "e53cb83ee762b3387c8b9466984b080aaa21d162"
   },
   "candidateCliEvidence": {
-    "scope": "The two Ubuntu 26.04 builds recorded in docs/temporal/7177/rehearsal.md for carlos-ctl ba5e87d8ce9f6b7d801c1de3076fdc3159081049 produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Two Ubuntu 26.04 builds of carlos-ctl e53cb83ee762b3387c8b9466984b080aaa21d162 produced identical Debian packages with phone conversion, format-5 OSCAR 19 import support and UTC session checks. CARLOS verifies these bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

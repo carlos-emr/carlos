@@ -632,7 +632,9 @@
                     },
                     error: function (jqXHR, textStatus, errorThrown) {
                         console.error('[ticklerMain] Failed to save note (HTTP ' + jqXHR.status + '):', errorThrown);
-                        alert('<carlos:encode value='<%= oscarBundle.getString("tickler.ticklerMain.errorNoteSaveFailed") %>' context="javaScriptBlock"/>');
+                        const showFailure = () => alert('<carlos:encode value='<%= oscarBundle.getString("tickler.ticklerMain.errorNoteSaveFailed") %>' context="javaScriptBlock"/>');
+                        if (jqXHR.status === 409) reloadTicklerNoteAfterConflict(ctx, showFailure);
+                        else showFailure();
                     }
                 });
             }
@@ -1128,6 +1130,7 @@
                     </tr>
 
                 </table>
+                <%@ include file="ticklerNoteConflict.jspf" %>
                 <div class="float-end">
                     <button type="button" class="btn btn-primary" onclick="saveNoteDialog()"><fmt:message key="global.save"/></button>
                     <button type="button" class="btn btn-danger" onclick="closeNoteDialog()"><fmt:message key="global.btnCancel"/></button>

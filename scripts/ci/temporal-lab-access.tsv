@@ -2,7 +2,7 @@ src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Hl7Obx.java	1	ec61
 src/main/java/io/github/carlos_emr/carlos/casemgmt/service/MeasurementPrint.java	3	008c6d098b9814389b2c37a4781ae6f4c3c280abcee0526c61c9ca16263c2dd5
 src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java	9	d667324e00a010e8a61651edeab0b6180302b739479e0c5d380892af10e69c58
 src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAOImpl.java	1	cfd7c96beff8347384a60f58ccb8f5c61f9c56f92700c44c2bb6174717513301
-src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java	25	5b4de00d8d8fdd03302676073730ac437d38b4d474b6d152fa96442e4f286a5e
+src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java	26	5d6155f98a3cbdfe9d100c514536c32be4c9e1070c2b827277e99656e0636616
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java	3	20f402e6f07068c9835a8a162495cb67aad81c092d34fdb00c2b66be2e913d29
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java	1	a1a930d7091c68f4d6618fa165742fd72f375957232542b539fb16c4545a5ba1
 src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java	1	3428389180c785c30bac74e968a71477ade0c82fd142a168bb39ee35637177ce
@@ -43,7 +43,7 @@ src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/Measu
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerEntry.java	2	f5b73587dc230ca7ca6e9c31e0e9d48fc16dd408bc9b3e8378309490dbbb09e0
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java	2	74271d52e778f7bc82d503de2c36005235a38770d71e25fd62527cbe86319fb8
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerNoteComposer.java	1	c86fd6d18d0a1a552159d8ffc0528195317aac766938b9fa0bedc83e6530c02f
-src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java	6	99b251c5ef12995941e3b3713063acf8f45c50bdb3b7ca667c97f92f692abfdf
+src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java	1	7fcaf840749982d8a79dbd369a1d77638638e0e7c1d92d9b81dae8fc4a600f95
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphAction22Action.java	12	bc5f2695db9daba9fc43680779a6ec373f99afde11f740588b48f35d4b8f6281
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/ScatterPlotChartServlet.java	5	57631a2a588160eefb0cdee24db70081e12529bcebc2cfbe0f79611192ed97b0
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/MeasurementDSHelper.java	2	29f2fa0364939c53bf286dd839239ec008cfb6efabe0a968ed13397b9b4b5c2e
@@ -73,7 +73,7 @@ src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CdsLaboratoryMessag
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/DefaultGenericHandler.java	9	91021e9b99dcad216b6c1624055604ff453d3743e10a438f98f4c3ae34e045ef
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonHandler.java	23	4867ddd15ca0daf70e9cb5c9a7dbd6ce6c2595d0094ada414a5ae42a83612edf
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java	37	175e7fe06684513874ca74685c193b10ccb221016adb759cd0e329946fa9ed4b
-src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java	25	6757f86f6a39a99c86747556bb29cae204012c7ac8a813fbd69ba5125007ed07
+src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java	34	2f9cd26473c71f387c355e332dbf0c0ce319824375a7e7b88c1d9c100994172b
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/HHSEmrDownloadHandler.java	9	ce634a15c4bf2c6a06bb87b46bb50dd6de7fe0e7df0bf7809bdd6d4292352ff6
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/IHAHandler.java	33	a2e8250aa9b10b2b51f86eee15ae8727585c4c0611e31450a599277549341a8e
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/IHAPOIHandler.java	3	41c9ff10da3c596168b78f1f591e3cbb1555799b6245a24a5b040410d2b5a110
@@ -89,12 +89,13 @@ src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/CMLLabHL7Generator.jav
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/CumulativeLabValuesComparator.java	1	bffd6ef463200f6765abf000c39835b3c5ace1eafcc071f226b787f26a58bed2
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/GDMLLabHL7Generator.java	1	f3240cd0c30b2447303e99036bd6121770174d9f03073e62d2e380e809cf93db
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7GeneratorUtil.java	1	45a38c3c05d1b7f393fd407053a8020f1bfe0878447fc218b6de5c066cf9840d
+src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7Utils.java	1	a092f3ef9d6bc23e6d7d3417bac18295b89afa786021ae6ce7d97263a725dcf5
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/MDSLabHL7Generator.java	1	aa71065548ebc6a5c7cc25fe0104d0948525d814ca044645c64b3f440c4fad5c
 src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/ObservationTime.java	8	da6b88a835a318cc3937bb3b7194881892e20012d3360dd9d092c8b409c6718d
 src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/PathnetLabTest.java	2	47172841d308f0cd242f8eabb8989f78d9aa42fae7354bef71bb35128262f5d2
 src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/ABCDParser.java	3	dccdfe1e28dc52aa2e202230ca0b67301b9bce49514a72d2754d1708b3fb6040
 src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/CMLLabTest.java	3	b6c75624b822f1730f99d3c2926604cb38b377c58652b050a28df85588df7e39
-src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java	11	1ad4ef8e3c98046181d7898ab87c5b29b7bb20d7a28caf3fe9105da42cb73935
+src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java	13	17744fe5096e4746d98a30ba97d304d0bfbd588a606ae1147c69be874f1c18d8
 src/main/java/io/github/carlos_emr/carlos/lab/ca/on/Spire/SpireLabTest.java	3	eda12b012c033c0b4aea1e2bb79dfaf1cb3ad652c5c5d2c23b6627ea5eb666e1
 src/main/java/io/github/carlos_emr/carlos/lab/service/CmlVersionPolicy.java	1	564013c5be347d60bdd49ff744aebe799f94d0b46767b104e91472f199be4598
 src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java	2	5373aa819f51e29602f1fda2968f65c776d8534273449719c64fa68d6ecfa41b

@@ -70,7 +70,6 @@
         <td><b>DOB : </b>${carlos:forHtml(requestScope.casemgmt_demoDOB)}</td>
     </tr>
     <tr>
-        <td><b>Team : </b>${carlos:forHtml(requestScope.teamName)}</td>
         <td><b>Other File Number : </b>${carlos:forHtml(cpp.otherFileNumber)}</td>
     </tr>
 

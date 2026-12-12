@@ -2,7 +2,7 @@
 
 The switch is off when `CARLOS_TEMPORAL_REHEARSAL` is absent. Leave it absent on every clinical node. There is no live shadow reader, production conversion command or activation switch. The ordinary application continues to use its established filing rules.
 
-The migration `V1.0.59.74` adds seven empty InnoDB tables to the ON and BC schemas. They are restricted in the report grants and query builder and classified as operational in the CDS export catalogue. No existing clinical column is converted. The old fields, the physical source, the report sort key and the independent CDS precision rules remain authoritative for their existing uses.
+The migration `V1.0.59.77` adds seven empty InnoDB tables to the ON and BC schemas. They are restricted in the report grants and query builder and classified as operational in the CDS export catalogue. No existing clinical column is converted. The old fields, the physical source, the report sort key and the independent CDS precision rules remain authoritative for their existing uses.
 
 ## Evidence by stage
 
@@ -10,7 +10,7 @@ The [plan](plan.md#implementation-sequence) separates seven engineering checkpoi
 
 | Stage | Evidence on disposable data | Remaining decision or exercise |
 | --- | --- | --- |
-| 1. Fields and consumers | The contract check covers 2,601 provincial field candidates, 149 lab access paths and 1,718 reader inventory entries. | Review the meaning of each affected field and the exceptions in the [consumer matrix](pilot.md#consumer-review). |
+| 1. Fields and consumers | The contract check covers 2,601 provincial field candidates, 150 lab access paths and 1,718 reader inventory entries. | Review the meaning of each affected field and the exceptions in the [consumer matrix](pilot.md#consumer-review). |
 | 2. Time semantics | The 16-case oracle checks original tokens, offsets, precision and the UTC value or its absence. The storage matrix includes MariaDB 11.4.14 and 11.8.8. | Confirm the sender rules and retained source quality at each site. |
 | 3. Connections | Tests cover an invalid launcher, stale settings, reborrowed sessions, the CDS pool, unpooled maintenance, reporting and startup refusal. | Check installed roles, reconnects and zone data under the site's launcher and service accounts. |
 | 4. Conversion | The native test interrupts and replays conversion, then rejects a changed key, altered source, missing event and changed timestamp. | Measure the profile, lock waits, storage and recovery window on an approved copy. |
@@ -96,6 +96,6 @@ For coordinated CDS tests, pass `--test-province bc` to `scripts/ci/run-cds-nati
 
 The native probe migrates both provincial schemas twice, exercises a failure at the 17th historical report, restarts and replays. It passes each of the 16 synthetic inputs through complete file parsing, the effective clinical EPSILON parser, capture and a fresh SQL read. The independent `TemporalReview.java --verify` process checks the keyed output. The probe challenges patient routing, altered time, deleted evidence, duplicate claims, stale retries, failed links, archived values and rollback. Its fixture inserts the router's physical rows directly. Authenticated UI, external delivery and real clinic reconciliation still require independent exercises.
 
-Two clean Ubuntu 26.04 builds of [carlos-ctl candidate ba5e87d](https://github.com/carlos-emr/carlos-ctl/commit/ba5e87d8ce9f6b7d801c1de3076fdc3159081049) produced identical `carlos-ctl_1.5.0_all.deb` files of 439,298 bytes with SHA-256 `3f684bbc50f8f766d3d4144bff7a64c8e9d790e93a289451f06d5e354865d82a`. The packaged import and ETL modules equalled the tested source. The candidate includes the application’s earlier 1.5.0 source pin and the temporal safeguards. Reproduce from a clean archive of the full commit with `umask 0027` and `dpkg-buildpackage -us -uc -b`. The tag and published asset remain release-maintainer decisions.
+Two clean Ubuntu 26.04 builds of [carlos-ctl candidate e53cb83](https://github.com/carlos-emr/carlos-ctl/commit/e53cb83ee762b3387c8b9466984b080aaa21d162) produced identical `carlos-ctl_1.5.1_all.deb` files of 441,064 bytes with SHA-256 `1a7f84d86b67bd46487067dbbce3968f55d9b5d743cdfb2ec2588408ee74c422`. The packaged import and ETL modules matched the source. The candidate combines the release 1.5.1 format-5 import with the temporal checks. Reproduce from a clean archive of the commit with `umask 0027` and `dpkg-buildpackage -us -uc -b`. The tag and published asset remain release-maintainer decisions.
 
 The local synthetic restore used a full MariaDB dump with binary evidence. The source upload, message, information and routing tables matched before and after conversion. A fresh connection verified the restored generation. Wrong key, changed site revision and one microsecond of time drift each stopped the check. This covers the isolated database only. The [release checklist](release-checklist.csv) still requires site files, measured volumes and timings, independent review, multi-node recovery and clinical and operational decisions.

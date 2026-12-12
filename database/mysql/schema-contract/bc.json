@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8352d79894e7290f6b96717bc1bbc107b90da5b06aae4d51c42c99bebdb912f6",
+ "migration_sha256": "a2b860bcdd1d0b04c46432ff41990d0a1c36ec28b7db46dd73bc474669a07915",
  "province": "bc",
  "schema": {
   "checks": [
@@ -21141,6 +21141,18 @@
    ],
    [
     "demographic",
+    "program_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    61
+   ],
+   [
+    "demographic",
     "pronoun",
     "varchar(25)",
     "YES",
@@ -29410,7 +29422,7 @@
    [
     "formAnnual",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -30418,7 +30430,7 @@
    [
     "formAnnual",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -30886,7 +30898,7 @@
    [
     "formAnnualV2",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -32494,7 +32506,7 @@
    [
     "formAnnualV2",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -97918,7 +97930,7 @@
    [
     "formImmunAllergy",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -97930,7 +97942,7 @@
    [
     "formImmunAllergy",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -105586,7 +105598,7 @@
    [
     "formMMSE",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -105850,7 +105862,7 @@
    [
     "formMMSE",
     "pName",
-    "varchar(50)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -109054,7 +109066,7 @@
    [
     "formPeriMenopausal",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -110950,7 +110962,7 @@
    [
     "formPeriMenopausal",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -172196,6 +172208,30 @@
     3
    ],
    [
+    "program_info",
+    "name",
+    "varchar(70)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "program_info",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
     "program_provider",
     "id",
     "bigint(20)",
@@ -174270,6 +174306,18 @@
     "utf8mb4_general_ci",
     null,
     10
+   ],
+   [
+    "relationships",
+    "reciprocal_pair_id",
+    "varchar(36)",
+    "YES",
+    "NULL",
+    "INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
    ],
    [
     "relationships",
@@ -192358,6 +192406,17 @@
     "NO"
    ],
    [
+    "program_info",
+    "PRIMARY",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "program_provider",
     "FK3EFA2D4C60605436",
     1,
@@ -199532,6 +199591,15 @@
     null
    ],
    [
+    "program_info",
+    "PRIMARY",
+    1,
+    "program_id",
+    null,
+    null,
+    null
+   ],
+   [
     "program_provider",
     "FKfg27qvr98onqjiqn6wi3r5obw",
     1,
@@ -203539,6 +203607,12 @@
    ],
    [
     "program_functional_user",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "program_info",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

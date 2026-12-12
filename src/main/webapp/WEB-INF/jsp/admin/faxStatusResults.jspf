@@ -2,9 +2,9 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.Set" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
 <%@ page import="org.apache.commons.lang3.time.DateFormatUtils"%>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxRouting" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxDestination" %>
 

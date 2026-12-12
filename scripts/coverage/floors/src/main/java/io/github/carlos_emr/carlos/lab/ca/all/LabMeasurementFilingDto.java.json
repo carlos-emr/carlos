@@ -4,9 +4,15 @@
   "kind": "floor",
   "floor": {
     "lines": 100.0,
-    "branches": 100.0,
     "instructions": 100.0,
-    "sourceBlob": "2300d3cf0e6600c44a3901cecf1b80a13c37c6c0"
+    "branches": 100.0,
+    "missedLines": [
+      60,
+      61
+    ],
+    "missedBranchLines": [],
+    "executableLines": 9,
+    "sourceBlob": "177fae3f1e0ef61b4d6c64f7c96f0d6f19de6556"
   },
-  "evidenceSha256": "4db757003d97390c4580ff507c8720c02281814b6cce6f519809dc2dee654953"
+  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
 }

@@ -21,10 +21,16 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntry;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -123,6 +129,16 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecoverTheProvidersLegacyUnsignedNote_whenThereIsNoClinicNote() {
+        when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
+                row(31L, "other-provider", "8", "777777", 3000), row(30L, "owned", "7", PROVIDER, 2000)));
+        CaseManagementNote expected = note("30", PROVIDER);
+
+        assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(expected);
+        verify(manager, never()).getNote("31");
+    }
+
+    @Test
     void shouldKeepProviderIsolation_whenAnotherProviderHasTheNewestNoteInSameProgram() {
         when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
                 row(31L, "other", "7", "999997", 3000), row(30L, "owned", "7", PROVIDER, 2000)));
@@ -153,14 +169,11 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
         Map<String, Object> imported = row(40L, "imported-date-only", "7", "", null);
         when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
                 imported, row(31L, "other-program", "8", PROVIDER, 3000)));
-        note("40", "");
-
         assertThat(manager.getLastSaved("7", PATIENT, PROVIDER)).isNull();
 
         assertThat(imported.get("observation_date")).isNull();
         assertThat(imported.get("providerNo")).isEqualTo("");
-        verify(manager).getNote("40");
-        verify(manager, never()).getNote("31");
+        verify(manager, never()).getNote(anyString());
     }
 
     @Test
@@ -225,6 +238,66 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> manager.getLastSaved("7", PATIENT, PROVIDER))
                 .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterTimelineBeforePaging_whenTheOtherFacilityIsOutsideTheSelectedContext(boolean session) {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        var physicalFacility = new Facility();
+        physicalFacility.setId(4);
+        if (session) when(login.getCurrentFacility()).thenReturn(physicalFacility);
+        var programs = mock(ProgramManager.class);
+        var selected = new Program();
+        selected.setFacilityId(4);
+        var outside = new Program();
+        outside.setFacilityId(5);
+        when(programs.getProgram(7L)).thenReturn(selected);
+        when(programs.getProgram(7)).thenReturn(selected);
+        when(programs.getProgram(8)).thenReturn(outside);
+        ReflectionTestUtils.setField(manager, "programManager", programs);
+        var properties = mock(CarlosProperties.class);
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        when(properties.isFacilityFilteringEnabled()).thenReturn(true);
+
+        try (var prop = org.mockito.Mockito.mockStatic(CarlosProperties.class)) {
+            prop.when(CarlosProperties::getInstance).thenReturn(properties);
+            var inside = timelineEntry(7);
+            assertThat(manager.filterNotes1(login, List.of(inside, timelineEntry(8)), "7"))
+                    .containsExactly(inside);
+        }
+    }
+
+    @Test
+    void shouldKeepLegacyAndProgramTimelineNotes_whenProgramsAreDisabled() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        var legacy = timelineEntry(0);
+        var oldRole = timelineEntry(0);
+        oldRole.setRole("7");
+        var oldProgram = timelineEntry(7);
+        assertThat(manager.filterNotes1(login, List.of(legacy, oldRole, oldProgram), "0"))
+                .containsExactly(legacy, oldRole, oldProgram);
+    }
+
+    @Test
+    void shouldKeepOldReporterRoleNotes_whenProgramsAreDisabled() {
+        var login = mock(LoggedInInfo.class);
+        var unrestricted = new CaseManagementNote();
+        var restricted = new CaseManagementNote();
+        restricted.setProgram_no("0");
+        restricted.setReporter_caisi_role("7");
+
+        assertThat(manager.filterNotes(login, PROVIDER, List.of(unrestricted, restricted), "0"))
+                .containsExactly(unrestricted, restricted);
+    }
+
+    private static EChartNoteEntry timelineEntry(int program) {
+        var entry = new EChartNoteEntry();
+        entry.setProgramId(program);
+        entry.setType("local_note");
+        return entry;
     }
 
     private CaseManagementNote note(String id, String provider) {

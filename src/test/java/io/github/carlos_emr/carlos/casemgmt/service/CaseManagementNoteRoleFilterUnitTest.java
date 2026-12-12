@@ -80,7 +80,7 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         properties = mockStatic(CarlosProperties.class);
         var settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
-        when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(false);
+        when(settings.isProgramsEnabled()).thenReturn(true);
 
         manager = new CaseManagementManagerImpl();
         var providers = mock(ProgramProviderDAO.class);
