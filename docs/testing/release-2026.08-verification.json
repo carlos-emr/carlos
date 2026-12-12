@@ -2934,6 +2934,10 @@
           "check": "java-native-bc-flyway",
           "cases": [
             {
+              "name": "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
+              "container": ""
+            },
+            {
               "name": "shouldCommitCompleteFilesLogsAndStatuses_onceOnRetry",
               "container": ""
             },
@@ -5708,7 +5712,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
+        "LegacyBcTeleplanExportMariaDbIntegrationTest": 40,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
