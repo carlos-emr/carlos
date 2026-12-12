@@ -1,6 +1,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.FaxJob, io.github.carlos_emr.carlos.commn.model.FaxClientLog, io.github.carlos_emr.carlos.commn.dao.ProviderDataDao, io.github.carlos_emr.carlos.commn.model.ProviderData, io.github.carlos_emr.carlos.commn.dao.DemographicDao, io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.List" %>
+<%@ page import="java.util.List, java.util.Set" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
 <%@ page import="org.apache.commons.lang3.time.DateFormatUtils"%>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxRouting" %>
@@ -43,9 +44,9 @@ if(!authed) {
 	DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
 	List<FaxJob> faxJobs = (List<FaxJob>)request.getAttribute("faxes");
 	List<FaxClientLog> faxClientLogs = (List<FaxClientLog>) request.getAttribute("faxClientLogs");
-	var accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
-	var activeLines = FaxRouting.activeLines(accounts);
-	var blockedLines = FaxRouting.blockedLines(accounts);
+	List<FaxConfig> accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
+	Set<String> activeLines = FaxRouting.activeLines(accounts);
+	Set<String> blockedLines = FaxRouting.blockedLines(accounts);
 	String type;
 	int count = 0;
 	for( FaxJob faxJob : faxJobs ) {
@@ -138,8 +139,8 @@ if(!authed) {
 			<carlos:encode value='<%= faxJob.getStatusString() %>' context="html"/></td>
 			<td class="small"><%=DateFormatUtils.format(faxJob.getStamp(), "yyyy-MM-dd HH:mm:ss")%></td>
 			<td class="small">
-<div class="btn-group">
-				<button class="btn btn-link btn-view" title="Open a preview image of this fax" onclick="view(<%=faxJob.getId()%>)">view</button>
+<div class="btn-group" data-job-id="<carlos:encode value='<%= String.valueOf(faxJob.getId()) %>' context="htmlAttribute"/>" data-status="status<%=count%>">
+				<button class="btn btn-link btn-view" title="Open a preview image of this fax" type="button" data-fax-action="view">view</button>
 <%
 			boolean localOnly = faxJob.getStatus() == FaxJob.STATUS.WAITING && faxJob.getJobId() == null
                     && faxJob.getDirection() != FaxJob.Direction.IN && blockedLines.contains(faxJob.getFax_line());
@@ -159,14 +160,14 @@ if(!authed) {
 					if (canSend) {
 %>
 						<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" onclick="resend(<%=faxJob.getId()%>,'<carlos:encode value='<%= faxJob.getDestination() %>' context="javascriptAttribute"/>','status<%=count%>')">resend</button>
+							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" type="button" data-fax-action="resend" data-destination="<carlos:encode value='<%= faxJob.getDestination() %>' context="htmlAttribute"/>">resend</button>
 						</security:oscarSec>
 <%
 					}
 					if( faxJob.getStatus().equals(FaxJob.STATUS.ERROR) ) {
 %>
 							<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" onclick="complete(<%=faxJob.getId()%>,'status<%=count%>')">resolve</button>
+								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" type="button" data-fax-action="complete">resolve</button>
 							</security:oscarSec>
 <%
 					}
@@ -174,7 +175,7 @@ if(!authed) {
 				else if (localOnly || (canSend && (faxJob.getStatus() == FaxJob.STATUS.SENT || faxJob.getStatus() == FaxJob.STATUS.WAITING))) {
 %>
 				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-					<button class="btn btn-link btn-cancel" data-local-only="<carlos:encode value='<%= String.valueOf(localOnly) %>' context="htmlAttribute"/>" id="cancel_<%=faxJob.getId()%>" onclick="cancel(<%=faxJob.getId()%>,'status<%=count%>')"><% if (localOnly) { %><fmt:message key="admin.manageFaxes.localCancel"/><% } else { %>cancel<% } %></button>
+					<button class="btn btn-link btn-cancel" data-local-only="<carlos:encode value='<%= String.valueOf(localOnly) %>' context="htmlAttribute"/>" id="cancel_<%=faxJob.getId()%>" type="button" data-fax-action="cancel"><% if (localOnly) { %><fmt:message key="admin.manageFaxes.localCancel"/><% } else { %>cancel<% } %></button>
 				</security:oscarSec>
 
 <%
@@ -192,4 +193,3 @@ if(!authed) {
 	</tbody>
 
 </table>
-<script>HideSpin(true);</script>
