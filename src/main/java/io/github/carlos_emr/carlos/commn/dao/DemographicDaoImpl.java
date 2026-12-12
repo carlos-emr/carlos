@@ -885,6 +885,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
+                if (!PhoneNumberParser.isPhoneSearch(keyword)) yield null;
                 String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
                 parameters.put("phone", "%" + digits + "%");

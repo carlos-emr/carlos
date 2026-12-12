@@ -1149,6 +1149,12 @@ public final class PhoneNumberParser {
     private record Split(String number, String extension, boolean leftover, boolean secondNumber, String tail) {
     }
 
+    /** A partial phone is a valid merge query. Free text containing incidental digits is not. */
+    public static boolean isPhoneSearch(String text) {
+        String base = split(fold(text == null ? "" : text)).number();
+        return onlyNumberCharacters(base) && !asciiDigits(base).isEmpty();
+    }
+
     /**
      * Search by the complete base and, only if given, the extension. Reuse rule 4 even
      * for legacy text that cannot be interpreted as a whole number. Resolve explicit international prefixes as on the search form.

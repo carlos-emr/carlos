@@ -1289,6 +1289,17 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldDistinguishFormattedPhoneFragmentsFromUnrelatedText() {
+            String prefix = uniquePrefix.substring(0, 3);
+            String term = "(" + prefix + ") " + uniquePrefix.substring(3, 6) + "-" + uniquePrefix.substring(6);
+            var formatted = new DemographicMergeSearch("search_phone", term, "last_name", 0, 10, false);
+            assertThat(demographicDao.searchForMerge(formatted, "999998", false))
+                    .extracting(Demographic::getDemographicNo).containsExactly(first.getDemographicNo());
+            var note = new DemographicMergeSearch("search_phone", "room " + prefix, "last_name", 0, 10, false);
+            assertThat(demographicDao.searchForMerge(note, "999998", false)).isEmpty();
+        }
+
+        @Test
         @DisplayName("should enforce the provider domain for every legacy merged search")
         void shouldRestrictMergedPatients_whenOutsideDomainIsDisabled() {
             List<java.util.function.BiFunction<String, Boolean, List<Demographic>>> searches = List.of(
