@@ -138,6 +138,8 @@ class PhoneStorageCheckMariaDbIntegrationTest extends CarlosTestBase {
 
             execute(connection, "INSERT INTO phone_number_original (route, kind, table_name, field_name, row_key,"
                     + " created_at) VALUES ('migration', 'run', '*', '*', '*', NOW())");
+            assertThat(PhoneStorageCheck.runOnRecord(connection)).isFalse();
+            execute(connection, "UPDATE phone_number_original SET detail='{}' WHERE BINARY kind='run'");
             assertThat(PhoneStorageCheck.runOnRecord(connection)).isTrue();
 
             execute(connection, "DROP TABLE phone_number_original");

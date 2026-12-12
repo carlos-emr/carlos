@@ -91,10 +91,25 @@ public final class PhoneNumberConversion {
                 requireTransactional(schema.table(name));
             }
             requireTransactional(schema.table(ARCHIVE));
+            // Only the supported identity layout may associate chart rows with extra values.
+            // In particular a surrogate demographic.id is never a patient number.
+            requireKey(schema.table(PATIENT), "demographic_no");
+            requireKey(schema.table(EXTRA), "id");
+            requireKey(schema.table("professionalSpecialists"), "specId");
             removeReplacedOriginals();
         }
         run = writing ? PhoneOriginalWriter.insertRun(db, options.route) : null;
         report = new PhoneConversionReport(options, run);
+    }
+
+    private static void requireKey(Table table, String expected) throws SQLException {
+        if (table != null && !hasKey(table, expected)) {
+            throw new SQLException("Unsupported contact primary key layout");
+        }
+    }
+
+    private static boolean hasKey(Table table, String expected) {
+        return table.keys().size() == 1 && expected.equalsIgnoreCase(table.keys().getFirst());
     }
 
     private static void requireTransactional(Table table) throws SQLException {
@@ -207,10 +222,10 @@ public final class PhoneNumberConversion {
         String pk = keyed ? table.pk() : "NULL";
         String source = "SELECT " + pk + "," + selected.stream().map(table::column).collect(Collectors.joining(","))
                 + " FROM " + table.from() + " WHERE 1=1";
-        boolean patients = PATIENT.equals(name) && table.has("demographic_no") && keyed;
+        boolean patients = PATIENT.equals(name) && hasKey(table, "demographic_no");
         var demo = schema.table(PATIENT);
         if (EXTRA.equals(name) && canJoinExtras() && demo != null && demo.has("demographic_no")
-                && demo.keys().size() == 1 && (demo.has("phone") || demo.has("phone2"))) {
+                && hasKey(demo, "demographic_no") && (demo.has("phone") || demo.has("phone2"))) {
             // Patients' extension histories were processed with the patient. Keep orphaned histories too.
             source += " AND NOT EXISTS (SELECT 1 FROM " + demo.from() + " d WHERE d.demographic_no="
                     + table.from() + ".demographic_no)";
@@ -253,7 +268,7 @@ public final class PhoneNumberConversion {
     private boolean canJoinExtras() {
         var ext = schema.table(EXTRA);
         return ext != null && ext.has("id") && ext.has("demographic_no") && ext.has("key_val") && ext.has("value")
-                && ext.keys().size() == 1;
+                && hasKey(ext, "id");
     }
 
     private Map<String, List<Row>> histories(List<Row> page) throws SQLException {
@@ -423,6 +438,11 @@ public final class PhoneNumberConversion {
         }
         String key;
         if (patient && comment == null) {
+            if (!dest.has("provider_no") || !dest.has("date_time")) {
+                report.skip(EXTRA, COMMENT, "metadata columns missing");
+                values.forEach(PhoneConversionValue::withoutNotes);
+                return;
+            }
             key = insertExtra(row.id, COMMENT, after);
         } else {
             key = patient ? comment.id : row.id;
@@ -439,6 +459,10 @@ public final class PhoneNumberConversion {
         var ext = schema.table(EXTRA);
         if (!ext.columns().get("value").fits(text)) {
             throw new SQLException("Cannot store phone metadata");
+        }
+        if (!ext.has("provider_no") || !ext.has("date_time")) {
+            report.skip(EXTRA, key, "metadata columns missing");
+            return null;
         }
         report.added(key);
         if (!writing) {
@@ -457,7 +481,18 @@ public final class PhoneNumberConversion {
                 if (!keys.next()) {
                     throw new SQLException("No key returned for phone metadata");
                 }
-                return keys.getString(1);
+                String id = keys.getString(1);
+                try (var read = db.prepareStatement("SELECT demographic_no,key_val,value FROM " + ext.from()
+                        + " WHERE id=? FOR UPDATE")) {
+                    read.setString(1, id);
+                    try (var row = read.executeQuery()) {
+                        if (!row.next() || !patient.equals(row.getString(1)) || !key.equals(row.getString(2))
+                                || !text.equals(row.getString(3))) {
+                            throw new SQLException("Phone metadata changed during insert");
+                        }
+                    }
+                }
+                return id;
             }
         }
     }
@@ -476,7 +511,20 @@ public final class PhoneNumberConversion {
             if (changed > 1 || update.getWarnings() != null) {
                 throw new SQLException("Phone column update was not lossless");
             }
-            return changed == 1;
+            if (changed == 0) {
+                return false;
+            }
+        }
+        // A legacy BEFORE UPDATE trigger can substitute a different value without a warning.
+        try (var read = db.prepareStatement("SELECT " + column + " FROM " + table.from()
+                + " WHERE " + table.pk() + "=? FOR UPDATE")) {
+            read.setString(1, id);
+            try (var row = read.executeQuery()) {
+                if (!row.next() || !Objects.equals(row.getString(1), after)) {
+                    throw new SQLException("Phone column changed during update");
+                }
+            }
+            return true;
         }
     }
 

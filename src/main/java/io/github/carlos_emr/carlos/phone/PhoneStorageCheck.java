@@ -124,7 +124,7 @@ public final class PhoneStorageCheck {
     }
 
     /**
-     * Whether a conversion run is on record: a row of kind {@code run} in
+     * Whether a conversion run is on record: a finalized row of kind {@code run} in
      * {@code phone_number_original}. A schema without that table has no run on record.
      *
      * @param connection a connection to the application's database
@@ -136,7 +136,7 @@ public final class PhoneStorageCheck {
             return false;
         }
         try (PreparedStatement query = connection.prepareStatement(
-                "SELECT 1 FROM `phone_number_original` WHERE CAST(kind AS BINARY) = CAST(? AS BINARY) LIMIT 1")) {
+                "SELECT 1 FROM `phone_number_original` WHERE CAST(kind AS BINARY) = CAST(? AS BINARY) AND detail IS NOT NULL LIMIT 1")) {
             query.setString(1, RUN_KIND);
             try (ResultSet row = query.executeQuery()) {
                 return row.next();
@@ -153,9 +153,14 @@ public final class PhoneStorageCheck {
         return column;
     }
 
+    /** The SQL check and the converter must agree about blank values, including Unicode spaces. */
+    public static boolean blank(String value) {
+        return value == null || BLANK_VALUE.matcher(value).matches();
+    }
+
     /** @return true when a value is not null, not blank and not of the field's stored shape */
     public static boolean notStoredValue(String value, PhoneField field) {
-        if (value == null || BLANK_VALUE.matcher(value).matches()) {
+        if (blank(value)) {
             return false;
         }
         return field.kind() == PhoneFieldKind.EXTENSION

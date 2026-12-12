@@ -140,6 +140,8 @@ class PhoneNumberConversionMariaDbIntegrationTest extends CarlosTestBase {
                     (13,'604-555-0126*','604-555-0127*'),(14,'+2505551234','+6045551234'),
                     (15,'604-555-0128 x22',''), (16,'+16045550129;EXT=22','+16045550129 ')
                     """);
+            // A pre-constraint OSCAR history can contain several physical rows per key.
+            execute(db, "ALTER TABLE demographicExt DROP INDEX uk_demo_ext_single_value");
             execute(db, """
                     INSERT INTO demographicExt(demographic_no, key_val, value, date_time) VALUES
                     (11,'demo_cell','604-555-0130*','2020-01-01'),(11,'demo_cell','unlisted','2020-01-01'),
@@ -292,6 +294,54 @@ class PhoneNumberConversionMariaDbIntegrationTest extends CarlosTestBase {
                 assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE kind<>'run'")).isEqualTo("2");
                 assertThat(scalar(db, "SELECT count(*) FROM phone_number_original WHERE route='form'")).isEqualTo("1");
             }
+        });
+    }
+
+    @Test
+    void failBeforeWritingWhenPhysicalIdentifiersWouldPointToAnotherChart() throws Exception {
+        withScratch((db, schema) -> {
+            execute(db, "DROP TABLE demographic");
+            execute(db, "CREATE TABLE demographic(id INT PRIMARY KEY, demographic_no INT UNIQUE, phone VARCHAR(32))");
+            execute(db, "INSERT INTO demographic VALUES(1,2,'604-555-0123*'),(2,1,NULL)");
+            db.setAutoCommit(false);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> convert(db, Mode.CONVERT))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("primary key");
+            assertThat(scalar(db, "SELECT count(*) FROM phone_number_original")).isEqualTo("0");
+            assertThat(scalar(db, "SELECT count(*) FROM demographicExt")).isEqualTo("0");
+            db.rollback();
+        });
+    }
+
+    @Test
+    void refuseAfterImageSubstitutionEvenWhenTheUpdateReportedSuccess() throws Exception {
+        withScratch((db, schema) -> {
+            execute(db, "INSERT INTO clinic(clinic_phone) VALUES('604-555-0123')");
+            execute(db, "CREATE TRIGGER substitute BEFORE UPDATE ON clinic FOR EACH ROW SET NEW.clinic_phone='000'");
+            db.setAutoCommit(false);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> convert(db, Mode.CONVERT))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("changed during update");
+            db.rollback();
+            assertThat(scalar(db, "SELECT clinic_phone FROM clinic")).isEqualTo("604-555-0123");
+            assertThat(scalar(db, "SELECT count(*) FROM phone_number_original")).isEqualTo("0");
+        });
+    }
+
+    @Test
+    void preflightCountsAnnotatedLocalNumbersAndMigratesUnicodeSpaces() throws Exception {
+        withScratch((db, schema) -> {
+            execute(db, "INSERT INTO demographic(phone,phone2) VALUES('555-0124 (mom)','mom 555-0124'),"
+                    + "('555-0124 or family','\u2003'),('310-1234','+5550124')");
+            execute(db, "INSERT INTO clinic(clinic_delim_phone) VALUES('\u2003|')");
+            execute(db, "INSERT INTO demographicExt(demographic_no,key_val,value) VALUES(1,'hPhoneExt','\u2003')");
+            db.setAutoCommit(false);
+            var preview = JSON.readTree(PhoneNumberConversion.run(db,
+                    new Options(Mode.DRY_RUN, "import", null, null, List.of())).toJson());
+            assertThat(preview.path("sevenDigit").asInt()).isEqualTo(3);
+            var result = convert(db, Mode.CONVERT);
+            assertThat(result.path("sevenDigit").asInt()).isEqualTo(3);
+            assertThat(result.path("notStored").asInt()).isZero();
+            assertThat(PhoneStorageCheck.notStored(db, null).total()).isZero();
+            db.rollback();
         });
     }
 }

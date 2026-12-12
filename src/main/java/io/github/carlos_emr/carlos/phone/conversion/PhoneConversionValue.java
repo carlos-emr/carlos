@@ -78,7 +78,7 @@ final class PhoneConversionValue {
     }
 
     void read(String region, String area, long width, PhoneConversionReport report) {
-        if (before == null || before.isBlank()) {
+        if (PhoneStorageCheck.blank(before)) {
             return;
         }
         if (field.kind() == PhoneFieldKind.EXTENSION) {
@@ -100,8 +100,13 @@ final class PhoneConversionValue {
                 leave("stored shape refused");
                 return;
             }
-            if (read.areaCodeAdded() || (read.digitCount() == 7 && after.isEmpty()
-                    && PhoneNumberParser.read(before, context).refusal() == PhoneRefusal.AREA_CODE_NEEDED)) {
+            // Count local bases with annotations too. A probe never supplies a stored value.
+            if (read.areaCodeAdded() || after.isEmpty() && !read.zerosOrX()
+                    && (read.digitCount() == 7
+                        && PhoneNumberParser.read(before, context).refusal() == PhoneRefusal.AREA_CODE_NEEDED
+                        || area == null && field.kind() != PhoneFieldKind.FAX && read.movedText() != null
+                        && PhoneNumberParser.takeOut(before, new PhoneReadContext(field.kind(),
+                                PhoneRoute.CONVERSION, region, "604")).areaCodeAdded())) {
                 report.increment("sevenDigit", 1);
             }
             if (read.zerosOrX()) {
@@ -155,7 +160,7 @@ final class PhoneConversionValue {
     }
 
     void compound(List<PhoneField> tags, String area, PhoneConversionReport report) {
-        if (before == null || before.isBlank()) {
+        if (PhoneStorageCheck.blank(before)) {
             return;
         }
         List<Map<String, Object>> entries = new ArrayList<>();
