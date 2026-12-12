@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.28571428571429,
-    "instructions": 98.85222381635582,
+    "lines": 99.29078014184397,
+    "instructions": 98.8555078683834,
     "branches": 92.96875,
-    "sourceBlob": "77ec8cdbf3bb9f4debbedf1707e21c2b9542dfe2"
+    "sourceBlob": "01631af547e4076da0b7a33d0c088d11e68e4050"
   },
-  "evidenceSha256": "69a3a4436ac33fe42c18b124e22e4d7d8522524d40981998a1922e39297d098e"
+  "evidenceSha256": "2865335f676fac3d6e308939ca45d7d61fbecc6c2355576f10576df9ab2bf931"
 }
