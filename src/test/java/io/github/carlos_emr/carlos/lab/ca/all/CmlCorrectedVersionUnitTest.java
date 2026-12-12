@@ -223,6 +223,40 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRankOnlyThisPatientsRevisions_whenAnotherPatientsUndatedFinalSharesTheAccession() throws Exception {
+        // #6142 review: this patient's newer revision (11) arrived before its older one (12). Another patient's
+        // final (13) shares the accession and carries no revision time (OBR-22). Ranked together, the missing
+        // time sends every final back to arrival order and makes the stale 12 current. The chain a report is
+        // filed by leaves 13 out before it is read or ranked: the filing service's filter keeps only this
+        // patient's reports (LabMeasurementFilingService.belongsToPatientChart), here a filter refusing 13.
+        Hl7TextInfo newer = info(11, "2026-03-10 12:00:00", 1);
+        Hl7TextInfo older = info(12, "2026-03-10 08:00:00", 1);
+        Hl7TextInfo foreign = info(13, "2026-03-10 10:00:00", 1);
+        Hl7TextInfoDao infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(12)).thenReturn(List.of(new Object[]{newer, older},
+                new Object[]{foreign, older}, new Object[]{older, older}));
+        Hl7TextMessageDao messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
+        Map<Integer, Hl7TextMessage> stored = new LinkedHashMap<>();
+        for (int id : List.of(11, 12, 13)) {
+            Hl7TextMessage message = new Hl7TextMessage();
+            org.springframework.test.util.ReflectionTestUtils.setField(message, "id", id);
+            message.setType("CML");
+            when(messages.find(id)).thenReturn(message);
+            stored.put(id, message);
+        }
+        try (var parsers = mockStatic(Factory.class)) {
+            parsers.when(() -> Factory.getHandler(stored.get(11))).thenReturn(source("F", "20260310120000"));
+            parsers.when(() -> Factory.getHandler(stored.get(12))).thenReturn(source("F", "20260310080000"));
+            parsers.when(() -> Factory.getHandler(stored.get(13))).thenReturn(source("F", "20260310100000", ""));
+
+            assertThat(Hl7textResultsData.getMatchingLabs("12", version -> version != 13)).isEqualTo("12,11");
+            parsers.verify(() -> Factory.getHandler(stored.get(13)), never());
+            // The display chain still holds every version, and with the undated final it falls back to arrival order.
+            assertThat(Hl7textResultsData.getMatchingLabs("12")).isEqualTo("11,12,13");
+        }
+    }
+
     private static Hl7TextInfo info(int id, String date, int count) {
         Hl7TextInfo info = new Hl7TextInfo();
         info.setLabNumber(id);
@@ -235,6 +269,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         return source(status, time, time);
     }
 
+    /** As above, with the lab's revision time (OBR-22) given apart from the collection time; empty when none was sent. */
     private static CMLHandler source(String status, String time, String revision) throws Exception {
         String[] obr = new String[26], obx = new String[15];
         Arrays.fill(obr, ""); Arrays.fill(obx, "");

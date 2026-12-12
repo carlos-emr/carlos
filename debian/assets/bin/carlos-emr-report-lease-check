@@ -77,6 +77,8 @@ UNIT_FILE_OVERRIDES = ("RootDirectory", "RootImage", "BindPaths", "BindReadOnlyP
 # Check both the unit command and the installed bytes for every CARLOS startup hook.
 SERVICE_COMMANDS = (
     ("ExecConditionEx", "carlos-emr-o19-guard", "", "privileged"),
+    # The unit runs the configuration-recovery guard after the OSCAR 19 guard, in that order.
+    ("ExecConditionEx", "carlos-emr-config-recovery-guard", "", "privileged"),
     ("ExecStartPreEx", "carlos-emr-config-preflight", " reconcile", "privileged"),
     ("ExecStartEx", "carlos-emr-tomcat", " run", ""),
 )
@@ -90,9 +92,15 @@ def service_environment_is_known(unit="carlos-emr.service"):
         "PassEnvironment,UnsetEnvironment,ExecConditionEx,ExecStartPreEx,ExecStartEx,"
         + ",".join(UNIT_FILE_OVERRIDES), unit)
     properties = {}
+    commands = {entry[0] for entry in SERVICE_COMMANDS}
     for line in output.splitlines():
         name, value = line.split("=", 1)
-        # systemctl prints one property line per environment file or command.
+        # systemctl prints one property line per environment file or command. A packaged
+        # command property may hold several hooks: keep every line, in order, and compare
+        # the whole list below. Any other repeated property is unverifiable.
+        if name in commands and name in properties:
+            properties[name] += "\n" + value
+            continue
         if name in properties:
             return False
         properties[name] = value
@@ -104,13 +112,15 @@ def service_environment_is_known(unit="carlos-emr.service"):
         return False
     prefix = "/usr/lib/carlos-emr/"
     # A custom condition or pre-start command can supply different settings just
-    # before the packaged launcher runs.
-    for property_name, program, arguments, flags in SERVICE_COMMANDS:
-        path = prefix + program
+    # before the packaged launcher runs. Each property must list exactly its packaged
+    # hooks, in order: an added, dropped, reordered or changed hook is unverifiable.
+    for property_name in dict.fromkeys(entry[0] for entry in SERVICE_COMMANDS):
+        hooks = [entry[1:] for entry in SERVICE_COMMANDS if entry[0] == property_name]
         command = properties.get(property_name, "")
-        if (re.findall(r"\bpath=([^ ;]+)", command) != [path]
-                or re.findall(r"argv\[\]=([^;]+?)\s*;", command) != [path + arguments]
-                or re.findall(r"\bflags=(.*?)\s*;", command) != [flags]):
+        if (re.findall(r"\bpath=([^ ;]+)", command) != [prefix + program for program, _, _ in hooks]
+                or re.findall(r"argv\[\]=([^;]+?)\s*;", command)
+                != [prefix + program + arguments for program, arguments, _ in hooks]
+                or re.findall(r"\bflags=(.*?)\s*;", command) != [flags for _, _, flags in hooks]):
             return False
     if "Environment" not in properties:
         return False

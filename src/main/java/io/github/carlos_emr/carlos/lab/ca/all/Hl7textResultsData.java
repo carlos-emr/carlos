@@ -48,6 +48,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -74,11 +75,15 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ObxResultStatus;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class Hl7textResultsData {
+
+    /** Property: file final word results the result filter does not match (see {@link #fileTextResults()}). */
+    static final String FILE_TEXT_RESULTS_PROPERTY = "HL7_LAB_FILE_TEXT_RESULTS";
 
     private static Logger logger = MiscUtils.getLogger();
     private static ConsultDocsDao consultDocsDao = SpringUtils.getBean(ConsultDocsDao.class);
@@ -139,6 +144,12 @@ public class Hl7textResultsData {
      * audited, and does not undo the upload. Called with no transaction it files at once and
      * throws.</p>
      *
+     * <p>The patient number is trimmed and must be a positive integer. Anything else (null, blank,
+     * not a number, zero, negative, out of range) is no patient at all: nothing is read, archived or
+     * filed, because a measurement needs a patient (its column is {@code NOT NULL}) and a stand-in
+     * such as 0 would put another patient's, or no patient's, results on a chart. The report stays as it
+     * was, ready to file once a real match is made.</p>
+     *
      * @param lab_no the report to file: at upload, the report just received
      * @param demographic_no the patient the report was matched to
      * @throws IllegalStateException if the report cannot be read or stored; with no transaction
@@ -146,13 +157,21 @@ public class Hl7textResultsData {
      *                               Nothing has been archived when it is thrown
      */
     public static void populateMeasurementsTable(String lab_no, String demographic_no) {
+        if (patientNumber(demographic_no) == null) {
+            skipUnmatchedFiling(lab_no);
+            return;
+        }
         LabMeasurementFilingDto filing = readMeasurementFiling(lab_no.trim(), demographic_no);
         // Looked up here, in the method, never held in a static field: a static field would resolve at
         // class load, before the Spring context exists in tests and with more than one context.
         SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
     }
 
-    /** Builds filing data from the stored report, including when an upload is recovered after restart. */
+    /**
+     * Builds filing data from the stored report, including when an upload is recovered after restart.
+     * With no usable patient number the filing names none, and {@link LabMeasurementFilingService}
+     * files nothing for it.
+     */
     static LabMeasurementFilingDto readMeasurementFiling(String labNo, String demographicNo) {
         MessageHandler h = Factory.getHandler(labNo);
         if (h == null) {
@@ -176,11 +195,19 @@ public class Hl7textResultsData {
                 "ExcellerisON".equals(h.getMsgType()),
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographicNo));
+                buildFiledMeasurements(h, labNo, patientNumber(demographicNo)));
     }
 
-    /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */
-    private static Integer patientNumber(String demographicNo) {
+    /** A filing with no usable patient changes nothing. The lab number is a PHI-correlating id, so it is sanitized. */
+    private static void skipUnmatchedFiling(String labNo) {
+        logger.warn("Lab " + LogSafe.sanitize(labNo) + " has no usable patient number; its measurements were not filed");
+    }
+
+    /**
+     * The matched patient's number: the trimmed value when it is a positive {@code int}, otherwise
+     * {@code null} (null, blank, not a number, zero, negative or out of range).
+     */
+    static Integer patientNumber(String demographicNo) {
         try {
             int number = Integer.parseInt(demographicNo == null ? "" : demographicNo.trim());
             return number > 0 ? number : null;
@@ -190,17 +217,45 @@ public class Hl7textResultsData {
     }
 
     /**
+     * Whether a report is routed to a patient other than the given one. Used only to choose which
+     * version a match made after upload files (see {@link #populateCurrentVersionMeasurements}); the
+     * filing itself checks the chain again, under its locks, in {@link LabMeasurementFilingService}.
+     */
+    private static boolean routedToAnotherPatient(int labNo, Integer patient) {
+        PatientLabRoutingDao routingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
+        for (PatientLabRouting routing : routingDao.findByLabNoAndLabType(labNo, "HL7")) {
+            Integer routed = routing.getDemographicNo();
+            if (routed != null && routed > 0 && !routed.equals(patient)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Files the current version of a report, whichever of its versions
      * the caller names. A patient match made after upload uses this: the version to file is decided
      * here, by the same rule as at upload, not by the caller's position in the display order.
      *
      * @param lab_no any version of the report
-     * @param demographic_no the patient the report was matched to
+     * @param demographic_no the patient the report was matched to; with no usable patient (see
+     *                       {@link #populateMeasurementsTable(String, String)}) nothing is changed
      * @throws IllegalStateException if the report cannot be read; nothing has been archived
      */
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
+        Integer patient = patientNumber(demographic_no);
+        if (patient == null) {
+            // A shared accession alone cannot identify another version as this patient's, and with no
+            // patient there is nothing to file the results under: leave every version as it is.
+            skipUnmatchedFiling(lab_no);
+            return;
+        }
         MessageHandler named = requireMeasurementHandler(lab_no);
-        String[] matchingLabs = getMatchingLabs(lab_no).split(",");
+        // A recycled accession can put another patient's report in the chain: its version is never this
+        // patient's current one (#6142 review). Unmatched versions and the named report stay.
+        int namedNumber = Integer.parseInt(lab_no.trim());
+        String[] matchingLabs = getMatchingLabs(lab_no,
+                version -> version == namedNumber || !routedToAnotherPatient(version, patient)).split(",");
         populateMeasurementsTable(
                 currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                         "ExcellerisON".equals(named.getMsgType())),
@@ -305,7 +360,7 @@ public class Hl7textResultsData {
      * with one difference: every other version is superseded, so two versions' values never stay
      * on the chart together.</p>
      *
-     * @param chain the report's versions as {@link #getMatchingLabs(String)} resolved them
+     * @param chain the report's versions as {@link #getMatchingLabs(String, IntPredicate)} resolved them
      * @param revisionOrdered true when the chain's order is the source's revision order (CML)
      * @return the lab number of the current version
      */
@@ -326,7 +381,7 @@ public class Hl7textResultsData {
      * Builds every viewable result of one report as a measurement to file, with its extension
      * values. Reads the report and the measurement map only; nothing is stored here.
      */
-    static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no, String demographic_no) {
+    static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no, Integer patient) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         Calendar calender = Calendar.getInstance();
         String day = Integer.toString(calender.get(Calendar.DAY_OF_MONTH));
@@ -364,8 +419,9 @@ public class Hl7textResultsData {
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
                 boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
-                if (result.isEmpty() || "DNR".equals(result) || missingName
-                        || "DNS".equals(h.getOBXResultStatus(i, j))) {
+                String olis_status = h.getOBXResultStatus(i, j);
+                if (result.isEmpty() || "DNR".equals(result) || missingName || "DNS".equals(olis_status)
+                        || isFinalPendingResult(result, olis_status)) {
                     continue;
                 }
 
@@ -382,7 +438,6 @@ public class Hl7textResultsData {
                     observationDate = ((PATHL7Handler) h).getObservationDate(i);
                 }
 
-                String olis_status = h.getOBXResultStatus(i, j);
                 String abnormal = h.getOBXAbnormalFlag(i, j);
                 if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H"))) {
                     abnormal = "A";
@@ -421,10 +476,17 @@ public class Hl7textResultsData {
                 }
 
                 String value = projectableValue(result, lab_no, i, j);
+                // A final or corrected result the filter does not match is filed whole, as text (#6122). One the
+                // filter matches but cannot file (too long, or splitting a character) stays unfiled (#6142 review).
+                boolean textResult = false;
+                if (value == null && fileTextResults() && filterFindsNothing(result)) {
+                    value = textResultValue(result, olis_status, "lab " + LogSafe.sanitize(lab_no) + ", OBX " + i + "-" + j);
+                    textResult = value != null;
+                }
                 if (value != null) {
                     Measurement m = new Measurement();
                     m.setType(measType);
-                    m.setDemographicId(Integer.parseInt(demographic_no));
+                    m.setDemographicId(patient);
                     m.setProviderNo("0");
                     m.setDataField(value);
                     m.setMeasuringInstruction(measInst);
@@ -483,6 +545,13 @@ public class Hl7textResultsData {
                         extensions.put("blocked", blocked);
                     }
                     extensions.put("other_id", i + "-" + j);
+                    // A final or corrected word result filed whole is marked as text (#6122), so the chart
+                    // and the graphs treat it as a word and not a number.
+                    if (textResult) {
+                        extensions.put(
+                                io.github.carlos_emr.carlos.commn.model.MeasurementsExt.VALUE_TYPE_KEY,
+                                io.github.carlos_emr.carlos.commn.model.MeasurementsExt.TEXT_VALUE_TYPE);
+                    }
                     filed.add(new FiledMeasurementDto(m, extensions));
                 }
             }
@@ -501,10 +570,13 @@ public class Hl7textResultsData {
                 : comment.substring(0, comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH));
     }
 
+    /** The filter used when {@code HL7_LAB_MEASUREMENT_FILTER} is unset or blank: the whole result, line breaks included. */
+    static final String NO_FILTER = "(?s).*";
+
     /**
      * The value a result is filed as: the text {@code HL7_LAB_MEASUREMENT_FILTER} matches, in the
-     * lab's own case. {@code null} when the filter does not match or the match is longer than a
-     * measurement holds; the full result stays in the report.
+     * lab's own case. An unset or blank filter matches the whole result. {@code null} when the filter
+     * does not match or the match is longer than a measurement holds; the full result stays in the report.
      */
     private static String projectableValue(String result, String lab, int obr, int obx) {
         return projectableValue(result, "lab " + LogSafe.sanitize(lab) + ", OBX " + obr + "-" + obx);
@@ -515,12 +587,17 @@ public class Hl7textResultsData {
     // Locale.ROOT folding is only for the clinic's result filter, never identity or authorization.
     private static String projectableValue(String result, String context) {
         if (result == null || result.isEmpty() || "DNR".equals(result)) return null;
-        String trimmed = StringUtils.trimToEmpty(result).replaceAll("\\<br\\s?/?\\>", "").trim();
+        String trimmed = filterInput(result);
         Locale locale = Locale.ROOT;
         String shadow = trimmed.toLowerCase(locale);
-        Matcher match = Pattern.compile(CarlosProperties.getInstance()
-                .getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).matcher(shadow);
+        Matcher match = measurementFilter(shadow);
         if (!match.find()) return null;
+        if (match.start() == match.end()) {
+            if (context != null) {
+                logger.warn("Empty lab result filter match. No measurement filed ({})", context);
+            }
+            return null;
+        }
         int start = originalBoundary(trimmed, shadow, match.start(), locale);
         int end = originalBoundary(trimmed, shadow, match.end(), locale);
         if (start < 0 || end < 0) {
@@ -534,6 +611,105 @@ public class Hl7textResultsData {
             return null;
         }
         return value;
+    }
+
+    /** Only final/corrected standalone Pending observations are report-only, regardless of the filter. */
+    public static boolean isFinalPendingResult(String result, String status) {
+        return isPendingResult(result) && ObxResultStatus.isFinal(status);
+    }
+
+    /** Matches only the complete source value, allowing surrounding whitespace and handler line breaks. */
+    public static boolean isPendingResult(String result) {
+        if (result == null) return false;
+        String value = result.indexOf('<') < 0 ? result : result.replaceAll("(?i)<br\\s?/?>", " ");
+        return com.google.common.base.Ascii.equalsIgnoreCase("Pending", value.trim());
+    }
+
+    /** A result as {@code HL7_LAB_MEASUREMENT_FILTER} reads it: trimmed, without its line-break markers. */
+    private static String filterInput(String result) {
+        return StringUtils.trimToEmpty(result).replaceAll("\\<br\\s?/?\\>", "").trim();
+    }
+
+    private static Matcher measurementFilter(String shadow) {
+        // Matching and text fallback must agree on the effective filter. A blank expression would
+        // match zero characters, and plain .* would silently stop at the first line break.
+        String filter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER", NO_FILTER);
+        return Pattern.compile(StringUtils.isBlank(filter) ? NO_FILTER : filter).matcher(shadow);
+    }
+
+    /**
+     * Whether {@code HL7_LAB_MEASUREMENT_FILTER} finds nothing in the result, read as {@code projectableValue}
+     * reads it. Only such a result may be filed as text (#6122). A result the filter does match but that cannot
+     * be filed (longer than a measurement holds, or a match that would split a character) stays unfiled, as it
+     * was before (#6142 review).
+     */
+    static boolean filterFindsNothing(String result) {
+        return !measurementFilter(filterInput(result).toLowerCase(Locale.ROOT)).find();
+    }
+
+    // SHA-256 of the effective Java Properties value, verified against the packaged filter by
+    // the shipped-filter tests. An edited filter must never silently start filing excluded values.
+    private static final String STOCK_FILTER_SHA256 =
+            "b5d6270aa490a97576eaab95994a87c2fd8f9f4a88eb9bb54d2577d5f81991f8";
+
+    /** Only the reviewed stock filter opts in by default. A clinic can override either policy. */
+    static boolean fileTextResults() {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        // The configuration tokens are ASCII. Lookalike letters must leave the clinic's default intact.
+        String value = com.google.common.base.Ascii.toLowerCase(
+                StringUtils.trimToEmpty(properties.getProperty(FILE_TEXT_RESULTS_PROPERTY, "")));
+        if (value.equals("true") || value.equals("yes") || value.equals("on")) {
+            return true;
+        }
+        if (value.equals("false") || value.equals("no") || value.equals("off")) {
+            return false;
+        }
+        String configured = properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", NO_FILTER);
+        return STOCK_FILTER_SHA256.equals(DigestUtils.sha256Hex(java.util.Objects.toString(configured, "")));
+    }
+
+    /**
+     * The value a final or corrected result is filed as when {@code HL7_LAB_MEASUREMENT_FILTER} does
+     * not match it (#6122): the lab's own words, whole, each line-break marker ({@code <br />}, in any
+     * case) read as one space.
+     * Such a result ({@code Not detected}, {@code Resistant}) was left unfiled
+     * before, so the cumulative grid and the value history showed nothing for it. Final means what
+     * {@link ObxResultStatus#isFinal} says, in the handler's own words ({@code F}, {@code Final},
+     * {@code Corrected}, ...). A result with any other status (preliminary included) stays unfiled,
+     * as does an empty one and one longer than a measurement holds; the full result always stays
+     * in the report.
+     *
+     * @param result the OBX result as the handler reads it
+     * @param status the OBX result status as the handler reports it
+     * @param context where the result is, for the log; never the result itself. May be {@code null}
+     * @return the text to file, marked {@link MeasurementsExt#TEXT_VALUE_TYPE}, or {@code null}
+     */
+    static String textResultValue(String result, String status, String context) {
+        if (result == null || !ObxResultStatus.isFinal(status)) return null;
+        // Handlers mark line breaks as <br />; a lab may send its own in capitals.
+        // Start at the marker: a leading \\s* makes a failed search rescan every whitespace suffix.
+        Matcher breaks = Pattern.compile("(?i)<br\\s?/?>\\s*").matcher(result);
+        StringBuilder normalized = new StringBuilder();
+        int start = 0;
+        while (breaks.find()) {
+            int end = breaks.start();
+            while (end > start) {
+                char c = result.charAt(end - 1);
+                // Preserve the regex's default ASCII whitespace semantics.
+                if (c != ' ' && (c < '\t' || c > '\r')) break;
+                end--;
+            }
+            normalized.append(result, start, end).append(' ');
+            start = breaks.end();
+        }
+        String text = normalized.append(result, start, result.length()).toString().trim();
+        if (text.isEmpty() || "DNR".equals(text) || isPendingResult(text)) return null;
+        int characters = text.codePointCount(0, text.length());
+        if (characters > Measurement.DATA_FIELD_MAX_LENGTH) {
+            if (context != null) logger.warn("A final text result of {} characters is longer than a measurement holds; original remains in the source report ({})", characters, context);
+            return null;
+        }
+        return text;
     }
 
     /** Map a lowercase-shadow boundary without cutting a source character in half. */

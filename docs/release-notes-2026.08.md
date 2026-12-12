@@ -668,6 +668,22 @@ message instead of using another tab's group. Lab history and graph access now
 require patient-level `_lab` read rights; unmatched history retains its existing
 invalid-demographic message. See the [shipping contract](testing/measurement-integrity-acceptance.md).
 
+A final or corrected lab result that `HL7_LAB_MEASUREMENT_FILTER` does not match, such as
+`Resistant` or `Not detected`, is now filed whole as a text measurement and labelled "text" in the
+cumulative grid, value history and Row Display ([#6122](https://github.com/carlos-emr/carlos/issues/6122)).
+It used to be left unfiled. Like any filed value it reaches flowsheets, the Health Tracker and
+decision support, as in OSCAR 19, so a due-date rule may count a word result as the test done.
+Lab and measurement graphs leave text results out and say how many results they do not show. A
+result the filter matches is filed as before. With the stricter stock filter that takes a word
+only as the whole result ([#6121](https://github.com/carlos-emr/carlos/issues/6121)), a final result
+it no longer matches, such as `No organisms seen` or `Negative.`, is filed whole as text by this rule
+instead of being left out. Custom expressions continue to exclude unmatched results unless the clinic
+sets `HL7_LAB_FILE_TEXT_RESULTS=true` (also accepts `yes` or `on`). Set the switch to `false`, `no` or
+`off` to file only matches. Existing measurements are unchanged. A standalone final or corrected `Pending` stays
+in the source report. Cumulative Row Display identifies the observation when no measurement was filed.
+A filter match of zero characters now produces a warning and leaves the value in the source report.
+For example, a custom expression starting with `[0-9]*` may match nothing at the start of a word.
+
 ## Fixed Jasper report downloads
 
 Lab/billing day sheets and Ontario patient end-year statements now load bound,
@@ -1306,6 +1322,57 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   when rendering is unavailable. Check that service in standalone deployments.
   Restored upstream Chart.js defaults also show gridlines on Dashboard, Growth
   Chart and Health Tracker charts.
+- The stock `HL7_LAB_MEASUREMENT_FILTER` matches a listed word or a date only as a whole result
+  ([#6121](https://github.com/carlos-emr/carlos/issues/6121)). For example, `No organisms seen`,
+  `N/A` and `A positive` used to produce `No`, `N` and `A`. The stock text policy now retains those
+  complete final or corrected values as labelled text. A standalone final or corrected `Pending`
+  stays in the source report.
+  - The filter also rejects partial matches such as `Negative.`, `Collected 2026-10-09` and
+    `2026-10-09 repeat`. Clinics that disable text filing should review the effects on flowsheets.
+    Ordinary numeric extraction remains available, including `6.5` from `6.5 2026-10-09`. Date-shaped
+    values need special care. The filter extracts `1500` from `1500 12 10^9/L` and declines
+    `2000 12 10^9/L` because the latter looks like a year followed by a month and day.
+  - Other date forms are filed as their leading run, as before, which can be a fragment: a
+    two-digit year (`10/09/26 repeat` as `10/09/26`, `09-Oct-26` as `09-`), `2026-Oct-09` (as
+    `2026-`), and `9 Sept. 2026` or `9 mai 2026` (as `9`).
+  - The package rewrites the exact previous stock line in `/etc/carlos-emr/carlos.properties`
+    once. It leaves an edited line alone, and warns when that line contains the `^\\b(` word
+    alternative of the earlier stock filter. The warning only asks you to inspect the setting: whether
+    your whole expression still matches a word at the start of a longer result depends on how it ends
+    (`^\\b(no)\\b$` does not, `^\\b(no)\\b` does).
+  - This rewrite and the one-time Help link rewrite (`resource_base_url`) change `carlos.properties`
+    in place, under its lock: a symlink to a managed file stays a symlink, and the file keeps its
+    inode, owner, mode, ACLs and extended attributes. The separate `carlos-ctl` writer in versions
+    1.3.5 through 1.3.9 and the pinned 1.5.0 source at `81998cd6` replaces the file with a new
+    one that keeps only its owner, group and mode. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
+    configure runs after these rewrites (`db-users` whenever MariaDB answers) and
+    `carlos-emr-provision.service` runs at boot to finish an incomplete install, so a regular file
+    loses its named ACL entries and extended attributes there, and other hard links to it keep the old
+    settings. The package does not put a symlink back: after a configure that reaches `init-config` or
+    `db-users`, the boot-time provisioner, or another `carlos-ctl` command that changes a setting,
+    `carlos.properties` is a regular file holding the live settings, and later edits of the managed file
+    do not reach CARLOS: compare the two and restore the link by hand. A `carlos-ctl` that rewrites the
+    file in place under its lock (so the link, inode, ACLs and attributes stay, and a setting committed
+    meanwhile is read, not erased) is the planned fix; the package's `Depends` floor will be raised to it.
+    A dangling link is left
+    alone, not replaced by the stock file, and the configure stops until the target is back. If an upgrade is interrupted mid-rewrite, a private
+    record `/etc/carlos-emr/carlos.properties.lab-filter-recovery` is left beside the file and
+    CARLOS does not start until the next `dpkg --configure -a` (or, when an OSCAR 19 import held the
+    provisioning lock and the package shows as configured, `sudo dpkg-reconfigure carlos-emr` once the import has
+    finished) restores the file and removes it. `systemctl status carlos-emr` shows the start as skipped, and
+    `journalctl -u carlos-emr` says why and what to run. `carlos-emr-provision.service` is skipped the same way, so
+    the boot provisioner does not touch the file or the record either. `carlos-ctl start` and `restart`
+    (carlos-ctl 1.3.5) consult only the OSCAR 19 guard before they call systemd, so they can report success while
+    the start is skipped: after an interrupted upgrade, check `systemctl status carlos-emr` or
+    `journalctl -u carlos-emr` rather than relying on their exit status. While the recovery is deferred, no
+    other setting in the file is changed by that configure.
+    If that command refuses (you edited or restored `carlos.properties` meanwhile), check the
+    file, remove the record (it is a copy of the whole configuration, secrets included) and run
+    `sudo dpkg --configure -a` again.
+  - A blank value (`HL7_LAB_MEASUREMENT_FILTER=`) now files every result whole; it used to file
+    blank values. Commenting the line out in `/etc/carlos-emr/carlos.properties` brings back the
+    shipped filter.
+  - Measurements filed earlier keep their values.
 - Graphs use a third render browser of their own, so the packaged render-browser
   unit's memory ceiling rises by one browser's peak, 300 MiB (`MemoryHigh=1324M`,
   `MemoryMax=1836M`). Raise any local override of those limits to match.

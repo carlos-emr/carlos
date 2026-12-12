@@ -8,7 +8,7 @@ check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).
 
 Six actual Inbox Create Lab submissions provide five independently dated source
 reports and a separate patient's numeric control. The source observations include
-`<0.1`, `>100`, `Negative`, `Pending` and ordinary numeric controls, with exact
+`<0.1`, `>100`, `Negative`, `Pending`, `Not detected`, `No result available` and ordinary numeric controls, with exact
 test codes/names, units, reference ranges, flags and 09:00 observation times.
 All observations have Final status; the literal result `Pending` is distinct
 from an interim observation status. The glucose grid alias comes from the
@@ -53,18 +53,16 @@ checks. [#5827](https://github.com/carlos-emr/carlos/issues/5827) records the
 qualified-bound plotting concern whose policy decision continues in #6118/#6120.
 [#5828](https://github.com/carlos-emr/carlos/issues/5828)
 records lowercased `Negative` and the missing `Pending` measurement/history.
-The supported contract preserves original spelling for accepted measurement
-values without changing the shipped `HL7_LAB_MEASUREMENT_FILTER` selection or
-extraction. The final-status `Pending` literal remains unfiled. Its native value
-history and Row Display must visibly explain that reported results may be
-available only in the original report; the grid must explain its measurement
-scope and must not invent a `Pending` measurement row. These are explicit
+The stock filter must preserve `No result available` as a whole labelled text result
+across report, history, grid and Row Display. An isolated `No` in its place fails the check. The final-status `Pending` literal remains in its source report. Row Display
+identifies the observation with its date and explains that no measurement was
+filed. The grid and history omit that observation. The same-code historical
+`Not detected` measurement retains its own date, report and text label. These are explicit
 unsupported-view assertions, not skipped literal assertions or failure waivers.
 All raw source associations and actual reports/PDFs still require the exact
 `Pending` literal with Final status, independently of interim OBX status. Other
 supported numeric, qualified and qualitative histories retain exact assertions.
-The notices are available in all five shipped languages. Neither finding has a
-failure pin, and no clinical measurement filter is broadened.
+The notices are available in all five shipped languages. The run uses the shipped filter and text defaults.
 
 Exact owned and unrelated clinical/message/metadata/routing snapshots must stay
 unchanged through all reads. Native entry/plot/print requests use durable
