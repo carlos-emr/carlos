@@ -133,4 +133,17 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
+    @Override
+    public List<EFormDocs> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        // Legacy packets can contain dangling document numbers. Only the owning
+        // patient's active attachments may follow a revision of this form.
+        return entityManager.createQuery("select x from EFormDocs x where x.docType = :docType"
+                        + " and x.documentNo = :fdid and x.deleted is null"
+                        + " and exists (select owner.id from EFormData owner"
+                        + " where owner.id = x.fdid and owner.current = true and owner.demographicId = :patient)"
+                        + " order by x.id", EFormDocs.class)
+                .setParameter("docType", EFormDocs.DOCTYPE_EFORM)
+                .setParameter("fdid", fdid).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
 }
