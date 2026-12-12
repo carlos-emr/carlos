@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
 
 @Tag("integration")
 @Tag("lab")
-class CumulativeLabGridRenderTest {
+class CumulativeLabGridRenderIntegrationTest {
     @Test
     void shouldRenderCompleteEscapedObservationsInLatestAndDatedCells(@TempDir Path directory) throws Exception {
         String grid = "/WEB-INF/jsp/lab/CumulativeLabValues3.jsp";
