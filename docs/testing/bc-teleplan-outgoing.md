@@ -103,10 +103,12 @@ seven-digit sequence.
 The importer records the C12 row ID and the matching outbound log ID in
 `teleplan_response_log` in the rejection transaction. It stores no copy of
 the claim in this receipt. Without a matching outbound log, identical
-refusals are treated as replays. A legacy refusal for an eligible claim
-without an archived rejection for that sequence stops the import with HTTP
-409. Check the claim history before retrying. Earlier records may already
-have committed.
+refusals are treated as replays. After a later C02 reuses a sequence, the
+same explanation set could be a delayed copy of the earlier refusal. The
+import stops with HTTP 409 because C12 does not carry the outbound log ID.
+A legacy refusal for an eligible claim without an archived rejection for
+that sequence also stops the import. Check the claim history before
+retrying. Earlier records may already have committed.
 
 The upload requires billing administration write access. An existing filename
 also returns HTTP 409 and leaves the original file untouched. Verify which

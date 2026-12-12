@@ -75,15 +75,13 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 && claim.getPractitionerNo().strip().equals(refusal.getPractitionerNo().strip());
         String submission = submissionFor(refusal, folio);
         List<Object[]> existing = entityManager.createQuery("""
-                SELECT t, r.id FROM TeleplanC12 t
+                SELECT t, r.msgs FROM TeleplanC12 t
                  LEFT JOIN TeleplanResponseLog r ON r.transactionNo = concat('C12:', cast(t.id as string))
                     AND r.result = 'C12_RECORDED'
                  WHERE t.dataCentre = :centre AND t.dataSeq = :seq
                    AND t.payeeNo = :payee AND t.practitionerNo = :practitioner
                    AND t.officeFolioClaimNo = :folio
-                   AND (r.id IS NULL OR :submission = 'unlogged' OR r.msgs = :submission)
                 """, Object[].class)
-                .setParameter("submission", submission)
                 .setParameter("centre", refusal.getDataCentre())
                 .setParameter("seq", refusal.getDataSeq())
                 .setParameter("payee", refusal.getPayeeNo())
@@ -93,8 +91,10 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         // §1.12 vendor testing can return one C12 per error on the same claim sequence.
         // Keep each explanation set, but reject the original claim only once.
         List<String> codes = explanationCodes(refusal);
+        boolean alreadyRecorded = false;
         for (Object[] row : existing) {
             TeleplanC12 previous = (TeleplanC12) row[0];
+            boolean sameExplanation = explanationCodes(previous).equals(codes);
             if (row[1] == null) {
                 // Older importers committed the detail before the rejection and history.
                 // A corrected claim looks like an interrupted import without that archive.
@@ -102,16 +102,24 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                     throw new UnconfirmedRefusalException();
                 }
                 recordReceipt(previous, submission);
+            } else if (!"unlogged".equals(submission) && !submission.equals(row[1])) {
+                // C12 carries no outbound log ID. After P04 rolls over an identical
+                // reply may be a delayed copy of the earlier refusal. Do not guess.
+                if (sameExplanation) {
+                    throw new UnconfirmedRefusalException();
+                }
+                continue;
             }
-            if (explanationCodes(previous).equals(codes)) {
+            if (sameExplanation) {
                 return;
             }
+            alreadyRecorded = true;
         }
         persist(refusal);
         recordReceipt(refusal, submission);
         // §3.2.5 C12 follows the payee to its current data centre, even if the local
         // folio belongs to another payee or practitioner.
-        if (existing.isEmpty() && eligible) {
+        if (!alreadyRecorded && eligible) {
             claim.setBillingstatus(MSPReconcile.REJECTED);
             entityManager.flush();
             new BillingHistoryDAO().createBillingHistoryArchive(Integer.toString(folio));
@@ -154,7 +162,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 .setMaxResults(1).getResultList().isEmpty();
     }
 
-    /** The legacy detail does not establish whether the original claim was rejected. */
+    /** The available history cannot safely tie the refusal to a single rejection. */
     public static final class UnconfirmedRefusalException extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }

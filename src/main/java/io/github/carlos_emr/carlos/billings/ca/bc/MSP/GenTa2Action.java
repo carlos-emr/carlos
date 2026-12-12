@@ -449,7 +449,7 @@ public class GenTa2Action extends ActionSupport {
                     c12Dao.applyRefusal(t);
                 } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
                     response.sendError(HttpServletResponse.SC_CONFLICT,
-                            "Import stopped at a previous C12 without a confirmed rejection. "
+                            "Import stopped. A previous C12 cannot be matched to a confirmed rejection for this submission. "
                             + "Review the claim history before retrying. Earlier records may have been saved.");
                     return NONE;
                 }

@@ -258,14 +258,37 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(2);
         jdbc.update(insert, MASTER, "C02" + prefix);
-        refusals.applyRefusal(refusal(MASTER, "0000005"));
-        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var later = refusal(MASTER, "0000005");
+            later.setExp1("DR");
+            later.setExp2("  ");
+            refusals.applyRefusal(later);
+        }
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo(MSPReconcile.REJECTED);
         jdbc.update("DELETE FROM log_teleplantx WHERE billingmaster_no=?", MASTER);
         refusals.applyRefusal(refusal(MASTER, "0000005"));
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(3);
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
                 .containsExactly(MSPReconcile.REJECTED, MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse() {
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String insert = "INSERT INTO log_teleplantx (billingmaster_no, sequence_no, claim) VALUES (?,5,'C02T999900000058123491234')";
+        jdbc.update(insert, MASTER);
+        refusals.applyRefusal(refusal(MASTER, "0000005"));
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+        jdbc.update(insert, MASTER);
+        var delayed = refusal(MASTER, "0000005");
+        delayed.setFileName("delayed-copy.txt");
+        assertThatThrownBy(() -> refusals.applyRefusal(delayed))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
+        assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?", String.class, MASTER))
+                .containsExactly(MSPReconcile.REJECTED);
     }
 
     @Test

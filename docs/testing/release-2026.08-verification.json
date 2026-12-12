@@ -1899,6 +1899,10 @@
               "container": ""
             },
             {
+              "name": "shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse",
+              "container": ""
+            },
+            {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
               "container": ""
             },
@@ -5735,7 +5739,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 32,
+        "BcBillingNativeMariaDbIntegrationTest": 33,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
