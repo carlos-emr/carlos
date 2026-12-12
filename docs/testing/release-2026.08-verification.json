@@ -10922,6 +10922,102 @@
         "T08"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java": {
+      "reason": "Teleplan 4.8 examples and invalid inputs exercise registration numbers, ICBC check digits, C02 field edits and exact-cent limits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanValidationSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java": {
+      "reason": "Compare the legacy C02 projection with the entity and published field positions, including notes, other insurers, file failures and rollback of an invalid invoice.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBeanClaimProjectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBeanHtmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "reason": "Check C02 positions, VS1 and N01 ordering, sequence rollover, claim totals and mixed valid and invalid invoices through preview and export.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
+      "reason": "Inspect saved record terminators, propagate file-write failures and verify the practitioners recorded when a batch commits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmissionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
+      "reason": "Exercise remittance and refusal parsing, split and replayed summaries, and claim status updates for local and transferred payees.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceFields.java": {
+      "reason": "Check both full and legacy record widths and preserve multiple S21 summaries for one payment and payee without duplicating replays.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp": {
+      "reason": "Compile the upload page, check its filename handoff and moved-payee handling, and exercise the shared remittance layout and summary rules.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportService.java": {
       "reason": "Physical MariaDB covers complete files/logs/status commit, prior-year claim/report collisions and capacity exhaustion, the real WCB form save and claim-side link used by both exporters, additional WCB fees, simulation diagnostics, rollback, retry idempotence and the shared generation lock.",
       "tests": [
