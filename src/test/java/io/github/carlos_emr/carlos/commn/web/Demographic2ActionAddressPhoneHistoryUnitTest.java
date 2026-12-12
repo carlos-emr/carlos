@@ -143,6 +143,15 @@ class Demographic2ActionAddressPhoneHistoryUnitTest extends CarlosUnitTestBase {
         return items.stream().filter(item -> type.equals(item.get("type"))).map(item -> item.get("name")).toList();
     }
 
+    @Test
+    void shouldIgnoreSpellingChanges_whenBaseAndExtensionAreUnchanged() throws Exception {
+        version("Fake", "(604) 555-0101", "604-555-0102 x22", "", "");
+        version("Fake", "604-555-0101", "604-555-0102 ext. 22", "", "");
+        version("Fake", null, "604-555-0102 ext. 23", "", "");
+        assertThat(history("phone")).containsExactly("(604) 555-0101", "");
+        assertThat(history("phone2")).containsExactly("604-555-0102 x22", "604-555-0102 ext. 23");
+    }
+
     /** Two saves that changed the address, then two that changed only the home phone. */
     private void twoAddressChangesThenTwoPhoneChanges() {
         version("20 FAKE Second Ave", "613-555-0100", "", "", "");

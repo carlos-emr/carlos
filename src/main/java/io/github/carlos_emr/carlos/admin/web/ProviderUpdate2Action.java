@@ -112,6 +112,7 @@ public class ProviderUpdate2Action extends ActionSupport {
             }
         }
 
-        return SUCCESS;
+        String refusal = ProviderRecordPhoneForm.check(request, false).refusal(request, response);
+        return refusal == null ? SUCCESS : refusal;
     }
 }

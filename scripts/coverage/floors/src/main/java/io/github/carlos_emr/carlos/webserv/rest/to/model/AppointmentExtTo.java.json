@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AppointmentExtTo.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a10290a14d3d9c98bda78f105ba53d0697bdb2dc"
+  },
+  "evidenceSha256": "1b87e21d0e128b39ec3793edcc8a5a7ce24d316cbbdd9a882be266c6ff9065aa"
+}

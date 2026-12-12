@@ -1666,3 +1666,14 @@ README.md                                          # Project setup and overview
 - **Spring Configuration**: Reference the multiple `applicationContext*.xml` files
 - **2Action Migration**: Compare legacy Action classes with their 2Action equivalents
 - **New JSP-backed pages**: Follow `docs/struts-web-endpoints.md`
+
+## Contact phone and fax numbers
+
+Read [the phone guide](docs/phone-numbers.md) before changing a phone field.
+Register its physical storage and notes destination in `PhoneFields`.
+Use the entity getter for display and the typed accessor for comparison.
+Use `PhoneFormValidator` on forms and the route adapter for machine input.
+Preserve historical snapshots, explicit clears and untouched legacy text.
+Keep originals and changed values in the same transaction.
+Update the generated import marker and exercise both provincial schemas.
+Include browser, round-trip, archive and raw-reader tests for new paths.

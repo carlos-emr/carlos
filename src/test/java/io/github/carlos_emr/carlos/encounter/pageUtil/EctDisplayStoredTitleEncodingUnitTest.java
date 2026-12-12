@@ -292,14 +292,14 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("diseaseRegistryProducers")
     void shouldEncodeDiagnosisDescription_forActiveRegistryEntries(String producer, String description) {
-        // dxResearchBean caches the first test's PartialDateDao in a static field.
-        // Supply the registry date on this entry so rendering is independent of test order.
         var partialDates = createAndRegisterMock(PartialDateDao.class);
+        // dxResearchBean caches the first Spring DAO it sees, which can belong to another test.
+        // Supply the resolved date at the same boundary as the other registry data.
         var entry = spy(new dxResearchBean());
+        doReturn("2026-01-02").when(entry).getStart_date();
         entry.setDescription(description);
         entry.setDxResearchNo("5");
         entry.setStatus("A");
-        doReturn("2026-01-02").when(entry).getStart_date();
         entry.setEnd_date("2026-01-03");
         EctDisplayAction action = "EctDisplayDx2Action".equals(producer)
                 ? spy(new EctDisplayDx2Action(security, partialDates))

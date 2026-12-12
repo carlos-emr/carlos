@@ -29,6 +29,10 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -50,8 +54,16 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     private int hashCode = Integer.MIN_VALUE; // primary key
     private String providerNo;
     private String comments;
+    // The two number columns are mapped by field, through the stored form converter; the class
+    // is otherwise mapped by getter, and getPhone()/getWorkPhone() are @Transient.
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phone;
     private String billingNo;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "work_phone", length = 50)
     private String workPhone;
     private String address;
     private String team;
@@ -186,14 +198,30 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     public void setComments(String comments) {
         this.comments = comments;
     }
-    @jakarta.persistence.Column(name = "phone", length = 20)
-
+    /** @return the phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
     public String getPhone() {
-        return phone;
+        return PhoneColumn.shown(phone);
     }
 
+    /**
+     * Sets the phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
+     */
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
     }
     @jakarta.persistence.Column(name = "billing_no", length = 20)
 
@@ -204,14 +232,36 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     public void setBillingNo(String billingNo) {
         this.billingNo = billingNo;
     }
-    @jakarta.persistence.Column(name = "work_phone", length = 50)
-
-    public String getWorkPhone() {
-        return workPhone;
+    /** Records both contact columns including NULL or legacy text that a displayed getter may fold. */
+    public void copyPhoneHistory(ProviderArchive snapshot) {
+        snapshot.setPhone(PhoneColumn.historyValue(phone));
+        snapshot.setWorkPhone(PhoneColumn.historyValue(workPhone));
     }
 
+    /** @return the work phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
+    @jakarta.persistence.Transient
+    public String getWorkPhone() {
+        return PhoneColumn.shown(workPhone);
+    }
+
+    /**
+     * Sets the work phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param workPhone the typed value
+     */
     public void setWorkPhone(String workPhone) {
-        this.workPhone = workPhone;
+        this.workPhone = PhoneColumn.assign(this.workPhone, workPhone, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The work phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber workPhoneAsNumber() {
+        return PhoneColumn.number(workPhone);
     }
     @jakarta.persistence.Column(name = "address", length = 40)
 

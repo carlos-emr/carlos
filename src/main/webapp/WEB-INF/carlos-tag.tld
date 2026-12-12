@@ -20,6 +20,13 @@
     <short-name>carlos</short-name>
     <uri>carlos</uri>
 
+    <tag>
+        <description>Redisplay the authorized patient editor after a refused phone change.</description>
+        <name>patientPhonePostback</name>
+        <tag-class>io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostback</tag-class>
+        <body-content>empty</body-content>
+    </tag>
+
     <!-- ============================================================
          TAG: carlos:encode value="..." context="..."
          ============================================================ -->

@@ -164,6 +164,10 @@ class CdsCliProtocolUnitTest {
                 }
             }
             assertThat(unresolved).isEmpty();
+            // The three contact writers inject this through a method, outside the constructor check.
+            assertThat(factory.getBeanNamesForType(
+                            io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class, true, false))
+                    .hasSize(1);
             assertThat(
                             factory.getBeanNamesForType(
                                     org.springframework.cache.CacheManager.class, true, false))

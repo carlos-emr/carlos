@@ -66,7 +66,7 @@ public class FrmRhImmuneGlobulinRecord extends FrmRecord {
                     props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), _dateFormat));
                     props.setProperty("dob", UtilDateUtilities.DateToString(dob, "yyyy-MM-dd"));
                     props.setProperty("sex", Misc.getString(rs, "sex"));
-                    props.setProperty("phone", Misc.getString(rs, "phone"));
+                    props.setProperty("phone", patientPhone(rs, "phone"));
 
                     String lastname = Misc.getString(rs, "last_name");
                     props.setProperty("motherSurname", lastname);

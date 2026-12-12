@@ -85,6 +85,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDaoImpl;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -207,6 +208,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     @Autowired private DemographicDao patients;
     @Autowired private DemographicArchiveDao patientArchives;
     @Autowired private DemographicExtDao extensions;
+    @Autowired private PhoneOriginalDao phoneOriginals;
     @Autowired private DemographicExtArchiveDao extensionArchives;
     @Autowired private DemographicCustDao customFields;
     @Autowired private DemographicCustArchiveDao customFieldArchives;
@@ -230,6 +232,9 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     void prepare() {
         jdbc = new JdbcTemplate(dataSource);
         if (!flywaySchema()) {
+            jdbc.execute("CREATE TABLE IF NOT EXISTS phone_number_original (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                    + "run_id BIGINT, route VARCHAR(20), kind VARCHAR(16), table_name VARCHAR(64), field_name VARCHAR(64),"
+                    + "row_key VARCHAR(191), value_before TEXT, value_after TEXT, fix VARCHAR(16), detail TEXT, created_at TIMESTAMP)");
             // Demographic's read-only formulas refer to these legacy lookup tables.
             // The Flyway lanes use the shipped definitions without alteration.
             jdbc.execute("CREATE TABLE IF NOT EXISTS admission(client_id INT, admission_status VARCHAR(20), program_id INT)");
@@ -585,7 +590,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long auditsBefore = audits(UPDATE_AUDIT);
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
         data.getExtras().add(extensionPayload(null, "hPhoneExt", "42"));
 
         put(data);
@@ -594,7 +599,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         assertThat(patientUpdatedBy()).as("the update is attributed to the signed-in user").isEqualTo(ACTOR);
         assertThat(archivedPatientRows()).isEqualTo(1);
         assertThat(archivedFirstName()).as("the archive holds the row as it was").isEqualTo("Original");
-        assertThat(extensionValues()).containsExactlyInAnyOrder("demo_cell=555-0199", "hPhoneExt=42");
+        assertThat(extensionValues()).containsExactlyInAnyOrder("demo_cell=416-555-0199", "hPhoneExt=42");
         assertThat(archivedExtensionValues()).containsExactly("demo_cell=555-0100");
         assertThat(customFieldAlert()).isEqualTo("Changed alert");
         assertThat(customFieldNotes()).isEqualTo("Changed notes");
@@ -614,7 +619,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         refuse("demographic", PATIENT_FAULT, "first_name <> '" + FAULT_PATIENT_NAME + "'");
         DemographicTo1 data = restPayload(FAULT_PATIENT_NAME);
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
         assertThatThrownBy(() -> put(data))
                 .satisfies(failure -> assertThat(rootCauseMessage(failure)).containsIgnoringCase(PATIENT_FAULT));
@@ -630,7 +635,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         refuse("demographicExt", EXTENSION_FAULT, "key_val <> '" + FAULT_EXTENSION_KEY + "'");
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
         data.getExtras().add(extensionPayload(null, "hPhoneExt", "42"));
         data.getExtras().add(extensionPayload(null, FAULT_EXTENSION_KEY, "x"));
 
@@ -676,15 +681,15 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     void shouldStoreBothExtensions_whenAStoredExtensionFreesTheKeyANewOneTakes() {
         long auditsBefore = audits(UPDATE_AUDIT);
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, HELD_KEY, "555-0100"));
-        data.getExtras().add(extensionPayload(null, "demo_cell", "555-0111"));
+        data.getExtras().add(extensionPayload(extensionId, HELD_KEY, "0100"));
+        data.getExtras().add(extensionPayload(null, "demo_cell", "416-555-0111"));
 
         // Valid in the order given. Were the stored row's UPDATE left until after the INSERT, the new
         // row would meet the key the stored one still held and the request would be refused.
         put(data);
 
         assertThat(patientFirstName()).isEqualTo("Changed");
-        assertThat(extensionValues()).containsExactlyInAnyOrder(HELD_KEY + "=555-0100", "demo_cell=555-0111");
+        assertThat(extensionValues()).containsExactlyInAnyOrder(HELD_KEY + "=0100", "demo_cell=416-555-0111");
         assertThat(archivedExtensionValues()).as("the stored extension as it was").containsExactly("demo_cell=555-0100");
         assertThat(audits(UPDATE_AUDIT)).isEqualTo(auditsBefore + 1);
     }
@@ -792,7 +797,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     @DisplayName("should keep every extension with the patient being updated, whatever owner the request names")
     void shouldKeepEveryExtensionWithThePatient_whateverOwnerWasSent() {
         DemographicTo1 data = restPayload("Changed");
-        DemographicExtTo1 stored = extensionPayload(extensionId, "demo_cell", "555-0199");
+        DemographicExtTo1 stored = extensionPayload(extensionId, "demo_cell", "416-555-0199");
         stored.setDemographicNo(mergedChildId);
         DemographicExtTo1 added = extensionPayload(null, HELD_KEY, "42");
         added.setDemographicNo(mergedChildId);
@@ -802,7 +807,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         put(data);
 
         // The caller may update this patient; the owner it names must not move or create rows elsewhere.
-        assertThat(extensionValues()).containsExactlyInAnyOrder("demo_cell=555-0199", HELD_KEY + "=42");
+        assertThat(extensionValues()).containsExactlyInAnyOrder("demo_cell=416-555-0199", HELD_KEY + "=42");
         assertThat(extensionValues(mergedChildId)).as("the other patient's extensions").isEmpty();
     }
 
@@ -840,7 +845,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         when(privileges.hasPrivilege(actor, "_demographic", "u", patientId)).thenReturn(false);
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
         assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
                 refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(403));
@@ -856,7 +861,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         when(privileges.hasPrivilege(actor, "_demographic", "r", (String) null)).thenReturn(false);
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
         assertThatThrownBy(() -> put(data)).isInstanceOf(SecurityException.class);
 
@@ -905,14 +910,68 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     void shouldCommitTheUpdate_whenTheResourceWasBuiltWithoutADao() {
         Writes legacy = restApi(new Resource(actor));
         DemographicTo1 data = restPayload("Changed");
-        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0199"));
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
         put(legacy, data);
 
         assertThat(patientFirstName()).isEqualTo("Changed");
         assertThat(archivedPatientRows()).isEqualTo(1);
         assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert");
-        assertThat(extensionValues()).containsExactly("demo_cell=555-0199");
+        assertThat(extensionValues()).containsExactly("demo_cell=416-555-0199");
+    }
+
+    @Test
+    void shouldPreservePhysicalExtrasAndDates_whenAReadIsEchoedInAnUnrelatedUpdate() {
+        jdbc.update("UPDATE demographicExt SET `value`=?, date_time=? WHERE id=?", "no phone",
+                Timestamp.valueOf("2000-01-01 00:00:00"), extensionId);
+        var old = storedPatient();
+        old.setExtras(extensions.getDemographicExtByDemographicNo(patientId).toArray(DemographicExt[]::new));
+        var dto = new DemographicConverter().getAsTransferObject(actor, old);
+        dto.setFirstName("Edited");
+        put(dto);
+        var after = extensions.find(extensionId);
+        assertThat(after.storedValue()).isEqualTo("no phone");
+        assertThat(after.getDateCreated().getTime()).isEqualTo(Timestamp.valueOf("2000-01-01 00:00:00").getTime());
+        assertThat(archivedExtensionValues()).isEmpty();
+    }
+
+    @Test
+    void shouldPersistNumbersCommentAndOriginalsWithTheirPhysicalKeys_whenCellAndHomeAreMarked() {
+        var dto = restPayload("Edited");
+        dto.setPhone("604-555-0101*");
+        dto.setCellPhone("416-555-0102 (mom)*");
+        dto.setPhoneComment("Existing");
+        dto.getExtras().add(extensionPayload(extensionId, "demo_cell", "555-0100"));
+        dto.getExtras().add(extensionPayload(null, "hPhoneExt", "after 5pm"));
+        put(dto);
+        var cell = extensions.find(extensionId);
+        assertThat(cell.storedValue()).isEqualTo("+14165550102");
+        assertThat(storedPatient().phoneAsNumber().stored()).isEqualTo("+16045550101");
+        var note = extensions.getLatestDemographicExt(patientId, "phoneComment");
+        assertThat(note.getValue()).startsWith("Existing\nCell phone: ").contains("mom", "Home phone extension: after 5pm");
+        assertThat(extensions.getLatestDemographicExt(patientId, "phone_preference")).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM phone_number_original WHERE table_name='demographicExt'"
+                + " AND row_key=? AND field_name='demo_cell' AND kind='text-moved' AND detail LIKE '%multipleMarked%'",
+                Integer.class, Integer.toString(extensionId))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT value_after FROM phone_number_original WHERE table_name='demographicExt'"
+                + " AND row_key=? AND field_name='phoneComment' AND kind='note-added'", String.class,
+                note.getId().toString())).isEqualTo(note.getValue());
+    }
+
+    @Test
+    void shouldRollBackTheEntireChart_whenAnOriginalCannotBeRecorded() {
+        var dto = restPayload("Edited");
+        dto.setPhone("604=555-0101");
+        dto.setCellPhone("416-555-0102 (mom)*");
+        long before = audits(UPDATE_AUDIT);
+        refuse("phone_number_original", "carlos_phone_original_fault", "row_key <> '" + patientId + "' OR table_name <> 'demographic'");
+        try {
+            assertThatThrownBy(() -> put(dto)).hasMessageContaining("Phone archive insert failed");
+            assertNothingOfTheUpdateRemains(before);
+            assertThat(waitingListNotes("N")).containsExactly("Original note");
+        } finally {
+            allow("phone_number_original", "carlos_phone_original_fault");
+        }
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -1005,6 +1064,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     private Writes restApi(Resource resource) {
         ReflectionTestUtils.setField(resource, "securityInfoManager", privileges);
         ReflectionTestUtils.setField(resource, "demographicManager", manager);
+        ReflectionTestUtils.setField(resource, "updateExtras", extensions);
         return transactional(Writes.class, resource);
     }
 
@@ -1067,6 +1127,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     private DemographicTo1 restPayload(String firstName) {
         DemographicTo1 data = new DemographicConverter().getAsTransferObject(actor, storedPatient());
         data.setFirstName(firstName);
+        data.setCellPhone("555-0100"); // echoed top-level field from the original chart
         data.setExtras(new ArrayList<>());
         data.setAlert("Changed alert");
         data.setNotes("Changed notes");
@@ -1093,6 +1154,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
             beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
+            beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(phoneOriginals);
             return resource.updateDemographicData(data);
         }
     }
@@ -1241,6 +1303,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         }
         @Bean DemographicDao demographicDao() { return new DemographicDaoImpl(); }
         @Bean DemographicArchiveDao demographicArchiveDao() { return new DemographicArchiveDaoImpl(); }
+        @Bean PhoneOriginalDao phoneOriginalDao() { return new PhoneOriginalDao(); }
         @Bean DemographicExtDao demographicExtDao() { return new DemographicExtDaoImpl(); }
         @Bean DemographicExtArchiveDao demographicExtArchiveDao() { return new DemographicExtArchiveDaoImpl(); }
         @Bean DemographicCustDao demographicCustDao() { return new DemographicCustDaoImpl(); }

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
+# Allowances for the phone field policy tests. Both sections only shrink: a line whose
+# column or mapping now passes fails the test until it is removed.
+#
+# [widths]  Record columns CARLOS fills with the readable form of a contact field that are
+#           still narrower than 40 in a schema contract (PhoneFieldsContractUnitTest).
+#           Emptied when the columns are widened.
+# [mapping] <table>.<column, key or XML tag> | <entity class> pairs with an outstanding
+#           mapping. PhoneMappingPolicyUnitTest checks columns, key/value rows, XML tags
+#           and delimited lists. All registered contact fields now pass.
+
+[widths]
+
+[mapping]

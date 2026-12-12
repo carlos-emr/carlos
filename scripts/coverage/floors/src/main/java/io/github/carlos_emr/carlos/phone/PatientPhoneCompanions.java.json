@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PatientPhoneCompanions.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 87.98283261802575,
+    "branches": 80.76923076923077,
+    "sourceBlob": "07f9e4976fb46ea7d9d194e4e85b0b30bf30cbae"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

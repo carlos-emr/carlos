@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.util.Map;
 import java.util.Set;
 
@@ -55,6 +57,11 @@ public final class DemographicReportColumns {
     );
 
     private DemographicReportColumns() {
+    }
+
+    /** Format only predefined current contact columns. Keep custom SQL reports as authored. */
+    public static String display(String key, String value) {
+        return "phone".equals(key) || "phone2".equals(key) ? PhoneColumn.shown(value) : value;
     }
 
     public static String projection(String key) {

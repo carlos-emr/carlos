@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 80.64,
-    "sourceBlob": "7e703c832d03783a4433cc4e338aa52001438443",
-    "instructions": 82.3,
-    "branches": 66.66
+    "lines": 86.0,
+    "instructions": 88.58131487889273,
+    "branches": 78.57142857142857,
+    "sourceBlob": "34e1704d21156ad63e8f322dc536750ee328aa58"
   },
-  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
 }

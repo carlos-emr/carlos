@@ -101,6 +101,8 @@
 
 	<!-- setup JPA -->
 	<import resource="classpath:spring_jpa.xml" />
+	<bean id="phoneOriginalDao" class="io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao"/>
+	<bean id="phoneReviewDao" class="io.github.carlos_emr.carlos.phone.review.PhoneReviewDao"/>
 	<import resource="classpath:spring_cds_import.xml" />
 	<import resource="classpath:spring_cds_export.xml" />
 

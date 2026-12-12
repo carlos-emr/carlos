@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -143,7 +145,7 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         DemographicTo1 t = new DemographicTo1();
 
         t.setDemographicNo(d.getDemographicNo());
-        t.setPhone(d.getPhone());
+        t.setPhone(PhoneWire.shown(d.getPhone()));
         t.setPatientStatus(d.getPatientStatus());
         t.setPatientStatusDate(d.getPatientStatusDate());
         t.setRosterStatus(d.getRosterStatus());
@@ -172,7 +174,7 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         t.setFirstName(d.getFirstName());
         t.getAddress().setPostal(d.getPostal());
         t.setHcRenewDate(d.getHcRenewDate());
-        t.setAlternativePhone(d.getPhone2());
+        t.setAlternativePhone(PhoneWire.shown(d.getPhone2()));
         t.setPcnIndicator(d.getPcnIndicator());
         t.setEndDate(d.getEndDate());
         t.setLastName(d.getLastName());
@@ -207,7 +209,7 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         t.setGenderId(d.getGenderId());
         t.setPronoun(d.getPronoun());
         t.setPronounId(d.getPronounId());
-        t.setCellPhone(d.getCellPhone());
+        t.setCellPhone(PhoneWire.shown(d.getCellPhone()));
         t.setPhoneComment(d.getPhoneComment());
 
 

@@ -28,6 +28,10 @@
  */
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -46,7 +50,13 @@ public class Institution extends AbstractModel<Integer> {
     private String province;
     private String postal;
     private String country;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phone;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "fax", length = 32)
     private String fax;
     private String website;
     private String email;
@@ -108,20 +118,54 @@ public class Institution extends AbstractModel<Integer> {
         this.country = country;
     }
 
+    /** @return the institution phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPhone() {
-        return phone;
+        return PhoneColumn.shown(phone);
     }
 
+    /**
+     * Sets the institution phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
+     */
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The institution phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+
+    /** @return the institution fax in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getFax() {
-        return fax;
+        return PhoneColumn.shown(fax);
     }
 
+    /**
+     * Sets the institution fax from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param fax the typed value
+     */
     public void setFax(String fax) {
-        this.fax = fax;
+        this.fax = PhoneColumn.assign(this.fax, fax, PhoneFieldKind.FAX);
+    }
+
+    /**
+     * The institution fax as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber faxAsNumber() {
+        return PhoneColumn.number(fax);
     }
 
     public String getWebsite() {

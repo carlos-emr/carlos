@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.consultation.dto;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 /**
  * Scalar specialist directory row; excludes entity associations. String components
  * are raw database values, so nullable legacy fields and surrounding whitespace are retained.
@@ -47,4 +49,8 @@ public record SpecialistListRow(
         String webSite,
         String emailAddress,
         String specialtyType) {
+    public SpecialistListRow {
+        phoneNumber = PhoneColumn.shown(phoneNumber);
+        faxNumber = PhoneColumn.shown(faxNumber);
+    }
 }
