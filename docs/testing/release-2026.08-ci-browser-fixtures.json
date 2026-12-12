@@ -91,6 +91,16 @@
       "minimumAssertions": 1383
     },
     {
+      "id": "tablet-signature-browser-check",
+      "command": [
+        "node",
+        "scripts/tablet-signature-browser-check.js"
+      ],
+      "source": "scripts/tablet-signature-browser-check.js",
+      "sourceSha256": "b091f4eb2ee9fdbdf96a9b27742e639bb756b256014c16a0f8783c5dea7f5be7",
+      "minimumAssertions": 43
+    },
+    {
       "id": "eform-select-prefill-fixture-check",
       "command": [
         "node",
@@ -247,5 +257,5 @@
       ]
     }
   ],
-  "workflowSha256": "2d006c3ceb08642ca0bfc50352de90ea2df19bb67decd3aa518bd7e2d26b5ae7"
+  "workflowSha256": "87178a3d35b540c25389f0fcc1c0de1c0d8df1fe8282f3c9c7ec10b6685e8c41"
 }

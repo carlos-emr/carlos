@@ -5,6 +5,9 @@
  */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
+import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.mock.web.MockHttpSession;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -497,10 +500,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** A 13-digit-suffix pad file name for the given provider, matching generateSignatureRequestId. */
-    private static Path padFileFor(String providerNo) {
-        // providerNo + a 13-digit timestamp, the exact shape the servlet accepts.
-        return Path.of(System.getProperty("java.io.tmpdir"), "signature_" + providerNo + System.currentTimeMillis() + ".jpg");
+    /** The pad capture path for a request id issued to {@code session}, as the prescription page gets it. */
+    private static Path padFileFor(HttpSession session) {
+        return Path.of(DigitalSignatureUtils.getTempFilePath(DigitalSignatureUtils.generateSignatureRequestId(session)));
     }
 
     /** A decodable PNG that is distinct from {@link #tinyPng()} so byte assertions can tell them apart. */
@@ -599,6 +601,203 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             restoreProperty("DOCUMENT_DIR", previousDocumentDir);
             restoreProperty("fax_file_location", previousFaxFileLocation);
         }
+    }
+
+    /**
+     * After the signed PDF is rendered, the fax step still refuses a request it cannot send, and does so
+     * before a file is written or a job queued: no usable pharmacy number, a missing or non-identifier
+     * {@code pdfId} (it names the files, and a rewrite could collide two scripts), or an outgoing line with
+     * no active fax account.
+     */
+    @ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NULL", value = {
+            "pharmacy fax missing, pharmaFax, NULL, Valid fax number not found",
+            "pharmacy fax too short, pharmaFax, 555-12, Valid fax number not found",
+            "file id missing, pdfId, NULL, Unable to generate fax",
+            "file id not an identifier, pdfId, ../rx, Unable to generate fax",
+            "outgoing line missing, clinicFax, NULL, the selected fax line is not configured",
+            "outgoing line without an account, clinicFax, 416-555-9898, the selected fax line is not configured"})
+    @DisplayName("should refuse a fax with no usable destination, file id or fax line before writing anything")
+    void shouldRefuseFax_whenDestinationFileIdOrLineIsUnusable(String scenario, String parameter, String value,
+            String message, @TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+        MockHttpServletRequest request = createFaxRequest();
+        request.removeParameter(parameter);
+        if (value != null) {
+            request.addParameter(parameter, value);
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubActiveFaxConfig();
+        stubRecordDemographic();
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+
+            serviceAs(servlet, request, response, loggedInInfo);
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(response.getContentAsString()).contains("fax-failure").contains(message);
+            try (var written = Files.list(documentDir)) {
+                assertThat(written).isEmpty();
+            }
+            try (var written = Files.list(faxDir)) {
+                assertThat(written).isEmpty();
+            }
+            verifyFaxWasNotQueued();
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxFileLocation);
+        }
+    }
+
+    /**
+     * A fax heads the page with the record's patient, and a record may lack an address, a health number or a
+     * birth date. The fax still goes out, with those lines left off rather than printed as "null".
+     */
+    @Test
+    @DisplayName("should fax a record whose patient has no address, health number or birth date")
+    void shouldFaxPrescription_whenPatientRecordLacksAddressHinAndBirthDate(@TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+        MockHttpServletRequest request = createFaxRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubActiveFaxConfig();
+        Demographic sparse = new Demographic();
+        sparse.setDemographicNo(DEMOGRAPHIC_NO);
+        sparse.setFirstName("Sparse");
+        sparse.setLastName("Record");
+        when(demographicManager.getDemographic(any(), eq(DEMOGRAPHIC_NO))).thenReturn(sparse);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+
+            serviceAs(servlet, request, response, loggedInInfo);
+
+            assertThat(response.getContentAsString()).contains("fax-success");
+            byte[] faxed = Files.readAllBytes(faxDir.resolve("prescription_rx-123.pdf"));
+            String page = new org.openpdf.text.pdf.parser.PdfTextExtractor(new org.openpdf.text.pdf.PdfReader(faxed))
+                    .getTextFromPage(1);
+            assertThat(page).contains("Sparse Record").doesNotContain("null").doesNotContain("123 Test Street");
+            verify(faxManager).persistAndLogFaxJob(any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxFileLocation);
+        }
+    }
+
+    /** A prescription row with no patient is refused like one that does not exist: it has no patient to authorize. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(ints = {0, -1})
+    @DisplayName("should refuse a print of a prescription row that names no patient")
+    void shouldRefusePrint_whenPrescriptionNamesNoPatient(Integer demographicId) throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        prescriptionDao.find(SCRIPT_ID).setDemographicId(demographicId);
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+    }
+
+    /** A print the page marks as a reprint carries the original print date and the count on the page. */
+    @Test
+    @DisplayName("should print the reprint annotation when the print is a reprint")
+    void shouldPrintReprintAnnotation_whenPrintIsReprint() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        request.addParameter("rxReprint", "true");
+        request.addParameter("origPrintDate", "Jan 2, 2026");
+        // 47 is on no other line of this page (ids, phone numbers, address), so finding it proves the count printed.
+        request.addParameter("numPrints", "47");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentType()).isEqualTo("application/pdf");
+        });
+
+        String page = new org.openpdf.text.pdf.parser.PdfTextExtractor(
+                new org.openpdf.text.pdf.PdfReader(response.getContentAsByteArray())).getTextFromPage(1);
+        assertThat(page).contains("Originally Printed").contains("Jan 2, 2026").contains("Times Printed").contains("47");
+    }
+
+    /**
+     * A print asked to show the birth date prints it when the page sent one, and leaves the line off, rather
+     * than printing an empty "DOB:" or "null", when it sent none.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"Mar 4, 1980"})
+    @DisplayName("should print the birth date line only when the page sent a birth date")
+    void shouldPrintBirthDateLine_onlyWhenPageSentBirthDate(String birthDate) throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        request.addParameter("showPatientDOB", "true");
+        if (birthDate != null) {
+            request.addParameter("patientDOB", birthDate);
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentType()).isEqualTo("application/pdf");
+        });
+
+        String page = new org.openpdf.text.pdf.parser.PdfTextExtractor(
+                new org.openpdf.text.pdf.PdfReader(response.getContentAsByteArray())).getTextFromPage(1);
+        assertThat(page).contains("Test Patient").doesNotContain("null");
+        if (birthDate == null) {
+            assertThat(page).doesNotContain("DOB");
+        } else {
+            assertThat(page).contains("DOB").contains(birthDate);
+        }
+    }
+
+    /** An empty pad capture is not a signature: the stored one is used, as for a capture that is not an image. */
+    @Test
+    @DisplayName("should fall back to the stored signature when the pad file is empty")
+    void shouldFallBackToStoredSignature_whenPadFileIsEmpty() throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        Path padFile = padFileFor(request.getSession());
+        try {
+            Files.write(padFile, new byte[0]);
+            request.addParameter("imgFile", padFile.toString());
+            stubStoredSignature();
+            LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+
+            assertThat(resolved).isEqualTo(tinyPng());
+        } finally {
+            Files.deleteIfExists(padFile);
+        }
+    }
+
+    /** Leading and repeated blank lines separate nothing: no empty drug block is produced. */
+    @Test
+    @DisplayName("should split an rx body into blocks without empty blocks for repeated blank lines")
+    void shouldSplitRxBlocks_withoutEmptyBlocksForRepeatedBlankLines() {
+        assertThat(FrmCustomedPDFServlet.splitRxBlocks("\n\nA\n1\n\n \n\nB\n", "\n"))
+                .containsExactly("A\n1\n", "B\n");
+        assertThat(FrmCustomedPDFServlet.splitRxBlocks(null, "\n")).isEmpty();
     }
 
     @ParameterizedTest
@@ -1480,8 +1679,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 request, prescriptionDao.find(SCRIPT_ID));
 
         String rx = bound.getParameter("rx");
-        assertThat(rx).contains("Metoprolol 25 mg tablet" + nl + "1 tab PO BID; hold if SBP<100");
-        assertThat(rx).contains("1 tab PO BID; hold if SBP<100" + nl + "Qty 60");
+        assertThat(rx)
+                .contains("Metoprolol 25 mg tablet" + nl + "1 tab PO BID; hold if SBP<100")
+                .contains("1 tab PO BID; hold if SBP<100" + nl + "Qty 60");
     }
 
     @Test
@@ -1501,8 +1701,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
 
         String rx = bound.getParameter("rx");
-        assertThat(rx).contains("1 tab PO BID; hold if SBP<100");
-        assertThat(rx).doesNotContain("BID" + System.lineSeparator() + " hold");
+        assertThat(rx)
+                .contains("1 tab PO BID; hold if SBP<100")
+                .doesNotContain("BID" + System.lineSeparator() + " hold");
     }
 
     @Test
@@ -1611,8 +1812,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // A database or wiring failure is not a directive. Absorbing it would fax a prescription with no
         // patient on it while masking an outage; it must propagate and stop the fax.
         when(demographicManager.getDemographic(any(), eq(DEMOGRAPHIC_NO))).thenThrow(new IllegalStateException("datasource down"));
+        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
 
-        assertThatThrownBy(() -> new FrmCustomedPDFServlet().bindFaxContentToRecord(request))
+        assertThatThrownBy(() -> servlet.bindFaxContentToRecord(request))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -1662,9 +1864,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.model.Provider provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setFirstName("Ada");
         provider.setLastName("Prescriber");
-        ProviderDao providerDao = mock(ProviderDao.class);
-        when(providerDao.getProvider("999998")).thenReturn(provider);
-        registerMock(ProviderDao.class, providerDao);
+        ProviderDao prescriberProviderDao = mock(ProviderDao.class);
+        when(prescriberProviderDao.getProvider("999998")).thenReturn(provider);
+        registerMock(ProviderDao.class, prescriberProviderDao);
 
         HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
 
@@ -1777,11 +1979,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should prefer a valid pad capture image over the stored signature when it exists")
     void shouldPreferPadFile_whenPresentInTempDirectory() throws Exception {
-        Path padFile = padFileFor("999998"); // this provider's capture (13-digit millis suffix)
+        MockHttpServletRequest request = createFaxRequest();
+        Path padFile = padFileFor(request.getSession()); // a capture this session's page asked for
         try {
             byte[] padBytes = otherPng(); // distinct from the stored signature's tinyPng()
             Files.write(padFile, padBytes);
-            MockHttpServletRequest request = createFaxRequest();
             request.addParameter("imgFile", padFile.toString());
             stubStoredSignature();
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -1797,9 +1999,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reject another provider's pad capture and use the stored signature")
-    void shouldRejectAnotherProvidersPadFile_andUseStoredSignature() throws Exception {
-        Path foreignPad = padFileFor("888888"); // a different provider's capture
+    @DisplayName("should reject a pad capture issued to another session and use the stored signature")
+    void shouldRejectAnotherSessionsPadFile_andUseStoredSignature() throws Exception {
+        Path foreignPad = padFileFor(new MockHttpSession()); // another login's capture
         try {
             byte[] foreignBytes = otherPng(); // a real, decodable image — distinct from the stored one
             Files.write(foreignPad, foreignBytes);
@@ -1828,11 +2030,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // script and draws on the pad. The document names the PERSISTED prescriber (the fax body is
         // bound to the record), so honouring this capture would put provider B's ink under provider
         // A's name. The stored signature — the one A actually left on the script — is used instead.
-        Path ownPad = padFileFor("999998");
+        MockHttpServletRequest request = createFaxRequest();
+        Path ownPad = padFileFor(request.getSession());
         try {
             byte[] ownBytes = otherPng(); // a real, decodable image, and this caller's own capture
             Files.write(ownPad, ownBytes);
-            MockHttpServletRequest request = createFaxRequest();
             request.addParameter("imgFile", ownPad.toString());
             stubStoredSignature("111111"); // the script was written by a DIFFERENT provider
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -1849,12 +2051,35 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject a pad file named in the old provider-number format and use the stored signature")
+    void shouldRejectOldFormatPadFile_andUseStoredSignature() throws Exception {
+        Path oldFormatPad = Path.of(System.getProperty("java.io.tmpdir"),
+                "signature_999998" + System.currentTimeMillis() + ".jpg");
+        try {
+            byte[] padBytes = otherPng();
+            Files.write(oldFormatPad, padBytes);
+            MockHttpServletRequest request = createFaxRequest();
+            request.addParameter("imgFile", oldFormatPad.toString());
+            stubStoredSignature();
+            LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+
+            assertThat(resolved).isEqualTo(tinyPng());
+            assertThat(resolved).isNotEqualTo(padBytes);
+        } finally {
+            Files.deleteIfExists(oldFormatPad);
+        }
+    }
+
+    @Test
     @DisplayName("should fall back to the stored signature when the pad file is not a decodable image")
     void shouldFallBackToStoredSignature_whenPadFileNotAnImage() throws Exception {
-        Path padFile = padFileFor("999998");
+        MockHttpServletRequest request = createFaxRequest();
+        Path padFile = padFileFor(request.getSession());
         try {
             Files.write(padFile, "not-an-image".getBytes(StandardCharsets.UTF_8));
-            MockHttpServletRequest request = createFaxRequest();
             request.addParameter("imgFile", padFile.toString());
             stubStoredSignature();
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -1893,8 +2118,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     @DisplayName("should fall back to the stored signature when the named pad file does not exist")
     void shouldFallBackToStoredSignature_whenPadFileMissing() throws Exception {
         MockHttpServletRequest request = createFaxRequest();
-        // A well-formed pad name for THIS provider that was never written.
-        request.addParameter("imgFile", padFileFor("999998").getFileName().toString());
+        // A well-formed pad name issued to THIS session that was never written.
+        request.addParameter("imgFile", padFileFor(request.getSession()).getFileName().toString());
         stubStoredSignature();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -1917,7 +2142,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
         // Real PathValidationUtils behaviour: validatePath reduces "../../etc/passwd" to its base
-        // name "passwd" (it does not throw), which then fails the signature_<provider><millis>.jpg
+        // name "passwd" (it does not throw), which then fails the signature_<requestId>.jpg
         // pad pattern, so the servlet falls back to the stored signature. The SecurityException
         // path is exercised separately below with a forced stub. Here we PROVE the raw traversal
         // value reached the validator rather than being used as a path directly.
@@ -2050,17 +2275,17 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // Give the RECORD known values so the assertions prove where the replacements came FROM.
         // Asserting only "not the posted value" would pass even if the binding wrote empty strings,
         // i.e. it would go green over a fix that silently dropped the prescriber's real notes.
-        Prescription record = prescriptionDao.find(SCRIPT_ID);
-        record.setComments("Take with food. Recheck INR in 5 days.");
+        Prescription prescriptionRecord = prescriptionDao.find(SCRIPT_ID);
+        prescriptionRecord.setComments("Take with food. Recheck INR in 5 days.");
         io.github.carlos_emr.carlos.commn.model.Provider provider =
                 new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setFirstName("Ada");
         provider.setLastName("Prescriber");
         provider.setPractitionerNo("CPSO-12345");
         provider.setBillingNo("BILL-67890");
-        ProviderDao providerDao = mock(ProviderDao.class);
-        when(providerDao.getProvider("999998")).thenReturn(provider);
-        registerMock(ProviderDao.class, providerDao);
+        ProviderDao prescriberProviderDao = mock(ProviderDao.class);
+        when(prescriberProviderDao.getProvider("999998")).thenReturn(provider);
+        registerMock(ProviderDao.class, prescriberProviderDao);
 
         request.addParameter("additNotes", "Oxycodone 80 mg, #100, refills x5");
         request.addParameter("pracNo", "999999");
@@ -2425,8 +2650,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
 
             assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
-                    .isEqualTo("Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
+            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")))
+                    .containsEntry("clinicName", "Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -2459,8 +2684,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
 
             assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
-                    .isEqualTo("Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
+            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")))
+                    .containsEntry("clinicName", "Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -2474,9 +2699,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
         java.util.HashMap<String, String> parsed = FrmCustomedPDFServlet.parseSCAddress(block);
 
-        assertThat(parsed.get("clinicTel")).isEqualTo("8195551111");
-        assertThat(parsed.get("clinicFax")).isEqualTo("8195552222");
-        assertThat(parsed.get("clinicName")).isEqualTo("Site Nord\n2 rue Nord\nGatineau, QC J8X 1A1");
+        assertThat(parsed)
+                .containsEntry("clinicTel", "8195551111")
+                .containsEntry("clinicFax", "8195552222")
+                .containsEntry("clinicName", "Site Nord\n2 rue Nord\nGatineau, QC J8X 1A1");
     }
 
     @Test
@@ -2485,10 +2711,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 "2 <br> North Ave", "City </b>", "ON", "P1P 1P1", "123<br>456", "789</b>012",
                 "T&eacute;l", "Fax");
         java.util.HashMap<String, String> parsed = FrmCustomedPDFServlet.parseSCAddress(block);
-        assertThat(parsed.get("clinicName"))
-                .isEqualTo("North <br> &amp; </b> Clinic\n2 <br> North Ave\nCity </b>, ON P1P 1P1");
-        assertThat(parsed.get("clinicTel")).isEqualTo("123<br>456");
-        assertThat(parsed.get("clinicFax")).isEqualTo("789</b>012");
+        assertThat(parsed)
+                .containsEntry("clinicName", "North <br> &amp; </b> Clinic\n2 <br> North Ave\nCity </b>, ON P1P 1P1")
+                .containsEntry("clinicTel", "123<br>456")
+                .containsEntry("clinicFax", "789</b>012");
     }
 
     @Test
@@ -2508,8 +2734,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
             HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
             assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
-                    .isEqualTo("North <br> &amp; </b> Clinic\n2 North Ave\nBarrie, ON L4M 1A1");
+            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")))
+                    .containsEntry("clinicName", "North <br> &amp; </b> Clinic\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -2522,8 +2748,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         Prescription prescription = prescriptionDao.find(SCRIPT_ID);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenThrow(new IllegalStateException("datasource down"));
+        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
-        assertThatThrownBy(() -> new FrmCustomedPDFServlet().isFaxDeniedByPrivilege(prescription, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> servlet.isFaxDeniedByPrivilege(prescription, loggedInInfo))
                 .isInstanceOf(IllegalStateException.class);
     }
 
