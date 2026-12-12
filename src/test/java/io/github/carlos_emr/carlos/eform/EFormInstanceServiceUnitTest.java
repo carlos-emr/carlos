@@ -1102,9 +1102,11 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     .extracting(org.jsoup.nodes.Element::id).containsExactly("A");
         }
 
-        @Test
-        void shouldRefuseBeforeFiling_whenNumericDefaultConflictsWithCarriedDose() {
-            String template = "<form><input type=number name=dose value=1></form>"
+        @ParameterizedTest
+        @ValueSource(strings = {"<input type=number name=dose value=1>",
+                "<input name=dose value=1><textarea name=dose></textarea>"})
+        void shouldRefuseBeforeFiling_whenTemplateDefaultConflictsWithCarriedDose(String controls) {
+            String template = "<form>" + controls + "</form>"
                     + "<!-- <template><prevention><type>MMR</type><dose>$t{dose}</dose></prevention></template> -->";
             EFormData previous = storedChoice("dose", "2", "<form><input name=dose value=2></form>", template);
             Map<String, String> echo = service.get(loggedInInfo, 5).values();
