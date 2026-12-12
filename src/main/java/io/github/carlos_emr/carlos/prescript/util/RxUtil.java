@@ -165,7 +165,7 @@ public class RxUtil {
                     + "\\s*+(?:(?:/|per|a)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])");
     // Monitoring instructions are independent of the drug's dose, course and frequency.
     private static final Pattern MONITORING_CLAUSE = Pattern.compile(
-            "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
+            "(?i)(?:^|[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
                     + "(?:recheck|check|review|reassess|monitor|measure|record|test(?!\\s++strips?\\b)|follow[ -]?up|f/u|rtc)\\b");
     private static final Pattern SUPPLY_CLAUSE = Pattern.compile(
             "(?i)\\b(?:dispense|disp|qty|quantity|supply|mitte)\\b");
@@ -1063,6 +1063,24 @@ public class RxUtil {
         return retVal;
     }
 
+    // A leading supply or monitoring clause can have its own count and duration.
+    // Only skip the preamble when an explicit administration method follows.
+    private static String dosingDirections(String written) {
+        Matcher monitoring = MONITORING_CLAUSE.matcher(written);
+        Matcher supply = SUPPLY_CLAUSE.matcher(written);
+        if (!monitoring.find() && !supply.find()) return written;
+        int start = written.length();
+        for (String pattern : METHOD_PATTERNS) {
+            Matcher method = Pattern.compile(pattern).matcher(written);
+            if (method.find()) start = Math.min(start, method.start());
+        }
+        if (start == 0 || start == written.length()) return written;
+        if (monitoring.region(0, start).find() || supply.region(0, start).find()) {
+            return written.substring(start);
+        }
+        return written;
+    }
+
     private static String administrationSchedule(String directions) {
         Matcher supply = SUPPLY_CLAUSE.matcher(directions);
         Matcher count = COUNTED_FREQUENCY.matcher(directions);
@@ -1182,6 +1200,8 @@ public class RxUtil {
 
         //do we have some policies/restrictions we want to run?
         List<String> policyViolations = RxInstructionPolicy.checkInstructions(instructions.trim());
+        String writtenDirections = instructions;
+        instructions = dosingDirections(writtenDirections);
 
         // Only whether "prn" stands as a word matters. The last pattern starts where a run of
         // whitespace starts, so a long run of spaces is scanned once, not once per position.
@@ -1247,7 +1267,8 @@ public class RxUtil {
         // Restrict every frequency alternative, including the fallback "weekly", to the
         // administration clause. Keep a course following a supply schedule ("for 4 weeks").
         Matcher monitoring = MONITORING_CLAUSE.matcher(instructions);
-        String dosing = monitoring.find() ? instructions.substring(0, monitoring.start()).stripTrailing() : instructions;
+        String dosing = monitoring.find() && monitoring.start() > 0
+                ? instructions.substring(0, monitoring.start()).stripTrailing() : instructions;
         String administration = administrationSchedule(dosing);
         String matchedFrequencyPhrase = "";
         for (String s : frequences) {
@@ -1465,7 +1486,7 @@ public class RxUtil {
         if (maximumDose.compareValueTo(minimumDose) < 0) {
             rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
             rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
-            rx.setSpecial(instructions);
+            rx.setSpecial(writtenDirections);
             var problems = new ArrayList<>(policyViolations);
             problems.add("The entered maximum dose is below the minimum. Review the written range.");
             rx.setPolicyViolations(problems);
@@ -1517,7 +1538,7 @@ public class RxUtil {
             rx.setQuantity(Integer.toString(quantity));
         }
 
-        rx.setSpecial(instructions);
+        rx.setSpecial(writtenDirections);
 
         if (rx.isCustomNote()) {
             rx.setQuantity(null);

@@ -135,6 +135,8 @@ async function workflow(s) {
     // No course was written. The card keeps 60 tablets and estimates 60 days
     // at one per day. The date must not produce an 11-month course.
     ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '60'],
+    ['Monitor glucose twice weekly; take 1 tablet BID for 7 days', 1, 1, '14', 'BID'],
+    ['500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days', 1, 1, '21'],
     ['Take 1 tablet BID, dispense twice weekly for 4 weeks', 1, 1, '56', 'BID', '4', 'W'],
     ['Take 1 tablet BID x 7 days and check pressure twice weekly', 1, 1, '14', 'BID', '7'],
     ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
