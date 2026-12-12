@@ -21,6 +21,7 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 
 <%@ taglib uri="/WEB-INF/special_tag.tld" prefix="special" %>
 <%-- The shared demographic-field-length-limits.jspf static include declares carlos. --%>
@@ -71,7 +72,6 @@
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
 
-    String alert = (String) request.getAttribute("alert");
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
@@ -227,6 +227,19 @@
                     </header>
                 </td>
             </tr>
+            <c:if test="${not empty fn:trim(requestScope.alert)}">
+                <tr class="record-alert-row">
+                    <td colspan="2">
+                        <section id="alert" class="record-patient-alert" aria-labelledby="record-alert-title">
+                            <h2 id="record-alert-title">
+                                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                                <fmt:message key="demographic.demographiceditdemographic.formAlert"/>
+                            </h2>
+                            <p><carlos:encode value="${requestScope.alert}" context="html"/></p>
+                        </section>
+                    </td>
+                </tr>
+            </c:if>
             <tr>
                 <td class="MainTableLeftColumn" valign="top">
                     <button type="button" id="recordShortcuts" aria-expanded="false" aria-controls="recordLinks" hidden>
@@ -491,10 +504,6 @@
                     <!-- A list used in the mobile version for users to pick which information they'd like to see -->
                     <div id="mobileDetailSections" style="display:<%=(isMobileOptimized)?"block":"none"%>;">
                         <ul class="wideList">
-                            <% if (!"".equals(alert)) { %>
-                            <li><button type="button" class="btn btn-link p-0" style="color:brown"
-                                   data-record-click="sections" data-sections="alert"><fmt:message key="demographic.demographiceditdemographic.formAlert"/></button></li>
-                            <% } %>
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="demographic"><fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></button></li>
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="contactInformation"><fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></button></li>
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="otherContacts"><fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/></button></li>

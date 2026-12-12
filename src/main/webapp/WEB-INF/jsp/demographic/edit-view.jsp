@@ -208,7 +208,6 @@
     String family_doc = (String) request.getAttribute("family_doc");
     String resident = (String) request.getAttribute("resident");
     String nurse = (String) request.getAttribute("nurse");
-    String alert = (String) request.getAttribute("alert");
     String notes = (String) request.getAttribute("notes");
     String midwife = (String) request.getAttribute("midwife");
     String birthYear = (String) request.getAttribute("birthYear");
@@ -512,11 +511,6 @@
                                                                     <%} %>
 
                                                                 </ul>
-                                                            </div>
-
-                                                            <div class="demographicSection" id="alert">
-                                                                <h3><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.formAlert"/></h3>
-                                                                <b style="color: brown;"><carlos:encode value='<%= alert %>' context="html"/></b>
                                                             </div>
 
                                                             <div class="demographicSection"

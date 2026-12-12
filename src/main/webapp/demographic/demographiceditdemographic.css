@@ -84,6 +84,41 @@ body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in sr
     font-weight: 650;
     margin: 0;
 }
+/* The saved chart alert belongs to the summary. Long messages scroll with the page. */
+#editDemographicWrapper.editing .record-alert-row { display: none; }
+.record-alert-row > td { padding: 0; }
+.record-patient-alert {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 14px;
+    padding: 10px 12px;
+    background: #b91c1c;
+    color: white;
+    font-size: max(1rem, var(--record-subtitle-font, 1rem));
+    font-weight: 650;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.record-patient-alert h2, .record-patient-alert p {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+}
+.record-patient-alert h2 { font-weight: 750; }
+.record-patient-alert i { margin-right: 5px; font-size: 1.15em; }
+.record-patient-alert p {
+    white-space: pre-wrap;
+    border-left: 1px solid currentColor;
+    padding-left: 14px;
+}
+@media (max-width: 600px) {
+    .record-patient-alert { grid-template-columns: minmax(0, 1fr); padding: 8px 10px; }
+    .record-patient-alert p { border: 0; padding-left: 0; }
+}
+@media print {
+    .record-patient-alert { color: black; background: white; border: 2px solid black; }
+}
 .patient-header-hin {
     border-left: 1px solid #a4c4dc;
     padding-left: 16px;
@@ -178,7 +213,7 @@ body#demographiceditdemographic .demographicSection > h3 a:any-link {
 .demographicSection .label { color: #344857; }
 .demographicSection .info { font-weight: 500; }
 .demographicSection li:hover { background: #e5f5fc; }
-#legacyDemographicText, #alert > b { display: block; padding: 2px 5px; }
+#legacyDemographicText { display: block; padding: 2px 5px; }
 
 #viewDemographics2 { background-color: #fff; }
 .lightPurple { background-color: #fff; }

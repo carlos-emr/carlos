@@ -88,7 +88,6 @@ class MasterRecordReadViewEncodingJspUnitTest {
             "StringUtils.trimToEmpty(demographic.getChartNo())",
             "OtherIdManager.getDemoOtherId(demographic_no, \"meditech_id\")",
             "StringUtils.trimToEmpty(demoExt.get(\"cytolNum\"))",
-            "alert",
             "archivedDate",
             "archivedProgram",
             "privacyConsent",

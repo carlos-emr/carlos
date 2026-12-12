@@ -363,6 +363,18 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldOmitTheBannerAndKeepTheEditor_whenTheSavedAlertIsBlank() throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> {
+                    prepareMasterRecord(request);
+                    request.setAttribute("alert", "  \n  ");
+                }).assertOk().document();
+
+        assertThat(html.select("#alert, .record-alert-row, [data-sections=alert]")).isEmpty();
+        assertThat(html.select("textarea[name=alert]")).hasSize(1);
+    }
+
+    @Test
     void shouldShowStoredValuesAsLiteralText_inTheReadView() throws Exception {
         Document html = openMasterRecord();
         Element view = html.getElementById("viewDemographics2");
@@ -373,7 +385,12 @@ class MasterRecordEditPageJspIntegrationTest {
         // A roster code the bundle does not know shows as the stored code.
         assertThat(infoTexts(view.getElementById("clinicStatus")))
                 .contains(ROSTER_STATUS, PATIENT_STATUS, CHART_NO, CYTOLOGY);
-        assertThat(view.getElementById("alert").text()).contains(ALERT);
+        assertThat(html.select(".MainTableTopRow + .record-alert-row > td[colspan=2] > #alert")).hasSize(1);
+        Element alert = html.getElementById("alert");
+        assertThat(alert.attr("aria-labelledby")).isEqualTo(alert.selectFirst("h2").id());
+        assertThat(alert.selectFirst("p").text()).isEqualTo(ALERT);
+        assertThat(alert.select("p *")).isEmpty();
+        assertThat(html.select("#alert")).hasSize(1);
         assertThat(view.getElementById("notes").text()).contains(NOTES);
         assertThat(view.text()).contains(MRP_DISPLAY);
         Element contact = view.getElementById("otherContacts2").selectFirst("li");
