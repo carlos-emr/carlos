@@ -9,8 +9,18 @@ creates clinical canaries through the UI, reopens them afterward, cleans its own
 graph, and independently compares all cells in eleven clinical tables and the
 document store. The beta5, beta6, beta8 and beta10 cells start on CLI versions
 1.3.0, 1.3.1, 1.3.5 and 1.3.7 respectively. Each checks that APT refuses the original CLI
-under the candidate's 1.4.0 minimum and resolves the reviewed 1.4.0 package
+under the candidate's 1.5.1 minimum and resolves the reviewed 1.5.1 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
+
+The candidate pin names the reviewed source build on the companion branch.
+The release maintainer must publish `carlos-ctl` 1.5.1 from that exact commit
+and verify the attested Debian asset against `candidateCli` before packaging a
+release. A local source build alone cannot satisfy the release attachment gate.
+
+The beta10 client seeds a synthetic patient's home and work fields with two
+legacy spellings. After installation it requires both canonical values and both
+originals linked to the migration run. The upgrade verifier checks the committed
+run report separately.
 
 The OSCAR 19 cell starts with a stock beta10 target and the published 1.3.7 CLI.
 It builds the province-specific synthetic source from the pinned OSCAR 19 revision,
@@ -60,7 +70,7 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.4.0_all.deb", "sha256": "<sha256>"},
+      "ctl": {"path": "/absolute/carlos-ctl_1.5.1_all.deb", "sha256": "<sha256>"},
       "libmodsecurity3t64": {"path": "/absolute/backport-library.deb", "sha256": "<sha256>"},
       "libmodsecurity-dev": {"path": "/absolute/backport-headers.deb", "sha256": "<sha256>"}
     },

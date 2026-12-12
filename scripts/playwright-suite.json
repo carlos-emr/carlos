@@ -10810,6 +10810,25 @@
       "notes": "Issue #5279 section 10. Mammogram recall as of 2026-06-30: both patients Overdue; a mammogram entered on the patient's Preventions page makes the rerun report Pending, its result amended to Normal Up to date, and its date corrected to 2024-01-15 due; the untreated control stays Overdue on every run."
     },
     {
+      "name": "phone-numbers",
+      "script": "scripts/phone-numbers-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "pharmacyInfo",
+        "Contact"
+      ],
+      "fixtures": "One FAKE-PW patient, directory contact and pharmacy under one marker. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup removes the contact, pharmacy, telephone originals, extension history and custom rows before the harness removes the patient.",
+      "notes": "Enter and edit numbers in the Master Record, contact directory and AJAX pharmacy editor. Check readable forms and physical MariaDB values with the browser reader loaded and blocked, including refusals, legacy text, extensions, preferences and typo fixes."
+    },
+    {
       "name": "demographic-address-phone-history",
       "script": "scripts/demographic-address-phone-history-playwright-checks.js",
       "tiers": [

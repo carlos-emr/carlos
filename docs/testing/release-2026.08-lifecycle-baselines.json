@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.4.0",
-    "version": "1.4.0",
-    "name": "carlos-ctl_1.4.0_all.deb",
-    "bytes": 428090,
-    "sha256": "6205f1e2ce0a467a2f8c9146cacff8c4a199109f9be198321106b9d7a5d503c1",
+    "tag": "1.5.1",
+    "version": "1.5.1",
+    "name": "carlos-ctl_1.5.1_all.deb",
+    "bytes": 440522,
+    "sha256": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "cd170507d8a466653d6faf3c99277ff01544feba"
+    "sourceCommit": "be3ec79ce5399c962effb96b837fd51f978ed21e"
   },
   "candidateCliEvidence": {
-    "scope": "An Ubuntu 26.04 source build of carlos-ctl cd170507d8a466653d6faf3c99277ff01544feba produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Two Ubuntu 26.04 builds of carlos-ctl be3ec79ce5399c962effb96b837fd51f978ed21e produced identical Debian packages with phone conversion and format-5 OSCAR 19 import support. CARLOS verifies these bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

@@ -72,7 +72,8 @@ def shipped_migrations(province):
     for area in ('common', province):
         paths = list((root / area).glob('V*__*.sql'))
         require(paths, 'Installed package has no ' + area + ' Flyway migrations')
-        versions.update(path.name[1:].split('__', 1)[0] for path in paths)
+        paths.extend((root / area).glob('V*__*.java'))
+        versions.update(path.name[1:].split('__', 1)[0].replace('_', '.') for path in paths)
     return versions
 
 
@@ -118,7 +119,7 @@ def require_drugref_deferral(returncode, log_path):
 
 
 def require_candidate_packages(version, drugref_state):
-    expected = {'carlos-ctl': ('1.4.0', 'installed'), 'carlos-emr': (version, 'installed'),
+    expected = {'carlos-ctl': ('1.5.1', 'installed'), 'carlos-emr': (version, 'installed'),
                 'carlos-emr-drugref': (version, drugref_state)}
     rows = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${Version}\t${Status}\n',
                                     *expected], text=True, timeout=20).splitlines()

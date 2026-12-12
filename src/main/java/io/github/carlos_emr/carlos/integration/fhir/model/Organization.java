@@ -1,5 +1,7 @@
 package io.github.carlos_emr.carlos.integration.fhir.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -149,12 +151,13 @@ public class Organization<T extends AbstractModel<Integer> & ContactInterface> e
     private void setTelecom(org.hl7.fhir.dstu3.model.Organization fhirResource) {
         fhirResource.addTelecom()
                 .setSystem(ContactPointSystem.PHONE)
-                .setValue(getOscarResource().getWorkPhone());
+                .setValue(getOscarResource() instanceof io.github.carlos_emr.carlos.commn.model.Contact contact
+                        ? contact.workPhoneForDisplay() : PhoneWire.shown(getOscarResource().getWorkPhone()));
 
         if (include(OptionalFHIRAttribute.fax)) {
             fhirResource.addTelecom()
                     .setSystem(ContactPointSystem.FAX)
-                    .setValue(getOscarResource().getFax());
+                    .setValue(PhoneWire.shown(getOscarResource().getFax()));
         }
     }
 

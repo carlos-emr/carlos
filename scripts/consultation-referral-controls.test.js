@@ -53,10 +53,10 @@ test('shouldSelectTheSavedSite_inTheMultisiteSiteList', () => {
 });
 
 test('shouldSelectTheChosenSender_byItsFaxNumberOnTheCoverPage', () => {
-  const sender = cover.slice(cover.indexOf('<c:set var="chosenSenderFax"'), cover.indexOf('</select>', cover.indexOf('id="senderFaxAccount"')));
+  const sender = cover.slice(cover.indexOf('FaxDestination.coverSender('), cover.indexOf('</select>', cover.indexOf('id="senderFaxAccount"')));
   assert.ok(sender, 'the cover page sender selection was not found');
   assert.doesNotMatch(sender, /account\.id eq requestScope\.faxAccount/, 'the posted faxAccount is a fax number, never an account id');
-  assert.match(sender, /not empty requestScope\.faxAccount \? requestScope\.faxAccount : param\.letterheadFax/,
+  assert.match(sender, /FaxDestination\.coverSender\([\s\S]*request\.getAttribute\("faxAccount"\)[\s\S]*coverLetterhead/,
     'a posted choice wins; without one the letterhead fax picks, as for the other fax entry points');
   assert.match(sender, /chosenSenderOffered and account\.faxNumber eq chosenSenderFax \? 'selected'/);
   assert.match(sender, /not empty requestScope\.faxAccount and not chosenSenderOffered[\s\S]*<option value="" selected>/,

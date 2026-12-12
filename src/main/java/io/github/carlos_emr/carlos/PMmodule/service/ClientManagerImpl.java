@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientSearchFormBean;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.JointAdmissionDao;
@@ -231,11 +234,52 @@ public class ClientManagerImpl implements ClientManager {
     }
 
     public void updateDemographicExt(DemographicExt de) {
-        demographicExtDao.updateDemographicExt(de);
+        if (!PhoneFields.isContactKey("demographicExt", de.getKey())) {
+            demographicExtDao.updateDemographicExt(de);
+            return;
+        }
+        String sent = de.storedValue();
+        String key = de.getKey();
+        Integer patient = de.getDemographicNo();
+        String provider = de.getProviderNo();
+        boolean hidden = de.isHidden();
+        if (de.getId() != null) {
+            var current = demographicExtDao.find(de.getId());
+            if (current == null) throw new IllegalArgumentException("Missing demographic extension");
+            // A caller may already have mutated this very managed instance.
+            demographicExtDao.refresh(current);
+            if (!patient.equals(current.getDemographicNo())) throw new IllegalArgumentException("Different patient");
+            de = current;
+        }
+        if (dao.findForUpdate(patient) == null) throw new IllegalArgumentException("Missing patient");
+        var input = MachinePhoneInput.read("demographicExt", key, key.equals(de.getKey()) && de.getId() != null
+                ? de.storedValue() : null, sent);
+        de.setProviderNo(provider);
+        de.setHidden(hidden);
+        de.setKey(key);
+        if (input.changed()) de.setValue(input.normalized());
+        demographicExtDao.saveEntity(de);
+        PatientPhoneCompanions.record(demographicExtDao, patient, provider, de, List.of(input));
     }
 
     public void saveDemographicExt(int demographicNo, String key, String value) {
-        demographicExtDao.saveDemographicExt(demographicNo, key, value);
+        if (key == null || key.isEmpty() || value == null) {
+            demographicExtDao.saveDemographicExt(demographicNo, key, value);
+            return;
+        }
+        if (dao.findForUpdate(demographicNo) == null) throw new IllegalArgumentException("Missing patient");
+        var row = demographicExtDao.getDemographicExt(demographicNo, key);
+        String actual = row == null ? key : row.getKey();
+        if (!PhoneFields.isContactKey("demographicExt", actual)) {
+            demographicExtDao.saveDemographicExt(demographicNo, key, value);
+            return;
+        }
+        var input = MachinePhoneInput.read("demographicExt", actual, row == null ? null : row.storedValue(), value);
+        if (!input.changed()) return;
+        if (row == null) row = new DemographicExt(null, demographicNo, actual, input.normalized());
+        else row.setValue(input.normalized());
+        demographicExtDao.saveEntity(row);
+        PatientPhoneCompanions.record(demographicExtDao, demographicNo, row.getProviderNo(), row, List.of(input));
     }
 
     public void removeDemographicExt(String id) {

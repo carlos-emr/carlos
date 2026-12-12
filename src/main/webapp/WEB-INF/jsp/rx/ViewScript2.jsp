@@ -154,11 +154,7 @@
             String viewScriptChartContext = java.util.Objects.toString(
                     io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request), "");
             Provider provider = providerManager.getProvider(bean.getProviderNo());
-            String providerFax = provider.getWorkPhone();
-            if (providerFax == null) {
-                providerFax = "";
-            }
-            providerFax = providerFax.replaceAll("[^0-9]", "");
+            String preferredSenderPhone = provider.getWorkPhone();
 
             Vector vecPageSizes = new Vector();
             vecPageSizes.add("A4 page");
@@ -1072,15 +1068,15 @@
                 if (account.getFaxNumber() == null || account.getFaxNumber().isBlank()) continue;
                 try {
                     io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                            pharmacy == null ? null : pharmacy.getFax(), account.getProviderType());
+                            pharmacy == null ? null : pharmacy.faxAsNumber(), account.getProviderType());
                     usableFaxSenderNumbers.add(account.getFaxNumber());
                 } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
                     // Leave this account disabled; the server repeats validation at submission.
                 }
             }
             boolean hasPharmacyFax = !usableFaxSenderNumbers.isEmpty();
-            String selectedFaxSenderNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.selectSenderNumber(
-                    faxConfigs, usableFaxSenderNumbers, providerFax);
+            String selectedFaxSenderNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.selectContactSender(
+                    faxConfigs, usableFaxSenderNumbers, preferredSenderPhone);
             // The fourth condition, and the reason it is a variable both halves of the gate read:
             // sendFax() reads frames['preview'].document, and the #preview iframe is only emitted
             // inside `if (bean.getStashSize() > 0)` further down. With an empty stash the buttons
@@ -1731,6 +1727,10 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                                         <% if (CarlosProperties.getInstance().isRxFaxEnabled()) { %>
                                         <tr>
                                             <td style="padding-bottom: 0">
+                                                <% if (pharmacy != null && !io.github.carlos_emr.carlos.fax.provider.FaxDestination
+                                                        .storedContact(pharmacy.getFax()).extension().isEmpty()) { %>
+                                                    <p class="alert alert-warning" role="alert"><fmt:message key="phone.faxExtensionNotDialled"/></p>
+                                                <% } %>
                                                 <span><fmt:message key="ViewScript.msgFromFaxNumber"/></span>
                                                 <select id="faxNumber" name="faxNumber">
                                                     <%

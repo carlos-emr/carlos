@@ -190,6 +190,7 @@
 
     // Load fax compatibility before template ready/onload handlers and before the asynchronous toolbar.
     thisEForm.addHeadJavascript(request.getContextPath()+"/library/eforms/faxControl.js");
+    thisEForm.addHeadJavascript(request.getContextPath()+"/share/javascript/carlosPhoneInput.js");
     thisEForm.addHeadJavascript(request.getContextPath()+"/js/faxRecipientAutocomplete.js");
     thisEForm.addCSS(request.getContextPath()+"/eform/eformFloatingToolbar/eform_floating_toolbar_custom.css", "all");
 

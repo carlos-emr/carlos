@@ -55,6 +55,7 @@ import jakarta.ws.rs.core.Response;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -88,6 +89,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.MeasurementConverter;
@@ -170,6 +172,9 @@ public class DemographicService extends AbstractServiceImpl {
     private DemographicManager demographicManager;
 
     @Autowired
+    private DemographicExtDao updateExtras;
+
+    @Autowired
     private ContactDao contactDao;
 
     @Autowired
@@ -217,6 +222,15 @@ public class DemographicService extends AbstractServiceImpl {
 
     private DemographicConverter demoConverter = new DemographicConverter();
     private DemographicContactFewConverter demoContactFewConverter = new DemographicContactFewConverter();
+
+    private DemographicContactFewTo1 patientContact(LoggedInInfo info, DemographicContact relation, int contactId)
+            throws ConversionException {
+        Demographic contact = demographicManager.getDemographic(info, contactId);
+        DemographicExt preference = demographicManager.getDemographicExt(info, contactId, "phone_preference");
+        DemographicExt cell = demographicManager.getDemographicExt(info, contactId, "demo_cell");
+        return demoContactFewConverter.getAsTransferObject(relation, contact,
+                preference == null ? null : preference.getValue(), cell == null ? null : cell.getValue());
+    }
     private WaitingListNameConverter waitingListNameConverter = new WaitingListNameConverter();
     private ProviderConverter providerConverter = new ProviderConverter();
     private ProfessionalSpecialistConverter specialistConverter = new ProfessionalSpecialistConverter();
@@ -418,12 +432,7 @@ public class DemographicService extends AbstractServiceImpl {
 
                 if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
                     if (demoContact.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                        Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
-                        demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
-                        if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                            DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, id, "demo_cell");
-                            if (ext != null) demoContactTo1.setPhone(ext.getValue());
-                        }
+                        demoContactTo1 = patientContact(loggedInInfo, demoContact, contactId);
                     } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
                         Contact contactC = contactDao.find(contactId);
                         demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactC);
@@ -586,12 +595,7 @@ public class DemographicService extends AbstractServiceImpl {
 
                     if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
                         if (demoContact.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                            Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
-                            demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
-                            if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                                DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, id, "demo_cell");
-                                if (ext != null) demoContactTo1.setPhone(ext.getValue());
-                            }
+                            demoContactTo1 = patientContact(loggedInInfo, demoContact, contactId);
                         } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
                             Contact contactC = contactDao.find(contactId);
                             demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactC);
@@ -631,7 +635,7 @@ public class DemographicService extends AbstractServiceImpl {
         DemographicExt demographicExt = demographicManager.getDemographicExt(loggedInInfo, demographicNo, DemographicProperty.demo_cell);
         DemographicTo1 result = demoConverter.getAsTransferObject(loggedInInfo, demographic);
         if (demographicExt != null) {
-            result.setAlternativePhone(demographicExt.getValue());
+            result.setCellPhone(io.github.carlos_emr.carlos.phone.PhoneWire.shown(demographicExt.getValue()));
         }
 
         return result;
@@ -646,6 +650,7 @@ public class DemographicService extends AbstractServiceImpl {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @org.springframework.transaction.annotation.Transactional
     public DemographicTo1 createDemographicData(DemographicTo1 data) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("w");
         if (data == null) {
@@ -656,8 +661,11 @@ public class DemographicService extends AbstractServiceImpl {
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         validateFieldLengths(demographic);
+        var phones = new RestPatientPhones(demographic, loggedInInfo.getLoggedInProviderNo(), List.of());
+        phones.apply(new Demographic(), data);
         try {
             demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
+            phones.record();
         } catch (RuntimeException failure) {
             throw extensionWriteFailure(failure);
         }
@@ -702,7 +710,7 @@ public class DemographicService extends AbstractServiceImpl {
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         // Reject the whole request before custom fields or waiting-list entries can be changed.
         validateFieldLengths(demographic, data);
-        applyIdentifierWritePolicy(data, demographic);
+        var phones = applyIdentifierWritePolicy(loggedInInfo, data, demographic);
         //update demographiccust
         if (data.getNurse() != null || data.getResident() != null || data.getAlert() != null || data.getMidwife() != null || data.getNotes() != null) {
             // The stored row used to be read here and changed in place. Inside this transaction that
@@ -734,6 +742,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         try {
             demographicManager.updateDemographic(loggedInInfo, demographic);
+            phones.record();
         } catch (RuntimeException failure) {
             throw extensionWriteFailure(failure);
         }
@@ -780,7 +789,7 @@ public class DemographicService extends AbstractServiceImpl {
     }
 
     /** Resolve omitted identifiers under the row lock before related records are changed. */
-    private void applyIdentifierWritePolicy(DemographicTo1 data, Demographic demographic) {
+    private RestPatientPhones applyIdentifierWritePolicy(LoggedInInfo info, DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
         DemographicDao records = updateRecords != null ? updateRecords
                 : SpringUtils.getBean(DemographicDao.class);
@@ -797,10 +806,16 @@ public class DemographicService extends AbstractServiceImpl {
             throw failure;
         }
         if (previous == null) throw new WebApplicationException(Response.Status.NOT_FOUND);
+        var dao = updateExtras != null ? updateExtras
+                : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicExtDao.class);
+        var phones = new RestPatientPhones(demographic, info.getLoggedInProviderNo(),
+                dao.getDemographicExtByDemographicNo(data.getDemographicNo()));
+        phones.apply(previous, data);
         if (profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS) {
             if (data.getSin() == null) demographic.setSin(previous.getSin());
             if (data.getHin() == null) demographic.setHin(previous.getHin());
         }
+        return phones;
     }
 
     private static void validateFieldLengths(Demographic demographic) {

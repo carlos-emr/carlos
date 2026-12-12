@@ -18,6 +18,7 @@ import sys
 import tempfile
 import types
 import unittest
+import json
 from unittest import mock
 from pathlib import Path
 
@@ -2070,6 +2071,16 @@ class TestOnePackageCarriesEveryProvince(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.emit(predicate=long_predicate)
         self.assertIn("79 columns", str(caught.exception))
+
+    def test_shipped_phone_conversion_follows_the_compiled_field_registry(self):
+        path = self.gen.MANIFEST_DIR / "o19map_schema.json"
+        marker = json.loads(path.read_text(encoding="utf-8"))["PHONE_CONVERSION"]
+        self.assertEqual(marker, self.gen.phone_conversion_section())
+        self.assertEqual(marker["whole_columns"]["provider"], ["comments"])
+        self.assertEqual(marker["added_row_keys"]["demographicExt"],
+                         ["phone_preference", "phoneComment"])
+        self.assertIn("hPhoneExt", marker["contact_keys"]["demographicExt"])
+        self.assertIn("pref.fax", marker["contact_keys"]["property"])
 
     def test_the_shipped_schema_manifest_snapshot_matches_too(self):
         # the same contract on the schema loader: the names it snapshots

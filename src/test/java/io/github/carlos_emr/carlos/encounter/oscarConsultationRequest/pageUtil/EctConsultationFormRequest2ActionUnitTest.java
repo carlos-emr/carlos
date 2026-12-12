@@ -1484,7 +1484,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean()))
                     .thenReturn(new ArrayList<>(List.of(ownDoc, foreignDoc)));
 
-            List<String> names = action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH).documents();
+            List<String> names = EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager).documents();
 
             assertThat(names).containsExactly("Own referral letter", "Own lab", "Own eForm");
         }
@@ -1524,7 +1524,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>());
 
             EctConsultationFormRequest2Action.FaxCoverAttachments cover =
-                    action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH);
+                    EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager);
 
             assertThat(cover.documents()).containsExactly("CHEM");
             assertThat(cover.labsNotIncluded()).containsExactly("MDS lab result: Hem/Chem/Other, 2024-03-05 10:22:00");

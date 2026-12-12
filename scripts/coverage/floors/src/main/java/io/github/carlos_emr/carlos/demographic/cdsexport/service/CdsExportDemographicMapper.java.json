@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.29931972789116,
+    "instructions": 98.06691449814126,
+    "branches": 92.10526315789474,
+    "sourceBlob": "9359a6bc95f9f10534a44f23e77666a7f66abbfa"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

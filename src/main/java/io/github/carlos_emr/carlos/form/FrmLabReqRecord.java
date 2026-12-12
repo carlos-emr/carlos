@@ -74,7 +74,7 @@ public class FrmLabReqRecord extends FrmRecord {
                 //props.setProperty("formEdited",
                 // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
                 props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                props.setProperty("phoneNumber", Misc.getString(rs, "phone"));
+                props.setProperty("phoneNumber", patientPhone(rs, "phone"));
                 props.setProperty("patientAddress", Misc.getString(rs, "address"));
                 props.setProperty("patientCity", Misc.getString(rs, "city"));
                 props.setProperty("patientPC", Misc.getString(rs, "postal"));

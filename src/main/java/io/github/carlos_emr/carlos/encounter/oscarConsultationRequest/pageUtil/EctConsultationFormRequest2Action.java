@@ -616,7 +616,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
         String appointmentHour = this.getAppointmentHour();
         String appointmentPm = this.getAppointmentPm();
-        List<String> documents = new ArrayList<String>();
+
 
         if (appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
             appointmentHour = Integer.toString(Integer.parseInt(appointmentHour) + 12);
@@ -931,20 +931,14 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
 
             // call-back document descriptions into documents parameter.
-            FaxCoverAttachments coverAttachments = faxCoverAttachments(loggedInInfo, requestId, demographicNo,
-                    LocaleUtils.resolveBundleLocale(request));
-            documents.addAll(coverAttachments.documents());
-            // Issue #4693: the attached labs the faxed PDF cannot draw, named apart on the cover page.
-            request.setAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE, coverAttachments.labsNotIncluded());
-            request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, coverAttachments.attachmentsNotIncluded());
+            describeFaxCoverAttachments(request, loggedInInfo, requestId, demographicNo, consultationManager);
 
-			List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
+            List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
 
 			// fax number that will display on the letterhead
 	        request.setAttribute("letterheadFax", this.getLetterheadFax());
 			// fax account that will be used to send the fax
 			request.setAttribute("faxAccount", this.getFaxAccount());
-		  	request.setAttribute("documents", documents);			
 			request.setAttribute("copyToRecipients", copytoRecipients);
 			request.setAttribute("reqId", requestId);
 			request.setAttribute("accounts", accounts);
@@ -1028,6 +1022,15 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     record FaxCoverAttachments(List<String> documents, List<String> labsNotIncluded, List<String> attachmentsNotIncluded) {
     }
 
+    static void describeFaxCoverAttachments(HttpServletRequest request, LoggedInInfo info, String requestId,
+                                            String demographicNo, ConsultationManager manager) {
+        FaxCoverAttachments attachments = faxCoverAttachments(info, requestId, demographicNo,
+                LocaleUtils.resolveBundleLocale(request), manager);
+        request.setAttribute("documents", attachments.documents());
+        request.setAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE, attachments.labsNotIncluded());
+        request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachments.attachmentsNotIncluded());
+    }
+
     /**
      * Names of the consultation's attachments for the fax cover page: what the faxed packet
      * contains, and, apart from those, the attached labs it cannot include.
@@ -1045,8 +1048,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
      * @param demographicNo the consultation's verified (stored) patient
      * @param locale the reader's locale for the lab names
      */
-    FaxCoverAttachments faxCoverAttachments(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
-                                            Locale locale) {
+    static FaxCoverAttachments faxCoverAttachments(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
+                                                  Locale locale, ConsultationManager consultationManager) {
         AttachmentOwnershipService ownership = SpringUtils.getBean(AttachmentOwnershipService.class);
         Integer ownerDemographicNo = Integer.valueOf(demographicNo);
         List<String> documents = new ArrayList<>();

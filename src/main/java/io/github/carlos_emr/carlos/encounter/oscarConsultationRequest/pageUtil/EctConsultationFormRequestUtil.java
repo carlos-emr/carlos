@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -432,46 +433,21 @@ public class EctConsultationFormRequestUtil {
     }
 
     private void getFaxLogs(String requestId) {
-
+        String specialistFax = FaxDestination.baseComparisonKey(
+                professionalSpecialist == null ? null : professionalSpecialist.getFaxNumber());
         for (ConsultationFaxRow faxJob : faxClientLogDao.findConsultationFaxRows(Integer.parseInt(requestId))) {
-            FaxRecipient faxRecipient = null;
-            String specialistFax = "";
-
-            if (this.professionalSpecialist != null) {
-                specialistFax = this.professionalSpecialist.getFaxNumber();
-            }
-
-            // overcome those silly default nulls in the database.
-            if (specialistFax == null) {
-                specialistFax = "";
-            }
-
-            if (!specialistFax.isEmpty()) {
-                specialistFax = specialistFax.trim().replaceAll("\\D", "");
-            }
-
-            if (faxJob != null) {
-                faxRecipient = new FaxRecipient();
-                faxRecipient.setFax(faxJob.destination());
-                faxRecipient.setName(faxJob.recipient());
-                faxRecipient.setStatus(faxJob.status());
-                faxRecipient.setSent(faxJob.sent());
-
-
-            }
-
-
-            // isolate the main specialist fax log
-            if (faxRecipient != null && specialistFax.equals(faxRecipient.getFax())) {
-                setSpecialistFaxLog(faxRecipient);
-            }
-
-            // set the copy-to fax logs
-            else if (faxRecipient != null) {
-                getCopyToFaxLog().add(faxRecipient);
+            if (faxJob == null) continue;
+            FaxRecipient recipient = new FaxRecipient();
+            recipient.setFax(faxJob.destination());
+            recipient.setName(faxJob.recipient());
+            recipient.setStatus(faxJob.status());
+            recipient.setSent(faxJob.sent());
+            if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getRawFax()))) {
+                setSpecialistFaxLog(recipient);
+            } else {
+                getCopyToFaxLog().add(recipient);
             }
         }
-
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

@@ -119,7 +119,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: cd170507d8a466653d6faf3c99277ff01544feba
+          ref: be3ec79ce5399c962effb96b837fd51f978ed21e
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source

@@ -1,4 +1,6 @@
 package io.github.carlos_emr.carlos.integration.fhir.model;
+
+import io.github.carlos_emr.carlos.phone.PhoneWire;
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -217,7 +219,7 @@ public class Practitioner extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.m
         fhirResource.addTelecom()
                 .setUse(ContactPointUse.WORK)
                 .setSystem(ContactPointSystem.PHONE)
-                .setValue(getOscarResource().getWorkPhone());
+                .setValue(PhoneWire.shown(getOscarResource().getWorkPhone()));
     }
 
     protected void setOtherPhone(org.hl7.fhir.dstu3.model.Practitioner fhirResource) {
@@ -227,7 +229,7 @@ public class Practitioner extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.m
         fhirResource.addTelecom()
                 .setUse(ContactPointUse.NULL)
                 .setSystem(ContactPointSystem.PHONE)
-                .setValue(getOscarResource().getPhone());
+                .setValue(PhoneWire.shown(getOscarResource().getPhone()));
     }
 
     protected void setEmail(org.hl7.fhir.dstu3.model.Practitioner fhirResource) {

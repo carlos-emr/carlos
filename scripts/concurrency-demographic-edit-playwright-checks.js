@@ -40,7 +40,7 @@ async function save(page) {
 function makeWorkflow({ prime }) {
   return async function workflow(s) {
     const { sql, patient } = s;
-    const phoneB = '555-0187';
+    const phoneB = '+16135550187';
     const cityA = `CITY-${s.marker.slice(-8)}`;
     const col = (name) => `SELECT IFNULL(${name},'') FROM demographic WHERE demographic_no=${patient}`;
     const extRows = () => sql.value(`SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${patient}`);
@@ -62,7 +62,7 @@ function makeWorkflow({ prime }) {
     if (prime) {
       await s.step('the patient is saved once through the form so its extension rows exist', async () => {
         await openEditForm(s.master, TIMEOUT);
-        await s.master.locator('[name="phone2"]').first().fill('555-0100');
+        await s.master.locator('[name="phone2"]').first().fill('613-555-0100');
         await save(s.master);
         h.assert(Number(extRows()) > 0, 'The first save created no demographicExt rows');
         await s.master.reload({ waitUntil: 'domcontentloaded' });
@@ -78,7 +78,7 @@ function makeWorkflow({ prime }) {
     await s.step('session B edits the same patient: its phone number is saved', async () => {
       b = await openSecondSession(s, { label: 'second-session' });
       await openEditForm(b.master, TIMEOUT);
-      await b.master.locator('[name="phone"]').first().fill(phoneB);
+      await b.master.locator('[name="phone"]').first().fill('613-555-0187');
       await save(b.master);
       await expectValue(sql, col('phone'), phoneB, 'Session B\'s phone number did not reach the database');
     });

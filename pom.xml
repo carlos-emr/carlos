@@ -367,6 +367,9 @@
              mixed set fails at runtime. 2.x stopped loading external entities and external DTDs in
              its XML parser (1.0.1 did; see docs/hapi-hl7v2-xml-hardening.md). -->
         <hapi-hl7.version>2.6.0</hapi-hl7.version>
+        <!-- Phone number parsing and formatting; used only inside io.github.carlos_emr.carlos.phone
+             (PhoneLibraryBoundaryUnitTest enforces the boundary). -->
+        <libphonenumber.version>9.0.45</libphonenumber.version>
         <!-- Flyway schema migrations (Community edition covers MariaDB/MySQL) -->
         <flyway.version>13.12.0</flyway.version>
         <!-- Testing -->
@@ -893,6 +896,13 @@
             <artifactId>tomcat-coyote</artifactId>
             <version>${tomcat.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- ==================== Phone numbers ==================== -->
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>libphonenumber</artifactId>
+            <version>${libphonenumber.version}</version>
         </dependency>
 
         <!-- ==================== HL7 / HAPI ==================== -->
@@ -1876,6 +1886,15 @@
                 <targetPath>cds-export/physical-schema</targetPath>
                 <filtering>false</filtering>
                 <includes><include>on.json</include><include>bc.json</include></includes>
+            </resource>
+            <!-- The reviewed public-source phone corrections, read by the phone conversion. The reviewed
+                 copy stays beside the shared phone case file; this copies it to phone/ on the classpath.
+                 Not filtered: the file is data, not configuration. -->
+            <resource>
+                <directory>${basedir}/scripts/fixtures/phone</directory>
+                <targetPath>phone</targetPath>
+                <filtering>false</filtering>
+                <includes><include>public-source-corrections.json</include></includes>
             </resource>
         </resources>
 

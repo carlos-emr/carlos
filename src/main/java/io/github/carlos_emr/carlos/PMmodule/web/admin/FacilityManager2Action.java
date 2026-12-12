@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -238,11 +239,19 @@ public class FacilityManager2Action extends ActionSupport {
             facility = new Facility();
         }
 
+        var phones = new PhoneColumnForm(request, "Facility", null);
+        phones.add("contactPhone", "facility.contactPhone", "appointment.addappointment.msgPhone",
+                facility.getContactPhone(), facility::setContactPhone, () -> facility.contactPhoneAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+
         applyAllowlistedFields(dto, facility);
 
         try {
-            if (!isUpdate) facilityDao.persist(facility);
-            else facilityDao.merge(facility);
+            phones.save(checked, () -> {
+                if (isUpdate) facilityDao.merge(facility);
+                else facilityDao.persist(facility);
+            }, facility::getId);
 
             // if we just updated our current facility, refresh local cached data in the session / thread local variable
             if (loggedInInfo.getCurrentFacility() != null
@@ -271,7 +280,6 @@ public class FacilityManager2Action extends ActionSupport {
         facility.setDescription(dto.getDescription());
         facility.setContactName(dto.getContactName());
         facility.setContactEmail(dto.getContactEmail());
-        facility.setContactPhone(dto.getContactPhone());
         facility.setOrgId(dto.getOrgId());
         facility.setSectorId(dto.getSectorId());
         facility.setHic(WebUtils.isChecked(request, "facility.hic"));

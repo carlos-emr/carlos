@@ -11,10 +11,10 @@
 # floor. Raise the floor when the postinst starts using a new verb or flag;
 # raise the pin when a CLI release should reach operators with the next
 # carlos release.
-tag=1.4.0
+tag=1.5.1
 #
 # This is the exact CLI source commit for CI and the installed CDS resource
 # gate. CI verifies that the published tag resolves to this commit and fetches
 # it directly while the tag is unpublished. Keep both fields synchronized.
 # fetch-carlos-ctl.sh requires the tag's published Debian release asset.
-fallback=cd170507d8a466653d6faf3c99277ff01544feba
+fallback=be3ec79ce5399c962effb96b837fd51f978ed21e

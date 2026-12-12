@@ -26,6 +26,7 @@
 package io.github.carlos_emr.carlos.fax.core;
 
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -1112,33 +1113,10 @@ public class FaxImporter {
         return false;
     }
 
-    /**
-     * True when two fax-line values denote the same account, compared on
-     * their last 10 significant digits so a provider-supplied 11-digit line
-     * matches a 10-digit configured number (ConfigureFax2Action stores 10).
-     * A null/blank {@code accountFaxLine} matches nothing (the account has no
-     * line to scope by, so another account's row cannot be confirmed ours).
-     */
+    /** Only North American protocol lines can scope the same received document. */
     private static boolean sameFaxLine(String a, String b) {
-        String da = digitsTail(a);
-        String db = digitsTail(b);
-        return !da.isEmpty() && da.equals(db);
+        return FaxDestination.sameAccount(a, b);
     }
-
-    private static String digitsTail(String v) {
-        if (v == null) {
-            return "";
-        }
-        String digits = v.replaceAll("\\D", "");
-        // A usable fax line needs at least 10 digits; anything shorter is a
-        // malformed/partial value and is treated as no line (never matches),
-        // so it can neither falsely scope to nor away from a real account.
-        if (digits.length() < 10) {
-            return "";
-        }
-        return digits.substring(digits.length() - 10);
-    }
-
 
     /**
      * Marks the original "Downloaded but import failed - pending retry" rows as imported once
