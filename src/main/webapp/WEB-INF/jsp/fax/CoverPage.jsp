@@ -63,6 +63,8 @@
 <!DOCTYPE html>
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
+<%@ page import="java.util.List" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -302,7 +304,7 @@
 							       posted (the other fax entry points) the letterhead fax picks, as before. --%>
                               <%
                                   @SuppressWarnings("unchecked")
-                                  var coverAccounts = (java.util.List<io.github.carlos_emr.carlos.commn.model.FaxConfig>) request.getAttribute("accounts");
+                                  List<FaxConfig> coverAccounts = (List<FaxConfig>) request.getAttribute("accounts");
                                   String coverLetterhead = (String) request.getAttribute("letterheadFax");
                                   pageContext.setAttribute("chosenSenderFax",
                                           io.github.carlos_emr.carlos.fax.provider.FaxDestination.coverSender(
