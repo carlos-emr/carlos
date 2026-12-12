@@ -28,16 +28,13 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.web.CreateAnonymousClientAction;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,7 +46,6 @@ public class GroupNoteAction {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private static AdmissionManager admissionManager = (AdmissionManager) SpringUtils.getBean(AdmissionManager.class);
     private static GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
     private static DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
 
@@ -61,13 +57,12 @@ public class GroupNoteAction {
     static List<ExistingMember> membersForSave(String noteId) {
         List<ExistingMember> members = new ArrayList<>();
         for (GroupNoteLink link : groupNoteDao.findLinksByNoteId(Integer.parseInt(noteId))) {
-            members.add(new ExistingMember(link, link.isAnonymous()
-                    ? admissionManager.getAdmissions(link.getDemographicNo()) : List.of()));
+            members.add(new ExistingMember(link));
         }
         return members;
     }
 
-    record ExistingMember(GroupNoteLink link, List<Admission> admissions) { }
+    record ExistingMember(GroupNoteLink link) { }
 
     /** Uses only the supplied, authorized snapshot; never re-queries additional recipients. */
     static int saveGroupNote(LoggedInInfo loggedInInfo, CaseManagementEntryFormBean cform, String programId,
@@ -88,12 +83,6 @@ public class GroupNoteAction {
                     if (d != null) {
                         d.setPatientStatus("DL");
                     }
-                    for (Admission admission : member.admissions()) {
-                        admission.setDischargeDate(new Date());
-                        admission.setDischargeNotes("Auto-Discharge");
-                        admission.setAdmissionStatus(Admission.STATUS_DISCHARGED);
-                        admissionManager.saveAdmission(admission);
-                    }
                 }
                 link.setActive(false);
                 groupNoteDao.merge(link);
@@ -105,7 +94,7 @@ public class GroupNoteAction {
 
         //create anonymous clients
         for (int x = 0; x < totalAnonymous; x++) {
-            Demographic d = CreateAnonymousClientAction.generateAnonymousClient(loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(programId));
+            Demographic d = CreateAnonymousClientAction.generateAnonymousClient(loggedInInfo.getLoggedInProviderNo());
             anonymousClients.add(d);
         }
 

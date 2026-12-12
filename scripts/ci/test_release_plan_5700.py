@@ -106,6 +106,11 @@ class RequiredExecutionsTest(unittest.TestCase):
                                                           contract.REQUIRED_CASES.get(family, set()), selectors),
                                     'Required native cases omitted from Maven selection: ' + family)
 
+        schedule = 'ScheduleSyncMariaDbIntegrationTest'
+        route = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.managers.' + schedule]
+        self.assertEqual(route['check'], 'java-native-generated')
+        self.assertEqual({case['name'] for case in route['cases']}, contract.REQUIRED_CASES[schedule])
+
     def test_method_selections_must_cover_the_named_contract(self):
         family = 'DrugDaoIntegrationTest'
         name = 'shouldScopeScriptLookup_toPersistedPatientOwnership'

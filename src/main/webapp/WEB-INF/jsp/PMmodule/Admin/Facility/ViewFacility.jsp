@@ -111,39 +111,6 @@
 </c:if>
 <c:if test="${empty associatedPrograms}">No programs.</c:if>
 
-<br/>
-<div class="tabs" id="tabs">
-    <table cellpadding="3" cellspacing="0" border="0">
-        <tr>
-            <th title="Facility Messages">Messages</th>
-        </tr>
-    </table>
-</div>
-<br/>
-This table displays client automatic discharges from this facility from the past seven days. An
-automatic discharge occurs when the client is admitted to another facility
-while still admitted in this facility.
-
-<table width="100%" border="1" cellspacing="2" cellpadding="3">
-    <tr>
-        <th>Name</th>
-        <th>Client DOB</th>
-        <th>Bed Program</th>
-        <th>Discharge Date/Time</th>
-    </tr>
-    <c:forEach var="client" items="${associatedClients}">
-        <tr class="b" <c:if test="${client.inOneDay}">style="color:red;"</c:if>>
-            <td>${carlos:forHtml(client.name)}</td>
-            <td>${carlos:forHtml(client.dob)}</td>
-            <td>${carlos:forHtml(client.programName)}</td>
-            <td>${carlos:forHtml(client.dischargeDate)}</td>
-        </tr>
-    </c:forEach>
-</table>
-
-<br/>
-Automatic discharges in the past 24 hours appear red.
-
     <div>
     <p>
         <a href="${pageContext.request.contextPath}/PMmodule/FacilityManager?method=edit&amp;id=${carlos:forUriComponent(requestScope.id)}">Edit facility</a>

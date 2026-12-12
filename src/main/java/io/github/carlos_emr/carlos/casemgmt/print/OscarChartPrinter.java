@@ -39,7 +39,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
@@ -57,21 +56,18 @@ import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.openpdf.text.*;
 import org.openpdf.text.pdf.*;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
@@ -921,93 +917,6 @@ public class OscarChartPrinter implements java.io.Closeable {
     }
 
     /**
-     * Prints the patient's current (active) program admissions with program name,
-     * type, admitting provider, date, and admission notes. Skips if none exist.
-     *
-     * @throws DocumentException if PDF content cannot be added to the document
-     */
-    public void printCurrentAdmissions() throws DocumentException {
-        AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
-        ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-
-        List<Admission> admissions = admissionDao.getCurrentAdmissions(demographic.getDemographicNo());
-
-        if (admissions.size() == 0) {
-            return;
-        }
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Current Admissions", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
-        for (Admission admission : admissions) {
-            String admissionDate = admission.getAdmissionDate("yyyy-MM-dd");
-            String admissionNotes = admission.getAdmissionNotes();
-            String programName = programDao.getProgramName(admission.getProgramId());
-            String programType = admission.getProgramType();
-            String providerName = providerDao.getProvider(admission.getProviderNo()).getFormattedName();
-
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, "Summary:" + programName + "(" + programType + ")" + " by " + providerName + " on " + admissionDate + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Admission Notes:" + admissionNotes + "\n\n", phrase.getFont());
-
-            p.add(phrase);
-            getDocument().add(p);
-        }
-
-    }
-
-    /**
-     * Prints the patient's past (discharged) program admissions including discharge
-     * date and notes. Filters out current admissions. Skips if none exist.
-     *
-     * @throws DocumentException if PDF content cannot be added to the document
-     */
-    public void printPastAdmissions() throws DocumentException {
-        AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
-        ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-
-        List<Admission> admissions = admissionDao.getAdmissions(demographic.getDemographicNo());
-        admissions = filterOutCurrentAdmissions(admissions);
-
-        if (admissions.size() == 0) {
-            return;
-        }
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Past Admissions", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
-        for (Admission admission : admissions) {
-            String admissionDate = admission.getAdmissionDate("yyyy-MM-dd");
-            String admissionNotes = admission.getAdmissionNotes();
-            String programName = programDao.getProgramName(admission.getProgramId());
-            String programType = admission.getProgramType();
-            String providerName = providerDao.getProvider(admission.getProviderNo()).getFormattedName();
-            String dischargeDate = formatter.format(admission.getDischargeDate());
-            String dischargeNotes = admission.getDischargeNotes();
-
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, "Summary:" + programName + "(" + programType + ")" + " by " + providerName + " on " + admissionDate + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Admission Notes:" + admissionNotes + "\n\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Discharged on " + dischargeDate + ", Notes:" + dischargeNotes + "\n\n", phrase.getFont());
-
-            p.add(phrase);
-            getDocument().add(p);
-        }
-
-    }
-
-    /**
      * Prints the patient's current case management issues with their descriptions.
      *
      * @throws DocumentException if PDF content cannot be added to the document
@@ -1038,20 +947,5 @@ public class OscarChartPrinter implements java.io.Closeable {
 
     }
 
-    /**
-     * Filters out admissions with "current" status, returning only past/discharged admissions.
-     *
-     * @param admissions List of Admission records to filter
-     * @return List of Admission containing only non-current admissions
-     */
-    private List<Admission> filterOutCurrentAdmissions(List<Admission> admissions) {
-        List<Admission> results = new ArrayList<Admission>();
-        for (Admission a : admissions) {
-            if (!a.getAdmissionStatus().equals("current")) {
-                results.add(a);
-            }
-        }
-        return results;
-    }
 
 }

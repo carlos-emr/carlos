@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
@@ -164,11 +165,16 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
                 req.setParameter("program.phone", TYPED); req.setParameter("program.facilityId", "1");
                 req.setParameter("program.programStatus", "active"); req.setParameter("old_maxAllowed", "1");
                 req.setParameter("old_name", ""); req.getSession().setAttribute("user", "77");
-                var action = spy(new ProgramManager2Action());
-                doReturn("Saved").when(action).getText(anyString(), anyString());
-                doReturn("edit").when(action).edit();
-                action.setProgram(program);
-                assertThat(action.execute()).isEqualTo("edit");
+                var settings = spy(CarlosProperties.getInstance());
+                doReturn(true).when(settings).isProgramsEnabled();
+                try (var properties = mockStatic(CarlosProperties.class)) {
+                    properties.when(CarlosProperties::getInstance).thenReturn(settings);
+                    var action = spy(new ProgramManager2Action());
+                    doReturn("Saved").when(action).getText(anyString(), anyString());
+                    doReturn("edit").when(action).edit();
+                    action.setProgram(program);
+                    assertThat(action.execute()).isEqualTo("edit");
+                }
             }
         }
     }

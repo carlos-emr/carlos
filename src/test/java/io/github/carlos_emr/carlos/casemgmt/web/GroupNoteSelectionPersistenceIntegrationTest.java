@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -30,7 +29,6 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -89,25 +87,22 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
         when(manager.isClientInProgramDomain(eq("999998"),anyString())).thenReturn(true);
         when(manager.getNote(source.getId().toString())).thenReturn(source);
         when(manager.filterNotes(eq(login),eq("999998"),anyCollection(),eq("7"))).thenReturn(List.of(source));
-        var admissions=mock(AdmissionManager.class);var admission=mock(Admission.class);when(admission.getClientId()).thenReturn(203);
-        when(admissions.getCurrentAdmissionsByProgramId("7")).thenReturn(List.of(admission));
         var demographics=mock(DemographicDao.class);var recipient=new Demographic();recipient.setDemographicNo(203);recipient.setLastName("Owned Recipient");
+        when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
         when(demographics.getDemographic("203")).thenReturn(recipient);
         try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)) {
             beans.when(()->SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(transactions);
             beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-            beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
             beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
             beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
             // Legacy static dependencies can have been initialized by another test; restore them exactly afterwards.
             Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
-            Object oldAdmissions=ReflectionTestUtils.getField(GroupNoteAction.class,"admissionManager");
             Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
             try {
                 ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);
-                ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",admissions);
+
                 ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
                 var action=new GroupNoteSelect2Action();
                 assertThat(action.save()).isEqualTo(denied?"none":"success");entityManager.flush();entityManager.clear();
@@ -126,7 +121,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                 }
             } finally {
                 ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);
-                ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",oldAdmissions);
+
                 ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
             }
         }

@@ -36,6 +36,7 @@ class UnavailableHrmAttachmentPersistenceIntegrationTest extends CarlosTestBase 
     @Autowired EReferAttachmentDataDaoImpl packetData;
     @Autowired PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired private ConsultationRequestExtDao extensions;
     private UnavailableHrmAttachmentService service;
     private LoggedInInfo actor;
     private Integer parent;
@@ -50,7 +51,7 @@ class UnavailableHrmAttachmentPersistenceIntegrationTest extends CarlosTestBase 
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_con", "w", "880005")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 880005)).thenReturn(true);
-        service = new UnavailableHrmAttachmentService(consultations, attachments, reports, security, transactions, packetData);
+        service = new UnavailableHrmAttachmentService(consultations, attachments, reports, security, transactions, packetData, extensions);
         transaction().executeWithoutResult(status -> {
             assertThat(reports.find(899991)).isNull(); assertThat(reports.find(899992)).isNull();
             var owner = new ConsultationRequest(); owner.setDemographicId(880005); owner.setProviderNo("880007");

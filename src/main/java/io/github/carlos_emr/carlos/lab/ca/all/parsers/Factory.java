@@ -56,6 +56,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.Element;
@@ -176,7 +177,7 @@ public final class Factory {
     public static MessageHandler getHandler(Hl7TextMessage hl7TextMessage) {
         try {
             String hl7Body = decodeHL7Body(hl7TextMessage);
-            return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body);
+            return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body, BUNDLED, hl7TextMessage.getId());
         } catch (Exception e) {
             logger.error("Could not create handler for stored HL7 message", e);
         }
@@ -216,11 +217,15 @@ public final class Factory {
         return getHandler(type, hl7Body, BUNDLED);
     }
 
+    static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled) {
+        return getHandler(type, hl7Body, bundled, null);
+    }
+
     // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
     @SuppressFBWarnings(
             value = "PATH_TRAVERSAL_IN",
             justification = "LAB_TYPES is admin-only config and validated before opening")
-    static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled) {
+    private static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled, Integer selectedLab) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");
             return null;
@@ -286,7 +291,8 @@ public final class Factory {
                     Class<?> classRef = Class.forName(msgHandler);
                     MessageHandler mh = (MessageHandler) classRef.newInstance();
                     logger.debug("Message handler '" + msgHandler + "' created successfully");
-                    mh.init(hl7Body);
+                    if (mh instanceof GDMLHandler gdml) gdml.init(hl7Body, selectedLab);
+                    else mh.init(hl7Body);
                     if (ontario && !"ExcellerisON".equals(mh.getMsgType())) {
                         // Only the Ontario parser may read these reports; say why every one of
                         // them is now unreadable instead of failing silently.
@@ -306,6 +312,11 @@ public final class Factory {
                     mh.init(hl7Body);
                     return (mh);
                 } catch (Exception e1) {
+                    if (GDMLHandler.class.getName().equals(msgHandler)
+                            || ExceptionUtils.indexOfType(e1, GDMLHandler.IncompleteHistoryException.class) >= 0) {
+                        logger.error("Could not read GDML report and its patient history: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e1));
+                        return null;
+                    }
                     if (ontario) {
                         logger.error("The configured ExcellerisON parser could not read this report");
                         return null;
