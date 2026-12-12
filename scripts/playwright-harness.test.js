@@ -1595,3 +1595,25 @@ test('error-page detector preserves a failed body read', async () => {
   const page = {locator: () => ({innerText: async () => {throw new Error('page closed');}})};
   await assert.rejects(harness.assertNotErrorPage(page, 'fixture'), /page closed/);
 });
+
+test('runCheck records a signal received during cleanup and retains cleanup failure details', async () => {
+  for (const fail of [false, true]) {
+    const processRef = new (require('node:events').EventEmitter)();
+    let saved;
+    const result = await runCheck({
+      name: 'late cancellation', processRef, stdout: { log() {} },
+      run: async () => {}, env: { RESULT_JSON: 'memory' },
+      writeFile: (file, body) => { saved = JSON.parse(body); },
+      cleanup: async () => {
+        processRef.emit('SIGINT');
+        if (fail) throw new Error('fixture removal failed');
+      },
+    });
+    assert.equal(processRef.exitCode, 130);
+    assert.equal(saved.outcome, 'FAIL');
+    assert.equal(result.detail, saved.detail);
+    assert.match(saved.detail, /^interrupted/);
+    assert.equal(Boolean(saved.cleanupFailed), fail);
+    if (fail) assert.match(saved.detail, /fixture removal failed/);
+  }
+});

@@ -641,9 +641,9 @@ test('shouldSelectValidBpInstruction_andFailClosedWhenEmptyOrAllAmbiguous', () =
   const multiSql = {
     rows() {
       return [
-        ['lying position', '6'],
-        ['sitting position', '6'],
-        ['standing position', '6'],
+        ['lying position', '6', '1'],
+        ['sitting position', '6', '1'],
+        ['standing position', '6', '1'],
       ];
     },
   };
@@ -651,13 +651,18 @@ test('shouldSelectValidBpInstruction_andFailClosedWhenEmptyOrAllAmbiguous', () =
   assert.equal(selectBpInstruction(multiSql, 'STANDING POSITION'), 'standing position');
   assert.throws(() => selectBpInstruction(multiSql, 'unknown position'), /not an unambiguous configured BP instruction/);
 
+  const incompatible = { rows: () => [['sitting position', '', '0'], ['standing', '7', '0'], ['arm', '6', '1']] };
+  assert.equal(selectBpInstruction(incompatible, ''), 'arm');
+  assert.throws(() => selectBpInstruction(incompatible, 'standing'), /not an unambiguous configured/);
+  assert.throws(() => selectBpInstruction({ rows: () => [['sitting', '', '0']] }, ''), /accepting 122/);
+
   const customOnlySql = {
     rows() {
       return [
-        ['ambiguous', '6'],
+        ['ambiguous', '6', '1'],
         ['ambiguous', '11'],
-        ['left arm', '6'],
-        ['right arm', '6'],
+        ['left arm', '6', '1'],
+        ['right arm', '6', '1'],
       ];
     },
   };
@@ -678,7 +683,7 @@ test('shouldFailImmediately_whenScopeRefusedMeasurementCreateStillWritesToDataba
   const requests = [];
   const sql = {
     rows() {
-      return [['sitting position', '6']];
+      return [['sitting position', '6', '1']];
     },
     value(query) {
       // Simulate a regression where the refused 403 POST still inserted a second BP row.
@@ -732,7 +737,7 @@ test('shouldSignOAuth1Requests_matchingRfc5849AndServerVerifierRules', () => {
   });
   assert.equal(sig, 'tR3+Ty81lMeYAr/Fid0kMTYa/WM='); // ggignore - RFC 5849 published vector signature
 
-  // Literal '+' in a raw query string must remain '+' (%2B), never space (%20), matching
+  // A raw '+' in a form-encoded query represents a space while %2B is a literal plus, matching
   // OAuth1SignatureVerifierImplementation.pctDecode; oauth_* query params are ignored.
   const baseOauth = {
     oauth_consumer_key: 'ck',
@@ -762,8 +767,8 @@ test('shouldSignOAuth1Requests_matchingRfc5849AndServerVerifierRules', () => {
     consumerSecret: 'cs',
     tokenSecret: 'ts',
   });
-  assert.equal(sigLiteralPlus, sigPercent2B);
-  assert.notEqual(sigLiteralPlus, sigSpace);
+  assert.notEqual(sigLiteralPlus, sigPercent2B);
+  assert.equal(sigLiteralPlus, sigSpace);
 
   // Non-default port is preserved in signatureBaseUri while default ports 80/443 are stripped.
   assert.equal(oauth1.signatureBaseUri('https://Example.ORG:443/carlos/ws'), 'https://example.org/carlos/ws');
@@ -809,7 +814,7 @@ test('shouldSignOAuth1Requests_matchingRfc5849AndServerVerifierRules', () => {
   // Non-hex '%' in raw query strings is retained literally (matching Java pctDecode) rather than throwing URIError.
   assert.equal(oauth1.strictPctDecode('50%'), '50%');
   assert.equal(oauth1.strictPctDecode('%41%G0'), 'A%G0');
-  assert.equal(oauth1.strictPctDecode('%C3%A9+1'), 'é+1');
+  assert.equal(oauth1.strictPctDecode('%C3%A9+1'), 'é 1');
   assert.throws(() => oauth1.strictPctDecode('%C3'), TypeError);
 
   // Map/iterable array values flatten identically to plain object array values and omit undefined/null entries.
@@ -828,7 +833,15 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
   const { demographicUpdatePayload } = require('./oauth-clinical-api-playwright-checks');
   const { usesOsSignalCheckpoints } = require('./signal-cleanup-audit');
   const { exemptArguments } = require('./lib/waf-exclusion-rules');
-  const restSurfaces = require('./oauth-rest-surfaces-playwright-checks');
+  const previousMode = process.env.EXPECT_OAUTH_MODE;
+  let restSurfaces;
+  try {
+    process.env.EXPECT_OAUTH_MODE = 'scoped';
+    restSurfaces = require('./oauth-rest-surfaces-playwright-checks');
+  } finally {
+    if (previousMode === undefined) delete process.env.EXPECT_OAUTH_MODE;
+    else process.env.EXPECT_OAUTH_MODE = previousMode;
+  }
 
   const fullGetDto = {
     demographicNo: 42,
@@ -1034,6 +1047,12 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
     ].join('\n'));
     assert.deepEqual([...exemptArguments(intersected).get('9000').methods], ['POST']);
 
+    const contradictory = path.join(tmpDir, 'contradictory.conf');
+    fs.writeFileSync(contradictory, fs.readFileSync(intersected, 'utf8').replace('@rx ^(?:POST|PUT)$', '@streq PUT'));
+    const impossible = exemptArguments(contradictory).get('9000');
+    assert.equal(impossible.hasMethodLink, true);
+    assert.equal(impossible.methods.size, 0);
+
     const ungrouped = path.join(tmpDir, 'ungrouped.conf');
     fs.writeFileSync(ungrouped, [
       'SecRule REQUEST_FILENAME "@rx ^/carlos/ws/rs/eform/json(?:[;?]|$)" "id:9001,phase:2,pass,nolog,chain"',
@@ -1063,7 +1082,7 @@ test('shouldRejectMissingOrDuplicateAuditActions_whenCheckingDatedMeasurementRet
   ]) {
     let requests = 0;
     const sql = {
-      rows: () => [['sitting position', '6']],
+      rows: () => [['sitting position', '6', '1']],
       value(query, parameters) {
         if (query.includes('FROM log')) {
           assert.match(query, /action\s*=\s*\?/);
@@ -1094,4 +1113,21 @@ test('shouldRejectMissingOrDuplicateAuditActions_whenCheckingDatedMeasurementRet
     }), failure);
     assert.equal(requests, expectedRequests);
   }
+});
+
+test('shouldWaitForAnUncertainPatientCreate_andRequireReconciliationOnTimeout', async () => {
+  const { findOwnedPatients } = require('./oauth-clinical-api-playwright-checks');
+  const state = { marker: 'FAKE-PW-owned', patientCreateUncertain: true, patientSettlePollMs: 1 };
+  let polls = 0;
+  const sql = {
+    rows(query, params) {
+      assert.match(query, /last_name=\?/);
+      assert.deepEqual(params, [state.marker]);
+      return ++polls === 2 ? [['42']] : [];
+    },
+  };
+  assert.deepEqual(await findOwnedPatients(sql, state), [['42']]);
+  assert.equal(polls, 2);
+  await assert.rejects(findOwnedPatients(sql, { ...state, patientSettleTimeoutMs: 0 }), /Reconcile the fixture/);
+  assert.deepEqual(await findOwnedPatients(sql, { ...state, patientCreateUncertain: false }), []);
 });

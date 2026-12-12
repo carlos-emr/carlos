@@ -6906,6 +6906,7 @@
       "requiresEnvironment": [
         "BASE_URL",
         "MYSQL_HOST",
+        "MYSQL_PASSWORD",
         "CARLOS_DISPOSABLE_HOST",
         "EXCLUSIVE",
         "LAB_UPLOAD_DOCUMENT_STORE"

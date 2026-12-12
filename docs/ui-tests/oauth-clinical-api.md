@@ -31,9 +31,13 @@ together.
 - `insufficient_scope` refusals for demographic update, measurement create,
   and eForm template read/update operations when the token lacks the
   corresponding scope. The limited `demographic.read measurement.read` token is
-  accepted for the measurement read.
+  accepted for the measurement read. The check submits different values for
+  refused updates and verifies the authorized versions are still stored.
 
-The eForm endpoints manage templates, not completed patient eForm instances.
+The eForm endpoints manage clinic-wide templates. Template HTML can contain
+active content. Grant template authorship only to trusted administrators and
+their approved clients. The [eForm library privilege](../eform-library-privilege.md)
+applies to OAuth clients as well. The save operation does not sanitize template HTML.
 
 ## Creating a measurement
 
@@ -77,7 +81,18 @@ every call. Repeating a dated request with the same `demographicNo`, canonical
 `type`, `dataField`, canonical `measuringInstruction`, exact `comments`
 (case- and trailing-space-sensitive), and whole-second `dateObserved` returns
 the already-stored reading instead of inserting a duplicate, so a client that
-sends `dateObserved` can retry safely. Validation refusals return HTTP 400 with
+sends `dateObserved` can retry safely. Dated writes require both read and
+write privileges for `_measurement` on this patient because a match can
+return an existing record. The OAuth creation scope remains `measurement.write`.
+
+During a repeated local hour, the manager records the UTC offset of each
+ambiguous timestamp in `measurementsExt` in the same transaction. For example,
+the two occurrences of 01:30 in Toronto on November 1, 2026 represent
+05:30 and 06:30 UTC. Sending each instant creates a distinct reading.
+A retry and a subsequent read preserve the corresponding instant. Older
+rows without offset metadata retain the database driver's interpretation.
+
+Validation refusals return HTTP 400 with
 a JSON body `{"code": ..., "message": ...}` (`INVALID_PATIENT`,
 `INVALID_REQUEST`, `UNSUPPORTED_FIELD`, `INVALID_TYPE`, `INVALID_VALUE`,
 `INVALID_COMMENTS`, `INVALID_MEASURINGINSTRUCTION`, `INVALID_DATE_OBSERVED`,
@@ -125,7 +140,7 @@ account (`carlosdoc` / `carlos2026`, PIN `2026`); override with `TEST_USER`,
 database connection overrides are `MYSQL_HOST`, `MYSQL_USER`, and
 `MYSQL_DATABASE`. To test successful HL7 upload, also set
 `LAB_UPLOAD_DOCUMENT_STORE` to the server's `DOCUMENT_DIR`, mounted where this
-script can remove the uniquely named synthetic upload during cleanup. Database
+script can list the directory and remove the uniquely named synthetic upload during cleanup. Database
 writes are restricted to a loopback host by default. Do not set
 `ALLOW_NON_LOCAL_MYSQL_HOST=true` except for a deliberately isolated,
 disposable database.
@@ -166,7 +181,9 @@ that operation group; the write group also verifies that a token without
 idempotency, checks that the patient has one create audit before retrying
 and exactly one create and one retry audit afterward, verifies invalid BP
 rejection (`400 VALUE_REJECTED`), and probes the unrouted `PUT` update endpoint.
-When multiple `BP` measuring instructions are configured, the write check selects
+The write check requires a configured BP rule that accepts `122/80` and
+rejects `high`, including when an override is supplied. Among compatible
+instructions it selects
 `sitting position` if present (or the first unambiguous configured instruction),
 and supports selecting a specific configured instruction with
 `OAUTH_CLINICAL_API_BP_INSTRUCTION`.
@@ -203,6 +220,13 @@ demographic row and verifies/removes any remaining owned clinical rows, OAuth
 records, the eForm template, and (when configured) the imported lab rows, the
 lab routing lock rows the run created, and the archived file. Run it serially
 and never against a shared or production database.
+
+If a patient creation or lab import loses its response, cleanup waits up to
+15 seconds for the owned record to appear. A timeout fails the check. Reconcile
+a pending patient creation by its unique marker before reusing the host.
+If an HL7 upload cannot be reconciled, retire the disposable host, database
+and document store together. Do not treat an empty query result as proof that
+an in-flight import has finished.
 
 ## API capability follow-up
 

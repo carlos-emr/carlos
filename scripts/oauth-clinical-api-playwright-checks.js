@@ -332,16 +332,16 @@ function cleanOwnedLabRows(sql, state) {
 const UNCERTAIN_LAB_UPLOAD_4XX_STATUSES = new Set([408, 444, 460, 499]);
 
 function applyLabUploadResponseUncertainty(state, response) {
+  if (isSettledResponse(response)) state.labUploadUncertain = false;
+}
+
+function isSettledResponse(response) {
   const status = response && typeof response.status === 'function' ? response.status() : 0;
-  if (!Number.isInteger(status)) {
-    return;
-  }
+  if (!Number.isInteger(status)) return false;
   const isRedirect = status >= 300 && status < 400;
   const isSettledClientRejection = status >= 400 && status < 500
     && !UNCERTAIN_LAB_UPLOAD_4XX_STATUSES.has(status);
-  if (status === 200 || isRedirect || isSettledClientRejection) {
-    state.labUploadUncertain = false;
-  }
+  return status === 200 || isRedirect || isSettledClientRejection;
 }
 
 /**
@@ -376,10 +376,22 @@ async function settleUncertainLabUpload(sql, state) {
     }
     if (Date.now() >= deadline) {
       throw new Error(
-        'Uncertain HL7 lab upload did not settle; refusing to assume accession is absent or remove archive',
+        'Uncertain HL7 lab upload did not settle. Retire the disposable host and document store before reuse.',
       );
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+async function findOwnedPatients(sql, state) {
+  const deadline = Date.now() + (state.patientSettleTimeoutMs ?? 15000);
+  for (;;) {
+    const rows = sql.rows('SELECT demographic_no FROM demographic WHERE last_name=?', [state.marker]);
+    if (rows.length || !state.patientCreateUncertain) return rows;
+    if (Date.now() >= deadline) {
+      throw new Error('Uncertain demographic create did not settle. Reconcile the fixture or retire the disposable host before reuse.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, state.patientSettlePollMs ?? 250));
   }
 }
 
@@ -413,10 +425,7 @@ async function cleanup(state) {
     }
     try {
       if (marker) {
-        const markerIds = sql.rows(
-          'SELECT demographic_no FROM demographic WHERE last_name=?',
-          [marker],
-        )
+        const markerIds = (await findOwnedPatients(sql, state))
           .map(([demoId]) => String(demoId))
           .filter((demoId) => /^[1-9]\d*$/.test(demoId));
         const candidateIds = new Set(markerIds);
@@ -913,7 +922,8 @@ async function createPatientFixture(ctx) {
     hcType: 'ON',
     address: { address: '', city: '', province: 'ON', postal: '' },
     previousAddress: { address: '', city: '', province: 'ON', postal: '' },
-  });
+  }, { onBeforeSend: () => { state.patientCreateUncertain = true; } });
+  state.patientCreateUncertain = !isSettledResponse(createDemographicResponse);
   await expectStatus(createDemographicResponse, 200, 'OAuth synthetic demographic create');
   const createdDemographic = await readJson(createDemographicResponse, 'OAuth synthetic demographic create');
   const patientNo = sqlId(createdDemographic.demographicNo, 'created synthetic demographic id');
@@ -1061,10 +1071,13 @@ async function checkDemographics(ctx) {
     'updated field persisted on read-after-write');
 
   const limitedDemographicUpdate = await signedRequest(
-    'PUT', '/ws/services/demographics/', limitedToken, demographicUpdatePayload(reloadedDemographic),
+    'PUT', '/ws/services/demographics/', limitedToken,
+    demographicUpdatePayload(reloadedDemographic, { firstName: 'FAKE-OAuth Denied' }),
   );
   await expectInsufficientScope(limitedDemographicUpdate,
     'OAuth demographic update with a token lacking demographic.write');
+  assert(sql.value('SELECT first_name FROM demographic WHERE demographic_no=? AND last_name=?',
+    [patientNo, marker]) === 'FAKE-OAuth Updated', 'Scope-refused demographic update changed the patient');
   recordEndpoint('PUT', '/ws/services/demographics/', limitedDemographicUpdate,
     'missing demographic.write refused with insufficient_scope');
 }
@@ -1106,25 +1119,33 @@ async function checkMeasurementRead({
  */
 function selectBpInstruction(sql, requestedInstruction = process.env.OAUTH_CLINICAL_API_BP_INSTRUCTION) {
   const rows = sql.rows(
-    `SELECT measuringInstruction, validation FROM measurementType
-      WHERE type = ? ORDER BY measuringInstruction, id`,
+    `SELECT m.measuringInstruction, m.validation,
+        CASE WHEN v.regularExp IS NOT NULL AND v.regularExp <> ''
+          AND '122/80' REGEXP CONCAT('^(', v.regularExp, ')$')
+          AND COALESCE(v.isNumeric,0)=0 AND COALESCE(v.isDate,0)=0
+          AND COALESCE(v.minLength,0)<=6 AND (COALESCE(v.maxLength,0)=0 OR v.maxLength>=6)
+          AND ((v.minValue IS NULL AND v.maxValue1 IS NULL) OR (v.minValue=0 AND v.maxValue1=0))
+        THEN 1 ELSE 0 END
+      FROM measurementType m LEFT JOIN validations v ON TRIM(m.validation)=CAST(v.id AS CHAR)
+      WHERE m.type = ? ORDER BY m.measuringInstruction, m.id`,
     ['BP'],
   );
   assert(rows.length >= 1, 'Expected at least one configured BP measurement instruction');
   const rulesByInstruction = new Map();
-  for (const [rawInstruction, rawValidation] of rows) {
+  for (const [rawInstruction, rawValidation, compatible] of rows) {
     const instruction = rawInstruction ?? '';
     const key = instruction.toLowerCase();
     const validation = (rawValidation ?? '').trim();
     if (!rulesByInstruction.has(key)) {
-      rulesByInstruction.set(key, { instruction, validations: new Set() });
+      rulesByInstruction.set(key, { instruction, validations: new Set(), compatible: Boolean(validation) && compatible === '1' });
     }
     rulesByInstruction.get(key).validations.add(validation);
   }
   const unambiguous = [...rulesByInstruction.values()]
-    .filter((entry) => entry.validations.size === 1)
+    // With a regex the server applies its BP parser too, so "high" must be refused.
+    .filter((entry) => entry.validations.size === 1 && entry.compatible)
     .map((entry) => entry.instruction);
-  assert(unambiguous.length >= 1, 'Expected at least one unambiguous configured BP measurement instruction');
+  assert(unambiguous.length >= 1, 'Expected at least one unambiguous configured BP measurement instruction with a rule accepting 122/80 and rejecting high');
   if (requestedInstruction !== undefined && requestedInstruction !== '') {
     const match = unambiguous.find((instruction) => instruction.toLowerCase() === requestedInstruction.toLowerCase());
     assert(match !== undefined,
@@ -1304,8 +1325,9 @@ async function checkLabs(ctx) {
     state.documentStore = fs.realpathSync(documentStore);
     assert(fs.statSync(state.documentStore).isDirectory(),
       'LAB_UPLOAD_DOCUMENT_STORE must point to the running server document directory');
-    // Verify write+traverse access before uploading so cleanup can remove the archived file.
-    fs.accessSync(state.documentStore, fs.constants.W_OK | fs.constants.X_OK);
+    // Cleanup must be able to enumerate the archive as well as remove it.
+    fs.accessSync(state.documentStore, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+    fs.readdirSync(state.documentStore);
     // Local until the preflight passes: cleanup deletes by state.labAccession, so recording an
     // accession that already existed would hand it lab rows this run does not own. Keep exactly
     // one hyphen: PATHL7Handler.getAccessionNum() splits on '-' and preserves a 2-segment value
@@ -1705,11 +1727,16 @@ async function checkEformTemplates({
   recordEndpoint('GET', '/ws/services/eforms/', limitedEformRead,
     'missing eform.read refused with insufficient_scope');
   const limitedEformUpdate = await signedRequest('PUT', `/ws/services/eform/${formId}/json`, limitedToken, {
-    formName, formHtml: htmlAfter,
+    formName, formHtml: htmlBefore, formSubject: 'FAKE denied update',
   });
   await expectInsufficientScope(limitedEformUpdate, 'OAuth eForm update with a token lacking eform.write');
   recordEndpoint('PUT', '/ws/services/eform/{id}/json', limitedEformUpdate,
     'missing eform.write refused with insufficient_scope');
+  const afterRefusal = await signedRequest('GET', '/ws/services/eform/' + formId, fullToken);
+  const unchanged = await expectSuccessJson(afterRefusal, 'OAuth eForm check after refusal');
+  assert(unchanged.formHtml === htmlAfter && unchanged.subject === reloadedEform.subject,
+    'Scope-refused eForm update changed the template');
+  recordEndpoint('GET', '/ws/services/eform/{id}', afterRefusal, 'template unchanged after refused update');
 }
 
 async function checkDemographicDelete({
@@ -1846,7 +1873,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  main, cleanup, setUpRun, removeOwnedLabFile, settleUncertainLabUpload, applyLabUploadResponseUncertainty,
+  main, cleanup, setUpRun, findOwnedPatients, removeOwnedLabFile, settleUncertainLabUpload, applyLabUploadResponseUncertainty,
   requestFailure, readJson, shouldRun, finishRun,
   createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction,
   checkMeasurementWrite, checkDrugDetails, checkRxReads, demographicUpdatePayload,

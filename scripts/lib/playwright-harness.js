@@ -1789,6 +1789,12 @@ async function runCheck(options) {
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
     }
+    // A signal may arrive after the last request while the browser or fixtures are closing.
+    if (cancellation.exitCode !== undefined && !detail.startsWith('interrupted')) {
+      outcome = 'FAIL';
+      detail = detail ? 'interrupted; ' + detail : 'interrupted';
+      failedStep = undefined;
+    }
     cancellation.dispose();
   }
   const durationMs = (options.now ? options.now() : Date.now()) - started;
