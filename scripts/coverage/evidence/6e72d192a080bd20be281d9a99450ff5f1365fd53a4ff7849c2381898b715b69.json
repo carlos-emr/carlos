@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6ea36563ad5713217f88bb662d67362ffeb10680",
+  "comparisonSha256": "35c8c0447f55f90bdeb4e822523b2601bfb5146adb9febb71117aa411b6119ec",
+  "baselineCommit": "58fce4706710b15c7dd67008261485a7b8cd2061",
+  "baselineSourceTree": "6ea36563ad5713217f88bb662d67362ffeb10680",
+  "baselineReportSha256": "c639cfdf7e3556c6500d527d3e3f948a3c7bf4b2fa74c5c55042f0bf1bee10d2",
+  "baselineLane": "Focused BC billing unit tests, H2 billing DAO transactions, MariaDB BC Flyway export and DAO tests, and the 10,000-claim H2 submission. Maven Surefire with JaCoCo 0.8.16. Counts from Surefire XML include focused reruns. Only selected sources are measured here.",
+  "baselineTestCounts": {
+    "tests": 2109,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestEvidence": {
+    "bc-unit": {
+      "testReportsSha256": "be397841f3cfa0273ec246eb829d1f6efebddc4280e44b3baac4f2a4b946d41d",
+      "execSha256": "a2b5dd39bada30aa9879d62db5a841ddf22c6622f8e9ef6073241d6aef7728ed",
+      "counts": {
+        "tests": 1829,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "bc-h2-and-focused": {
+      "testReportsSha256": "3cf2f490ad9a9436dd91c482fbbecdc00d43eb31e5c35f9a1d2d3f33d95679bc",
+      "execSha256": "223ce7cd1710a11ff47a06c1371527bf2f5f310c979352f3493b41c053e9c5d2",
+      "counts": {
+        "tests": 189,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "bc-flyway": {
+      "testReportsSha256": "53ccf15a24290ddb0fdae31e9b5fb4ea9cdd0db5a533dadf7e19fa00dfd9ee92",
+      "execSha256": "fba6703e1615513622303210bfd0510e9b4b78a458613700eac44d8d4fc22552",
+      "counts": {
+        "tests": 90,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "bc-large": {
+      "testReportsSha256": "712c0b53cd693fbefa290ea3002429a79640ff403af5c02d8497ae3a856240dd",
+      "execSha256": "046c6f2901df44a77efa3659a8391bd98d83e174ad43a673ea5b9c227baeb914",
+      "counts": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDaoUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocksUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmountUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.util.PathNetLabResultsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcAccountReportsRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcCsvDownloadUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcReconcileReportLinksUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittanceDataSourceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittancePdfMalformedAmountUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcRemittanceSummaryReportRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.BcTeleplanOutgoingSyntheticIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServletUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.HtmlTeleplanHelperUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcileHistoryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcileUpdateStatUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.RejectionReportTemplateUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ServiceCodeValidationLogicSameDayUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanInboundSpecUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanOutboundSpecUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanValidationSpecUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanApiClientUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanApiSendFailureUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponseUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanServiceSequenceNumberUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmissionHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCBPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionNativeTypesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAOUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeDataUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormDataFormSelectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAOUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNoteUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.DxReferenceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.PayRefSummaryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStagingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingAdminPageGatesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingAdminPageLinksRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingCodeFormsRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingPageLinksRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceGuardUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingRequestGuardsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCompatibilityRoutesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionGatesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStagingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcReferralDoctorPagesRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcSupportPopupFocusRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillReceiptJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBcBillStatusJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBcFormJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManagerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingContinueRefusalMessagesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoAppt2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDigSearchJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingEditCode2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesPageUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesProviderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingRefusalBundleTextUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReportBilledFragmentJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingView2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2ActionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DxReferenceJspEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.EditServiceCodeAssoc2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.FormWcbJspBindingRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanSuperuserFormsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssoc2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssocEditorPageUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssocOutputPageUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SupServiceCodeAssoc2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ThirdPartyAddressEditJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewWCB2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbSavedFormUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCFormBeanUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSessionFormUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanSuperRootScopeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BillingDiagnosisServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchFilesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrorsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoRuleProjectionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.PrivateBillingCodeCreationIntegrationTest",
+    "io.github.carlos_emr.carlos.i18n.OscarResourcesBundleParseTest",
+    "io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CheckBillingData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "097e89eea5b97fef8df5cc0b9b49b411295eae0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanClaimFields.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "446d1fcf30e7e72396f8cdf78372dbb6bb0902e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b03b0f934ae6a354aad2127e010bd175d81f1574"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "80df8d982cb9aeca39d596ea1c43cdd52b4534a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c3cb79de483867fa92290386d219776354f71c5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingRows.java": {
+      "lines": 50.0,
+      "instructions": 96.13899613899613,
+      "branches": 100.0,
+      "sourceBlob": "c43d4ce373fe768b7f985c15147a8cbd1aa4e662"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "lines": 96.75925925925925,
+      "instructions": 96.7502321262767,
+      "branches": 78.72340425531915,
+      "sourceBlob": "ba0379c154fdff33e533710c2e3f0f3d74e80f90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d2fe2ed26fc78b60ff67e37ec2d2328a443143a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 86.36363636363636,
+      "sourceBlob": "40f95ddb14dc35d7351b6732bfddd5a5f5285b71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e8f824c1e720087375c6a933af41d832fdfebf29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java": {
+      "lines": 93.26424870466322,
+      "instructions": 95.43039319872476,
+      "branches": 78.57142857142857,
+      "sourceBlob": "442e1eb31bb9979fb44771e37c6b345622d005f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchFiles.java": {
+      "lines": 92.74193548387096,
+      "instructions": 88.14016172506739,
+      "branches": 75.0,
+      "sourceBlob": "a5a2b601c6f1da37aa06a1e9ea8ed06497ed8d88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchPublisher.java": {
+      "lines": 94.44444444444444,
+      "instructions": 96.7948717948718,
+      "branches": 90.0,
+      "sourceBlob": "4fefeccbd06d1ee961b1a3dbfac3e4d984f6d3ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportCoordinator.java": {
+      "lines": 100.0,
+      "instructions": 89.39393939393939,
+      "branches": 58.333333333333336,
+      "sourceBlob": "3243e0b059e34a013f2d24cd6c521b0901c83719"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrors.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e39eeee6c370a8f2ab420eda1bc842bc9db8ecbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "113a58ec39d2a7a9248b6ac36163d8822d6a00a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java": {
+      "lines": 85.18518518518519,
+      "instructions": 84.8314606741573,
+      "branches": 60.0,
+      "sourceBlob": "b8e47a404fcd927e25974f753e8c3677dad3f703"
+    }
+  },
+  "exclusions": {}
+}

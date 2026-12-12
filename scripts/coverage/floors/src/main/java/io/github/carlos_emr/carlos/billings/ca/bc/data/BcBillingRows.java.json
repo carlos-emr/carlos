@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingRows.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 96.13899613899613,
+    "branches": 100.0,
+    "sourceBlob": "c43d4ce373fe768b7f985c15147a8cbd1aa4e662"
+  },
+  "evidenceSha256": "6e72d192a080bd20be281d9a99450ff5f1365fd53a4ff7849c2381898b715b69"
+}

@@ -1,12 +1,5 @@
 {
   "schemaVersion": 1,
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 83.33333333333333,
-    "sourceBlob": "440390085528c927ecd5eae58f49977fbd42dcc7"
-  },
-  "evidenceSha256": "25ea4429c3ad6f799b58400890788668fd8b6d299260f0ca9c204e16148074a2"
+  "kind": "remove"
 }

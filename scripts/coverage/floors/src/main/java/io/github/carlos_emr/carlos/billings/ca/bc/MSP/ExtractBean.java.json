@@ -1,12 +1,5 @@
 {
   "schemaVersion": 1,
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "ab0808d10e2220b7a7c79c7ff6fae248308b097a"
-  },
-  "evidenceSha256": "25ea4429c3ad6f799b58400890788668fd8b6d299260f0ca9c204e16148074a2"
+  "kind": "remove"
 }
