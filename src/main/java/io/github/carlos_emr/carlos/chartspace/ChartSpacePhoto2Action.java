@@ -199,6 +199,7 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
                 recent.removeFirst();
             }
             recent.add(id);
+            // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): every id matched UPLOAD_ID ([0-9a-f]{32}) above; only compared for an exact repeat
             session.setAttribute(RECENT_UPLOADS, recent.toArray(String[]::new));
             return true;
         }
