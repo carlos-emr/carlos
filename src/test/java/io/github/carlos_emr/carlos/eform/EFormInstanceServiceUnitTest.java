@@ -159,7 +159,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPropagateFailure_whenTheReadAuditCannotCommit() {
         when(eFormDataDao.find(5)).thenReturn(instance(5, true));
-        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ,
+        logActionMock.when(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
                 EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null))
                 .thenThrow(new IllegalStateException("audit unavailable"));
         assertThatThrownBy(() -> service.get(loggedInInfo, 5)).hasMessage("audit unavailable");
@@ -252,6 +252,45 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("create")
     class Create {
+
+        @Test
+        void shouldClearDisabledRadioCompetitors_onlyInTheSavedForm() {
+            EForm form = template(true, null);
+            form.setFormHtml("<form id=save><input type=radio name=route value=IV>"
+                    + "<input type=radio disabled name=route value=PO checked>"
+                    + "<fieldset disabled><input type=radio name=route checked></fieldset></form>"
+                    + "<input form=save type=radio name=route checked disabled>"
+                    + "<form><input id=elsewhere type=radio name=route checked disabled></form>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("route", "IV"), CONTEXT);
+            var document = Jsoup.parse(saved.getFormData());
+            assertThat(document.select("input[checked]")).extracting(box -> box.attr("value")).containsExactly("IV", "");
+            assertThat(document.select("#elsewhere[checked]")).hasSize(1);
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("IV");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-02-30", "2026-02-29", "2026-2-03", "0000-01-01", "  "})
+        void shouldRefuseUndisplayableDates_beforeWritingAnything(String date) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=date name=visit>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("visit", date), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            verifyNoInteractions(eformDataManager, eFormValueDao);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2024-02-29", ""})
+        void shouldRenderTheDate_whenItIsValidOrExplicitlyCleared(String date) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=date name=visit value=2026-01-01>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("visit", date), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("input[name=visit]").val()).isEqualTo(date);
+            assertThat(persistedValues()).hasSize(date.isEmpty() ? 0 : 1);
+        }
 
         @ParameterizedTest
         @ValueSource(strings = {"<option disabled>IV</option>",
@@ -726,6 +765,57 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             stored.setVarValue(value);
             when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
             return previous;
+        }
+
+        @Test
+        void shouldRefuseReplacementOfUniqueCheckbox_whenTheCheckedIdChanges() {
+            EFormData previous = storedChoice("consent", "yes", "<input type=checkbox id=A name=consent value=yes checked>",
+                    "<input type=checkbox id=B name=consent value=yes>");
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("consent", "yes"), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.AMBIGUOUS_CHECKBOXES);
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+        }
+
+        @Test
+        void shouldKeepEmptySelection_whenAHistoricalOptionReturns() {
+            storedChoice("sites", "A", "<select name=sites multiple><option>B</option></select>",
+                    "<select name=sites multiple><option selected>A</option><option>B</option></select>");
+            EFormData saved = service.revise(loggedInInfo, 5, null, Map.of("sites", "A"), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("option[selected]")).isEmpty();
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("A");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<option value=x>Home</option><option value=x>Clinic</option>",
+                "<option value=x>Home</option>"})
+        void shouldRefuseGuessingWhichOptionWasSelected_whenValuesRepeat(String options) {
+            EFormData previous = storedChoice("sites", "x", "<select name=sites multiple><option value=x>Home</option>"
+                    + "<option value=x selected>Clinic</option></select>", "<select name=sites multiple>" + options + "</select>");
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("sites", "x"), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<option>PO</option><option>IV</option>", "<option>PO</option>"})
+        void shouldRefuseToFileAnotherRoute_whenMultipleOptionsAreReorderedOrRemoved(String options) {
+            EFormData previous = storedChoice("route", "IV", "<select name=route multiple><option selected>IV</option>"
+                    + "<option selected>PO</option></select>", "<select multiple name=route>" + options
+                    + "</select><!-- <template><EncounterNote>$t{route}</EncounterNote></template> -->");
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("route", "IV"), CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.SELECT_CONFLICT);
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString()), never());
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+            assertThat(persistedValues()).isEmpty();
         }
 
         @Test
@@ -1756,7 +1846,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             service.get(loggedInInfo, 5);
 
             // In its own transaction: the read's transaction is read-only (see EFormInstanceService.get).
-            logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ,
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
                     EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null));
             logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.READ), anyString(),
                     anyString(), anyString(), any()), never());

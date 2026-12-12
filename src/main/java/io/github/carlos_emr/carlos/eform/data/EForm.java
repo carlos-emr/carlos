@@ -449,6 +449,13 @@ public class EForm extends EFormBase {
                 super.setFormHtml(unsaved);
                 return;
             }
+            if (submittedOnly) {
+                Set<String> radios = new HashSet<>();
+                for (Element field : fields) {
+                    if ("radio".equals(submittedFieldType(field))) radios.add(field.attr(NAME_ATTRIBUTE));
+                }
+                EFormSelectMarkup.clearDisabledRadioDefaults(getDocument(), radios);
+            }
             for (Element field : fields) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),

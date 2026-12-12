@@ -372,9 +372,27 @@ public final class EFormSelectMarkup {
      */
     private static boolean submittedWith(Element select, Document document, FormElement savedForm,
             Set<Element> savedFormControls) {
+        return (savedForm == null || !isDisabledControl(select))
+                && belongsToForm(select, document, savedForm, savedFormControls);
+    }
+
+    // Disabled radios still compete for checkedness within the same browser radio group.
+    static void clearDisabledRadioDefaults(Document document, Set<String> names) {
+        if (names.isEmpty()) return;
+        FormElement form = firstLiveForm(document);
+        Set<Element> controls = formControlSet(form);
+        for (Element radio : document.select("input[name][checked]")) {
+            if (names.contains(radio.attr("name")) && "radio".equals(EForm.submittedFieldType(radio))
+                    && isDisabledControl(radio) && belongsToForm(radio, document, form, controls)) {
+                radio.removeAttr("checked");
+            }
+        }
+    }
+
+    private static boolean belongsToForm(Element select, Document document, FormElement savedForm,
+            Set<Element> savedFormControls) {
         if (isInert(select)) return false;
         if (savedForm == null) return true;
-        if (isDisabledControl(select)) return false;
         if (select.hasAttr(FORM_TAG)) {
             return targetsForm(document, select.attr(FORM_TAG), savedForm);
         }

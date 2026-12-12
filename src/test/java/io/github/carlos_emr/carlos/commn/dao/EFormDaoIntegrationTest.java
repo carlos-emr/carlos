@@ -73,7 +73,7 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         // Create an inactive form (current=false)
         EForm inactiveForm = new EForm();
         EntityDataGenerator.generateTestDataForModelClass(inactiveForm);
-        inactiveForm.setFormName("TESTFORM_INACTIVE");
+        inactiveForm.setFormName("TESTFORM_A_ARCHIVED");
         inactiveForm.setCurrent(false);
         dao.persist(inactiveForm);
         inactiveFormId = inactiveForm.getId();
@@ -91,7 +91,7 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
             var rows = io.github.carlos_emr.carlos.eform.EFormUtil.listEForms(
                     io.github.carlos_emr.carlos.eform.EFormUtil.NAME, "all");
             assertThat(rows).extracting(row -> row.get("fid").toString())
-                    .containsSubsequence(activeFormId.toString(), inactiveFormId.toString());
+                    .containsSubsequence(inactiveFormId.toString(), activeFormId.toString());
         }
 
         @Test

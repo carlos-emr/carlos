@@ -43,7 +43,13 @@ public interface EFormDocsDao extends AbstractDao<EFormDocs> {
 
     List<EFormDocs> findByFdid(Integer fdid);
 
-    /** Returns current outgoing attachments under the source instance lock, in insertion order. */
+    /**
+     * Locks the current outgoing attachment rows in insertion order. The caller must already
+     * hold the source instance lock and execute this query in a write transaction.
+     *
+     * @param fdid int identifier of the locked source eForm instance
+     * @return List of active EFormDocs rows held for update
+     */
     List<EFormDocs> findByFdidForUpdate(int fdid);
 
     List<Object[]> findLabs(Integer fdid);

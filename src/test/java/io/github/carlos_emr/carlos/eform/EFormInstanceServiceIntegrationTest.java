@@ -209,15 +209,6 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         private int patient;
         private int otherPatient;
         private int activeTemplateId;
-        private final List<String> auditedForms = new java.util.ArrayList<>();
-
-        @org.springframework.test.context.transaction.AfterTransaction
-        void removeCommittedReadAudits() {
-            if (auditedForms.isEmpty()) return;
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createQuery(
-                    "delete from OscarLog l where l.demographicId=:patient and l.content='eform' and l.action='read' and l.contentId in :forms")
-                    .setParameter("patient", patient).setParameter("forms", auditedForms).executeUpdate());
-        }
 
         @BeforeEach
         void setUp() {
@@ -226,49 +217,6 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             activeTemplateId = persistTemplate("FAKE-InstanceTemplate", false);
             caller = buildCaller();
             service = buildTransactionalService(patient, otherPatient);
-        }
-
-        @Test
-        @DisplayName("should persist, read back, revise with implicit select clear, and retire an instance")
-        void shouldRoundTripLifecycle_againstDatabase() {
-            EFormData created = service.create(caller, activeTemplateId, patient, "Initial",
-                    Map.of("bp", "122/78", "status", "", "smoker", ""), CONTEXT);
-            entityManager.flush();
-            entityManager.clear();
-
-            auditedForms.add(created.getId().toString());
-            EFormInstanceService.Instance readAfterCreate = service.get(caller, created.getId());
-            assertThat(readAfterCreate.data().isCurrent()).isTrue();
-            assertThat(readAfterCreate.data().getSubject()).isEqualTo("Initial");
-            assertThat(readAfterCreate.values())
-                    .containsEntry("bp", "122/78")
-                    .containsEntry("status", "")
-                    .containsEntry("smoker", "")
-                    .doesNotContainKey("note");
-
-            // Sending GET's values back keeps both cleared fields cleared and replaces bp.
-            Map<String, String> revisionValues = new LinkedHashMap<>(readAfterCreate.values());
-            revisionValues.put("bp", "118/74");
-            EFormData revised = service.revise(caller, created.getId(), "Revised", revisionValues, CONTEXT);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(revised.getId()).isNotEqualTo(created.getId());
-            assertThat(eFormDataDao.find(created.getId()).isCurrent()).isFalse();
-            assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isTrue();
-            assertThat(Jsoup.parse(revised.getFormData()).select("select[name=status] option[selected]"))
-                    .extracting(option -> option.attr("value")).containsExactly("");
-            assertThat(eFormValueDao.findByFormDataId(revised.getId()))
-                    .extracting(v -> v.getVarName() + "=" + v.getVarValue())
-                    .containsExactly("bp=118/74");
-
-            service.delete(caller, revised.getId());
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isFalse();
-            auditedForms.add(revised.getId().toString());
-            assertThat(service.get(caller, revised.getId()).data().isCurrent()).isFalse();
         }
 
         @Test
@@ -377,6 +325,81 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("Spring transactional rollback")
     class TransactionalRollback {
 
+        private void removeCommittedForm(int patient, int templateId) {
+            if (patient > 0) {
+                entityManager.createNativeQuery("DELETE FROM EFormDocs WHERE fdid IN (SELECT fdid FROM eform_data WHERE demographic_no = :demo)")
+                        .setParameter("demo", patient).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM eform_values WHERE demographic_no = :demo")
+                        .setParameter("demo", patient).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM eform_data WHERE demographic_no = :demo")
+                        .setParameter("demo", patient).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM log WHERE demographic_no = :demo")
+                        .setParameter("demo", patient).executeUpdate();
+            }
+            if (templateId > 0) {
+                entityManager.createNativeQuery("DELETE FROM eform WHERE fid = :fid")
+                        .setParameter("fid", templateId).executeUpdate();
+            }
+            if (patient > 0) {
+                entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
+                        .setParameter("demo", patient).executeUpdate();
+            }
+        }
+
+        @Test
+        @DisplayName("should persist, read back, revise with implicit select clear, and retire an instance")
+        void shouldRoundTripLifecycle_againstDatabase() {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            int[] ids = tx.execute(status -> new int[] {
+                    persistPatient("FAKE-Lifecycle", "FAKE-Patient"), persistTemplate("FAKE-Lifecycle", false)});
+            int patient = ids[0];
+            int activeTemplateId = ids[1];
+            try {
+                LoggedInInfo caller = buildCaller();
+                EFormInstanceService service = buildTransactionalService(patient);
+                EFormData created = service.create(caller, activeTemplateId, patient, "Initial",
+                        Map.of("bp", "122/78", "status", "", "smoker", ""), CONTEXT);
+
+                // A read's strict audit must commit before the response, even when the caller rolls back.
+                EFormInstanceService.Instance readAfterCreate = tx.execute(status -> {
+                    status.setRollbackOnly();
+                    return service.get(caller, created.getId());
+                });
+                tx.executeWithoutResult(status -> assertThat(entityManager.createQuery(
+                        "select l.contentId from OscarLog l where l.demographicId=:patient and l.action='read' and l.content='eform'",
+                        String.class).setParameter("patient", patient).getResultList())
+                        .containsExactly(created.getId().toString()));
+                assertThat(readAfterCreate.data().isCurrent()).isTrue();
+                assertThat(readAfterCreate.data().getSubject()).isEqualTo("Initial");
+                assertThat(readAfterCreate.values())
+                        .containsEntry("bp", "122/78")
+                        .containsEntry("status", "")
+                        .containsEntry("smoker", "")
+                        .doesNotContainKey("note");
+
+                // Sending GET's values back keeps both cleared fields cleared and replaces bp.
+                Map<String, String> revisionValues = new LinkedHashMap<>(readAfterCreate.values());
+                revisionValues.put("bp", "118/74");
+                EFormData revised = service.revise(caller, created.getId(), "Revised", revisionValues, CONTEXT);
+
+                assertThat(revised.getId()).isNotEqualTo(created.getId());
+                assertThat(eFormDataDao.find(created.getId()).isCurrent()).isFalse();
+                assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isTrue();
+                assertThat(Jsoup.parse(revised.getFormData()).select("select[name=status] option[selected]"))
+                        .extracting(option -> option.attr("value")).containsExactly("");
+                assertThat(eFormValueDao.findByFormDataId(revised.getId()))
+                        .extracting(v -> v.getVarName() + "=" + v.getVarValue())
+                        .containsExactly("bp=118/74");
+
+                service.delete(caller, revised.getId());
+
+                assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isFalse();
+                assertThat(service.get(caller, revised.getId()).data().isCurrent()).isFalse();
+            } finally {
+                tx.executeWithoutResult(status -> removeCommittedForm(patient, activeTemplateId));
+            }
+        }
+
         @Test
         @DisplayName("should roll back the revision, retirement, copied attachments and audit entry when an attached lab was re-matched")
         void shouldRollBackRevisionAndAudit_whenAttachedLabRematchedToAnotherPatient() {
@@ -467,26 +490,9 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             } finally {
                 // Clean up committed rows so no state leaks to other tests sharing the H2 database.
                 tx.executeWithoutResult(status -> {
-                    if (fixtureIds[0] > 0) {
-                        entityManager.createNativeQuery("DELETE FROM EFormDocs WHERE fdid IN (SELECT fdid FROM eform_data WHERE demographic_no = :demo)")
-                                .setParameter("demo", fixtureIds[0]).executeUpdate();
-                        entityManager.createNativeQuery("DELETE FROM eform_values WHERE demographic_no = :demo")
-                                .setParameter("demo", fixtureIds[0]).executeUpdate();
-                        entityManager.createNativeQuery("DELETE FROM eform_data WHERE demographic_no = :demo")
-                                .setParameter("demo", fixtureIds[0]).executeUpdate();
-                        entityManager.createNativeQuery("DELETE FROM log WHERE demographic_no = :demo")
-                                .setParameter("demo", fixtureIds[0]).executeUpdate();
-                    }
                     entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo AND lab_type = 'HL7'")
                             .setParameter("labNo", labNo).executeUpdate();
-                    if (fixtureIds[2] > 0) {
-                        entityManager.createNativeQuery("DELETE FROM eform WHERE fid = :fid")
-                                .setParameter("fid", fixtureIds[2]).executeUpdate();
-                    }
-                    if (fixtureIds[0] > 0) {
-                        entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
-                                .setParameter("demo", fixtureIds[0]).executeUpdate();
-                    }
+                    removeCommittedForm(fixtureIds[0], fixtureIds[2]);
                     if (fixtureIds[1] > 0) {
                         entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
                                 .setParameter("demo", fixtureIds[1]).executeUpdate();

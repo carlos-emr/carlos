@@ -35,6 +35,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -173,7 +174,9 @@ public class EFormInstanceService {
      *         {@link InstanceAccessDeniedException} when the refusal is for this instance's patient or role
      * @throws EFormInstanceException {@link EFormInstanceException.Reason#NOT_FOUND} when no row exists
      */
-    @Transactional(readOnly = true)
+    // Commit the read and its mandatory audit together, independently of any caller.
+    // A second transaction inside this method could exhaust the shared connection pool.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Instance get(LoggedInInfo loggedInInfo, int fdid) {
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.READ, null);
         EFormData data = eFormDataDao.find(fdid);
@@ -189,9 +192,7 @@ public class EFormInstanceService {
         if (template != null) {
             addClearedDefaults(template.getFormHtml(), data.getFormData(), values);
         }
-        // In a transaction of its own: addLog falls back to writing in the caller's transaction when
-        // its executor is saturated, and this one is read-only, so that row would be lost.
-        LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
+        LogAction.addLogStrict(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
                 String.valueOf(data.getDemographicId()), null);
         return new Instance(data, values);
     }
@@ -467,7 +468,7 @@ public class EFormInstanceService {
 
         // Resolve browser defaults before saving. A removed option can otherwise silently file
         // the first enabled route in the chart while the value row still contains the old route.
-        Map<String, String> chartWriteValues = collectChartWriteValues(form.getFormHtml(), plan);
+        Map<String, String> chartWriteValues = collectChartWriteValues(form, plan, inputs.previousValues());
 
         // The manager re-checks _eform and writes the same ADD audit row the browser save writes.
         Integer savedId = eformDataManager.saveEformData(loggedInInfo, form);
@@ -535,9 +536,10 @@ public class EFormInstanceService {
      * untouched nonblank template defaults still shown in the rendered HTML. Controls explicitly
      * cleared by the caller are empty in the rendered HTML and remain absent.
      */
-    private static Map<String, String> collectChartWriteValues(String renderedHtml, ValuePlan plan) {
+    private static Map<String, String> collectChartWriteValues(EForm form, ValuePlan plan,
+                                                               Map<String, String> stored) {
         Map<String, String> effective = new LinkedHashMap<>();
-        Document rendered = parse(renderedHtml);
+        Document rendered = parse(form.getFormHtml());
         if (rendered == null) {
             return effective;
         }
@@ -548,9 +550,17 @@ public class EFormInstanceService {
             }
             String value = effectiveControlValue(control);
             if (StringUtils.isNotBlank(value)) {
-                if (plan.rendered().contains(name) && CONTROL_SELECT.equals(control.normalName())
-                        && !control.hasAttr("multiple") && !value.equals(plan.carried().get(name))) {
-                    throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
+                if (CONTROL_SELECT.equals(control.normalName())) {
+                    boolean restored = plan.carried().containsKey(name) || plan.submittedSelections().containsKey(name);
+                    if (restored && !value.equals(stored.get(name))) {
+                        // A missing first choice may be retained as history on a form without
+                        // chart actions. Never file a different route, including after reordering.
+                        if (!control.hasAttr("multiple") || !plan.carried().containsKey(name)
+                                || StringUtils.isNotBlank(form.getTemplate())) {
+                            throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
+                        }
+                        continue;
+                    }
                 }
                 effective.put(name, value);
             }
@@ -644,23 +654,37 @@ public class EFormInstanceService {
      * A template edit may leave only one surviving choice, or turn the control into a single
      * select. In the latter case the renderer must use the scalar value alone.
      */
-    private static void restoreMultipleSelections(Document previous, Document template, Map<String, String> values,
-                                                   Map<String, String> stored, ValuePlan plan) {
-        if (previous == null || template == null || values == null) return;
-        Set<String> multiple = new LinkedHashSet<>();
-        for (Element control : EFormSelectMarkup.submittedControls(template)) {
-            if (control.is("select[multiple]")) multiple.add(control.attr("name"));
-        }
-        if (multiple.isEmpty()) return;
-        for (Element select : EFormSelectMarkup.submittedControls(previous)) {
-            String name = select.attr("name");
-            if (!multiple.contains(name) || !select.is("select[multiple]")) continue;
-            String value = plan.rendered().contains(name) ? plan.carried().get(name) : values.get(name);
-            if (value == null || !value.equals(stored.get(name))) continue;
-            List<String> chosen = EFormSelectMarkup.ownedOptions(select).stream()
-                    .filter(option -> option.hasAttr("selected") && !EFormSelectMarkup.isDisabled(option, select))
+    private static void restoreMultipleSelections(ControlIndex previous, ControlIndex template,
+                                                   Map<String, String> values, Map<String, String> stored, ValuePlan plan) {
+        for (Map.Entry<String, String> entry : stored.entrySet()) {
+            String name = entry.getKey();
+            String submitted = values == null ? null : values.get(name);
+            String value = plan.carried().getOrDefault(name, submitted);
+            if (StringUtils.isBlank(value) || !entry.getValue().equals(value)) continue;
+            Element before = previous.multipleSelect(name);
+            Element after = template.multipleSelect(name);
+            if (before == null || after == null) continue;
+
+            List<String> chosen = EFormSelectMarkup.ownedOptions(before).stream()
+                    .filter(option -> option.hasAttr("selected") && !EFormSelectMarkup.isDisabled(option, before))
                     .map(EFormInstanceService::optionValue).toList();
-            if (!chosen.isEmpty()) plan.submittedSelections().putIfAbsent(name, chosen);
+            // A repeated value does not identify which label was chosen. Never silently take
+            // the first occurrence, even if an edit removed one of the original options.
+            Set<String> selected = new LinkedHashSet<>(chosen);
+            requireUnambiguousOptions(before, selected);
+            requireUnambiguousOptions(after, selected);
+            // An explicit empty list preserves a prior revision with no surviving selections.
+            plan.submittedSelections().put(name, chosen);
+        }
+    }
+
+    private static void requireUnambiguousOptions(Element select, Set<String> selected) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (Element option : EFormSelectMarkup.ownedOptions(select)) {
+            String value = optionValue(option);
+            if (selected.contains(value) && !EFormSelectMarkup.isDisabled(option, select) && !seen.add(value)) {
+                throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
+            }
         }
     }
 
@@ -751,15 +775,15 @@ public class EFormInstanceService {
         if (!submitted && previousValues.isEmpty()) {
             return plan;
         }
-        Document template = parse(templateHtml);
-        Document previousDoc = previousValues.isEmpty() ? null : parse(previousHtml);
+        ControlIndex template = ControlIndex.parseControls(templateHtml);
+        ControlIndex previousDoc = ControlIndex.parseControls(previousValues.isEmpty() ? null : previousHtml);
         planSubmittedValues(template, previousDoc, values, previousValues, plan);
         planOmittedStoredValues(template, previousDoc, values, previousValues, plan);
         restoreMultipleSelections(previousDoc, template, values, previousValues, plan);
         return plan;
     }
 
-    private static void planSubmittedValues(Document template, Document previousDoc, Map<String, String> values,
+    private static void planSubmittedValues(ControlIndex template, ControlIndex previousDoc, Map<String, String> values,
                                             Map<String, String> previousValues, ValuePlan plan) {
         if (values == null) {
             return;
@@ -770,7 +794,7 @@ public class EFormInstanceService {
                 continue;
             }
             String name = entry.getKey();
-            String type = template == null ? null : settableType(template, name);
+            String type = settableType(template, name);
             boolean echo = value.equals(previousValues.get(name));
             // Even a now-unique checkbox may have shared its value on the saved form.
             boolean restoreCheckbox = echo && CONTROL_CHECKBOX.equals(type) && !value.trim().isEmpty();
@@ -783,7 +807,7 @@ public class EFormInstanceService {
         }
     }
 
-    private static void planOmittedStoredValues(Document template, Document previousDoc, Map<String, String> values,
+    private static void planOmittedStoredValues(ControlIndex template, ControlIndex previousDoc, Map<String, String> values,
                                                 Map<String, String> previousValues, ValuePlan plan) {
         for (Map.Entry<String, String> stored : previousValues.entrySet()) {
             String name = stored.getKey();
@@ -791,7 +815,7 @@ public class EFormInstanceService {
             if (!omitted) {
                 continue;
             }
-            String type = template == null ? null : settableType(template, name);
+            String type = settableType(template, name);
             if (type == null || !isRepresentedOnTemplate(template, name, type, stored.getValue())) {
                 carry(template, previousDoc, name, stored.getValue(), type, plan);
             }
@@ -804,27 +828,32 @@ public class EFormInstanceService {
      * group restores the template default rather than carrying the previous choice, while echoing
      * the previous choice explicitly still carries it).
      */
-    private static boolean isRepresentedOnTemplate(Document template, String name, String type, String value) {
+    private static boolean isRepresentedOnTemplate(ControlIndex template, String name, String type, String value) {
         if (applies(template, name, type, value, null, null)) {
             return true;
         }
-        return CONTROL_CHECKBOX.equals(type) && namedControls(template, name).stream()
+        return CONTROL_CHECKBOX.equals(type) && template.named(name).stream()
                 .anyMatch(box -> value.equals(checkboxValue(box)));
     }
 
     /** Records a carried value and how the revision shows it: see {@link ValuePlan}. */
-    private static void carry(Document template, Document previousDoc, String name, String value,
+    private static void carry(ControlIndex template, ControlIndex previousDoc, String name, String value,
                               String type, ValuePlan plan) {
+        if ("date".equals(type) && !validDate(value)) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.UNSUPPORTED_FIELD);
+        }
         plan.carried().put(name, value);
         if (CONTROL_CHECKBOX.equals(type)) {
-            var templateBoxes = namedControls(template, name);
+            var templateBoxes = template.named(name);
             long matchCount = templateBoxes.stream().filter(box -> value.equals(checkboxValue(box))).count();
-            List<Element> previousBoxes = previousDoc == null ? List.of() : namedControls(previousDoc, name).stream()
+            List<Element> previousBoxes = previousDoc.named(name).stream()
                     .filter(box -> CONTROL_CHECKBOX.equals(EForm.submittedFieldType(box))).toList();
             boolean sharedValue = previousBoxes.stream()
                     .filter(box -> value.equals(checkboxValue(box))).limit(2).count() == 2;
             boolean hasSeveralChecked = previousBoxes.stream().filter(box -> box.hasAttr(CHECKED)).limit(2).count() == 2;
-            if (matchCount > 1 || sharedValue || hasSeveralChecked) {
+            boolean hasCheckedId = previousBoxes.stream()
+                    .anyMatch(box -> box.hasAttr(CHECKED) && !box.id().isEmpty());
+            if (matchCount > 1 || sharedValue || hasSeveralChecked || hasCheckedId) {
                 Set<Integer> previousChecked = resolveCheckedCheckboxIndices(previousBoxes, templateBoxes);
                 plan.checkboxIndexSelections().put(name, previousChecked);
             } else {
@@ -887,11 +916,22 @@ public class EFormInstanceService {
         return box.nextSibling() instanceof org.jsoup.nodes.TextNode text ? text.text().strip() : "";
     }
 
+    private static boolean validDate(String value) {
+        if (value.isEmpty()) return true;
+        if (value.length() != 10) return false;
+        try {
+            return java.time.LocalDate.parse(value).getYear() > 0;
+        } catch (java.time.format.DateTimeParseException invalid) {
+            return false;
+        }
+    }
+
     /** Whether {@link EForm#setValues} shows this value in the named control of this type. */
-    private static boolean applies(Document template, String name, String type, String value,
+    private static boolean applies(ControlIndex template, String name, String type, String value,
                                    Set<String> checkboxClears, Map<String, List<String>> submittedSelections) {
         boolean blank = value.trim().isEmpty();
         return switch (type) {
+            case "date" -> validDate(value);
             case CONTROL_CHECKBOX -> {
                 if (blank) {
                     if (checkboxClears != null) {
@@ -901,12 +941,12 @@ public class EFormInstanceService {
                 }
                 // The renderer checks only the first box of a name, so a value for a group of
                 // boxes cannot say which one it means.
-                var boxes = namedControls(template, name);
-                yield boxes.size() == 1 && value.equals(checkboxValue(boxes.first()));
+                var boxes = template.named(name);
+                yield boxes.size() == 1 && value.equals(checkboxValue(boxes.getFirst()));
             }
-            case CONTROL_RADIO -> value.isEmpty() || namedControls(template, name).stream()
+            case CONTROL_RADIO -> value.isEmpty() || template.named(name).stream()
                     .anyMatch(radio -> value.equals(checkboxValue(radio)));
-            case CONTROL_SELECT -> selectAcceptsValue(namedControls(template, name).first(), name, value, blank,
+            case CONTROL_SELECT -> selectAcceptsValue(template.named(name).getFirst(), name, value, blank,
                     submittedSelections);
             default -> true;
         };
@@ -952,16 +992,9 @@ public class EFormInstanceService {
      * reported as a clear so GET output always round-trips cleanly through PUT.
      */
     private static void addClearedDefaults(String templateHtml, String instanceHtml, Map<String, String> values) {
-        Document template = parse(templateHtml);
-        Document instance = parse(instanceHtml);
-        if (template == null || instance == null) {
-            return;
-        }
-        Set<String> names = new LinkedHashSet<>();
-        for (Element control : template.select("input[name], textarea[name], select[name]")) {
-            names.add(control.attr("name"));
-        }
-        for (String name : names) {
+        ControlIndex template = ControlIndex.parseControls(templateHtml);
+        ControlIndex instance = ControlIndex.parseControls(instanceHtml);
+        for (String name : template.groups().keySet()) {
             if (StringUtils.isBlank(name) || name.length() > FIELD_NAME_MAX_LENGTH || values.containsKey(name)) {
                 continue;
             }
@@ -975,24 +1008,24 @@ public class EFormInstanceService {
     }
 
     /** Whether the named control shows a value, read the way {@link EForm#setValues} writes it. */
-    private static boolean hasValue(Document document, String name, String type) {
-        var controls = namedControls(document, name);
+    private static boolean hasValue(ControlIndex document, String name, String type) {
+        var controls = document.named(name);
         return switch (type) {
             case CONTROL_CHECKBOX -> controls.stream().anyMatch(control -> control.hasAttr(CHECKED));
             // A checked choice whose value is blank shows no value, like a select's placeholder: it is
             // reported as "" so a revision checks that choice again instead of the template default.
             case CONTROL_RADIO -> controls.stream()
                     .anyMatch(control -> control.hasAttr(CHECKED) && StringUtils.isNotBlank(checkboxValue(control)));
-            case CONTROL_SELECT -> StringUtils.isNotBlank(EFormSelectMarkup.effectiveValue(controls.first()));
-            case CONTROL_TEXTAREA -> StringUtils.isNotBlank(controls.first().wholeText());
-            default -> StringUtils.isNotBlank(controls.first().attr(VALUE_ATTRIBUTE));
+            case CONTROL_SELECT -> StringUtils.isNotBlank(EFormSelectMarkup.effectiveValue(controls.getFirst()));
+            case CONTROL_TEXTAREA -> StringUtils.isNotBlank(controls.getFirst().wholeText());
+            default -> StringUtils.isNotBlank(controls.getFirst().attr(VALUE_ATTRIBUTE));
         };
     }
 
     /** The one settable control type every element with this name has, or null if there is none. */
-    private static String settableType(Document document, String name) {
+    private static String settableType(ControlIndex document, String name) {
         String found = null;
-        for (Element control : namedControls(document, name)) {
+        for (Element control : document.named(name)) {
             String type = switch (control.normalName()) {
                 case CONTROL_TEXTAREA, CONTROL_SELECT, "input" -> EForm.submittedFieldType(control);
                 default -> null;
@@ -1007,15 +1040,26 @@ public class EFormInstanceService {
         return found;
     }
 
-    /**
-     * The controls named exactly {@code name}. Not a {@code [name="..."]} selector: jsoup compares
-     * attribute values ignoring case and surrounding space, so it would also return the controls of a
-     * differently cased name, which a browser submits as a different field.
-     */
-    private static org.jsoup.select.Elements namedControls(Document document, String name) {
-        return new org.jsoup.select.Elements(EFormSelectMarkup.submittedControls(document).stream()
-                .filter(control -> control.attr("name").equals(name))
-                .toList());
+    /** One exact-name index per parsed form, preserving browser order within each group. */
+    private record ControlIndex(Map<String, List<Element>> groups) {
+        static ControlIndex parseControls(String html) {
+            Document document = parse(html);
+            if (document == null) return new ControlIndex(Map.of());
+            Map<String, List<Element>> groups = new LinkedHashMap<>();
+            for (Element control : EFormSelectMarkup.submittedControls(document)) {
+                groups.computeIfAbsent(control.attr("name"), unused -> new ArrayList<>()).add(control);
+            }
+            return new ControlIndex(groups);
+        }
+
+        List<Element> named(String name) {
+            return groups.getOrDefault(name, List.of());
+        }
+
+        Element multipleSelect(String name) {
+            List<Element> controls = named(name);
+            return controls.size() == 1 && controls.getFirst().is("select[multiple]") ? controls.getFirst() : null;
+        }
     }
 
     /** The value a browser submits for an option, as {@link EForm} matches it. */
@@ -1087,7 +1131,7 @@ public class EFormInstanceService {
             /** The old checkbox selection cannot be identified on the current template. */
             AMBIGUOUS_CHECKBOXES("The previous checkbox selection cannot be identified on the current template; revise in the chart"),
             /** The browser would substitute a different nonblank option for a carried value. */
-            SELECT_CONFLICT("The previous selection is no longer available on the current template; revise in the chart"),
+            SELECT_CONFLICT("The previous selection cannot be preserved on the current template; revise in the chart"),
             /** A signature or rich-text letter requires a clinician to revise the form in the chart. */
             CHART_REVISION_REQUIRED("Revise this signed form or rich-text letter in the chart"),
             /** A template chart write could not be completed. */

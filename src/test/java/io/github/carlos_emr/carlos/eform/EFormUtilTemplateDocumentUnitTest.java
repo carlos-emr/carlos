@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.eform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -28,6 +29,10 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -112,6 +117,9 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheDocument_whenItsPatientDiffersFromTheAuthorizedChart() {
         EForm form = new EForm();
         form.setDemographicNo("7");
+        form.setFormName("FAKE patient document");
+        form.setFormDate("2026-10-16");
+        form.setProviderNo("111");
         form.setFormHtml("<!-- <template><document belong='patient'><docowner>$t{owner}</docowner>"
                 + "<content>Summary</content></document></template> -->");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -119,7 +127,44 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                     form, "5", null, "/carlos"))
                     .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
             documents.verifyNoInteractions();
+            documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("42");
+            EFormUtil.writeInstanceTemplate(null, List.of("owner"), List.of("7"), form, "5", null, "/carlos");
+            var filed = ArgumentCaptor.forClass(EDoc.class);
+            documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            assertThat(filed.getValue().getModuleId()).isEqualTo("7");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tickler", "message", "prevention", "consultRequest"})
+    void shouldRejectEmptyActionsOnlyOnStrictSaves_whenAnActionIsDeclared(String tag) {
+        EForm form = new EForm();
+        form.setFormHtml("<!-- <template><" + tag + ">  </" + tag + "></template> -->");
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceService.EFormInstanceException) e).getReason())
+                .isEqualTo(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        EFormUtil.writeEformTemplate(null, new ArrayList<>(), new ArrayList<>(), form, "5", null, "/carlos");
+    }
+
+    @Test
+    void shouldRequireResolvedContacts_whenFilingMessages() {
+        EForm form = new EForm();
+        form.setProviderNo("111");
+        form.setFormName("FAKE message");
+        form.setFormHtml("<!-- <template><message><sendto>222</sendto><content>Summary</content></message></template> -->");
+        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        var contacts = createAndRegisterMock(MessengerGroupManager.class);
+        var messages = createAndRegisterMock(MessagingManager.class);
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceService.EFormInstanceException) e).getReason())
+                .isEqualTo(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        org.mockito.Mockito.verifyNoInteractions(messages);
+        when(contacts.getMemberData(isNull(), any(ContactIdentifier.class)))
+                .thenReturn(new MsgProviderData());
+        EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos");
+        verify(messages).sendSystemMessage(isNull(), any());
     }
 
     @Test

@@ -56,6 +56,8 @@ import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -926,6 +928,20 @@ public class EFormUtil {
         writeTemplate(caller, names, values, form, fdid, programNo, applicationUrl, true);
     }
 
+    private static void requireMessageRecipients(LoggedInInfo caller, String[] recipients) {
+        MessengerGroupManager contacts = SpringUtils.getBean(MessengerGroupManager.class);
+        for (String recipient : recipients) {
+            ContactIdentifier contact;
+            try {
+                contact = new ContactIdentifier(recipient);
+            } catch (NumberFormatException | IndexOutOfBoundsException invalid) {
+                throw new EFormInstanceService.EFormInstanceException(
+                        EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+            }
+            requireChartWrite(true, contacts.getMemberData(caller, contact) != null);
+        }
+    }
+
     private static void requireChartWrite(boolean strict, boolean valid) {
         if (strict && !valid) {
             throw new EFormInstanceService.EFormInstanceException(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
@@ -1041,6 +1057,7 @@ public class EFormUtil {
 
         templates = getWithin("prevention", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
             String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), binder.content("type", template, null));
@@ -1097,12 +1114,14 @@ public class EFormUtil {
          */
         templates = getWithin("message", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
             String subject = binder.content("subject", template, eForm.getFormName());
             String[] sentList = binder.sentList(template);
             requireChartWrite(strict, sentList != null && sentList.length != 0
                     && java.util.Arrays.stream(sentList).allMatch(StringUtils::isNotBlank));
+            if (strict) requireMessageRecipients(loggedInInfo, sentList);
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
             String message = binder.htmlContent(template);
@@ -1128,6 +1147,7 @@ public class EFormUtil {
          */
         templates = getWithin("tickler", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
             String taskAssignedTo = binder.content("taskAssignedTo", template, null);
@@ -1185,6 +1205,7 @@ public class EFormUtil {
          */
         templates = getWithin("consultRequest", text);
         for (String template : templates) {
+            requireChartWrite(strict, StringUtils.isNotBlank(template));
             if (StringUtils.isBlank(template)) continue;
 
             String referredToService = binder.content("referredToService", template, null);
