@@ -147,8 +147,8 @@ class CdsExportNoteAccessDaoMariaDbIntegrationTest {
     @Test
     void shouldAllowANewProviderToReadAnUnscopedNoteDespiteARetainedAdmission() {
         fixture(false, () -> {
-            sql.update("insert into admission(am_id,client_id,program_id,admission_status,admission_from_transfer,discharge_from_transfer) "
-                    + "values(?,?,?,'discharged',0,0)", id, id, id);
+            admission(id);
+            sql.update("update admission set admission_status='discharged', discharge_date='2000-01-02' where am_id=?", id);
             assertThat(notes.canReadChart(provider, id)).isTrue();
             assertThat(read(new CdsExportNoteAccessDto(id, id, "0", Integer.toString(id)))).isTrue();
             assertThat(read(scope())).isFalse();

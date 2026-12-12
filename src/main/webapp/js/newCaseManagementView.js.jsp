@@ -2415,7 +2415,7 @@ function updateCPPNote() {
         //clear auto save
         clearTimeout(autoSaveTimer);
         if (!saving) deleteAutoSave();
-        var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
+        var draftField = document.forms?.caseManagementEntryForm?.elements?.encounterDraftId;
         if (draftField) draftField.value = '';
 
     jQuery('#' + id).off('keyup', monitorCaseNote);
