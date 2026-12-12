@@ -170,6 +170,16 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
                         .extracting(slot -> slot.getAvailableApptTime().get(Calendar.MINUTE))
                         .containsExactlyElementsOf(day == 7 ? List.of(30, 45, 0) : List.of(30, 0));
             }
+
+            // One long grid slot can span the entire missing hour without a gap between starts.
+            var spring = new GregorianCalendar(2026, Calendar.MARCH, 8);
+            var longSlot = new DayWorkSchedule();
+            longSlot.setTimeSlotDurationMin(180);
+            longSlot.getTimeSlots().put(spring, 'A');
+            when(scheduleManager.getDayWorkSchedule("200", spring)).thenReturn(longSlot);
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(120, 121);
+            assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, spring)).hasSize(1);
+            assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, spring)).isEmpty();
         } finally {
             java.util.TimeZone.setDefault(original);
         }
