@@ -15,7 +15,8 @@
  * each fixed width as ProcessRemittance reads it; the file name carries the run marker.
  * Asserted: Submit opens the reconciliation list, which lists the remittance; the list shows its payee and its
  * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, both claim
- * lines and the summary are stored once; the paid claim is settled (S); Detail lists the refused claim's
+ * lines and the summary are stored once, even after a duplicate and a renamed retry. The paid claim
+ * is settled (S). Detail lists the refused claim's
  * line with its explanation and nothing paid; Summary lists the practitioner's billed and paid totals;
  * the refused claim is marked refused (F); MSP Reconciliation Reports opens from the menu; LAST, that list's
  * Billed PDF names the owned claims (patient number and both fee codes) and its Summary PDF the payee and
@@ -66,7 +67,7 @@ const digits = (value, width) => String(value).padStart(width, '0').slice(-width
 const cents = (amount, width) => digits(amount.replace('.', ''), width);
 
 /**
- * The FAKE remittance's four records, fixed width as genTA.jsp reads them (S21, S01 and S22 are
+ * The FAKE remittance's four records, fixed width as ProcessRemittance reads them (S21, S01 and S22 are
  * 165 characters, S03 267).
  */
 function remittanceLines({ marker, payee, practitioner, phn, paid, refused, today }) {
@@ -224,6 +225,14 @@ async function workflow(s) {
       && errorPage.includes('A file with this name already exists.'), 'A duplicate must show the filename conflict');
     const staged = path.join(documentDir(), path.basename(local));
     h.assert(fs.readFileSync(staged).equals(fs.readFileSync(local)), 'A duplicate replaced the original file');
+    // A new name bypasses the filesystem check. The payment itself must still be recognized.
+    const renamed = await authenticatedProbe(s, uploadUrl, {
+      method: 'POST', allowPost: true, mutatingPost: true,
+      multipart: { file1: { name: `${marker}-copy.TXT`, mimeType: 'text/plain', buffer: fs.readFileSync(local) } },
+    });
+    const paymentError = await renamed.text();
+    h.assert(renamed.status() === 409 && paymentError.includes('id="refusal-reason"')
+      && paymentError.includes('A payment detail is already recorded.'), 'A renamed copy must require reconciliation');
     const stored = sql.value(`SELECT CONCAT_WS('|',
         (SELECT COUNT(*) FROM teleplanS21 WHERE filename LIKE ${like}),
         (SELECT GROUP_CONCAT(t_s00type ORDER BY t_s00type) FROM teleplanS00 WHERE filename LIKE ${like} AND s21_id=${raNo}),

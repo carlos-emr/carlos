@@ -74,7 +74,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     @Transactional
     public void applyRefusal(TeleplanC12 refusal) {
         int folio = Integer.parseInt(refusal.getOfficeFolioClaimNo());
-        TeleplanRefusalLocks.acquire(entityManager, dataSource, folio);
+        TeleplanRemittanceLocks.acquire(entityManager, dataSource, refusal.getOfficeFolioClaimNo());
         Billingmaster claim = entityManager.find(Billingmaster.class, folio, LockModeType.PESSIMISTIC_WRITE);
         boolean eligible = claim != null && !MSPReconcile.SETTLED.equals(claim.getBillingstatus())
                 && claim.getPayeeNo().strip().equals(refusal.getPayeeNo().strip())
@@ -162,11 +162,6 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                 .setParameter("seq", sequence)
                 .setParameter("rejected", MSPReconcile.REJECTED)
                 .setMaxResults(1).getResultList().isEmpty();
-    }
-
-    /** A competing transaction owns this folio until its import commits or rolls back. */
-    public static final class RefusalBusyException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
     }
 
     /** The available history cannot safely tie the refusal to a single rejection. */

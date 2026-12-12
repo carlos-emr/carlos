@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
@@ -120,11 +121,17 @@ public class GenTa2Action extends ActionSupport {
             });
         } catch (UncheckedIOException failed) {
             throw failed.getCause();
-        } catch (TeleplanC12Dao.RefusalBusyException busy) {
+        } catch (TeleplanS00Dao.DuplicateDetailException duplicate) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanPayment",
+                    "No records from this file were imported. A payment detail is already recorded. "
+                    + "Review the remittance and claim history before retrying.");
+            return NONE;
+        } catch (TeleplanRemittanceLocks.BusyException busy) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanBusy",
-                    "No records from this file were imported. Another C12 import is in progress. "
-                    + "Wait for it to finish and retry with a new filename.");
+                    "No records from this file were imported. Another import is in progress. "
+                    + "Check payments and refusals after it finishes. Do not retry posted payments.");
             return NONE;
         } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
@@ -250,7 +257,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s01.t_insurercode);
                     t.setFiller(s01.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
                     mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo());
                 }
@@ -313,7 +320,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s02.t_insurercode);
                     t.setFiller(s02.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
 
                     // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
@@ -383,7 +390,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setInsurerCode(s04.t_insurercode);
                     t.setFiller(s04.t_filler);
 
-                    s00Dao.persist(t);
+                    s00Dao.importDetail(t);
 
 
                     mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo());

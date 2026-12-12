@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("billing")
-class TeleplanRefusalLocksUnitTest {
+class TeleplanRemittanceLocksUnitTest {
     private final EntityManager manager = mock(EntityManager.class);
     private final SessionImplementor session = mock(SessionImplementor.class, RETURNS_DEEP_STUBS);
     private final Connection connection = mock(Connection.class);
@@ -73,9 +73,9 @@ class TeleplanRefusalLocksUnitTest {
 
     @Test
     void shouldReleaseEachDistinctFolioOnce_afterRollback() throws Exception {
-        TeleplanRefusalLocks.acquire(manager, source, 1);
-        TeleplanRefusalLocks.acquire(manager, source, 2);
-        TeleplanRefusalLocks.acquire(manager, source, 1);
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        TeleplanRemittanceLocks.acquire(manager, source, "0000002");
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
         var keys = ArgumentCaptor.forClass(String.class);
         verify(acquire, times(2)).setString(eq(1), keys.capture());
         assertThat(keys.getAllValues()).doesNotHaveDuplicates();
@@ -89,9 +89,9 @@ class TeleplanRefusalLocksUnitTest {
     @Test
     void shouldReturnBusyAndReleaseEarlierFolios_whenAnotherWriterHoldsTheNextOne() throws Exception {
         when(result.getInt(1)).thenReturn(1, 0, 1);
-        TeleplanRefusalLocks.acquire(manager, source, 1);
-        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 2))
-                .isInstanceOf(TeleplanC12Dao.RefusalBusyException.class);
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000002"))
+                .isInstanceOf(TeleplanRemittanceLocks.BusyException.class);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(release).executeQuery();
         verifyNoInteractions(source);
@@ -101,7 +101,7 @@ class TeleplanRefusalLocksUnitTest {
     void shouldFailBeforeAcquisition_whenConnectionsCanReturnToThePoolAtCommit() {
         when(session.getJdbcCoordinator().getLogicalConnection().getConnectionHandlingMode())
                 .thenReturn(PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION);
-        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("holds its connection");
         verifyNoInteractions(acquire);
     }
@@ -110,14 +110,14 @@ class TeleplanRefusalLocksUnitTest {
     @NullAndEmptySource
     void shouldRejectTheImport_whenTheDatabaseIsUnknown(String catalog) throws Exception {
         when(connection.getCatalog()).thenReturn(catalog);
-        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("database");
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verifyNoInteractions(acquire, release);
     }
 
     private void assertUncertainAcquisition() {
-        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001"))
                 .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(SQLException.class);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(source).invalidateConnection(connection);
@@ -144,7 +144,7 @@ class TeleplanRefusalLocksUnitTest {
 
     @Test
     void shouldDiscardTheSession_whenReleaseIsUnconfirmed() throws Exception {
-        TeleplanRefusalLocks.acquire(manager, source, 1);
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
         when(result.getInt(1)).thenReturn(0);
         complete(TransactionSynchronization.STATUS_COMMITTED);
         verify(source).invalidateConnection(connection);
@@ -152,7 +152,7 @@ class TeleplanRefusalLocksUnitTest {
 
     @Test
     void shouldAbortTheSession_whenTheTransactionOutcomeIsUncertainAndThePoolCannotInvalidate() throws Exception {
-        TeleplanRefusalLocks.acquire(manager, source, 1);
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
         doThrow(new IllegalStateException("pool failure")).when(source).invalidateConnection(connection);
         complete(TransactionSynchronization.STATUS_UNKNOWN);
         verify(connection).abort(any());
@@ -164,7 +164,7 @@ class TeleplanRefusalLocksUnitTest {
         doThrow(new SQLException("disconnect")).when(connection).abort(any());
         when(acquire.executeQuery()).thenThrow(new SQLException("lock result lost"));
         var otherSource = mock(DataSource.class);
-        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, otherSource, 1))
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, otherSource, "0000001"))
                 .hasRootCauseMessage("lock result lost");
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(connection).abort(any());

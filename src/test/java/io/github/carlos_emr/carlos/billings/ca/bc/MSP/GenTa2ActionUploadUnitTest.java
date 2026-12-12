@@ -33,6 +33,7 @@ import java.util.stream.Stream;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
@@ -189,7 +190,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(new GenTa2Action().execute()).isEqualTo("S21");
 
         var saved = ArgumentCaptor.forClass(TeleplanS00.class);
-        verify(s00Dao).persist(saved.capture());
+        verify(s00Dao).importDetail(saved.capture());
         assertThat(saved.getValue().getS21Id()).isEqualTo(42);
         assertThat(saved.getValue().getS00Type()).isEqualTo(type);
         assertThat(saved.getValue().getDataCentre()).isEqualTo(centre);
@@ -253,7 +254,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(new GenTa2Action().execute()).isEqualTo("S21");
 
         verify(s21Dao).persist(any(TeleplanS21.class));
-        verify(s00Dao, never()).persist(any(TeleplanS00.class));
+        verify(s00Dao, never()).importDetail(any(TeleplanS00.class));
         verifyNoInteractions(mspReconcileConstruction.constructed().getFirst());
     }
 
@@ -317,14 +318,30 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         trackSummaries();
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
-        org.mockito.Mockito.doThrow(new TeleplanC12Dao.RefusalBusyException()).when(c12Dao).applyRefusal(any());
+        org.mockito.Mockito.doThrow(new TeleplanRemittanceLocks.BusyException()).when(c12Dao).applyRefusal(any());
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).contains("No records", "retry with a new filename");
+        assertThat(response.getErrorMessage()).contains("No records", "Do not retry posted payments");
         assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanBusy");
         verify(transactions).rollback(transaction);
         verify(transactions, never()).commit(any());
         verify(c12Dao).applyRefusal(any());
+    }
+
+    @Test
+    void shouldExplainTheRollback_whenAnEarlierUploadContainsThePayment() throws Exception {
+        trackSummaries();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        org.mockito.Mockito.doThrow(new TeleplanS00Dao.DuplicateDetailException()).when(s00Dao).importDetail(any());
+        String detail = "S02T99990000004" + PAYMENT + "P" + PRACTICE + "20260424"
+                + " ".repeat(69) + "0000050" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
+        assertThat(upload(s21Line(), detail, REFUSAL)).isEqualTo(GenTa2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanPayment");
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        verifyNoInteractions(c12Dao, mspReconcileConstruction.constructed().getFirst());
     }
 
     @Test
@@ -390,7 +407,7 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(upload(file)).isEqualTo("C12");
         assertThat(summaries).hasSize(1);
         var rows = ArgumentCaptor.forClass(TeleplanS00.class);
-        verify(s00Dao, times(3)).persist(rows.capture());
+        verify(s00Dao, times(3)).importDetail(rows.capture());
         assertThat(rows.getAllValues()).extracting(TeleplanS00::getS00Type).containsExactly("S01", "S04", "S02");
         assertThat(rows.getAllValues()).extracting(TeleplanS00::getS21Id).containsOnly(41);
         TeleplanS00 partial = rows.getAllValues().getFirst();

@@ -439,17 +439,33 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim() throws Exception {
+        verifyOverlappingUploads(false);
+    }
+
+    @Test
+    void shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention() throws Exception {
+        verifyOverlappingUploads(true);
+    }
+
+    private void verifyOverlappingUploads(boolean mixed) throws Exception {
         TestTransaction.end();
         String folio = String.valueOf(MASTER + 19);
         String line = "C12T999900000058123491234HADRFXABCDXYZZ" + folio + " ".repeat(24);
         String extra = line.replace("XYZZ", "XYBG");
+        String[] original = mixed ? new String[]{summary("81234"), line, payment(MASTER)}
+                : new String[]{summary("81234"), line};
+        String[] replay = mixed ? original : new String[]{summary("81234"), line, extra};
         var writer = new TransactionTemplate(transactions);
         writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
         try {
             writer.executeWithoutResult(first -> {
+                if (mixed) {
+                    seedOwnedBcRows();
+                    jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+                }
                 Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
                 try {
-                    assertThat(processFile("first-unmatched.txt", summary("81234"), line).getStatus()).isEqualTo(200);
+                    assertThat(processFile("first-unmatched.txt", original).getStatus()).isEqualTo(200);
                     // The first action has returned but its surrounding transaction still owns the lock.
                     try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                         var headers = Mockito.mock(TeleplanS21Dao.class, org.mockito.AdditionalAnswers.delegatesTo(summaries));
@@ -457,7 +473,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                             assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(connection);
                             return summaries.findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
                         }).when(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
-                        var other = workers.submit(() -> processFile("parallel.txt", headers, summary("81234"), line, extra))
+                        var other = workers.submit(() -> processFile("parallel.txt", headers, replay))
                                 .get(15, java.util.concurrent.TimeUnit.SECONDS);
                         Mockito.verify(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
                         assertThat(other.getStatus()).isEqualTo(409);
@@ -469,20 +485,53 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
             });
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='parallel.txt'",
                     Integer.class)).isZero();
-            assertThat(processFile("retry-unmatched.txt", summary("81234"), line, extra).getStatus()).isEqualTo(200);
+            var retry = processFile("retry-unmatched.txt", replay);
+            if (mixed) {
+                // A changed amount does not establish a second payment. The new
+                // refusal in the same file must roll back together with that attempt.
+                var changed = processFile("changed-mixed.txt", summary("81234"), extra,
+                        payment(MASTER).replace("0000050", "0000060"));
+                assertThat(changed.getStatus()).isEqualTo(409);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE t_officeno=?",
+                        Integer.class, String.valueOf(MASTER))).isOne();
+                assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?",
+                        String.class, MASTER)).containsExactly(MSPReconcile.PAIDWITHEXP);
+                assertThat(new MSPReconcile(true).getAmountOwing(String.valueOf(MASTER), "10.00", "MSP")).isEqualTo(9.50);
+                assertThat(retry.getStatus()).isEqualTo(409);
+                assertThat(retry.getErrorMessage()).contains("already", "payment");
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='retry-unmatched.txt'",
+                        Integer.class)).isZero();
+            } else {
+                assertThat(retry.getStatus()).isEqualTo(200);
+            }
             assertThat(refusals.findByOfficeClaimNo(folio)).extracting(TeleplanC12::getExp7)
-                    .containsExactlyInAnyOrder("ZZ", "BG");
+                    .containsExactlyInAnyOrder(mixed ? new String[]{"ZZ"} : new String[]{"ZZ", "BG"});
             assertThat(jdbc.queryForObject("SELECT count(*) FROM teleplan_response_log r JOIN teleplanC12 c"
                     + " ON r.transaction_no=CONCAT('C12:', c.c12_id) WHERE c.t_officefolioclaimno=?",
-                    Integer.class, folio)).isEqualTo(2);
+                    Integer.class, folio)).isEqualTo(mixed ? 1 : 2);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?",
                     Integer.class, folio)).isZero();
+            if (mixed) {
+                String nextDate = "20261017";
+                assertThat(processFile("next-payment.txt", summary("81234").replace("20261016", nextDate),
+                        payment(MASTER).replace("20261016", nextDate)).getStatus()).isEqualTo(200);
+                assertThat(new MSPReconcile(true).getAmountOwing(String.valueOf(MASTER), "10.00", "MSP")).isEqualTo(9.00);
+            }
         } finally {
             writer.executeWithoutResult(cleanup -> {
                 jdbc.update("DELETE r FROM teleplan_response_log r JOIN teleplanC12 c ON r.transaction_no=CONCAT('C12:', c.c12_id)"
                         + " WHERE r.result='C12_RECORDED' AND c.t_officefolioclaimno=?", folio);
                 jdbc.update("DELETE FROM teleplanC12 WHERE t_officefolioclaimno=?", folio);
-                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN ('first-unmatched.txt','parallel.txt','retry-unmatched.txt')");
+                if (mixed) {
+                    jdbc.update("DELETE FROM teleplanS00 WHERE t_officeno=?", String.valueOf(MASTER));
+                    jdbc.update("DELETE FROM billing_history WHERE billingmaster_no=?", MASTER);
+                    jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no=?", MASTER);
+                    jdbc.update("DELETE FROM billing WHERE billing_no=?", BILL);
+                    jdbc.update("DELETE FROM demographic WHERE demographic_no=985546");
+                    jdbc.update("DELETE FROM provider WHERE provider_no IN ('BC54','BC55')");
+                }
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN "
+                        + "('first-unmatched.txt','parallel.txt','retry-unmatched.txt','changed-mixed.txt','next-payment.txt')");
             });
             TestTransaction.start();
         }

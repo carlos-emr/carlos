@@ -1919,6 +1919,10 @@
               "container": ""
             },
             {
+              "name": "shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention",
+              "container": ""
+            },
+            {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
               "container": ""
             },
@@ -5755,7 +5759,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 37,
+        "BcBillingNativeMariaDbIntegrationTest": 38,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -10986,10 +10990,10 @@
         "T08"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRefusalLocks.java": {
-      "reason": "Check C12 contention on two MariaDB connections, transaction completion and cleanup of uncertain lock ownership.",
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java": {
+      "reason": "Check C12 and payment contention on two MariaDB connections, transaction completion and cleanup of uncertain lock ownership.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRefusalLocksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -11016,7 +11020,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00Dao.java": {
-      "reason": "Keep transferred S00 records visible for review without matching local folios or settling a local claim.",
+      "reason": "Check renamed payment replay, history and outstanding balances. Keep transferred S00 records available for review without matching a local claim.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00DaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"

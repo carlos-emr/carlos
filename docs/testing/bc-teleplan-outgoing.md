@@ -108,10 +108,18 @@ duplicate and keeps a second explanation.
 A second test overlaps two uploads for a folio with no local claim. The
 importer takes a MariaDB named lock for each distinct folio on the writing
 connection and holds it until commit or rollback. A competing upload for
-the same folio returns HTTP 409 and rolls back the whole file. Wait for
-the other import to finish and retry with a fresh filename. The test
-checks that the retry leaves exactly two distinct explanations and two
-receipts, with no local claim history.
+the same folio returns HTTP 409 and rolls back the whole file. After the
+first upload finishes, check the reconciliation list and the claim history.
+Do not resubmit posted payments. A refusal-only retry keeps two distinct
+explanations and two receipts without creating local claim history.
+
+The mixed-file test gives two uploads the same S21, C12 and S02 records.
+Even under a fresh filename, an already recorded detail stops the entire
+import with HTTP 409. The original $0.50 payment and its history remain
+the only entries, leaving $9.50 owing on the $10 claim. Check the payment
+date, data centre, record type, sequence, MSP control number, payee,
+practitioner and office folio. A changed amount or explanation with the
+same identifiers requires reconciliation before further processing.
 
 Each upload runs in one database transaction. The importer records the C12
 row ID and the matching outbound log ID in `teleplan_response_log` without
@@ -123,12 +131,13 @@ both return HTTP 409. No payment header, detail, status change, receipt or
 history entry from that attempt commits.
 
 Check the submission and claim history before retrying. The original staged
-file stays in the document directory. Once the conflict is reconciled, use a
-fresh filename for the corrected upload. The BC Flyway test checks that
-records before and after a conflict import once on retry.
+file stays in the document directory. Use a fresh filename for a corrected
+upload only after confirming that it contains no posted payments. The BC
+Flyway test checks that records before and after a conflict import once on
+retry.
 
 The upload requires billing administration write access. An existing filename
 also returns HTTP 409 and leaves the original file untouched. Verify which
 file was already imported before choosing another name. The C12 replay
-check is independent of the filename. Payment summaries still use the
-original filename, payment date, payee and occurrence.
+and payment detail checks are independent of the filename. Payment summaries
+still use the original filename, payment date, payee and occurrence.
