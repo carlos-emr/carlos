@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -180,6 +181,10 @@ public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFil
      * even while its first save is running. Keep only opaque IDs in the session, including
      * when storage throws and the outcome is unknown. Never hold the lock during I/O.
      */
+    // FindSecBugs SERVLET_HEADER: the header is only an opaque replay key, used after the patient and _edoc w
+    // checks. It must match [0-9a-f]{32} and is only compared for an exact repeat; a client that alters it can
+    // only get its own upload refused (409) or skip the guard, which an older widget's request also does.
+    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "opaque replay key checked against [0-9a-f]{32} after authorization; altering it only refuses or unguards the client's own upload")
     private static boolean claimUpload(HttpServletRequest request) {
         String id = request.getHeader("X-ChartSpace-Upload");
         if (id == null) {
