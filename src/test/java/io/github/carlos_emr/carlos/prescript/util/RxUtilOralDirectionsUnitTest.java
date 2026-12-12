@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -26,6 +27,7 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
 
     private static final List<Course> COURSES = List.of(
             new Course("once a day for 5 days", "OD", "5", "D", 5),
+            new Course("(OD) x 7 days", "OD", "7", "D", 7),
             new Course("b.i.d. x 10 days", "BID", "10", "D", 20),
             new Course("twice daily x 1 week", "BID", "1", "W", 14),
             new Course("2x/day for 1.5 weeks", "BID", "1.5", "W", 21),
@@ -173,16 +175,47 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"7 tablets (1 PO OD) x 7 days", "7 tablets (1 OD) x 7 days",
+            "7 tablets (one PO O.D.) x 7 days", "7 tablets (1 daily) x 7 days",
+            "7 tablets (1 PO OD) daily x 7 days"})
+    void shouldKeepSupplyOutOfDoseFields_whenParenthesesContainAnotherDose(String text) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getSpecial()).isEqualTo(text);
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.eyeDirectionClarification(text, "TABLET")).isNull();
+
+        // A prescription reopened with the old calculation must not repeat it.
+        rx.setTakeMax(7);
+        rx.setFrequencyCode("OD");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        assertThat(RxUtil.wholeDurationUnits("7", rx, "D")).isNull();
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 0",
             "Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days | 42",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Do not exceed two tablets per day. | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 4 tablets per 24 hours. | 28",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 500 mg daily) | 0",
             "Take 1 tablet PO every day except Sunday for 7 days | 0",
             "Take 1 tablet in the morning and 2 tablets at night every day for 7 days | 0",
             "Take 1 tablet PO daily weekdays only for 14 days | 0",
+            "Take 1 tablet twice daily every other day for 14 days | 0",
+            "Take 1 tablet PO OD BID for 7 days | 0",
             "Take 1 tablet BID for 7 to 10 days | 0",
             "Take 1 tablet BID for 7 days or 14 days | 0",
             "Take 1 tablet BID for 7-10 days | 0"

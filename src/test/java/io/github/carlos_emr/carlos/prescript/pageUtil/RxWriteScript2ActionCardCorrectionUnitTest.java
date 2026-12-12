@@ -312,6 +312,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OS in the right eye BID for 7 days",
             "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
+            "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
@@ -334,12 +335,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "Take 1 tablet PO 3 times a week for 4 weeks | 12",
-            "7 tablets (1 daily) x 7 days | 7",
-            "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
-            "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7",
-            "Take 1 tablet PO 2-3 times daily as needed | 12"})
-    void shouldKeepManualDispensing_whenAnOralScheduleHasNoFrequencyCode(String directions, String quantity) throws Exception {
+            "Take 1 tablet PO 3 times a week for 4 weeks | 12 | ''",
+            "7 tablets (1 daily) x 7 days | 7 | ''",
+            "7 tablets (1 PO OD) x 7 days | 7 | ''",
+            "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4 | ''",
+            "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | ''",
+            "Take 1 tablet PO 2-3 times daily as needed | 12 | ''",
+            "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H"})
+    void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
+            String directions, String quantity, String frequency) throws Exception {
         card.setQuantity(quantity);
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
@@ -353,7 +358,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("calQuantity").asText()).isEqualTo("0");
         assertThat(card.getQuantity()).isEqualTo(quantity);
         assertThat(card.getSpecial()).isEqualTo(directions);
-        assertThat(card.getFrequencyCode()).isEmpty();
+        assertThat(card.getFrequencyCode()).isEqualTo(frequency);
+
+        request.setParameter("calculationAck_1", json.path("calculationSequence").asText());
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity(quantity);
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getSpecial()).contains(directions);
     }
 
     @ParameterizedTest
@@ -383,6 +394,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OD 2 or 3 times a day for 7 days",
             "1 drop OS once or twice daily x 7 days", "1 drop per eye two or three times daily x 7 days",
             "1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days",
+            "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 1 drop twice daily in the left and right eyes for 7 days",
@@ -449,6 +461,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | 34",
             "Take 1 tablet PO 3 times a week for 4 weeks | 12",
             "7 tablets (1 daily) x 7 days | 7",
+            "7 tablets (1 PO OD) x 7 days | 7",
+            "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14",
             "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4",
             "Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily | 7",
             "Take 1 tablet PO 2-3 times daily as needed | 12",
