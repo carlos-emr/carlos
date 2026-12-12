@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.managers.MeasurementCorrectionException;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
@@ -266,6 +267,18 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"types\":null}", "{\"types\":\"BP\"}", "{\"types\":[null]}",
+            "{\"types\":[1]}", "{\"types\":[\"  \"]}"})
+    void shouldRejectMalformedTypeFilters_whenReadingMeasurements(String payload) {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
+        Response response = request().path("/measurements/123").post(Entity.json(payload));
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(responseJson(response).get("code").asText()).isEqualTo("INVALID_TYPES");
+        verifyNoInteractions(mockMeasurementManager);
+    }
+
     @Nested
     @DisplayName("POST /measurements/{demographicNo}/new")
     class AddMeasurement {
@@ -281,6 +294,68 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
         private void allowConfiguredBloodPressure() {
             configureSeededBloodPressureRule();
+        }
+
+        private static final String CORRECT_PATH = "/measurements/123/77/correct";
+        private static final String CORRECTION = """
+                {"type":"BP","dataField":"120/72","measuringInstruction":"sitting position"}
+                """;
+
+        private void allowCorrection() {
+            allowMeasurementWrite();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123"))).thenReturn(true);
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+            allowConfiguredBloodPressure();
+        }
+
+        @Test
+        void shouldReturnArchivedIdAndReplacement_whenCorrectingAnAuthorizedReading() {
+            allowCorrection();
+            when(mockMeasurementManager.correctMeasurement(any(), eq(77), any()))
+                    .thenAnswer(invocation -> invocation.getArgument(2));
+            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
+            assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.at("/archivedMeasurementId").intValue()).isEqualTo(77);
+            assertThat(body.at("/measurement/dataField").textValue()).isEqualTo("120/72");
+            assertThat(body.at("/measurement/demographicId").intValue()).isEqualTo(123);
+            verify(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+        }
+
+        @Test
+        void shouldRequireDeleteAsWellAsWrite_whenCorrectingAReading() {
+            allowMeasurementWrite();
+            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
+            assertThat(response.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockDemographicDao, mockMeasurementManager, projections);
+        }
+
+        @Test
+        void shouldRefuseCorrection_whenChartAccessIsRestricted() {
+            allowMeasurementWrite();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123"))).thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(false);
+            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
+            assertThat(response.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockDemographicDao, mockMeasurementManager, projections);
+        }
+
+        @Test
+        void shouldRejectInvalidOriginalId_beforeCorrectionLookup() {
+            Response response = request().path("/measurements/123/0/correct").post(Entity.json(CORRECTION));
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"NOT_FOUND,404", "TYPE_CHANGED,400", "ARCHIVED,409", "SOURCE_LINKED,409"})
+        void shouldReturnCorrectionStatus_whenManagerRefuses(MeasurementCorrectionException.Reason reason, int status) {
+            allowCorrection();
+            when(mockMeasurementManager.correctMeasurement(any(), eq(77), any()))
+                    .thenThrow(new MeasurementCorrectionException(reason));
+            Response response = request().path(CORRECT_PATH).post(Entity.json(CORRECTION));
+            assertThat(response.getStatus()).isEqualTo(status);
+            if (status != 404) assertThat(responseJson(response).get("code").asText()).isEqualTo(reason.name());
         }
 
         @Test

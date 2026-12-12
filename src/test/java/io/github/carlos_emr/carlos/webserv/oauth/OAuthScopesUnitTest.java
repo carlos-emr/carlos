@@ -50,6 +50,8 @@ class OAuthScopesUnitTest {
         @Test
         @DisplayName("should require domain.read when method is a safe read on a piloted endpoint")
         void shouldRequireRead_whenSafeMethodOnPilotedEndpoint() {
+            assertThat(OAuthScopes.requiredScope("GET", "/services/schedule/2026-09-09/123/09:00/09:30/checkProvAvali"))
+                    .isEqualTo("schedule.read");
             assertThat(OAuthScopes.requiredScope("GET", SCHEDULE_DAY_PATH)).isEqualTo("schedule.read");
             assertThat(OAuthScopes.requiredScope("HEAD", TICKLER_MINE_PATH)).isEqualTo("tickler.read");
             assertThat(OAuthScopes.requiredScope("OPTIONS", SCHEDULE_DAY_PATH)).isEqualTo("schedule.read");
@@ -271,6 +273,8 @@ class OAuthScopesUnitTest {
         @Test
         @DisplayName("should require measurement write scope for new measurement requests")
         void shouldRequireWrite_whenNewMeasurementRequested() {
+            assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/456/correct"))
+                    .isEqualTo("measurement.write");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/new"))
                     .isEqualTo("measurement.write");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123"))

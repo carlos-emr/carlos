@@ -23,6 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -48,6 +50,10 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
     @Autowired
     private MeasurementDao measurementDao;
     @Autowired
+    private MeasurementsDeletedDao measurementsDeletedDao;
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
+    @Autowired
     private DemographicDao demographicDao;
     @Autowired
     private PlatformTransactionManager transactions;
@@ -63,6 +69,8 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         }
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             entityManager.createQuery("delete from OscarLog l where l.demographicId = :patient")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.createQuery("delete from MeasurementsDeleted m where m.demographicNo = :patient")
                     .setParameter("patient", patient).executeUpdate();
             entityManager.createQuery("delete from Measurement m where m.demographicId = :patient")
                     .setParameter("patient", patient).executeUpdate();
@@ -114,6 +122,64 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
         assertThat(stored).isEmpty();
     }
 
+    @Test
+    void shouldRestoreOriginalAndRemoveReplacement_whenCorrectionAuditFails() {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        patient = createPatient(transaction);
+        MeasurementManager manager = transactionalManager();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        Measurement original = manager.recordMeasurement(caller, reading(new Date()));
+        Measurement replacement = reading(new Date());
+        replacement.setDataField("FAKE corrected report");
+        try (var audit = org.mockito.Mockito.mockStatic(LogAction.class)) {
+            audit.when(() -> LogAction.addLogStrict(org.mockito.ArgumentMatchers.eq(caller),
+                    org.mockito.ArgumentMatchers.eq("MeasurementManager.correctMeasurement"),
+                    org.mockito.ArgumentMatchers.eq("measurement"), org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.eq(patient.toString()), org.mockito.ArgumentMatchers.anyString()))
+                    .thenThrow(new IllegalStateException("synthetic correction audit failure"));
+            assertThatThrownBy(() -> manager.correctMeasurement(caller, original.getId(), replacement))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("synthetic correction audit failure");
+        }
+        assertThat(replacement.getId()).isNotNull();
+        transaction.executeWithoutResult(status -> {
+            assertThat(measurementDao.findByType(patient, List.of("ECGT")))
+                    .extracting(Measurement::getId).containsExactly(original.getId());
+            assertThat(measurementDao.isArchived(patient, original.getId())).isFalse();
+        });
+    }
+
+    @Test
+    void shouldCommitOnlyOneReplacement_whenTwoCorrectionsRace() throws Exception {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        patient = createPatient(transaction);
+        MeasurementManager manager = transactionalManager();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        int id = manager.recordMeasurement(caller, reading(new Date())).getId();
+        var ready = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<String> correct = () -> {
+            ready.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            try {
+                manager.correctMeasurement(caller, id, reading(new Date()));
+                return "CORRECTED";
+            } catch (MeasurementCorrectionException refused) {
+                return refused.getReason().name();
+            }
+        };
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(correct);
+            var second = workers.submit(correct);
+            assertThat(List.of(first.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(20, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder("CORRECTED", "ARCHIVED");
+        }
+        transaction.executeWithoutResult(status -> {
+            assertThat(measurementDao.findByType(patient, List.of("ECGT"))).hasSize(1);
+            assertThat(measurementDao.isArchived(patient, id)).isTrue();
+        });
+    }
+
     private Integer createPatient(TransactionTemplate transaction) {
         return transaction.execute(status -> {
             Demographic demographic = new Demographic();
@@ -131,6 +197,8 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
     private MeasurementManager transactionalManager() {
         MeasurementManagerImpl target = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(target, "measurementDao", measurementDao);
+        ReflectionTestUtils.setField(target, "measurementsDeletedDao", measurementsDeletedDao);
+        ReflectionTestUtils.setField(target, "measurementsExtDao", measurementsExtDao);
         ReflectionTestUtils.setField(target, "demographicDao", demographicDao);
         Object managed = applicationContext.getAutowireCapableBeanFactory()
                 .initializeBean(target, "measurementManagerRetryCommitTarget");

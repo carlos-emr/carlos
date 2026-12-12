@@ -36,6 +36,8 @@ package io.github.carlos_emr.carlos.managers;
 import java.text.SimpleDateFormat;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import java.util.ArrayList;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -49,6 +51,7 @@ import jakarta.ws.rs.core.Response.Status;
 
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
@@ -95,6 +98,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Autowired
     private ScheduleDateDao scheduleDateDao;
+
+    @Autowired
+    private ProviderDao providerDao;
 
     @Autowired
     private ScheduleTemplateDao scheduleTemplateDao;
@@ -152,15 +158,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         }
         String scheduleTemplateName = scheduleDate.getHour();
 
-        // okay this is a mess, the ScheduleTemplate is messed up because no one links there via a PK, they only link there via the name column
-        // and the name column isn't unique... so... we will have to do a search for the right template.
-        // first we'll check under the providersId, if not we'll check under the public id.
-        ScheduleTemplatePrimaryKey scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(providerNo, scheduleTemplateName);
-        ScheduleTemplate scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        if (scheduleTemplate == null) {
-            scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, scheduleTemplateName);
-            scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        }
+        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleTemplateName);
 
         //  if it's still null, then ignore it as there's no schedule for the day.
         if (scheduleTemplate != null) {
@@ -189,6 +187,53 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
         // This method will not log access as the schedule is not private medical data.
         return (dayWorkSchedule);
+    }
+
+    private ScheduleTemplate resolveTemplate(String providerNo, String name) {
+        ScheduleTemplate personal = scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(providerNo, name));
+        if (personal != null) return personal;
+        return scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(
+                ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, name));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        var provider = providerDao.getProvider(providerNo);
+        if (provider == null || !"1".equals(provider.getStatus()) || !start.isBefore(end)) return false;
+        Date date = java.sql.Date.valueOf(day);
+        if (scheduleHolidayDao.find(date) != null) return false;
+        ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
+        if (schedule == null || (schedule.getAvailable() != '1' && schedule.getAvailable() != 'Y')
+                || schedule.getHour() == null || schedule.getHour().isBlank()) return false;
+        ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
+        if (template == null || !coversInterval(template.getTimecode(), start, end)) return false;
+
+        // Occupancy includes blocks and appointments the caller cannot read. Never return
+        // patient data. Like NextAppointmentSearchHelper, ignore cancellations and no-shows.
+        for (Appointment appointment : oscarAppointmentDao.findByProviderAndDate(providerNo, date)) {
+            if (AppointmentStatus.APPOINTMENT_STATUS_CANCELLED.equals(appointment.getStatus())
+                    || AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW.equals(appointment.getStatus())) continue;
+            if (appointment.getStartTime() == null || appointment.getEndTime() == null) return false;
+            LocalTime from = new java.sql.Time(appointment.getStartTime().getTime()).toLocalTime();
+            LocalTime through = new java.sql.Time(appointment.getEndTime().getTime()).toLocalTime();
+            // The stored end is inclusive (e.g. a 09:00 half hour ends at 09:29).
+            if (through.isBefore(from) || (from.isBefore(end) && !through.isBefore(start))) return false;
+        }
+        return true;
+    }
+
+    private static boolean coversInterval(String codes, LocalTime start, LocalTime end) {
+        // Index the local wall-clock grid directly, including on daylight-saving days.
+        int minutesPerDay = 24 * 60;
+        if (codes == null || codes.isEmpty() || minutesPerDay % codes.length() != 0) return false;
+        int minutesPerSlot = minutesPerDay / codes.length();
+        int first = start.toSecondOfDay() / 60 / minutesPerSlot;
+        int last = (end.toSecondOfDay() - 1) / 60 / minutesPerSlot;
+        for (int i = first; i <= last; i++) {
+            if (codes.charAt(i) == '_' || Character.isWhitespace(codes.charAt(i))) return false;
+        }
+        return true;
     }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date) {

@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
@@ -93,6 +94,23 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     public MeasurementDaoImpl() {
         super(Measurement.class);
+    }
+
+    @Override
+    public Measurement lockForCorrection(int patient, int id) {
+        return entityManager.createQuery("select m from Measurement m where m.id = :id and m.demographicId = :patient",
+                        Measurement.class)
+                .setParameter("id", id).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
+    }
+
+    @Override
+    public boolean isArchived(int patient, int id) {
+        // Use a current read even if a concurrent correction committed while we waited for the lock.
+        return !entityManager.createQuery("select m.id from MeasurementsDeleted m "
+                        + "where m.originalId = :id and m.demographicNo = :patient", Integer.class)
+                .setParameter("id", id).setParameter("patient", patient).setMaxResults(1)
+                .setLockMode(LockModeType.PESSIMISTIC_READ).getResultList().isEmpty();
     }
 
     @Override

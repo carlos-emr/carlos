@@ -105,6 +105,28 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
+    @Test
+    void shouldExposeOnlyAvailability_whenCheckingProviderInterval() {
+        when(mockScheduleManager.isProviderAvailable("101", java.time.LocalDate.of(2026, 8, 12),
+                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 30))).thenReturn(true);
+        try (Response response = request().path("/schedule/2026-08-12/101/09:00/09:30/checkProvAvali").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.size()).isEqualTo(1);
+            assertThat(body.get("available").booleanValue()).isTrue();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2026-02-29/101/09:00/09:30", "2026-08-12/101/24:00/24:30",
+            "2026-08-12/101/09:30/09:00", "2026-08-12/101/09:00/09:00", "2026-08-12/1234567/09:00/09:30"})
+    void shouldRejectInvalidAvailabilityRequests_beforeQueryingSchedule(String interval) {
+        try (Response response = request().path("/schedule/" + interval + "/checkProvAvali").get()) {
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockScheduleManager);
+    }
+
     @BeforeEach
     void setUpSecurityDefaults() {
         when(mockSecurityInfoManager.hasPrivilegeReadOnly(any(),eq("_appointment"),eq("r"),any())).thenReturn(true);

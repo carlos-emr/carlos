@@ -42,6 +42,10 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
+import io.github.carlos_emr.carlos.managers.MeasurementCorrectionException.Reason;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -63,6 +67,12 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 public class MeasurementManagerImpl implements MeasurementManager {
     @Autowired
     private MeasurementDao measurementDao;
+
+    @Autowired
+    private MeasurementsDeletedDao measurementsDeletedDao;
+
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
 
     @Autowired
     private MeasurementMapDao measurementMapDao;
@@ -178,6 +188,38 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 String.valueOf(measurement.getId()), java.util.Objects.toString(measurement.getDemographicId(), null),
                 "id=" + measurement.getId());
         return measurement;
+    }
+
+    @Override
+    @Transactional
+    public Measurement correctMeasurement(LoggedInInfo caller, int originalId, Measurement replacement) {
+        int patient = replacement.getDemographicId();
+        if (demographicDao.findForUpdate(patient) == null) {
+            throw new MeasurementCorrectionException(Reason.NOT_FOUND);
+        }
+        Measurement original = measurementDao.lockForCorrection(patient, originalId);
+        if (original == null) {
+            throw new MeasurementCorrectionException(measurementDao.isArchived(patient, originalId)
+                    ? Reason.ARCHIVED : Reason.NOT_FOUND);
+        }
+        if (!replacement.getType().equals(original.getType())) {
+            throw new MeasurementCorrectionException(Reason.TYPE_CHANGED);
+        }
+        // Source metadata, including lab linkage, must stay attached to its original observation.
+        if (!measurementsExtDao.getMeasurementsExtByMeasurementId(originalId).isEmpty()) {
+            throw new MeasurementCorrectionException(Reason.SOURCE_LINKED);
+        }
+        if (replacement.getDateObserved() == null) {
+            replacement.setDateObserved(original.getDateObserved());
+        }
+        replacement.setAppointmentNo(original.getAppointmentNo());
+        measurementsDeletedDao.persist(new MeasurementsDeleted(original));
+        measurementDao.remove(original);
+        measurementDao.persist(replacement);
+        LogAction.addLogStrict(caller, "MeasurementManager.correctMeasurement", "measurement",
+                replacement.getId().toString(), Integer.toString(patient),
+                "originalId=" + originalId + " replacementId=" + replacement.getId());
+        return replacement;
     }
 
     @Override

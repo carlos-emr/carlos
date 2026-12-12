@@ -24,6 +24,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -62,6 +64,10 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private MeasurementDao measurementDao;
+    @Autowired
+    private MeasurementsDeletedDao measurementsDeletedDao;
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
     @Autowired
     private MeasurementTypeDao measurementTypeDao;
     @Autowired
@@ -109,6 +115,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
         MeasurementManagerImpl manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
+        ReflectionTestUtils.setField(manager, "measurementsDeletedDao", measurementsDeletedDao);
+        ReflectionTestUtils.setField(manager, "measurementsExtDao", measurementsExtDao);
         ReflectionTestUtils.setField(manager, "demographicDao", demographicDao);
         caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
@@ -125,6 +133,64 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         service.setMeasurementTypeDao(measurementTypeDao);
         service.setValidationsDao(validationsDao);
         service.setCdsLegacyProjectionService(mock(CdsLegacyProjectionService.class));
+    }
+
+    @Test
+    void shouldKeepObservationDateAndOriginalHistory_whenCorrectingAReading() {
+        ObjectNode payload = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
+                .put("measuringInstruction", "sitting position").put("dateObserved", 1_770_000_000_000L);
+        Integer id = service.addMeasurement(payload, patient).getId();
+        payload.remove("dateObserved");
+        payload.put("dataField", "121/80");
+        var corrected = service.correctMeasurement(payload, patient, id);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(corrected.archivedMeasurementId()).isEqualTo(id);
+        assertThat(measurementDao.find(id)).isNull();
+        assertThat(measurementDao.findByType(patient, List.of("BP"))).singleElement().satisfies(saved -> {
+            assertThat(saved.getDataField()).isEqualTo("121/80");
+            assertThat(saved.getDateObserved().getTime()).isEqualTo(1_770_000_000_000L);
+            assertThat(saved.getId()).isEqualTo(corrected.measurement().getId()).isNotEqualTo(id);
+        });
+        assertThat(entityManager.createQuery("select m.dataField from MeasurementsDeleted m "
+                        + "where m.originalId = :id and m.demographicNo = :patient", String.class)
+                .setParameter("id", id).setParameter("patient", patient).getResultList()).containsExactly("123/84");
+        var conflict = catchThrowableOfType(() -> service.correctMeasurement(payload, patient, id),
+                jakarta.ws.rs.WebApplicationException.class);
+        assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+        assertThat(measurementDao.isArchived(patient + 1, id)).isFalse();
+    }
+
+    @Test
+    void shouldHideForeignReadingsAndProtectSourceData_whenCorrectingById() {
+        ObjectNode payload = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
+                .put("measuringInstruction", "sitting position");
+        int id = service.addMeasurement(payload, patient).getId();
+        assertThat(measurementDao.lockForCorrection(patient + 1, id)).isNull();
+        var source = new io.github.carlos_emr.carlos.commn.model.MeasurementsExt(id);
+        source.setKeyVal("lab_no");
+        source.setVal("99");
+        measurementsExtDao.persist(source);
+        payload.put("dataField", "120/80");
+        var conflict = catchThrowableOfType(() -> service.correctMeasurement(payload, patient, id),
+                jakarta.ws.rs.WebApplicationException.class);
+        assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+        assertThat(measurementDao.find(id).getDataField()).isEqualTo("123/84");
+        assertThat(measurementDao.isArchived(patient, id)).isFalse();
+    }
+
+    @Test
+    void shouldLeaveOriginalIntact_whenCorrectionFailsConfiguredValidation() {
+        ObjectNode payload = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
+                .put("measuringInstruction", "sitting position");
+        Integer id = service.addMeasurement(payload, patient).getId();
+        payload.put("dataField", "invalid");
+        assertThat(catchThrowableOfType(() -> service.correctMeasurement(payload, patient, id),
+                BadRequestException.class)).isNotNull();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(measurementDao.find(id).getDataField()).isEqualTo("123/84");
+        assertThat(measurementDao.isArchived(patient, id)).isFalse();
     }
 
     @Test

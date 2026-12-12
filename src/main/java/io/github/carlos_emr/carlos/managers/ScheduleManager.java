@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -60,6 +62,9 @@ public interface ScheduleManager {
      *
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
+
+    /** Whether the full clinic-local interval [start, end) is scheduled and free. Does not reserve it. */
+    boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end);
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 

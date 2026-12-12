@@ -96,6 +96,12 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportUnlinkedLaboratoryReadingDto>
             findCdsExportUnlinkedLaboratoryReadings(int patient);
 
+    /** Lock a current reading for correction, without looking up another patient's data. */
+    Measurement lockForCorrection(int patient, int id);
+
+    /** A retired id is a conflict only on the chart that owns the archive. */
+    boolean isArchived(int patient, int id);
+
     /**
      * Corrects only the patient ownership of a managed, source-linked lab measurement.
      * Clinical values remain immutable. The caller must hold the source lab lock in

@@ -30,6 +30,11 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.text.ParseException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -520,13 +525,6 @@ public class ScheduleService extends AbstractServiceImpl {
 	}
 
 	@GET
-	@Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
-	@Produces("application/json")
-	public Response checkProviderAvaliablity(@PathParam("appDate") String appDate, @PathParam("providerId") String providerId, @PathParam("startTime") String startTime, @PathParam("endTime") String endTime) {
-		return Response.status(Status.OK).build();
-	}
-
-	@GET
 	@Path("/blockreason/get")
 	@Produces("application/json")
 	public Response getBlockTimeReason() {
@@ -540,6 +538,37 @@ public class ScheduleService extends AbstractServiceImpl {
 		return Response.status(Status.OK).build();
 	}
 */
+
+    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("HH:mm")
+            .withResolverStyle(ResolverStyle.STRICT);
+
+    /** Read-only availability for a single clinic day. The historic path spelling is intentional. */
+    @GET
+    @Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Map<String, Boolean> checkProviderAvailability(@PathParam("appDate") String appDate,
+            @PathParam("providerId") String provider, @PathParam("startTime") String startTime,
+            @PathParam("endTime") String endTime) {
+        requireAppointmentRead(getLoggedInInfo());
+        if (provider == null || !provider.matches("[A-Za-z0-9]{1,6}") || appDate == null
+                || !appDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || startTime == null || endTime == null) {
+            throw new BadRequestException("Invalid provider or appointment interval");
+        }
+        LocalDate day;
+        LocalTime start;
+        LocalTime end;
+        try {
+            day = LocalDate.parse(appDate);
+            start = LocalTime.parse(startTime, CLINIC_TIME);
+            end = LocalTime.parse(endTime, CLINIC_TIME);
+        } catch (DateTimeException invalid) {
+            throw new BadRequestException("Expected a valid yyyy-MM-dd date and HH:mm times");
+        }
+        if (day.getYear() < 1000 || !start.isBefore(end)) {
+            throw new BadRequestException("Expected a valid interval within one clinic day");
+        }
+        return Map.of("available", scheduleManager.isProviderAvailable(provider, day, start, end));
+    }
 
     /** Lists appointment types for callers with {@code _appointment} read. */
     @GET

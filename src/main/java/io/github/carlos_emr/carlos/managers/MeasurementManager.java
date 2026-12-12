@@ -174,6 +174,16 @@ public interface MeasurementManager {
     public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
     /**
+     * Archive one reading and file its validated replacement under a single patient audit.
+     * The caller must authorize both writing and deleting on the replacement's chart.
+     * An omitted observation date preserves the original. Source-linked readings require
+     * correction in their originating workflow.
+     *
+     * @throws MeasurementCorrectionException when the original is unavailable or cannot be replaced
+     */
+    Measurement correctMeasurement(LoggedInInfo caller, int originalId, Measurement replacement);
+
+    /**
      * Adds the measurement unless the provider already filed an identical reading for this patient: the same type,
      * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
      * reading and adds nothing. The lookup and the insert run in one transaction under the patient's
