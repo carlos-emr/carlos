@@ -15,11 +15,8 @@
     "skipped": 0
   },
   "baselineSelectedTestClasses": [
-    "Contact2Action Tests",
-    "DemographicContactDao Integration Tests",
-    "find(demographicNo, contactId)",
-    "findByDemographicNo",
-    "findByDemographicNoAndCategory",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest",
     "io.github.carlos_emr.carlos.phone.WholeRecordPhoneWritesUnitTest",
     "io.github.carlos_emr.carlos.phone.writers.DirectoryPhoneCreationIntegrationTest",
     "io.github.carlos_emr.carlos.phone.writers.ProgramManager2ActionPhoneUnitTest"
