@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -186,7 +187,8 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
                 Date parsed = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
                 return parsed == null ? null : parsed.getTime();
             });
-            return millis != null ? new Date(millis) : lab.getDateObj();
+            // Cache.get can return null when the mapping has no value. Fall back only for this read.
+            return Optional.ofNullable(millis).map(Date::new).orElseGet(lab::getDateObj);
         }
 
         @Override

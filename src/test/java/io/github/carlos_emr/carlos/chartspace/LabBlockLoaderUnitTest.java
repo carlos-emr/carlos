@@ -156,6 +156,32 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should leave the date blank when the HL7 message and the stored lab both lack a date")
+    void shouldLeaveDateBlank_whenBothDatesAreUnknown() {
+        var lab = hl7("11", "FAKE CBC", "HEM", null);
+        latest.add(lab);
+        var reads = new LabBlockLoader.LegacyLabReads(null);
+        try (var parsers = org.mockito.Mockito.mockConstruction(ServiceDateLoader.class)) {
+            assertThat(reads.serviceDate(info, lab)).isNull();
+            assertThat(reads.serviceDate(info, lab)).isNull();
+            assertThat(parsers.constructed()).hasSize(2);
+        }
+        assertThat(loader.load(info, 2).items().getFirst().date()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should keep the legacy viewers for lab types without HL7 service dates")
+    void shouldKeepLegacyViewer_forNonHl7Labs() {
+        var lab = new LabResultData(LabResultData.CML);
+        lab.setSegmentID("11");
+        assertThat(LabBlockLoader.viewerPath(lab, 2, "999998")).startsWith("/lab/CA/ON/ViewCMLDisplay?");
+        lab.labType = LabResultData.MDS;
+        assertThat(LabBlockLoader.viewerPath(lab, 2, "999998")).startsWith("/oscarMDS/ViewSegmentDisplay?");
+        lab.labType = LabResultData.EXCELLERIS;
+        assertThat(LabBlockLoader.viewerPath(lab, 2, "999998")).startsWith("/lab/CA/BC/ViewLabDisplay?");
+    }
+
+    @Test
     @DisplayName("should answer EMPTY when the patient has no labs")
     void shouldReturnEmpty_whenNoLabs() {
         assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
