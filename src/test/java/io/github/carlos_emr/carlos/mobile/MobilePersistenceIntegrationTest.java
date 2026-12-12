@@ -162,11 +162,7 @@ class MobilePersistenceIntegrationTest {
             props.setProperty("mobile.enabled", "true");
             assertThat(attempts.get()).isEqualTo(2);
             assertThat(dao.deliveries()).isEmpty();
-            tx.executeWithoutResult(s -> admin.withdrawLogin(17));
-            assertThat(dao.lockDevice(key)).isNull();
-            assertThat(dao.lockDevice(second)).isNotNull();
-            tx.executeWithoutResult(s -> admin.withdrawProvider("720001"));
-            assertThat(dao.lockDevice(second)).isNull();
+            exerciseWithdrawalRace(tx, service, dao, config, admin, identity, staff, key, second);
             tx.executeWithoutResult(s -> admin.enrol(staff, key, 17, "720001", 3));
             String first = admin.list(staff).getFirst().assignment();
             tx.executeWithoutResult(s -> admin.revoke(staff, "device", first));
@@ -177,6 +173,90 @@ class MobilePersistenceIntegrationTest {
             tx.executeWithoutResult(s -> admin.revoke(staff, "client", MobileSettings.CLIENT));
             assertThat(dao.lockDevice(key)).isNull();
             assertThat(clients.findById(MobileSettings.CLIENT)).isNull();
+        }
+    }
+
+    /** Use distinct logins and active grants so a provider-wide delete cannot pass the login test. */
+    private static void exerciseWithdrawalRace(TransactionTemplate tx, MobileGrants service, MobileDao dao,
+                                               MobileSettings.Config config, MobileAdministration admin,
+                                               MobileIdentity identity, LoggedInInfo staff, String key, String second)
+            throws Exception {
+        var sibling = new LoggedInInfo();
+        var otherLogin = new Security();
+        otherLogin.setId(18);
+        sibling.setLoggedInSecurity(otherLogin);
+        sibling.setLoggedInProvider(staff.getLoggedInProvider());
+        sibling.setCurrentFacility(staff.getCurrentFacility());
+        sibling.setIp(staff.getIp());
+        when(identity.resolve(any(), anyString())).thenAnswer(invocation ->
+                invocation.getArgument(0, MobileDao.Device.class).login() == 18 ? sibling : staff);
+
+        var primary = new GrantFixture(tx, service, config, staff, key);
+        var other = new GrantFixture(tx, service, config, sibling, second);
+        String first = primary.issue(primary.approve());
+        String retained = other.issue(other.approve());
+        var pending = primary.approve();
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var exchange = pool.submit(() -> {
+                try (var threadLog = mockStatic(LogAction.class)) {
+                    start.await(20, TimeUnit.SECONDS);
+                    return primary.issue(pending);
+                } catch (MobileError refused) {
+                    assertThat(refused.status).isEqualTo(400);
+                    assertThat(refused.code).isEqualTo("invalid_grant");
+                    return null;
+                }
+            });
+            var withdrawal = pool.submit(() -> {
+                start.await(20, TimeUnit.SECONDS);
+                tx.executeWithoutResult(status -> admin.withdrawLogin(17));
+                return true;
+            });
+            assertThat(withdrawal.get(40, TimeUnit.SECONDS)).isTrue();
+            String raced = exchange.get(40, TimeUnit.SECONDS);
+            if (raced != null) primary.refused(raced);
+        }
+        primary.refused(first);
+        assertThat(dao.lockDevice(key)).isNull();
+        assertThat(other.access(retained).actor().getLoggedInSecurity().getId()).isEqualTo(18);
+
+        tx.executeWithoutResult(status -> admin.enrol(staff, key, 17, "720001", 3));
+        assertThat(assertThrows(MobileError.class, () -> primary.issue(pending)).code).isEqualTo("invalid_grant");
+        String replacement = primary.issue(primary.approve());
+        tx.executeWithoutResult(status -> admin.withdrawProvider("720001"));
+        primary.refused(replacement);
+        other.refused(retained);
+        assertThat(dao.lockDevice(key)).isNull();
+        assertThat(dao.lockDevice(second)).isNull();
+    }
+
+    private record GrantFixture(TransactionTemplate tx, MobileGrants service, MobileSettings.Config config,
+                                LoggedInInfo actor, String key) {
+        Map<String, String> approve() {
+            String verifier = MobileProof.random();
+            var request = Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
+                    "scope", "profile.read", "state", MobileProof.random(), "response_type", "code",
+                    "dpop_jkt", key, "code_challenge", MobileProof.digest(verifier), "code_challenge_method", "S256");
+            String flow = tx.execute(status -> service.start(config, request, actor.getIp()));
+            var decision = tx.execute(status -> service.decide(flow, config, actor, true));
+            return Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
+                    "code", decision.code().getTokenValue(), "code_verifier", verifier, "grant_type", "authorization_code");
+        }
+
+        String issue(Map<String, String> exchange) {
+            var issued = tx.execute(status -> service.exchange(config, exchange,
+                    new MobileProof(key, MobileProof.random()), actor.getIp()));
+            return (String) issued.get("access_token");
+        }
+
+        MobileGrants.Access access(String token) {
+            return tx.execute(status -> service.authenticate(config, token,
+                    new MobileProof(key, MobileProof.random()), actor.getIp(), false));
+        }
+
+        void refused(String token) {
+            assertThat(assertThrows(MobileError.class, () -> access(token)).status).isEqualTo(401);
         }
     }
 }
