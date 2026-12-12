@@ -208,6 +208,9 @@ public class DocumentAttach {
                     || (demographicNo != null && !demographicNo.equals(owner.getDemographicId()))) {
                 throw new IllegalArgumentException("Attachment parent does not belong to this patient");
             }
+            if (!owner.isCurrent()) {
+                throw new IllegalArgumentException("Cannot edit attachments on a retired eForm");
+            }
             int patient = owner.getDemographicId();
 
             if (documentType == DocumentType.LAB) {

@@ -263,6 +263,49 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
 
+    def test_flyway_requires_the_dated_retry_and_original_form_regressions(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        block = next(step for step in workflow.split("      - name: ")
+                     if step.startswith("Verify critical DAO paths against the Flyway schema\n"))
+        hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        check = next(item for item in plan["checks"] if item["id"] == "java-native-flyway")
+        release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
+        self.seed()
+        for family, count, method in (
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice")):
+            with self.subTest(family=family):
+                self.assertIn(family, hosted)
+                self.assertIn(family, release.split(","))
+                self.assertEqual(check["requiredFamilies"][family], count)
+                self.assertEqual(MODULE.REQUIRED["flyway"][family], count)
+                report = self.reports / f"TEST-{self.suite(family)}-flyway.xml"
+                original = report.read_text()
+                try:
+                    report.write_text(original.replace(method, "otherPassingCase"))
+                    self.assert_refused(self.invoke(), "Required MariaDB flyway cases missing: " + family)
+                finally:
+                    report.write_text(original)
+
     def test_schedule_template_query_case_is_required_in_every_native_lane(self):
         family = "ScheduleTemplateLoaderIntegrationTest"
         method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
