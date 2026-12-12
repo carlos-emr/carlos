@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -57,6 +60,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.DefaultGenericHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -218,20 +222,31 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     }
 
     private int routeReport(int patient, boolean fileReadings, String... observations) {
+        return routeMessage(patient, fileReadings, TYPE, body(observations));
+    }
+
+    private int dynacarePart(int patient, String control, String code, String value, String flag) {
+        String body = "MSH|^~\\&|GDML|QALAB|CARLOS|TEST|20260310080000||ORU^R01|" + control + "|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"
+                + "OBR|1|PLACER|" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000\r"
+                + "OBX|1|NM|" + code + "||" + value + "|mmol/L|3-8|" + flag + "|||F|||20260310080000\r";
+        return routeMessage(patient, true, "GDML", body);
+    }
+
+    private int routeMessage(int patient, boolean fileReadings, String type, String text) {
         return tx.execute(transaction -> {
-            String text = body(observations);
             Hl7TextMessage message = new Hl7TextMessage();
-            message.setType(TYPE);
+            message.setType(type);
             message.setServiceName("Synthetic lab");
             message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
             messages.persist(message);
             int report = message.getId();
             reports.add(report);
-            MessageHandler handler = Factory.getHandler(TYPE, text);
-            assertThat(handler).isInstanceOf(DefaultGenericHandler.class);
+            MessageHandler handler = Factory.getHandler(type, text);
+            assertThat(handler).isInstanceOf(TYPE.equals(type) ? DefaultGenericHandler.class : GDMLHandler.class);
             var info = new Hl7TextInfo();
             info.setLabNumber(report);
-            info.setAccessionNumber(accession);
+            info.setAccessionNumber(TYPE.equals(type) ? accession : handler.getAccessionNum());
             info.setHealthNumber(handler.getHealthNum());
             info.setFirstName(handler.getFirstName());
             info.setLastName(handler.getLastName());
@@ -271,6 +286,58 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         return tx.execute(status -> em.createQuery("select l from OscarLog l where l.action=?1 and l.content in ?2", OscarLog.class)
                 .setParameter(1, action).setParameter(2, List.of(LogConst.CON_HL7_LAB, LogConst.CON_MEASUREMENT, "labPatientRouting")).getResultList()
                 .stream().filter(row -> row.getProviderNo() != null && row.getProviderNo().equals("880011")).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepOnlyTheOtherPart_whenEitherPartOfASplitDynacareReportIsUnlinked(boolean removeFirst) {
+        int glucose = dynacarePart(wrongPatient, "FIRST", "QAGLU^Glucose", "12", "H");
+        int sodium = dynacarePart(wrongPatient, "NEXT", "QASOD^Sodium", "145", "N");
+        dynacarePart(rightPatient, "OTHER", "QAGLU^Glucose", "5", "N");
+        var unrelatedIds = filedIds(rightPatient);
+        var combinedIds = filedIds(wrongPatient);
+        assertThat(filed(wrongPatient)).containsExactly("12", "145");
+        assertThat(infos.findLabId(sodium).getResultStatus()).isEqualTo("A");
+        int removed = removeFirst ? glucose : sodium;
+        int retained = removeFirst ? sodium : glucose;
+
+        var result = unlink.unlinkReport(actor, removed, "incorrect match", "192.0.2.10", revision(removed));
+
+        assertThat(result.archivedMeasurements()).isEqualTo(2);
+        assertThat(routedTo(removed)).containsExactly(PatientLabRoutingDao.UNMATCHED);
+        assertThat(routedTo(retained)).containsExactly(wrongPatient);
+        assertThat(filed(wrongPatient)).containsExactly(removeFirst ? "145" : "12");
+        assertThat(infos.findLabId(glucose).getResultStatus()).isEqualTo("A");
+        assertThat(infos.findLabId(sodium).getResultStatus()).isNull();
+        assertThat(archived(wrongPatient)).extracting(MeasurementsDeleted::getOriginalId).containsAll(combinedIds);
+        assertThat(audit(LogConst.ARCHIVE)).extracting(OscarLog::getContentId)
+                .containsExactlyInAnyOrderElementsOf(combinedIds.stream().map(String::valueOf).toList());
+        assertThat(filedIds(rightPatient)).isEqualTo(unrelatedIds);
+        assertThat(filed(rightPatient)).containsExactly("5");
+
+        // A repeat unlink must leave the retained part and its provenance alone.
+        var retainedIds = filedIds(wrongPatient);
+        assertThat(unlink.unlinkReport(actor, removed, "retry", "192.0.2.10", revision(removed)).archivedMeasurements()).isZero();
+        assertThat(filedIds(wrongPatient)).isEqualTo(retainedIds);
+    }
+
+    @Test
+    void shouldRebuildAllRemainingParts_whenTheMiddleDynacareReportIsUnlinked() {
+        int first = dynacarePart(wrongPatient, "FIRST", "QAGLU^Glucose", "5", "N");
+        int middle = dynacarePart(wrongPatient, "MIDDLE", "QAK^Potassium", "7", "H");
+        int last = dynacarePart(wrongPatient, "LAST", "QASOD^Sodium", "145", "N");
+        assertThat(filed(wrongPatient)).containsExactly("145", "5", "7");
+        assertThat(infos.findLabId(last).getResultStatus()).isEqualTo("A");
+
+        unlink.unlinkReport(actor, middle, "incorrect match", "192.0.2.10", revision(middle));
+
+        assertThat(filed(wrongPatient)).containsExactly("145", "5");
+        assertThat(infos.findLabId(first).getResultStatus()).isNull();
+        assertThat(infos.findLabId(middle).getResultStatus()).isEqualTo("A");
+        assertThat(infos.findLabId(last).getResultStatus()).isNull();
+        matching.matchSelectedPatientLab(Integer.toString(middle), "HL7", rightPatient, revision(middle), actor);
+        assertThat(filed(rightPatient)).containsExactly("7");
+        assertThat(filed(wrongPatient)).containsExactly("145", "5");
     }
 
     @Test
@@ -349,14 +416,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     void shouldLeaveChartUnchanged_whenArchiveAuditCannotBeWritten() {
         int report = ingest(wrongPatient, "7010=5.1:F", "7020=6.2:F");
         String requestedRevision = revision(report);
-        OscarLogDao failing = mock(OscarLogDao.class);
-        doAnswer(call -> {
-            OscarLog event = call.getArgument(0);
-            if (LogConst.ARCHIVE.equals(event.getAction())) throw new PersistenceException("synthetic audit failure");
-            logs.persist(event);
-            return null;
-        }).when(failing).persist(any());
-        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", failing);
+        failArchiveAudit();
 
         assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", requestedRevision))
                 .isInstanceOf(PersistenceException.class)
@@ -367,6 +427,58 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         assertThat(archived(wrongPatient)).isEmpty();
         assertThat(routedTo(report)).containsExactly(wrongPatient);
         assertThat(audit(LogConst.UNLINK)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheCombinedReadingsIntact_whenTheDetachedPartCannotBeRead() {
+        int glucose = dynacarePart(wrongPatient, "FIRST", "QAGLU^Glucose", "12", "H");
+        int sodium = dynacarePart(wrongPatient, "NEXT", "QASOD^Sodium", "145", "N");
+        var before = filedIds(wrongPatient);
+        String requestedRevision = revision(sodium);
+
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler(Integer.toString(sodium))).thenReturn(null);
+            assertThatThrownBy(() -> unlink.unlinkReport(actor, sodium, "incorrect match", "192.0.2.10", requestedRevision))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Cannot read the unlinked Dynacare report");
+        }
+
+        assertThat(filedIds(wrongPatient)).isEqualTo(before);
+        assertThat(routedTo(glucose)).containsExactly(wrongPatient);
+        assertThat(routedTo(sodium)).containsExactly(wrongPatient);
+        assertThat(infos.findLabId(sodium).getResultStatus()).isEqualTo("A");
+        assertThat(audit(LogConst.UNLINK)).isEmpty();
+    }
+
+    @Test
+    void shouldRollBackTheRebuiltChartAndInboxFlag_whenTheSplitReportAuditFails() {
+        int glucose = dynacarePart(wrongPatient, "FIRST", "QAGLU^Glucose", "12", "H");
+        int sodium = dynacarePart(wrongPatient, "NEXT", "QASOD^Sodium", "145", "N");
+        var before = filedIds(wrongPatient);
+        int archivedBefore = archived(wrongPatient).size();
+        String requestedRevision = revision(glucose);
+        failArchiveAudit();
+
+        assertThatThrownBy(() -> unlink.unlinkReport(actor, glucose, "incorrect match", "192.0.2.10", requestedRevision))
+                .isInstanceOf(PersistenceException.class)
+                .hasMessage("synthetic audit failure");
+
+        assertThat(filedIds(wrongPatient)).isEqualTo(before);
+        assertThat(archived(wrongPatient)).hasSize(archivedBefore);
+        assertThat(routedTo(glucose)).containsExactly(wrongPatient);
+        assertThat(infos.findLabId(sodium).getResultStatus()).isEqualTo("A");
+        assertThat(audit(LogConst.UNLINK)).isEmpty();
+    }
+
+    private void failArchiveAudit() {
+        OscarLogDao failing = mock(OscarLogDao.class);
+        doAnswer(call -> {
+            OscarLog event = call.getArgument(0);
+            if (LogConst.ARCHIVE.equals(event.getAction())) throw new PersistenceException("synthetic audit failure");
+            logs.persist(event);
+            return null;
+        }).when(failing).persist(any());
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", failing);
     }
 
     @Test

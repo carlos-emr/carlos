@@ -176,9 +176,10 @@ each archived reading by its identifier. The lab page then shows how many readin
 archived, in a notice that closes itself. When the report is matched to a patient again,
 its current version is filed for that patient, as for a report matched after upload.
 
-Unlink still acts on the one report shown; other versions of the same accession keep their
-own patient and readings. It is not refused because of what the chart holds, and the
-routing change, the archive and their audit rows are saved together or not at all.
+Unlink acts on the report shown. Other versions of the same accession keep their own
+patient and readings. For a split Dynacare report, the archive count includes the old
+combined readings. CARLOS immediately refiles the parts still on the chart and updates
+the abnormal flags. The routing change, archive, refiling and audit rows are saved together.
 Readings left on a chart by an unlink made before this change, including charts migrated
 from OSCAR 19, are not changed by the upgrade: unlinking the same report again archives
 them. Unlink now accepts only POST, which is what the lab page sends, and needs the `_lab`

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,14 +35,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,9 +77,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *
  * <p>Unlink stays a single-report operation and is never refused for what the chart holds
  * (#6120): a report with no filed readings unlinks exactly as before, and the other versions of the
- * accession keep their own routing and readings. The routing change, the archive, the return of
- * the report to its providers' inboxes and the audit rows commit together or not at all; a failed
- * audit write aborts the unlink rather than leaving an unrecorded archive.</p>
+ * accession keep their own routing and readings. Dynacare files a split report's combined readings
+ * under its latest part. Unlink archives that combined set and refiles the parts still on the chart.
+ * The routing change, the archive, the return of the report to its providers' inboxes and
+ * the audit rows commit together. A failed audit write aborts the unlink.</p>
  *
  * @since 2026-11-25
  */
@@ -94,7 +101,7 @@ public class LabPatientUnlinkService {
      * @param unlinked whether the report had a patient routing to clear; {@code false} changes nothing
      * @param unlinkedDemographicNo the patient the report was routed to, or
      *                              {@link PatientLabRoutingDao#UNMATCHED} when it had none
-     * @param archivedMeasurements how many readings filed from the report were archived
+     * @param archivedMeasurements how many readings were archived, including superseded rows of a split report
      */
     public record Result(boolean unlinked, int unlinkedDemographicNo, int archivedMeasurements) {
     }
@@ -104,15 +111,22 @@ public class LabPatientUnlinkService {
     private final MeasurementDao measurements;
     private final MeasurementsDeletedDao archive;
     private final SecurityInfoManager security;
+    private final Hl7TextMessageDao messages;
+    private final Hl7TextInfoDao infos;
+    private final LabMeasurementFilingService filing;
 
     public LabPatientUnlinkService(PatientLabRoutingDao patientRoutings, ProviderLabRoutingDao providerRoutings,
                                    MeasurementDao measurements, MeasurementsDeletedDao archive,
-                                   SecurityInfoManager security) {
+                                   SecurityInfoManager security, Hl7TextMessageDao messages,
+                                   Hl7TextInfoDao infos, LabMeasurementFilingService filing) {
         this.patientRoutings = patientRoutings;
         this.providerRoutings = providerRoutings;
         this.measurements = measurements;
         this.archive = archive;
         this.security = security;
+        this.messages = messages;
+        this.infos = infos;
+        this.filing = filing;
     }
 
     /**
@@ -143,7 +157,11 @@ public class LabPatientUnlinkService {
         if (labNo <= 0) {
             throw new IllegalArgumentException("Invalid lab identifier");
         }
-        providerRoutings.lockRoutingReport(labNo);
+        // Use the same metadata-then-routing lock order as filing and patient matching.
+        var message = messages.find(labNo);
+        boolean dynacare = message != null && "GDML".equals(message.getType());
+        Map<Integer, Hl7TextInfo> locked = dynacare ? filing.lockDynacareMove(infos.findLabId(labNo)) : Map.of();
+        if (!dynacare) providerRoutings.lockRoutingReport(labNo);
         List<PatientLabRouting> routings = patientRoutings.findByLabNoAndLabTypeForUpdate(labNo, HL7);
         String report = String.valueOf(labNo);
         List<Measurement> readings = filedReadings(report);
@@ -164,6 +182,11 @@ public class LabPatientUnlinkService {
             requireLabUpdate(actor, chart);
         }
 
+        // The chart restricts the history to the same patient's parts. Capture it before clearing
+        // the route, after which the unlinked part will see only itself.
+        List<Integer> versions = dynacare
+                ? Arrays.stream(Hl7textResultsData.getMatchingLabs(report).split(",")).map(Integer::valueOf).distinct().toList()
+                : List.of(labNo);
         String actorProviderNo = actor == null ? null : actor.getLoggedInProviderNo();
         int unlinkedFrom = PatientLabRoutingDao.UNMATCHED;
         for (PatientLabRouting routing : routings) {
@@ -179,7 +202,17 @@ public class LabPatientUnlinkService {
                     String.valueOf(unlinkedFrom), reason);
         }
 
-        archiveReadings(actorProviderNo, report, remoteAddr, readings);
+        archiveReadings(readings);
+        if (versions.size() > 1) {
+            readings.addAll(filing.rebuildDynacareMove(locked, labNo, versions, Set.of(unlinkedFrom),
+                    PatientLabRoutingDao.UNMATCHED));
+        }
+        for (Measurement reading : readings) {
+            // Identifiers only, as for a clinician's deletion: never the value or its comment.
+            LogAction.addLogStrict(actorProviderNo, LogConst.ARCHIVE, LogConst.CON_MEASUREMENT,
+                    String.valueOf(reading.getId()), remoteAddr, String.valueOf(reading.getDemographicId()),
+                    "lab " + report + " unlinked");
+        }
         returnToProviderInboxes(actorProviderNo, labNo, remoteAddr, unlinkedFrom);
         return new Result(true, unlinkedFrom, readings.size());
     }
@@ -213,11 +246,10 @@ public class LabPatientUnlinkService {
     }
 
     /**
-     * Moves the readings to the measurement archive and audits each one under its own patient and
-     * measurement id. Values, comments and dates are copied unchanged; the extensions stay keyed by
-     * the original id.
+     * Moves the readings to the measurement archive. Values, comments and dates are copied
+     * unchanged and the extensions stay keyed by the original id.
      */
-    private void archiveReadings(String actorProviderNo, String report, String remoteAddr, List<Measurement> readings) {
+    private void archiveReadings(List<Measurement> readings) {
         if (readings.isEmpty()) {
             return;
         }
@@ -227,12 +259,6 @@ public class LabPatientUnlinkService {
         }
         archive.batchPersistAtomically(copies);
         measurements.batchRemoveAtomically(readings);
-        for (Measurement reading : readings) {
-            // Identifiers only, as for a clinician's deletion: never the value or its comment.
-            LogAction.addLogStrict(actorProviderNo, LogConst.ARCHIVE, LogConst.CON_MEASUREMENT,
-                    String.valueOf(reading.getId()), remoteAddr, String.valueOf(reading.getDemographicId()),
-                    "lab " + report + " unlinked");
-        }
     }
 
     /**

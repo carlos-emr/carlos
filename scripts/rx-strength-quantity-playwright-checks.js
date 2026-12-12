@@ -129,6 +129,8 @@ async function workflow(s) {
     ['Take 1 tablet PO OD once daily x 7 days', 1, 1, '7', 'OD'],
     // A supply followed by another dose must clear both dose fields and leave the card quantity alone.
     ['7 tablets (1 daily) x 7 days', 0, 0, '0', ''],
+    ['7 tablets (daily dose: 1 tablet) x 7 days', 0, 0, '0', ''],
+    ['Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day.', 1, 1, '0', 'Q6H'],
     ['7 tablets (1 PO OD) x 7 days', 0, 0, '0', ''],
     ['Take 1 tablet PO (twice daily) x 7 days', 1, 1, '14', 'BID'],
     ['Take 1 tablet PO (2 times daily) x 7 days', 1, 1, '14', 'BID'],
@@ -235,6 +237,10 @@ async function workflow(s) {
     const mismatch = await enterInstructions(rx, card, `${taper} (12 drops total)`);
     h.assert(mismatch.clearCalculatedQuantity === true, 'A conflicting second-step total was accepted');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '', card);
+    await enterInstructions(rx, card, 'Instill 1 drop in both eyes twice daily for 7 days, then stop. Recheck in 2 weeks.');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
+    await enterInstructions(rx, card, 'Instill 1 drop in the right eye 2× daily for 7 days');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     await enterInstructions(rx, card, '1 drop in the right eye BID x 7 days then review in 2 weeks');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OD', 'Review instructions changed the treated eye');

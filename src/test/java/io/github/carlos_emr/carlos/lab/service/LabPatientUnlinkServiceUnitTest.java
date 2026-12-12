@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -37,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -82,7 +85,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(actor), eq("_lab"), eq("u"), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenReturn(true);
         when(providerRoutings.findAllLabRoutingByIdandType(REPORT, HL7)).thenReturn(List.of());
-        service = new LabPatientUnlinkService(patientRoutings, providerRoutings, measurements, archive, security);
+        service = new LabPatientUnlinkService(patientRoutings, providerRoutings, measurements, archive, security,
+                mock(Hl7TextMessageDao.class), mock(Hl7TextInfoDao.class), mock(LabMeasurementFilingService.class));
     }
 
     private PatientLabRouting routedTo(int patient) {

@@ -51,6 +51,9 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -481,21 +484,32 @@ public class LabMeasurementFilingService {
         return reports;
     }
 
-    /** Rebuild all affected patient projections using the routes visible after the move. */
-    public void rebuildDynacareMove(Map<Integer, Hl7TextInfo> lockedReports, int selected,
-                                    List<Integer> formerVersions, Set<Integer> priorPatients, int destination) {
+    /**
+     * Rebuild the affected charts from the routes visible after a match or unlink.
+     * Return the archived measurements so an unlink can audit every superseded row.
+     */
+    public List<Measurement> rebuildDynacareMove(Map<Integer, Hl7TextInfo> lockedReports, int selected,
+                                                 List<Integer> formerVersions, Set<Integer> priorPatients, int destination) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || !lockedReports.keySet().containsAll(formerVersions)) {
             throw new IllegalStateException("Dynacare chart changes require the full locked history");
         }
         var affected = new java.util.TreeSet<>(priorPatients);
-        affected.add(destination);
+        if (destination == PatientLabRoutingDao.UNMATCHED) {
+            // The inbox entry for the detached part must no longer inherit another part's flag.
+            var handler = Factory.getHandler(Integer.toString(selected));
+            if (!(handler instanceof GDMLHandler)) throw new IllegalStateException("Cannot read the unlinked Dynacare report");
+            lockedReports.get(selected).setResultStatus(MessageHandler.hasCurrentAbnormalResult(handler) ? "A" : null);
+        } else {
+            affected.add(destination);
+        }
+        var archived = new ArrayList<Measurement>();
         for (int patient : affected) {
             Integer anchor = patient == destination ? Integer.valueOf(selected) : formerVersions.stream()
                     .filter(version -> liveRouteMatches(version, patient)).findFirst().orElse(null);
             var replaced = new LinkedHashSet<String>();
             formerVersions.forEach(version -> replaced.add(version.toString()));
             if (anchor == null) {
-                archive(Integer.toString(selected), patient, replaced);
+                archived.addAll(archive(Integer.toString(selected), patient, replaced));
                 continue;
             }
             String[] chain = matchingLabs.apply(anchor.toString(), version -> {
@@ -510,10 +524,11 @@ public class LabMeasurementFilingService {
             for (String version : chain) {
                 if (!current.equals(version)) rebuildLockedFiling(version, patient, lockedReports.get(reportNumber(version)));
             }
-            archive(current, patient, replaced);
+            archived.addAll(archive(current, patient, replaced));
             store(projection.measurements());
             filingQueue.complete(reportNumber(current), patient);
         }
+        return archived;
     }
 
     private boolean liveRouteMatches(int report, int patient) {
@@ -567,7 +582,7 @@ public class LabMeasurementFilingService {
      * Only this patient's values: the chain is resolved by accession number alone, so a recycled
      * accession can put another patient's report in it.
      */
-    private void archive(String labNo, Integer patient, Set<String> versions) {
+    private List<Measurement> archive(String labNo, Integer patient, Set<String> versions) {
         List<MeasurementsDeleted> deleted = new ArrayList<>();
         List<Measurement> removed = new ArrayList<>();
         for (String version : versions) {
@@ -585,6 +600,7 @@ public class LabMeasurementFilingService {
         }
         measurementsDeletedDao.batchPersistAtomically(deleted);
         measurementDao.batchRemoveAtomically(removed);
+        return removed;
     }
 
     private void store(List<FiledMeasurementDto> results) {

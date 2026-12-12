@@ -25,7 +25,7 @@ A recognized administration interval such as “every 6 hours” or “once ever
 
 The parser checks frequency alternatives before matching a single frequency. “2 or 3 times a day,” “once or twice weekly” and “BID/TID” cannot supply one fixed count. For ordinary oral directions without OD a manual quantity can be retained. In eye or OD directions the parser requests clarification. OD can designate the right eye or a daily frequency, so the site and the rest of the administration clause matter.
 
-In “7 tablets (1 PO OD) x 7 days,” the leading count may describe the supply. The editor keeps the entered quantity and leaves the dose and frequency unset. When the parentheses contain only a frequency, as in “Take 1 tablet PO (OD) x 7 days,” the parser calculates seven tablets.
+In “7 tablets (1 PO OD) x 7 days” and “7 tablets (daily dose: 1 tablet) x 7 days,” the leading count may describe the supply. The editor keeps the entered quantity and leaves the dose and frequency unset. When the parentheses contain only a frequency, as in “Take 1 tablet PO (OD) x 7 days,” the parser calculates seven tablets.
 
 “Twice daily every other day” describes a schedule that a single daily frequency cannot represent. The editor asks for clarification when this schedule applies to eye drops. A separate note to check pressure every other day leaves the dosing schedule unchanged.
 
@@ -33,17 +33,17 @@ In “7 tablets (1 PO OD) x 7 days,” the leading count may describe the supply
 
 For a supported single step, multiply the maximum dose by the number of sites and the number of administrations. Daily rates use the stated number of days. For a weekly or monthly interval, `exactDispenseTotal` counts whole administrations starting on day one. Twice weekly uses two evenly spaced administrations per seven days. One drop in each eye every two weeks for seven days still requires two drops for the first dose. Keep fractional dose amounts exact until rounding up the final quantity.
 
-The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. For example, “Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours” retains a manually entered quantity of 14. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
+The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. For example, “Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours” retains a manually entered quantity of 14. “Do not take more than 2 tablets per day” has the same effect. A limit the parser cannot fully interpret also requires a manual quantity. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
 
 The route alone does not determine the multiplier. `dispensingSites` uses the written dose allocation. For a four-week course at twice weekly, the following inputs all describe 16 drops.
 
 | Written amount | Stored dose | Multiplier | Arithmetic |
 | --- | ---: | ---: | --- |
-| 1 drop in each eye | 1 | 2 | 1 × 2 × 28 × 2/7 |
+| 1 drop in each eye or 1 drop in both eyes | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 1 drop in the right eye and 1 in the left | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 2 drops total (1 in each eye) | 2 | 1 | 2 × 1 × 28 × 2/7 |
 
-`sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
+`sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A follow-up note after “then stop” does not start another step. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
 
 For a quantity edit, `wholeDurationUnits` uses the same site count and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration. The example above yields four weeks from 16 drops. A stated course takes precedence over this estimate. The card skips the ordinary count-based estimate for as-needed orders, a dispensing unit or incomplete dose bounds.
 

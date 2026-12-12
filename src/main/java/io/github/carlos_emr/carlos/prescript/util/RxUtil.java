@@ -192,13 +192,15 @@ public class RxUtil {
             + RANGE_JOIN + WRITTEN_FREQUENCY.pattern() + "|"
             + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))");
     // A maximum can qualify an interval, but is not itself another daily schedule.
+    // Keep the marker even when we cannot parse the full limit. A partial match needs manual review.
     private static final Pattern DAILY_LIMIT = Pattern.compile(
-            "(?i)\\b(?:max(?:imum)?[.:]?(?:\\s++of)?|(?:not\\s++to|do\\s++not)\\s++exceed|no\\s++more\\s++than)"
-            + "\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
-            + "(?:daily|(?:per|a|/)\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b");
+            "(?i)\\b(?:(?:max(?:imum)?|limit)\\b[.:]?(?:\\s++(?:of|to))?|(?:not\\s++to|do\\s++not)\\s++exceed\\b"
+            + "|(?:no|(?:not|never)(?:\\s++(?:take|use|give))?)\\s++more\\s++than\\b|up\\s++to\\b)"
+            + "(?:\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
+            + "(?:daily|(?:per|a|each|/|in\\s++(?:a|one|any))\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b)?");
     // A single uniform frequency cannot represent exclusions or different doses during the day.
     private static final Pattern VARIABLE_SCHEDULE = Pattern.compile(
-            "(?i)\\b(?:(?:while|when)\\s++awake|except|weekdays?|weekends?"
+            "(?i)\\b(?:(?:while|when)\\s++awake|waking\\s++hours|except|weekdays?|weekends?"
             + "|alternate[\\s-]++days|every[\\s-]++(?:other|second|2nd)[\\s-]++day"
             + "|and\\s++(?:take\\s++)?" + COUNT + "\\s*+(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b");
     private static final Pattern NON_EYE_PAIR = Pattern.compile("(?i)\\b(?:per|each)\\s++(?:ear|nostril)\\b");
@@ -254,14 +256,16 @@ public class RxUtil {
             "(?i)\\b(?:one|other|affected|either|single|operated|treated)\\s++eye\\b");
     private static final Pattern OMITTED_EYE_NOUN = Pattern.compile(
             "(?i)\\b(?:in|into|to)\\s++(?:the\\s++)?(right|left|[rl]t?\\.?)\\b(?=\\s|[,;.]|$)");
-    private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
+    private static final String PER_EYE_SITE = "(?:(?:each|per)\\s++eye|both\\s++eyes)\\b";
+    private static final Pattern PER_EYE = Pattern.compile("(?i)\\b" + PER_EYE_SITE);
     private static final String DROP_COUNT = "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b";
     private static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
     private static final Pattern SUPPLY_LABEL = Pattern.compile(
             "(?i)(?:\\b" + SUPPLY + "|#)\\h*+(?:" + DROP_TOTAL_PREFIX + ")?$");
     private static final Pattern LEADING_DROP_TOTAL = Pattern.compile("(?i)" + DROP_TOTAL_PREFIX + "(?=" + DROP_COUNT + ")");
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
-            + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
+            + "\\s++(?:(?:in\\s++)?total|(?:(?:split|divided)(?:\\s++(?:evenly|equally))?\\s++)?(?:between|across))\\b"
+            + "|total(?:\\s++of)?\\s++" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     // The first count is an administered total when the second allocates it across both eyes.
     private static final String ALLOCATION_SEPARATOR = "[\\s,(:;–—-]*+";
@@ -270,11 +274,11 @@ public class RxUtil {
     private static final Pattern ALLOCATED_DROPS = Pattern.compile(
             "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in\\s++)?total)?"
             + ALLOCATION_SEPARATOR + "(?:" + ALLOCATION_WORDS + ALLOCATION_SEPARATOR + ")?"
-            + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
+            + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++" + PER_EYE_SITE);
     // Only an adjacent dose total qualifies. A subsequent dispense instruction is a supply count.
     private static final Pattern PER_EYE_WITH_TOTAL = Pattern.compile(
             "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
-            + "(?:each|per)\\s++eye" + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
+            + PER_EYE_SITE + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
             + "|(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:in\\s++)?total\\b)");
     // A warning at the end of the directions can name the untreated eye.
     private static final Pattern EXCLUDED_EYE_CODE = Pattern.compile(
@@ -1302,7 +1306,7 @@ public class RxUtil {
         EyePair pair = eyeContext ? separateEyeDoses(dosing) : EyePair.NONE;
         if (pair == EyePair.UNSUPPORTED) return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
         // Retain the original character offsets that the dose parser uses for a parenthesized schedule.
-        dosing = dosing.replace('(', ' ').replace(')', ' ');
+        dosing = dosing.replace('(', ' ').replace(')', ' ').replace('×', 'x');
         Matcher od = OD_ABBREVIATION.matcher(dosing);
         boolean hasOd = od.find();
         // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
@@ -1359,17 +1363,25 @@ public class RxUtil {
     private static boolean hasSeparateParenthesizedDose(String instructions, DirectionSchedule schedule) {
         if (instructions.indexOf('(') < 0 || schedule.frequency() == null || isEyeSite(schedule.route())) return false;
         String dosing = dosingClause(instructions);
-        if (hasDoseBeforeFrequencyInParentheses(dosing, schedule.frequency().start())) return true;
+        if (hasDoseInParentheses(dosing, schedule.frequency())) return true;
         // An explicit "daily" outside the parentheses can repeat an oral OD inside them.
         Matcher od = OD_ABBREVIATION.matcher(dosing);
-        return od.find() && hasDoseBeforeFrequencyInParentheses(dosing, od.start());
+        return od.find() && hasDoseInParentheses(dosing, od);
     }
 
-    private static boolean hasDoseBeforeFrequencyInParentheses(String instructions, int frequencyStart) {
-        int open = instructions.lastIndexOf('(', frequencyStart - 1);
-        if (open <= instructions.lastIndexOf(')', frequencyStart - 1)) return false;
+    private static boolean hasDoseInParentheses(String instructions, MatchResult frequency) {
+        // The frequency match can start on the space substituted for the opening parenthesis.
+        int open = instructions.lastIndexOf('(', frequency.start());
+        if (open <= instructions.lastIndexOf(')', frequency.start())) return false;
         Matcher number = DOSE_NUMBER.matcher(instructions);
-        return number.region(open + 1, frequencyStart).find() && number.region(0, open).find();
+        if (!number.region(0, open).find()) return false;
+        if (frequency.start() > open && number.region(open + 1, frequency.start()).find()) return true;
+
+        // In "(daily dose: 1 tablet)" the dose follows the frequency. Exclude course lengths.
+        int close = instructions.indexOf(')', frequency.end());
+        String tail = instructions.substring(frequency.end(), close < 0 ? instructions.length() : close);
+        String withoutCourse = COURSE.matcher(tail).replaceAll(" ");
+        return DOSE_NUMBER.matcher(SHORTHAND_DURATION.matcher(withoutCourse).replaceAll(" ")).find();
     }
 
     private static boolean isEyeDirection(String instructions, String drugForm) {
@@ -2135,7 +2147,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case folding of a parsed instruction word, not a security or authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case folding of a parsed instruction word, not a security or authorization decision")
     private static boolean isTaperEndMarker(String segment) {
-        String word = stripTrailingCommas(segment).toLowerCase(Locale.ROOT);
+        String word = stripTrailingCommas(dosingClause(segment)).toLowerCase(Locale.ROOT);
         while (word.endsWith(".")) {
             word = word.substring(0, word.length() - 1).trim();
         }
@@ -2183,6 +2195,7 @@ public class RxUtil {
     private static boolean withinDailyLimit(String text, ExactAmount dose, String frequency) {
         Matcher limit = DAILY_LIMIT.matcher(text);
         while (limit.find()) {
+            if (limit.group(1) == null) return false;
             String unit = limit.group(2);
             if (unit != null && !COUNTED_FORMS.contains(lowerCase(unit))) return false;
             ExactAmount daily = exactDispenseTotal(dose, "1", "D", frequency);

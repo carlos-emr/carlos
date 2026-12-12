@@ -337,6 +337,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet PO 3 times a week for 4 weeks | 12 | ''",
             "7 tablets (1 daily) x 7 days | 7 | ''",
+            "7 tablets (daily dose: 1 tablet) x 7 days | 7 | ''",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14 | Q6H",
             "7 tablets (1 PO OD) x 7 days | 7 | ''",
             "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4 | ''",
             "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | ''",
@@ -364,6 +366,30 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("instructions_1", directions);
         saveStagedQuantity(quantity);
         assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getSpecial()).contains(directions);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Instill 1 drop in the right eye 2× daily for 7 days | 14",
+            "Instill 1 drop in both eyes twice daily for 7 days | 28",
+            "Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks. | 28"})
+    void shouldSaveTheCalculatedDropCount_whenAnEyeCourseIsComplete(String directions, String drops) throws Exception {
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", directions);
+
+        action.updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("calQuantity").asText()).isEqualTo(drops);
+        assertThat(card.getQuantity()).isEqualTo(drops);
+        request.setParameter("calculationAck_1", json.path("calculationSequence").asText());
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity(drops);
+        assertThat(card.getQuantity()).isEqualTo(drops);
         assertThat(card.getSpecial()).contains(directions);
     }
 
