@@ -88,6 +88,17 @@ class TeleplanSyntheticChecks(unittest.TestCase):
                 self.assertNotEqual(row, changed)
                 checker.expect_failure(raw.replace(row, changed, 1), 1, reason)
 
+    def test_bc_phn_and_suffix_mutations(self):
+        raw = (OUTPUT / 'batch-01.msp').read_bytes()
+        for registration, damaged in (
+            (b'PP901237217300', b'PP009012372173'),
+            (b'PP901237217366', b'PP901237217300'),
+            (b'WC901237217300', b'WC901237217366'),
+        ):
+            with self.subTest(registration=registration):
+                self.assertEqual(raw.count(registration), 20)
+                checker.expect_failure(raw.replace(registration, damaged, 1), 1, 'BC registration or suffix')
+
     def test_mutations_must_fail_for_the_expected_reason(self):
         raw = (OUTPUT / 'batch-01.msp').read_bytes()
         with self.assertRaisesRegex(ValueError, 'missed mutation'):

@@ -59,15 +59,25 @@ def check_batch(raw, day, folios):
         expected[key] -= 1
         total += cents
 
-        # P14–P18 and P100–P122. No local identifier may leak onto reciprocal claims.
+        # The fixture amount identifies the original example independently of the DAO order.
+        n = cents // units - 100 - day
+        variant = n % 50 if fee == b'00102' else None
+        birth = b'20260401' if fee == b'00120' or variant == 22 else b'19800229'
+        bc = {12: b'PP901237217300', 22: b'PP901237217366', 32: b'WC901237217300'}.get(variant)
         insurer = {b'00102': b'AB', b'00123': b'NU'}.get(fee)
         if insurer:
             require(row[25:41] == b'0' * 16, 'reciprocal identity')
-            require(row[264:286] == insurer + b'00001234567819800229'
+            if bc:
+                require(row[264:278] == bc, 'BC registration or suffix')
+                address = b'BC'.ljust(25) + b'V8V8V8'
+            else:
+                require(row[264:278] == insurer + b'000012345678', 'reciprocal extension')
+                address = (b'ALBERTA'.ljust(25) + b'T2T2T2' if insurer == b'AB'
+                           else b'NUNAVUT'.ljust(25) + b'X0A0H0')
+            require(row[278:286] == birth
                     and row[286:318] == b'ALPHA'.ljust(13) + b'TEST'.ljust(18) + b'F'
                     and row[318:393] == b'1 TEST ST'.ljust(50) + b'TEST CITY'.ljust(25)
-                    and row[393:] == (b'ALBERTA'.ljust(25) + b'T2T2T2' if insurer == b'AB'
-                                      else b'NUNAVUT'.ljust(25) + b'X0A0H0'), 'reciprocal extension')
+                    and row[393:] == address, 'reciprocal extension')
         else:
             require(row[25:41] == b'9012372173ABTE' + (b'66' if fee == b'00120' else b'00'),
                     'local identity')
@@ -77,14 +87,13 @@ def check_batch(raw, day, folios):
                 'service date, diagnosis or location')
         referral = b'T99996' if fee in (b'00110', b'03333') else b'000000'
         require(row[107:131] == referral + b'0' * 18, 'referral or times')
-        require(row[131:139] == (b'20260401' if fee == b'00120' else b'19800229'), 'birth date')
+        require(row[131:139] == birth, 'birth date')
         folio = row[139:146]
         require(folio.isdigit() and int(folio) > 0 and folio not in folios, 'invalid or duplicate P54')
         folios.add(folio)
         correspondence = {b'00101': b'N', b'00190': b'B'}.get(fee, b'0')
         require(row[146:147] == correspondence, 'P56 correspondence')
         if correspondence != b'0':
-            n = cents // units - 100 - day
             note = f'TEST NOTE {day} {n}'.encode()
         require(row[147:167] == (b'TEST COMMENT' if fee == b'00100' else b'').ljust(20), 'P58 comment')
         require(row[167:176] == (b'YLU005213' if fee == b'00103' else b'N00000000'), 'ICBC fields')
@@ -99,7 +108,7 @@ def exercise_bad_records(raw):
         (b'\r\n', b'\n', 'CRLF framing'),
         (b'VS1', b'VS2', 'VS1 header'),
         (b'A12340000001', b'A12340000000', 'data centre or sequence'),
-        (b'9012372173', b'9012372174', 'local identity'),
+        (b'9012372173ABTE', b'9012372174ABTE', 'local identity'),
         (b'AB000012345678', b'AB000012345679', 'reciprocal extension'),
         (b'YLU005213', b'YLU005214', 'ICBC fields'),
         (b'TEST NOTE', b'TEST NOTF', 'N01 pairing or text'),

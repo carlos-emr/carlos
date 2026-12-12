@@ -22,7 +22,7 @@ It writes files locally without committing a submission or contacting MSP.
 | Excluded lines on billed, deleted, private or other-provider invoices | 4,000 |
 | Billed or deleted lines on otherwise eligible invoices | 2,000 |
 | VS1 headers | 10 |
-| C02 claims, including 2,000 reciprocal and 1,000 ICBC | 10,000 |
+| C02 claims, including 1,400 reciprocal, 400 Pay Patient, 200 WC and 1,000 ICBC | 10,000 |
 | N01 notes | 2,000 |
 | Total billed cents | 613,325,000 |
 
@@ -33,9 +33,13 @@ It checks complete records, validation messages and submission totals.
 The Python check independently parses each file by byte position, checks
 CRLF endings, sequences across files, unique folios, amounts and note
 pairing, and rejects 18 deliberate mutations made only in memory.
-Six additional tests exercise missing, extra, linked and truncated batches,
-duplicate folios across files and 14 more field changes. They use temporary
+Seven additional tests exercise missing, extra, linked and truncated batches,
+duplicate folios across files and 17 more field changes. They use temporary
 copies and check that each corruption fails for the expected reason.
+
+The Pay Patient examples include 200 blank registrations that use the stored BC
+PHN and 200 newborns using suffix 66. The 200 WC registrations require suffix 00.
+The byte checker rejects a left-padded BC PHN and both incorrect suffixes.
 
 The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
 The fee combinations and amounts are artificial, including a 999-unit

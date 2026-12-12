@@ -87,12 +87,12 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             }
             int units = type == 8 ? 999 : type == 1 ? 2 : 1;
             int amount = type == 9 ? 0 : (100 + day + n) * units;
-            Billingmaster row = line(invoice, type, units, amount, type == 8 ? "W" : "O");
+            Billingmaster row = line(invoice, n, units, amount, type == 8 ? "W" : "O");
             String note = type == 1 || type == 5 ? "TEST NOTE " + day + " " + n : "";
             if (!note.isEmpty()) {
                 em.persist(new BillingNotes(row.getBillingmasterNo(), Date.valueOf(date), "BCFIX", note, 1));
             }
-            expected.put(row.getBillingmasterNo(), new PlannedClaim(type, units, amount, note));
+            expected.put(row.getBillingmasterNo(), new PlannedClaim(n, units, amount, note));
             cents += amount;
             if (type == 0) {
                 // Same provider and date, but ineligible parents or children. The other provider
@@ -153,7 +153,10 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         return bill;
     }
 
-    private Billingmaster line(Billing invoice, int type, int units, int amount, String status) {
+    private Billingmaster line(Billing invoice, int index, int units, int amount, String status) {
+        int type = index % 10;
+        int example = index % 50;
+        boolean newborn = type == 4 || example == 22;
         Billingmaster row = new Billingmaster();
         row.setBillingNo(invoice.getId());
         row.setDemographicNo(710000);
@@ -166,7 +169,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 .format(DateTimeFormatter.BASIC_ISO_DATE));
         row.setPhn("9012372173"); // §1.14.2 worked example
         row.setNameVerify("ABTE");
-        row.setDependentNum(type == 4 ? "66" : "00");
+        row.setDependentNum(newborn ? "66" : "00");
         row.setBillingUnit(Integer.toString(units));
         row.setAfterHour(type == 6 ? "E" : "0");
         row.setBillingCode(FEES[type]);
@@ -174,7 +177,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         row.setSubmissionCode("0");
         row.setDxCode1("010");
         row.setServiceLocation("E");
-        row.setBirthDate(type == 4 ? "20260401" : "19800229");
+        row.setBirthDate(newborn ? "20260401" : "19800229");
         row.setCorrespondenceCode(type == 1 ? "N" : type == 5 ? "B" : "0");
         row.setClaimComment(type == 0 ? "TEST COMMENT" : "");
         row.setMvaClaimCode(type == 3 ? "Y" : "N");
@@ -186,16 +189,23 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             row.setReferralNo1("99996");
         }
         if (type == 2 || type == 7) {
-            row.setOinInsurerCode(type == 2 ? "AB" : "NU");
-            row.setOinRegistrationNo("12345678");
-            row.setOinBirthdate("19800229");
+            // Include a local reprocessed PP claim, a newborn and a WC registration.
+            String insurer = switch (example) {
+                case 12, 22 -> "PP";
+                case 32 -> "WC";
+                default -> type == 2 ? "AB" : "NU";
+            };
+            boolean local = insurer.equals("PP") || insurer.equals("WC");
+            row.setOinInsurerCode(insurer);
+            row.setOinRegistrationNo(local ? (example == 12 ? "" : "9012372173") : "12345678");
+            row.setOinBirthdate(row.getBirthDate());
             row.setOinFirstName("ALPHA");
             row.setOinSurname("TEST");
             row.setOinSexCode("F");
             row.setOinAddress("1 TEST ST");
             row.setOinAddress3("TEST CITY");
-            row.setOinAddress4(type == 2 ? "ALBERTA" : "NUNAVUT");
-            row.setOinPostalcode(type == 2 ? "T2T2T2" : "X0A0H0");
+            row.setOinAddress4(local ? "BC" : type == 2 ? "ALBERTA" : "NUNAVUT");
+            row.setOinPostalcode(local ? "V8V8V8" : type == 2 ? "T2T2T2" : "X0A0H0");
         }
         em.persist(row);
         return row;
@@ -238,19 +248,28 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         return String.format(Locale.ROOT, "%07d", value);
     }
 
-    private record PlannedClaim(int type, int units, int cents, String note) {
+    private record PlannedClaim(int index, int units, int cents, String note) {
         String fields(String stamp, int folio) {
+            int type = index % 10;
             boolean reciprocal = type == 2 || type == 7;
+            String birthDate = type == 4 || index % 50 == 22 ? "20260401" : "19800229";
+            String registration = switch (index % 50) {
+                case 12 -> "PP901237217300";
+                case 22 -> "PP901237217366";
+                case 32 -> "WC901237217300";
+                default -> (type == 2 ? "AB" : "NU") + "000012345678";
+            };
+            boolean bc = registration.startsWith("PP") || registration.startsWith("WC");
             String identity = reciprocal ? "0".repeat(16) : "9012372173ABTE" + (type == 4 ? "66" : "00");
-            String extension = reciprocal ? (type == 2 ? "AB" : "NU") + "00001234567819800229"
+            String extension = reciprocal ? registration + birthDate
                     + pad("ALPHA", 12) + " " + pad("TEST", 18) + "F"
                     + pad("1 TEST ST", 25) + " ".repeat(25) + pad("TEST CITY", 25)
-                    + pad(type == 2 ? "ALBERTA" : "NUNAVUT", 25) + (type == 2 ? "T2T2T2" : "X0A0H0")
+                    + pad(bc ? "BC" : type == 2 ? "ALBERTA" : "NUNAVUT", 25) + (bc ? "V8V8V8" : type == 2 ? "T2T2T2" : "X0A0H0")
                     : " ".repeat(160);
             return identity + String.format(Locale.ROOT, "%03d", units) + "00  " + (type == 6 ? "E" : "0")
                     + "00" + FEES[type] + digits(cents) + "0" + stamp + "000 " + pad("010", 30)
                     + "E" + (type == 6 || type == 9 ? "T99996" : "000000") + "0".repeat(18)
-                    + (type == 4 ? "20260401" : "19800229") + digits(folio)
+                    + birthDate + digits(folio)
                     + (type == 1 ? "N" : type == 5 ? "B" : "0") + pad(type == 0 ? "TEST COMMENT" : "", 20)
                     + (type == 3 ? "YLU005213" : "N00000000") + "0".repeat(30) + " ".repeat(58) + extension;
         }
