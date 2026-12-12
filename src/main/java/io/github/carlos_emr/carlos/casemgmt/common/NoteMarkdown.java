@@ -33,6 +33,7 @@ import org.commonmark.node.ListBlock;
 import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
+import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.NodeRenderer;
@@ -61,6 +62,12 @@ import java.util.regex.Pattern;
  * description, and a link goes only to an http, https or mailto address (any other is dropped)
  * and opens in a new window. A line break in the note is always a line break, as clinicians
  * type them.</p>
+ *
+ * <p>Clinical notation that reads as Markdown shows as typed, in both forms: a {@code *} or
+ * {@code **} between two digits ({@code 2*5*7 mm}, {@code 2*5mg*bid}, {@code 10**9/L}) is not
+ * emphasis, and a value in brackets after a word that is no address ({@code [INR](2.4)},
+ * {@code [K](>5)}) is not a link. A bullet list started with {@code +} or {@code -} shows its
+ * sign, so a finding noted as present reads differently from one noted as absent.</p>
  *
  * <p>{@link #toHtml} is safe to write into a page as it is. {@link #toPlainText} is the note
  * without its marks, for text-only uses such as search snippets.</p>
@@ -115,6 +122,9 @@ public final class NoteMarkdown {
     private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
+    // The start of a link target that is an address: a scheme ("https:", and "javascript:", which
+    // safeUrl drops) or a path, query or fragment. Anything else in "[label](...)" is a value.
+    private static final Pattern ADDRESS = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*+:|[/?#]");
     // A line (or list item, nested ones included: "- - [dose]: 5mg") starting "[label]:", which
     // Markdown reads as a link reference definition and then shows nothing of: "[dose]: 5mg" would
     // vanish from the note. The label is matched as CommonMark reads one: escaped characters
@@ -179,28 +189,26 @@ public final class NoteMarkdown {
         document.accept(new AbstractVisitor() {
             @Override
             public void visit(Emphasis emphasis) {
-                // 2*5mg*bid and 2*5*7 mm are not emphasis. Preserve the literal separators.
-                if (emphasis.getPrevious() instanceof Text before && emphasis.getFirstChild() instanceof Text first
-                        && !before.getLiteral().isEmpty()
-                        && Character.isDigit(before.getLiteral().codePointBefore(before.getLiteral().length()))
-                        && startsWithDigit(first.getLiteral())) {
-                    emphasis.insertBefore(new Text(emphasis.getOpeningDelimiter() + textOf(emphasis)
-                            + emphasis.getClosingDelimiter()));
-                    emphasis.unlink();
-                } else {
-                    super.visit(emphasis);
-                }
+                super.visit(emphasis);
+                keepNumberMarks(emphasis, emphasis.getOpeningDelimiter(), emphasis.getClosingDelimiter());
+            }
+
+            @Override
+            public void visit(StrongEmphasis strong) {
+                super.visit(strong);
+                keepNumberMarks(strong, strong.getOpeningDelimiter(), strong.getClosingDelimiter());
             }
 
             @Override
             public void visit(Link link) {
+                super.visit(link);
                 String value = link.getDestination();
-                if (startsWithDigit(value) || value.startsWith("+") || value.startsWith("-")) {
-                    // [INR](2.4) would otherwise become a link whose only visible text is INR.
-                    link.insertBefore(new Text("[" + textOf(link) + "](" + value + ")"));
-                    link.unlink();
-                } else {
-                    super.visit(link);
+                if (!value.isEmpty() && !ADDRESS.matcher(value).lookingAt()) {
+                    // "[INR](2.4)", "[K](>5)", "[Tylenol](q4h)": a value, not an address. As a link
+                    // only the label would show (safeUrl empties the href) and the value would be
+                    // lost, so the brackets and the value stay as typed and nothing is clickable.
+                    String title = link.getTitle();
+                    showMarksAsText(link, "[", "](" + value + (title == null ? "" : " \"" + title + "\"") + ")");
                 }
             }
 
@@ -217,8 +225,42 @@ public final class NoteMarkdown {
         return document;
     }
 
-    private static boolean startsWithDigit(String text) {
-        return !text.isEmpty() && Character.isDigit(text.codePointAt(0));
+    /**
+     * Puts back, as text, an emphasis Markdown read from numeric notation: one whose opening or
+     * closing mark sits between two digits ("2*5*7 mm", "2*5mg*bid", "10**9/L", and the closing
+     * mark of "*Lump 2*5*7 mm*"). Taking those marks as emphasis would join the numbers ("257 mm")
+     * in the page and in the plain text that note search and summaries read.
+     */
+    private static void keepNumberMarks(Node emphasis, String opening, String closing) {
+        if (endsWithDigit(emphasis.getPrevious()) && startsWithDigit(emphasis.getFirstChild())
+                || endsWithDigit(emphasis.getLastChild()) && startsWithDigit(emphasis.getNext())) {
+            showMarksAsText(emphasis, opening, closing);
+        }
+    }
+
+    /**
+     * Replaces an inline node by its marks as text around its content. The content is moved, not
+     * flattened, so a line break or other mark inside it is kept.
+     */
+    private static void showMarksAsText(Node node, String opening, String closing) {
+        node.insertBefore(new Text(opening));
+        for (Node child = node.getFirstChild(); child != null; ) {
+            Node next = child.getNext();
+            node.insertBefore(child);
+            child = next;
+        }
+        node.insertBefore(new Text(closing));
+        node.unlink();
+    }
+
+    private static boolean startsWithDigit(Node node) {
+        return node instanceof Text text && !text.getLiteral().isEmpty()
+                && Character.isDigit(text.getLiteral().codePointAt(0));
+    }
+
+    private static boolean endsWithDigit(Node node) {
+        return node instanceof Text text && !text.getLiteral().isEmpty()
+                && Character.isDigit(text.getLiteral().codePointBefore(text.getLiteral().length()));
     }
 
     private static String prepare(String note) {

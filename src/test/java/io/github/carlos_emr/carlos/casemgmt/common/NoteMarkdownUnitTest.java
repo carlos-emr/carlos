@@ -172,6 +172,38 @@ class NoteMarkdownUnitTest {
     }
 
     @Test
+    @DisplayName("should keep a doubled number mark, or one closing emphasis, as typed in the page and the plain text")
+    void shouldKeepNumberMarks_whenDoubledOrClosingEmphasis() {
+        String lab = "WBC 7 x 10**9/L, Plt 250 x 10**9/L";
+        assertThat(NoteMarkdown.toHtml(lab)).contains(lab).doesNotContain("<strong>");
+        assertThat(NoteMarkdown.toPlainText(lab)).isEqualTo(lab);
+
+        assertThat(NoteMarkdown.toHtml("*Lump 2*5*7 mm*")).as("the mark between 2 and 5 closed the emphasis")
+                .contains("*Lump 2*5*7 mm*").doesNotContain("<em>");
+        assertThat(NoteMarkdown.toPlainText("*Lump 2*5*7 mm*")).isEqualTo("*Lump 2*5*7 mm*");
+        assertThat(NoteMarkdown.toPlainText("*2*5*")).isEqualTo("*2*5*");
+
+        assertThat(NoteMarkdown.toHtml("Lump 2*5\n7* mm")).as("a line break inside the marks stays a break")
+                .contains("Lump 2*5<br>\n7* mm");
+        assertThat(NoteMarkdown.toPlainText("Lump 2*5\n7* mm")).isEqualTo("Lump 2*5\n7* mm");
+    }
+
+    @Test
+    @DisplayName("should show a bracketed value that is no address as typed, as it shows a reference definition")
+    void shouldShowBracketedValue_whenItIsNoAddress() {
+        String note = "[INR]: 2.4\n[INR](2.4)\n[K](>5)\n[INR](.9)\n[temp](~38)\n[Tylenol](q4h)\n[BP](120/80 \"sitting\")";
+
+        assertThat(NoteMarkdown.toPlainText(note)).isEqualTo(note);
+        assertThat(NoteMarkdown.toHtml(note)).doesNotContain("<a ")
+                .contains("[INR]: 2.4", "[INR](2.4)", "[K](&gt;5)", "[INR](.9)", "[temp](~38)", "[Tylenol](q4h)",
+                        "[BP](120/80 &quot;sitting&quot;)");
+        assertThat(NoteMarkdown.toHtml("[guide](www.example.org) [**INR**](2.4)")).as("marks inside the label are kept")
+                .contains("[guide](www.example.org)", "[<strong>INR</strong>](2.4)").doesNotContain("<a ");
+        assertThat(NoteMarkdown.toHtml("[guide](https://example.org) [top](#plan)")).as("an address still links")
+                .contains("href=\"https://example.org\"", "href=\"\"");
+    }
+
+    @Test
     void shouldRetainOrdinaryFormatting_whenEmphasisIsNotNumeric() {
         assertThat(NoteMarkdown.toHtml("x*5*y 2*word* *dose* [text]()"))
                 .contains("x<em>5</em>y", "2<em>word</em>", "<em>dose</em>");
