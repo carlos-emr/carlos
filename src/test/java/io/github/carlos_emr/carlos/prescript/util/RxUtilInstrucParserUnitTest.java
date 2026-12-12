@@ -1433,6 +1433,33 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo("14");
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days. Take with food. | 1 | 14",
+            "1 BID x 7 days. Dispense twice weekly. Take with food. | 1 | 14",
+            "1 BID, dispense twice weekly for 7 days. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly; 1 BID x 7 days and check pressure daily | 1 | 14",
+            "Dispense twice weekly; 1 tablet BID x 7 days | 1 | 14",
+            "Monitor glucose 2 times weekly for 4 weeks, 1.5 tablets twice daily x 7 days | 1.5 | 21",
+            "Check pressure weekly and 1/2 tablet BID x 7 days | 0.5 | 7"
+        })
+        void shouldPreserveShorthandDose_whenOtherInstructionsHaveTheirOwnSchedule(
+                String directions, float dose, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getMethod()).isEmpty();
+            assertThat(rx.getTakeMin()).isEqualTo(dose);
+            assertThat(rx.getTakeMax()).isEqualTo(dose);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
         @Test
         @DisplayName("should still read a leading Take as the method")
         void shouldReadLeadingTake_asMethod() {

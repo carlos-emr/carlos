@@ -37,6 +37,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -163,6 +164,22 @@ public class RxUtil {
     private static final Pattern COUNTED_FREQUENCY = Pattern.compile(
             "(?i)(?:^|\\s)(?:(once|twice|thrice)|([1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)\\s*+(?:x|times?))"
                     + "\\s*+(?:(?:/|per|a)\\s*+)?(daily|day|weekly|week|monthly|month)(?![a-z])");
+    // Preserve the legacy precedence. Counted phrases come first and "daily" alone comes last.
+    private static final List<Pattern> FREQUENCY_PATTERNS = Stream.of(
+            COUNTED_FREQUENCY.pattern(), "\\s(?i)OD\\s", "\\s(?i)BID\\s", "\\s(?i)TID\\s", "\\s(?i)QID\\s",
+            "\\s(?i)Q1H\\s", "\\s(?i)Q2H\\s", "\\s(?i)Q1-2H\\s", "\\s(?i)Q3-4H\\s", "\\s(?i)Q4H\\s",
+            "\\s(?i)Q4-6H\\s", "\\s(?i)Q6H\\s", "\\s(?i)Q8H\\s", "\\s(?i)Q12H\\s", "\\s(?i)QAM\\s", "\\s(?i)QPM\\s",
+            "\\s(?i)QHS\\s", "\\s(?i)Q1Week\\s", "\\s(?i)weekly\\s", "\\s(?i)Q2Week\\s", "\\s(?i)Q1Month\\s",
+            "\\s(?i)Q3Month\\s", "\\s(?i)monthly\\s", "\\s(?i)once daily\\s", "\\s(?i)twice daily\\s",
+            "\\s(?i)3x day\\s", "\\s(?i)4x day\\s", "\\s(?i)3x daily\\s", "\\s(?i)4x daily\\s", "\\s(?i)OD$", "\\s(?i)BID$",
+            "\\s(?i)TID$", "\\s(?i)QID$", "\\s(?i)Q1H$", "\\s(?i)Q2H$", "\\s(?i)Q1-2H$", "\\s(?i)Q3-4H$",
+            "\\s(?i)Q4H$", "\\s(?i)Q4-6H$", "\\s(?i)Q6H$", "\\s(?i)Q8H$", "\\s(?i)Q12H$", "\\s(?i)QAM$",
+            "\\s(?i)QPM$", "\\s(?i)QHS$", "\\s(?i)Q1Week$", "\\s(?i)weekly$", "\\s(?i)Q2Week$", "\\s(?i)Q1Month$",
+            "\\s(?i)Q3Month$", "\\s(?i)monthly$", "\\s(?i)once daily$", "\\s(?i)twice daily$", "\\s(?i)3x day$",
+            "\\s(?i)4x day$", "\\s(?i)3x daily$", "\\s(?i)4x daily$", "\\s(?i)daily\\s", "\\s(?i)daily$")
+            .map(Pattern::compile).toList();
+    // A period inside a decimal is part of the dose.
+    private static final Pattern CLAUSE_BREAK = Pattern.compile("(?i)[,;\\r\\n]|\\.(?=\\s|$)|\\band\\b|\\z");
     // Monitoring instructions are independent of the drug's dose, course and frequency.
     private static final Pattern MONITORING_CLAUSE = Pattern.compile(
             "(?i)(?:^|[(,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
@@ -1063,22 +1080,52 @@ public class RxUtil {
         return retVal;
     }
 
-    // A leading supply or monitoring clause can have its own count and duration.
-    // Only skip the preamble when an explicit administration method follows.
+    // A monitoring or supply schedule can precede the dose. Keep a dose already written
+    // before it, even if the first method word is later advice such as "take with food".
     private static String dosingDirections(String written) {
         Matcher monitoring = MONITORING_CLAUSE.matcher(written);
         Matcher supply = SUPPLY_CLAUSE.matcher(written);
-        if (!monitoring.find() && !supply.find()) return written;
-        int start = written.length();
+        int first = Math.min(monitoring.find() ? monitoring.start() : written.length(),
+                supply.find() ? supply.start() : written.length());
+        if (first == written.length()) return written;
+        int end = skipWhitespaceBackward(written, first);
+        if (end > 0 && ",;.".indexOf(written.charAt(end - 1)) >= 0) end--;
+        if (hasScheduledDose(written.substring(0, end))) return written;
+
+        int methodStart = written.length();
         for (String pattern : METHOD_PATTERNS) {
             Matcher method = Pattern.compile(pattern).matcher(written);
-            if (method.find()) start = Math.min(start, method.start());
+            if (method.find()) methodStart = Math.min(methodStart, method.start());
         }
-        if (start == 0 || start == written.length()) return written;
-        if (monitoring.region(0, start).find() || supply.region(0, start).find()) {
-            return written.substring(start);
+        if (methodStart <= first) return written;
+
+        // A new clause can also start with shorthand ("Monitor weekly. 1 BID x 7 days").
+        // Check one clause at a time (including the last at the region end) so a
+        // monitoring count cannot supply the dose.
+        Matcher boundary = CLAUSE_BREAK.matcher(written).region(first, methodStart);
+        int start = -1;
+        while (boundary.find()) {
+            if (start >= 0 && startsWithScheduledDose(written.substring(start, boundary.start()))) {
+                return written.substring(start).stripLeading();
+            }
+            start = boundary.end();
         }
-        return written;
+        return methodStart == written.length() ? written : written.substring(methodStart);
+    }
+
+    private static boolean startsWithScheduledDose(String clause) {
+        String text = clause.stripLeading();
+        return DOSE_NUMBER.matcher(text).lookingAt() && hasScheduledDose(text);
+    }
+
+    private static boolean hasScheduledDose(String clause) {
+        Matcher number = DOSE_NUMBER.matcher(clause);
+        if (!number.find()) return false;
+        for (Pattern pattern : FREQUENCY_PATTERNS) {
+            Matcher frequency = pattern.matcher(clause);
+            if (frequency.find()) return number.start() < frequency.start();
+        }
+        return false;
     }
 
     private static String administrationSchedule(String directions) {
@@ -1215,12 +1262,6 @@ public class RxUtil {
         }
 
         String[] routes = ROUTE_PATTERNS;
-        String[] frequences = {COUNTED_FREQUENCY.pattern(),
-                "\\s(?i)OD\\s", "\\s(?i)BID\\s", "\\s(?i)TID\\s", "\\s(?i)QID\\s", "\\s(?i)Q1H\\s", "\\s(?i)Q2H\\s", "\\s(?i)Q1-2H\\s", "\\s(?i)Q3-4H\\s", "\\s(?i)Q4H\\s", "\\s(?i)Q4-6H\\s", "\\s(?i)Q6H\\s", "\\s(?i)Q8H\\s", "\\s(?i)Q12H\\s", "\\s(?i)QAM\\s", "\\s(?i)QPM\\s", "\\s(?i)QHS\\s", "\\s(?i)Q1Week\\s", "\\s(?i)weekly\\s", "\\s(?i)Q2Week\\s", "\\s(?i)Q1Month\\s", "\\s(?i)Q3Month\\s", "\\s(?i)monthly\\s", "\\s(?i)once daily\\s", "\\s(?i)twice daily\\s", "\\s(?i)3x day\\s",
-                "\\s(?i)4x day\\s", "\\s(?i)3x daily\\s", "\\s(?i)4x daily\\s", "\\s(?i)OD$", "\\s(?i)BID$", "\\s(?i)TID$", "\\s(?i)QID$", "\\s(?i)Q1H$", "\\s(?i)Q2H$", "\\s(?i)Q1-2H$", "\\s(?i)Q3-4H$", "\\s(?i)Q4H$", "\\s(?i)Q4-6H$", "\\s(?i)Q6H$", "\\s(?i)Q8H$", "\\s(?i)Q12H$", "\\s(?i)QAM$", "\\s(?i)QPM$", "\\s(?i)QHS$", "\\s(?i)Q1Week$", "\\s(?i)weekly$", "\\s(?i)Q2Week$", "\\s(?i)Q1Month$", "\\s(?i)Q3Month$", "\\s(?i)monthly$", "\\s(?i)once daily$", "\\s(?i)twice daily$", "\\s(?i)3x day$",
-                "\\s(?i)4x day$", "\\s(?i)3x daily$", "\\s(?i)4x daily$",
-                "\\s(?i)daily\\s", "\\s(?i)daily$", // put at last because if frequency is 'twice daily', it will first be detected as 'daily'
-        };
         // A method word is a whole word ("intake" and "mistake" are not "take"; "Take1" still is).
         // Which occurrence opens the dose is decided in scanInstruction: a trailing ", take with
         // food" after the dose and frequency is advice, while "Amoxicillin 250 mg/5 mL: take 7.5 mL"
@@ -1271,8 +1312,7 @@ public class RxUtil {
                 ? instructions.substring(0, monitoring.start()).stripTrailing() : instructions;
         String administration = administrationSchedule(dosing);
         String matchedFrequencyPhrase = "";
-        for (String s : frequences) {
-            Pattern p = Pattern.compile(s);
+        for (Pattern p : FREQUENCY_PATTERNS) {
             Matcher matcher = p.matcher(administration);
             if (matcher.find()) {
                 String matchedFrequency = (instructions.substring(matcher.start(), matcher.end())).trim();
