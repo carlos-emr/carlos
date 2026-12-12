@@ -74,6 +74,9 @@ public interface ScheduleManager {
 
     public List<AppointmentType> getAppointmentTypes();
 
+    /** Checks the selected provider's appointments and inserts a conflict-free SOAP booking atomically. */
+    boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment);
+
     public void addAppointment(LoggedInInfo loggedInInfo, Security security, Appointment appointment);
 
     public List<Appointment> getAppointmentsForPatient(LoggedInInfo loggedInInfo, Integer demographicId, int startIndex, int itemsToReturn);

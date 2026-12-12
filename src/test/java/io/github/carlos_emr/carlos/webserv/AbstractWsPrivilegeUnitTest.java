@@ -451,6 +451,40 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStoreLastOccupiedMinuteForSelectedProvider_whenSoapBooksAHalfHour() throws Exception {
+        var caller = loggedInInfo("101");
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(caller, "_appointment", "w", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(caller, "_appointment", "w", "7")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(caller, 7)).thenReturn(true);
+        var service = new TestBookingWs(caller, security);
+        var schedule = mock(ScheduleManager.class);
+        var search = mock(io.github.carlos_emr.carlos.managers.AppointmentSearchManager.class);
+        var demographics = mock(DemographicManager.class);
+        ReflectionTestUtils.setField(service, "scheduleManager", schedule);
+        ReflectionTestUtils.setField(service, "appointmentSearchManager", search);
+        ReflectionTestUtils.setField(service, "demographicManager", demographics);
+        var config = mock(io.github.carlos_emr.carlos.appointment.search.SearchConfig.class);
+        var start = new java.util.GregorianCalendar(2026, 7, 12, 9, 0);
+        var slot = new io.github.carlos_emr.carlos.appointment.search.TimeSlot("222", "Clinic", start, 'A');
+        slot.setAppointmentType(1L);
+        slot.setDemographicNo(7);
+        when(search.getProviderSearchConfig("101")).thenReturn(config);
+        when(config.decryptTimeSlot("slot")).thenReturn(slot);
+        when(config.getAppointmentType(1L)).thenReturn(new io.github.carlos_emr.carlos.appointment.search.AppointmentType());
+        when(config.getAppointmentDuration("222", 1L, 'A')).thenReturn(30);
+        when(demographics.getDemographic(caller, 7)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+
+        var result = service.bookAppointment("slot", "notes");
+        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
+        verify(schedule).bookIfUnoccupied(eq(caller), any(), saved.capture());
+        org.assertj.core.api.Assertions.assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
+        org.assertj.core.api.Assertions.assertThat(saved.getValue().getEndTime())
+                .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
+        org.assertj.core.api.Assertions.assertThat(result.getBookingError().getCode()).isEqualTo("DOUBLE_BOOKED");
+    }
+
+    @Test
     @DisplayName("booking stops before writing an appointment when appointment write is missing")
     void shouldStopBooking_whenAppointmentWriteIsMissing() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);

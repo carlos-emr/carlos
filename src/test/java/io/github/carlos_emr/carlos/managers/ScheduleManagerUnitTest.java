@@ -829,6 +829,60 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
+        void shouldKeepWallClockSlotsAndExcludeMissingTimes_whenClocksChange() {
+            var original = java.util.TimeZone.getDefault();
+            try {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+                LocalDate spring = LocalDate.of(2026, 3, 8);
+                for (LocalDate change : List.of(spring, LocalDate.of(2026, 11, 1))) {
+                    var midnight = java.util.GregorianCalendar.from(change.atStartOfDay(java.time.ZoneId.systemDefault()));
+                    when(mockScheduleDateDao.findByProviderNoAndDate(TEST_PROVIDER, midnight.getTime())).thenReturn(schedule);
+                    template.setTimecode(" ".repeat(36) + "11" + "_".repeat(58));
+                    var slots = scheduleManager.getDayWorkSchedule(TEST_PROVIDER, midnight).getTimeSlots();
+                    assertThat(slots).hasSize(2);
+                    assertThat(slots.firstKey().get(Calendar.HOUR_OF_DAY)).isEqualTo(9);
+                    assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, change,
+                            LocalTime.of(9, 0), LocalTime.of(9, 30))).isTrue();
+                }
+                template.setTimecode("A".repeat(96));
+                assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
+                        LocalTime.of(1, 30), LocalTime.of(2, 0))).isTrue();
+                assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
+                        LocalTime.of(2, 15), LocalTime.of(2, 45))).isFalse();
+                assertThat(scheduleManager.isProviderAvailable(TEST_PROVIDER, spring,
+                        LocalTime.of(1, 45), LocalTime.of(3, 15))).isFalse();
+            } finally {
+                java.util.TimeZone.setDefault(original);
+            }
+        }
+
+        @Test
+        void shouldSerializeSoapBookingsAndCheckTheLastMinuteBeforeInsert() {
+            var security = new Security();
+            security.setSecurityNo(42);
+            Appointment request = new Appointment();
+            request.setProviderNo(TEST_PROVIDER);
+            request.setAppointmentDate(date);
+            request.setStartTime(java.sql.Time.valueOf("09:00:00"));
+            request.setEndTime(java.sql.Time.valueOf("09:29:00"));
+            Appointment other = new Appointment();
+            other.setStartTime(java.sql.Time.valueOf("09:29:00"));
+            other.setEndTime(java.sql.Time.valueOf("09:44:00"));
+            when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(true);
+            when(mockOscarAppointmentDao.findByProviderAndDate(TEST_PROVIDER, date)).thenReturn(List.of(other));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isFalse();
+            verify(mockOscarAppointmentDao, never()).persist(any());
+            other.setStartTime(java.sql.Time.valueOf("09:30:00"));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request)).isTrue();
+            var calls = inOrder(mockScheduleDateDao, mockOscarAppointmentDao);
+            calls.verify(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
+            calls.verify(mockOscarAppointmentDao).findByProviderAndDate(TEST_PROVIDER, date);
+            calls.verify(mockScheduleDateDao).lockProviderForScheduleChange(TEST_PROVIDER);
+            calls.verify(mockOscarAppointmentDao).findByProviderAndDate(TEST_PROVIDER, date);
+            calls.verify(mockOscarAppointmentDao).persist(request);
+        }
+
+        @Test
         void shouldRespectInclusiveStoredEndsAndIgnoreCancellations_whenCheckingOverlap() {
             Appointment booked = new Appointment();
             booked.setStatus("t");
@@ -844,10 +898,14 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             booked.setStartTime(java.sql.Time.valueOf("09:30:00"));
             assertThat(available()).isTrue();
             booked.setStartTime(java.sql.Time.valueOf("09:05:00"));
-            booked.setStatus("C");
-            assertThat(available()).isTrue();
-            booked.setStatus("N");
-            assertThat(available()).isTrue();
+            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV")) {
+                booked.setStatus(status);
+                assertThat(available()).as(status).isTrue();
+            }
+            for (String status : List.of("", "tV", "HS", "B")) {
+                booked.setStatus(status);
+                assertThat(available()).as(status).isFalse();
+            }
             booked.setStatus(null);
             assertThat(available()).isFalse();
             booked.setEndTime(null);
