@@ -1308,3 +1308,16 @@ lines in `WebServiceLoggingAdvice`, with 100% instruction and branch
 coverage. The existing floors stay at 100%. This focused run does not
 qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/e62945899ed0bd8d7b828495675612422a45ed3f15da6672667aaf9c195f1222.json)
+
+## PR #6177 review follow-up
+
+At `6a45e58c144`, Maven packaged the WAR and all 722 tests passed without
+skips on H2. The run covered the 23 changed test classes plus
+`MeasurementDaoIntegrationTest`. It included the lab reassignment lock,
+both occurrences of a repeated local hour, read access on retries and OAuth
+query parameters. Against the fixed comparison base, JaCoCo 0.8.16 measured
+100% of changed lines in all five imported sources. `MeasurementService`
+reached 98.29% instruction and 94.44% branch coverage. The other four
+sources retained 100% on all three metrics. This focused run does not
+qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/5bff13ccdff4537afa3c01482d9869234da1aa10e70f9c2bf8549b3bceb5f27a.json)

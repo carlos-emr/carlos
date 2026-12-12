@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b4c2d45f09980dc4ee20f9e8324e277d5793faa2",
+  "comparisonSha256": "b9b87daa05aaf110f681ba25de1bd6de6a4660457144c2ef40ed0200be0493c5",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "6a45e58c14468c74a00d467eacfa43eaa250b1a3",
+  "baselineSourceTree": "b4c2d45f09980dc4ee20f9e8324e277d5793faa2",
+  "baselineReportSha256": "3bfb057c5f87b0411aede6e61936ca6d9deab5dd1a8a1b7139ab54f73b6cea20",
+  "baselineLane": "Focused Maven package run of the 23 test classes changed by PR #6177 and MeasurementDaoIntegrationTest on OpenJDK 25.0.3 with H2 and JaCoCo 0.8.16. All 722 reported cases passed without skips. Covers the repeated-hour timestamp round trips, ownership locking, dated read access and OAuth query encoding. Only the five affected Java sources are imported. This run does not qualify release coverage.",
+  "baselineTestCounts": {
+    "tests": 722,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "6aa61dd5547efbdd9cfc9c0cc518161ef1a793f1edd230d4b144be7a79954a39",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2fc9e7050ec7fcdb3e6d127da5876eefc9768f7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f38700dcb675f11eac200f9ad396367484d97c4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5fdc939edb0e86e2878fdd5fca04800fde45f054"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1SignatureVerifierImplementation.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5bd28423204c2b96ba52dbf23552616562a0994d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 98.28767123287672,
+      "branches": 94.44444444444444,
+      "sourceBlob": "4458601ff50f46a3da53ee5221b9b8dfc5b0c1dc"
+    }
+  }
+}
