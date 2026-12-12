@@ -24,6 +24,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @Tag("integration")
 @Tag("flyway-schema")
+@Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
 class PhoneReviewDaoMariaDbIntegrationTest {
     private final String schema = "carlos_test_phonereview_" + UUID.randomUUID().toString().replace("-", "");
