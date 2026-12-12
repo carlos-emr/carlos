@@ -183,6 +183,7 @@
         </action>
 
         <action name="billing/CA/BC/receivePaymentAction" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action">
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
             <result name="success">/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp</result>
         </action>
 

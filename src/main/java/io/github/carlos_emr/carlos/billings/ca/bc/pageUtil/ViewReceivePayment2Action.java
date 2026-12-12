@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.entities.PaymentType;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -63,6 +64,8 @@ public class ViewReceivePayment2Action
         // receivePayment.jsp reads this action through the "receivePaymentActionForm" request
         // attribute, a name left over from the Struts 1 ActionForm; nothing else publishes it.
         request.setAttribute(ReceivePayment2Action.FORM_ATTRIBUTE, this);
+        request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, getBillNo() + ":" + getBillingmasterNo()));
         return SUCCESS;
     }
 

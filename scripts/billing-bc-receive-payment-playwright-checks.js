@@ -147,6 +147,10 @@ async function workflow(s) {
     await h.assertNotErrorPage(pay, label);
   };
 
+  const formToken = pay.locator('input[name="carlosFormSubmission"]');
+  const originalToken = await formToken.inputValue({ timeout: TIMEOUT });
+  h.assert(originalToken.length > 0, 'The payment window has no submission identifier');
+
   await s.step('a blank amount re-renders the form with an error and writes nothing', async () => {
     await submit('', 'blank amount');
     h.assert(await pay.locator('#receivePaymentError').count() === 1, 'A blank amount showed no error');
@@ -154,6 +158,7 @@ async function workflow(s) {
       'The re-rendered form lost the billing line number');
     h.assert(await pay.locator('select#paymentMethod option').count() > 0, 'The re-rendered form lost its payment methods');
     h.assert(historyRows() === '0', 'A blank amount wrote billing history');
+    h.assert(await formToken.inputValue() === originalToken, 'A validation error opened a second payment');
   });
 
   if(boundariesOnly)return require('./lib/bc-payment-boundaries').boundaries({s,pay,receipt,billStatus,billingNo,billingmasterNo,submit,status});
@@ -168,6 +173,15 @@ async function workflow(s) {
     h.assert(status() === 'P', `A part payment moved the bill to ${status()}`);
   });
 
+  await s.step('reloading the payment confirmation keeps one payment', async () => {
+    await pay.reload({ waitUntil: 'load', timeout: TIMEOUT });
+    await h.assertNotErrorPage(pay, 'reload payment confirmation');
+    h.assert((await pay.locator('.msgDisplay').first().innerText()).includes(billingNo),
+      'Reload did not return the original invoice confirmation');
+    h.assert(historyRows() === '1', 'Reloading the confirmation recorded the payment again');
+    h.assert(status() === 'P', 'Reloading the confirmation settled the invoice');
+  });
+
   await s.step('paying the balance marks the bill paid', async () => {
     // The invoice window is still open behind the confirmation, and the popup is still open in front
     // of it; popupPage() reuses the one "attachment" window, so Receive Payment again turns the
@@ -175,6 +189,7 @@ async function workflow(s) {
     await receipt.locator('.rcvPayment a', { hasText: 'Receive Payment' }).first().click({ timeout: TIMEOUT });
     await pay.waitForURL(/\/billing\/CA\/BC\/viewReceivePaymentAction\?/, { timeout: TIMEOUT });
     await pay.waitForLoadState('domcontentloaded');
+    h.assert(await formToken.inputValue() !== originalToken, 'Reopening the payment window reused the earlier submission');
     await submit('13.00', 'balance payment');
     h.assert(historyRows() === '2', 'The balance payment did not write a second billing_history row');
     h.assert(status() === 'A', `Paying the balance left the bill at ${status()}, not paid-private (A)`);

@@ -54,6 +54,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import java.io.IOException;
 import java.util.List;
 import java.util.regex.Pattern;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -106,13 +107,40 @@ public class ReceivePayment2Action
             problem = rejection(dblAmount);
         }
         if (problem != null) {
+            // The original rendering remains available for correction. A validation error
+            // must never mint another payment from an already submitted form.
+            request.setAttribute("formSubmissionToken", request.getParameter(FormSubmissionGuard.PARAMETER));
             this.setPaymentMethodList(ViewReceivePayment2Action.manualPaymentTypes());
             addActionError(problem);
             return SUCCESS;
         }
 
+        // Equal instalments on separately opened forms are legitimate. A reload of
+        // the same confirmation must acknowledge only the original payment.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_BC_PAYMENT,
+                getBillNo() + ":" + getBillingmasterNo(), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        String receipt = dblAmount + ":" + getPaymentMethod();
+        switch (attempt.verdict()) {
+            case PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    // Archiving may commit even if settlement then fails. In that case a
+                    // second POST must ask staff to check the invoice before trying again.
+                    claim.storageStarted();
+                    receivePayment(getBillingmasterNo(), dblAmount, getPaymentMethod());
+                    claim.saved(receipt);
+                }
+            }
+            case ALREADY_SAVED -> {
+                if (!receipt.equals(attempt.result())) {
+                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
+                }
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
         this.setAmountReceived(String.valueOf(dblAmount));
-        this.receivePayment(this.getBillingmasterNo(), dblAmount, this.getPaymentMethod());
         this.setPaymentReceived(true);
         return SUCCESS;
     }
