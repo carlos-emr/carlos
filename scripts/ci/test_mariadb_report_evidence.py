@@ -104,6 +104,8 @@ JDBC_REQUIRED_CASES = {
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
     "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[1]",
     "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[2]",
+    "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[1]",
+    "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[2]",
     "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[1]",
     "shouldDetectUtcSession_whenReborrowedForClinicalUse(boolean)[2]",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",

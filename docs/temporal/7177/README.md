@@ -86,6 +86,7 @@ Use the pinned development JDK and current MariaDB zone tables. The pilot compar
 The native report must include both JDBC URL forms for each of these cases. The release checker verifies the invocation names as well as the total.
 
 - `shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc` compares the UTC text of committed rows by ID, then checks a fresh ORM read. It covers both statement protocols, strict and permissive SQL, early dates, the 2038 and 2106 boundaries, repeated clocks, nulls and refused writes. The query checks which rows fall on a given day in Toronto and Vancouver. It verifies ordered IDs at both ends of a 23-hour day and a 25-hour day, including both occurrences of 01:30.
+- `shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect` tests an isolated configuration row, a stale restore, a dedicated unpooled CDS maintenance connection and the JVM setting after a new physical connection. The validator only reads. The test owns all fixture writes.
 - `shouldDetectUtcSession_whenReborrowedForClinicalUse` exercises the CARLOS pool using one physical connection. It detects a UTC session returned to a clinical caller and verifies the reset across four named zones. See the [pilot observations](pilot.md).
 
 ## What needs the future CARLOS integration test

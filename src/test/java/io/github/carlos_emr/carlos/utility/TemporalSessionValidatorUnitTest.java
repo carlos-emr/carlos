@@ -17,9 +17,13 @@ import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.zone.ZoneRulesProvider;
+import java.util.Properties;
+import java.util.TimeZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 @Tag("unit")
 class TemporalSessionValidatorUnitTest {
@@ -55,6 +59,66 @@ class TemporalSessionValidatorUnitTest {
         verify(row).close();
         verify(statement).close();
         verify(connection, never()).close();
+    }
+
+    @Test
+    @ResourceLock("java.util.TimeZone")
+    void shouldRequireOneMatchingSite_whenValidatingARestoredDatabase() throws SQLException {
+        var previous = TimeZone.getDefault();
+        String name = clinic.zone().getId();
+        var settings = new Properties();
+        settings.setProperty("cds.import.clinicalZone", name);
+        settings.setProperty("cds.export.clinicalZone", name);
+        var query = mock(PreparedStatement.class);
+        var site = mock(ResultSet.class);
+        when(connection.prepareStatement(startsWith("SELECT zone_id"))).thenReturn(query);
+        when(query.executeQuery()).thenReturn(site);
+        clocks(name, "2006-03-20 07:00:00", "2025-03-09 01:59:59", "2025-03-09 03:00:00",
+                "2025-11-02 01:30:00", "2025-11-02 01:30:00", "2030-01-15 07:00:00", "2030-07-15 08:00:00");
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(clinic.zone()));
+            assertThrows(IllegalArgumentException.class,
+                    () -> TemporalSessionValidator.verifySite(connection, clinic, 0, name, settings));
+            assertThrows(IllegalStateException.class,
+                    () -> TemporalSessionValidator.verifySite(connection, clinic, 2, null, settings));
+            verify(statement, never()).executeQuery();
+
+            String rules = ZoneRulesProvider.getVersions(name).lastKey();
+            when(site.next()).thenReturn(true, false);
+            when(site.getString(1)).thenReturn(name);
+            when(site.getString(2)).thenReturn("2");
+            when(site.getString(3)).thenReturn(rules);
+            TemporalSessionValidator.verifySite(connection, clinic, 2, name, settings);
+            verify(site).close();
+            verify(query).close();
+
+            when(site.next()).thenReturn(false);
+            assertSiteRefused(settings, "Temporal site configuration is missing or mismatched");
+            when(site.next()).thenReturn(true);
+            when(site.getString(1)).thenReturn("America/Vancouver", name);
+            assertSiteRefused(settings, "Temporal site configuration is missing or mismatched");
+            when(site.getString(2)).thenReturn(null, "2");
+            assertSiteRefused(settings, "Temporal site configuration is missing or mismatched");
+            when(site.getString(3)).thenReturn("stale", rules);
+            assertSiteRefused(settings, "Temporal site configuration is missing or mismatched");
+            assertSiteRefused(settings, "Inconclusive temporal site configuration");
+            when(site.next()).thenReturn(true, false);
+            when(query.getWarnings()).thenReturn(new SQLWarning());
+            assertSiteRefused(settings, "Inconclusive temporal site configuration");
+            when(site.next()).thenReturn(true, false);
+            when(site.getWarnings()).thenReturn(new SQLWarning());
+            assertSiteRefused(settings, "Inconclusive temporal site configuration");
+            verify(connection, never()).close();
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
+    private void assertSiteRefused(Properties settings, String reason) throws SQLException {
+        when(row.next()).thenReturn(true, false);
+        var failure = assertThrows(SQLException.class, () -> TemporalSessionValidator.verifySite(
+                connection, clinic, 2, clinic.zone().getId(), settings));
+        assertEquals(reason, failure.getMessage());
     }
 
     @Test

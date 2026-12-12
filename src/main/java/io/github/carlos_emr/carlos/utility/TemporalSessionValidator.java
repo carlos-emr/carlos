@@ -9,8 +9,10 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.zone.ZoneRules;
+import java.time.zone.ZoneRulesProvider;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
 
 /**
  * Read-only preflight on the actual borrowed connection. Never changes a
@@ -39,6 +41,44 @@ public final class TemporalSessionValidator {
             """;
 
     private TemporalSessionValidator() { }
+
+    /**
+     * Opt-in preflight for a restricted pilot connection, including every reborrow.
+     * Compare the independently approved site and revision with the connected database.
+     * Call inside the borrower's try-with-resources block, before doing pilot work.
+     * The pilot configuration table is currently provisioned only by isolated tests.
+     *
+     * @param connection caller-owned clinical connection, left open
+     * @param clinic approved clinic zone, independent of the restore host
+     * @param revision expected positive site configuration revision
+     * @param originalLauncherZone configured CARLOS_TZ before launcher fallback
+     * @param settings effective CDS import and export settings
+     * @throws IllegalArgumentException if the supplied revision is invalid
+     * @throws IllegalStateException if the original or effective settings disagree
+     * @throws SQLException if site metadata or session clocks cannot be verified
+     */
+    public static void verifySite(Connection connection, ClinicZone clinic, long revision,
+                                  String originalLauncherZone, Properties settings) throws SQLException {
+        if (revision <= 0) throw new IllegalArgumentException("A positive site revision is required");
+        clinic.verifySettings(originalLauncherZone, ZoneId.systemDefault(),
+                settings.getProperty("cds.import.clinicalZone"), settings.getProperty("cds.export.clinicalZone"));
+        verifyClinical(connection, clinic);
+        String id = clinic.zone().getId();
+        String rules = ZoneRulesProvider.getVersions(id).lastKey();
+        try (var query = connection.prepareStatement(
+                "SELECT zone_id, revision, tzdb_version FROM temporal_configuration LIMIT 2")) {
+            query.setQueryTimeout(5);
+            try (var row = query.executeQuery()) {
+                if (!row.next() || !id.equals(row.getString(1)) || !Long.toString(revision).equals(row.getString(2))
+                        || !rules.equals(row.getString(3))) {
+                    throw new SQLException("Temporal site configuration is missing or mismatched");
+                }
+                if (row.getWarnings() != null || row.next() || query.getWarnings() != null) {
+                    throw new SQLException("Inconclusive temporal site configuration");
+                }
+            }
+        }
+    }
 
     /**
      * Check a borrowed clinical session against independently reviewed pilot clocks.
@@ -81,6 +121,7 @@ public final class TemporalSessionValidator {
 
     private static void verify(Connection connection, String sessionName, ZoneId zone) throws SQLException {
         try (var statement = connection.prepareStatement(SQL)) {
+            statement.setQueryTimeout(5);
             for (int i = 0; i < SAMPLES.size(); i++) {
                 statement.setLong(i + 1, SAMPLES.get(i).getEpochSecond());
             }

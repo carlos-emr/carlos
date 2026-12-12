@@ -1799,7 +1799,7 @@
         "ScheduledTimeUnitTest": 4,
         "UtcDateTimeUnitTest": 2,
         "FieldNoteDateRangeUnitTest": 10,
-        "TemporalSessionValidatorUnitTest": 7,
+        "TemporalSessionValidatorUnitTest": 8,
         "TemporalFieldsContractUnitTest": 3,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
@@ -2552,6 +2552,20 @@
                 },
                 {
                   "name": "shouldPreserveUtcMicroseconds_whenWrittenByHibernateAndJdbc(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldVerifySiteOnEachBorrow_afterRestoreAndReconnect(boolean)[2]",
                   "container": ""
                 }
               ]
@@ -5564,7 +5578,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 51,
+        "JdbcConnectorMariaDbIntegrationTest": 53,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -11118,7 +11132,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidator.java": {
-      "reason": "Detect a borrowed UTC session on the clinical path, the reverse mismatch and disagreement between MariaDB and JVM clock rules.",
+      "reason": "Check site revision, rules and original settings on a disposable restore, pooled reborrow, new physical connection and unpooled CDS connection. Detect wrong roles and stale clock rules.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionValidatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
