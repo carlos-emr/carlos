@@ -150,6 +150,9 @@
         </table>
     </center>
     <form action="${pageContext.request.contextPath}/demographic/Contact" method="post">
+        <c:if test="${requestScope.contactUnavailable}">
+            <div class="alert alert-danger" role="alert"><fmt:message key="contact.directory.unavailable"/></div>
+        </c:if>
         <input type="hidden" name="contact.id" value="${carlos:forHtmlAttribute(contact.id)}"/>
         <input type="hidden" name="method" value="saveContact"/>
         <table width="100%" border="0" cellspacing="2" cellpadding="2">

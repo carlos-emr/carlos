@@ -251,6 +251,9 @@
     </table>
 
     <form action="<%= request.getContextPath() %>/demographic/Contact" method="post" id="addEditProfessionalForm" name="contactForm">
+        <c:if test="${requestScope.contactUnavailable}">
+            <div class="alert alert-danger" role="alert"><fmt:message key="contact.directory.unavailable"/></div>
+        </c:if>
 
         <c:if test="${specialistContactConflict}">
             <div class="alert alert-danger" role="alert"><fmt:message key="contact.specialist.editRefused"/></div>
