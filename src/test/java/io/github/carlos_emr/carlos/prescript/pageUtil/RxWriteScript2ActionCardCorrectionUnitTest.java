@@ -313,6 +313,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
             "Instill 1 drop in each eye twice daily every other day for 14 days",
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
@@ -344,6 +345,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | ''",
             "Take 1 tablet PO 2-3 times daily as needed | 12 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
+            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14 | Q6H",
+            "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 21 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H"})
     void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
             String directions, String quantity, String frequency) throws Exception {
@@ -456,6 +459,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 3 drops in total (1 in each eye) BID x 7 days",
             "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
             "Instill 3 drops: 1 in each eye BID x 7 days",
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
             "Instill 2 drops - 2 in each eye BID x 7 days",
             "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {

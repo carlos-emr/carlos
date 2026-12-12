@@ -206,6 +206,11 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily. | 0",
+            "Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily. | 28",
+            "Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day. | 0",
@@ -268,6 +273,8 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO Q6H as required                 | true  |",
             "Take 1 tablet PO every 6 hours when needed       | true  |",
             "Take 1 tablet PO Q6H. Follow up as needed        | false | 7",
+            "Take 1 tablet PO Q6H. Monitor pressure up to twice daily. | false | 7",
+            "Take 1 tablet PO Q6H. Check blood pressure. Maximum 2 tablets daily. | false |",
             "Take 1 tablet PO Q6H. Monitor symptoms PRN       | false | 7"
     })
     void shouldAvoidInferringDuration_whenAdministrationDependsOnSymptoms(

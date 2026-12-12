@@ -52,6 +52,7 @@ Check any daily maximum and restrictions such as “while awake” against the i
 | What you see | What to check |
 | --- | --- |
 | An unclear eye site or frequency, such as “1 drop OD 2 or 3 times a day” | Confirm the intended site and schedule. Write one supported frequency per step. An entered quantity alone cannot resolve conflicting instructions. |
+| An interval limited to part of the day, such as “every 2 hours from 8 AM to 8 PM” | Confirm the intended times. CARLOS cannot represent this window with an around-the-clock frequency. Keep the time restriction when clarifying the order. |
 | A total that disagrees with the amount per eye | Check whether the total describes one administration or the entire course. Correct the amounts before saving. |
 | A warning when several prescriptions are open | Check the other prescriptions as well. A problem on another card can stop the whole submission. |
 

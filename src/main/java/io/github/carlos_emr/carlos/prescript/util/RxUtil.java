@@ -198,9 +198,17 @@ public class RxUtil {
             + "|(?:no|(?:not|never)(?:\\s++(?:take|use|give))?)\\s++more\\s++than\\b|up\\s++to\\b)"
             + "(?:\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
             + "(?:daily|(?:per|a|each|/|in\\s++(?:a|one|any))\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b)?");
-    // A single uniform frequency cannot represent exclusions or different doses during the day.
+    // The first endpoint can omit AM or PM. Two fixed times joined by "and" only form a window after "between".
+    private static final String CLOCK_TIME =
+            "(?:[0-9]{1,2}(?::[0-9]{2})?\\h*+[ap]\\.?m\\.?|[0-9]{1,2}:[0-9]{2}|[0-2][0-9][0-5][0-9])";
+    private static final String CLOCK_START = "(?:" + CLOCK_TIME + "|[0-9]{1,2})";
+    private static final String CLOCK_WINDOW = CLOCK_START + "\\h*+(?:[-–—]|to|until|through)\\h*+" + CLOCK_TIME
+            + "|between\\h++" + CLOCK_START + "\\h*+(?:and|&)\\h*+" + CLOCK_TIME
+            + "|(?:from|between)\\h++[0-9]{1,2}\\h++(?:to|and)\\h++(?:1[3-9]|2[0-4])";
+    // A uniform interval like Q2H counts the entire day and cannot express a time window.
     private static final Pattern VARIABLE_SCHEDULE = Pattern.compile(
             "(?i)\\b(?:(?:while|when)\\s++awake|waking\\s++hours|except|weekdays?|weekends?"
+            + "|" + CLOCK_WINDOW
             + "|alternate[\\s-]++days|every[\\s-]++(?:other|second|2nd)[\\s-]++day"
             + "|and\\s++(?:take\\s++)?" + COUNT + "\\s*+(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b");
     private static final Pattern NON_EYE_PAIR = Pattern.compile("(?i)\\b(?:per|each)\\s++(?:ear|nostril)\\b");
@@ -221,6 +229,9 @@ public class RxUtil {
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
             + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))|\\(\\h*+" + FOLLOW_UP);
+    private static final Pattern NOTE_TEXT = Pattern.compile("(?:" + NON_DOSING_CLAUSE.pattern() + ")[^.,;()\\r\\n]*+");
+    private static final Pattern NOTE_BOUND = Pattern.compile(
+            "(?i)\\bup\\h++to\\h++(?:once|twice|thrice|" + COUNT + "\\h*+(?:times?|hours?|days?|weeks?|months?))\\b");
     // Ignore parenthesized dispensing notes without losing the dose or route after them.
     private static final Pattern PARENTHETICAL_SUPPLY = Pattern.compile("(?i)\\(\\h*+" + SUPPLY + "[^()]*+\\)");
     // Do not start inside a decimal, fraction, range, or frequency code such as Q2Week.
@@ -1533,7 +1544,7 @@ public class RxUtil {
     public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
         String directions = trimSpecial(rx);
         String dosing = dosingClause(directions);
-        if (hasMultipleDosingSteps(directions) || DAILY_LIMIT.matcher(dosing).find()
+        if (hasMultipleDosingSteps(directions) || dailyLimits(directions).find()
                 || VARIABLE_SCHEDULE.matcher(dosing).find() || ALTERNATE_DURATION.matcher(dosing).find()) {
             return 0;
         }
@@ -1927,7 +1938,7 @@ public class RxUtil {
         ExactAmount dispensePerAdministration = maximumDose.times(dispensingSites(instructions));
         if (new BigDecimal(duration).signum() == 0) {//if duration is not specified, find duration based on quantity
             rx.setDurationSpecifiedByUser(false);
-            String derived = isUnitNameUsed || prn || DAILY_LIMIT.matcher(dosing).find()
+            String derived = isUnitNameUsed || prn || dailyLimits(instructions).find()
                     || alternateDuration ? null
                     : wholeDurationUnits(rx.getQuantity(), dispensePerAdministration, frequency, durationUnit);
             rx.setDuration(derived == null ? "0" : derived);
@@ -1936,7 +1947,7 @@ public class RxUtil {
             rx.setDuration(duration);
             // An explicit course always includes a unit. Reversed dose bounds were rejected above.
             if (!isUnitNameUsed && !minimumDose.isZero() && !frequency.isEmpty()
-                    && withinDailyLimit(dosing, dispensePerAdministration, frequency)) {
+                    && withinDailyLimit(instructions, dispensePerAdministration, frequency)) {
                 courseTotal = exactDispenseTotal(dispensePerAdministration, duration, durationUnit, frequency);
                 quantity = courseTotal.ceilingUnits();
             }
@@ -2190,10 +2201,17 @@ public class RxUtil {
         return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());
     }
 
-    // A daily ceiling can be lower than the maximum suggested by a PRN dose and interval.
+    // A daily ceiling can follow a monitoring or supply note. Ignore "up to twice daily" and
+    // "up to 30 days" inside such notes without dropping an explicit limit later in the step.
+    private static Matcher dailyLimits(String instructions) {
+        String text = NOTE_TEXT.matcher(instructions).replaceAll(note ->
+                Matcher.quoteReplacement(NOTE_BOUND.matcher(note.group()).replaceAll(" ")));
+        return DAILY_LIMIT.matcher(text);
+    }
+
     // Do not turn a conflicting limit into a new dose or an order for the larger amount.
     private static boolean withinDailyLimit(String text, ExactAmount dose, String frequency) {
-        Matcher limit = DAILY_LIMIT.matcher(text);
+        Matcher limit = dailyLimits(text);
         while (limit.find()) {
             if (limit.group(1) == null) return false;
             String unit = limit.group(2);

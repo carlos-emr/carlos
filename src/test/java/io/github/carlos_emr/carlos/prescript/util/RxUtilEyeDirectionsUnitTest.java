@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescriptio
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -99,6 +100,8 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening. | 28",
+            "Instill 1 drop in each eye twice daily at 8 AM and 8 PM for 7 days | 28",
+            "Instill 1 drop in each eye twice daily for 7 days. Store for up to 30 days. | 28",
             "Instill 1 drop in each eye BID x 4/52; use within 28 days of opening | 112",
             "Instill 1 drop in each eye twice daily x 1 week then discard after 28 days | 28",
             "Instill 1 drop (dispense 28 drops total) in each eye BID for 1 week | 28",
@@ -146,6 +149,14 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OU in the L eye BID for 7 days",
             "Instill 1 drop OD BID,TID x 7 days",
             "Instill 1 drop OD every hour while awake x 7 days",
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
+            "Instill 1 drop OU Q2H between 8 a.m. and 8 p.m. for 7 days",
+            "Instill 1 drop OU Q2H between 8 AM & 8 PM for 7 days",
+            "Instill 1 drop OU Q2H from 8 to 20 for 7 days",
+            "Instill 1 drop OD every 2 hours 8am-8pm x 7 days",
+            "Instill 1 drop OU Q2H 08:00–20:00 for 7 days",
+            "Instill 1 drop in each eye every 2 hours from 8 to 8 pm for 7 days",
+            "Instill 1 drop in each eye every 2 hours from 0800 to 2000 for 7 days",
             "Instill 1 drop in the right eye every 6 hours for 7 days during waking hours only",
             "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill 1 drop in each eye BID every-other-day for 14 days",
@@ -169,6 +180,14 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo("0");
         assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNotBlank();
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @Test
+    void shouldKeepTheFullInterval_whenOnlyMonitoringHasAClockWindow() {
+        var rx = parse("Instill 1 drop in each eye every 2 hours for 7 days. Check pressure from 8 AM to 8 PM.");
+        assertThat(rx.getFrequencyCode()).isEqualTo("Q2H");
+        assertThat(rx.getQuantity()).isEqualTo("168");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(2);
     }
 
     @ParameterizedTest
