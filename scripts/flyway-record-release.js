@@ -16,7 +16,7 @@ const path = require('node:path');
 const { contentHash, readLedger, versionOf } = require('./lib/flyway-ledger');
 
 const LEDGER = path.join(__dirname, 'flyway-released-migrations.txt');
-const PREFIX = 'database/mysql/migration/';
+const PREFIXES = ['database/mysql/migration/', 'src/main/java/db/migration/'];
 
 function git(args, options = {}) {
   return execFileSync('git', args, { cwd: path.join(__dirname, '..'), maxBuffer: 1 << 28, ...options });
@@ -33,9 +33,9 @@ function main(tag) {
   }
   const listed = new Set(readLedger(LEDGER).filter(([first]) => first !== 'floor').map(([, file]) => file));
   const added = [];
-  for (const line of git(['ls-tree', '-r', tag, '--', PREFIX]).toString().trim().split('\n')) {
+  for (const line of git(['ls-tree', '-r', tag, '--', ...PREFIXES]).toString().trim().split('\n')) {
     const [meta, full] = line.split('\t');
-    const file = full.slice(PREFIX.length);
+    const file = full.slice(PREFIXES.find(prefix => full.startsWith(prefix)).length);
     if (!/^(common|on|bc)\//.test(file) || !versionOf(file) || listed.has(file)) continue;
     added.push(`${tag} ${file} ${contentHash(git(['cat-file', 'blob', meta.split(' ')[2]]))}`);
   }

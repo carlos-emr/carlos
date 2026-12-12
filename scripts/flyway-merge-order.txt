@@ -1,4 +1,4 @@
-# Flyway migrations of this branch, in the order they merged, one path per line (under database/mysql/migration/).
+# Flyway migrations of this branch, in the order they merged, one path per line (SQL under database/mysql/migration/, Java under src/main/java/db/migration/).
 # Read by scripts/flyway-migration-order.test.js.
 #
 # When a pull request adds a migration, append its path at the END of this file. Each line must use a
@@ -131,3 +131,5 @@ common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
 common/V1.0.59.69__record_teleplan_practitioners.sql
 bc/V1.0.59.70__seed_bc_billing_reference_data.sql
 common/V1.0.59.71__phone_number_columns_and_archive.sql
+common/V1.0.59.71.1__complete_adopted_phone_columns.sql
+common/V1_0_59_72__Convert_phone_numbers.java

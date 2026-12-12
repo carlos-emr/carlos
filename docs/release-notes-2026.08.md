@@ -7,7 +7,22 @@
 - Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
 - Patient-specific restrictions apply to tickler counts. An open session picks up role revocations on its next chart request. The CMS4 received-reports export excludes deleted documents and retired links. Ontario invoice balances and BC negative payments use the corrected arithmetic. BC Teleplan writes whole-dollar and one-decimal claim amounts as exact cents. It keeps empty batches and ambiguous WCB claims out of the export.
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
-- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.3.9. The prescribing change requires DrugRef 1.0.2.
+- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
+
+## Upgrading phone and fax numbers
+
+Verify a full backup before the upgrade. The package converts existing contact
+numbers during migration. OSCAR 19 imports run the same conversion after copying
+the clinic. Choose `--local-area-code` only after checking the dry run with the
+clinic. An ambiguous value, including a number with two area codes, can leave a
+contact without a dialable number. Review those contacts in **Administration →
+Phone numbers to review** before using them for care.
+
+Contact numbers are stored in international form, with `;ext=` for an extension.
+Applications and local reports that read the database directly should expect the
+new format. North American numbers appear as groups of three, three and four
+digits on screen. CARLOS keeps originals in the restricted `phone_number_original`
+table. See the [OSCAR 19 operator guide](o19-import-deb.md) for the import steps.
 
 ## Dose, strength and quantity numbers are written as plain decimals
 

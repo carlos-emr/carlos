@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "71750a9b37feabdac349c99807db0bf654b7e50b08cde1f3cd582c696357f2c0",
+ "migration_sha256": "4d4f288a56fa60ac6b3ff8549f2241da18add055b031414def50bdfadc2fe6b2",
  "province": "on",
  "schema": {
   "checks": [
@@ -120471,7 +120471,7 @@
    [
     "phone_number_original",
     "detail",
-    "text",
+    "longtext",
     "YES",
     "NULL",
     "",

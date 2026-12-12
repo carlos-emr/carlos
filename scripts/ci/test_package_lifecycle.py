@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import signal
+import runpy
 import sys
 from pathlib import Path
 import tempfile
@@ -37,6 +38,18 @@ class PackageLifecycleTest(unittest.TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
 
+    def test_fresh_history_requires_the_exact_successful_java_phone_migration(self):
+        exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))
+        scripts = [path for area in ('common', 'on')
+                   for path in (gate.ROOT / 'database/mysql/migration' / area).glob('V*.sql')]
+        history = [f"{path.name[1:].split('__')[0]}\tSQL\t{path.name}\t1" for path in scripts]
+        java = "1.0.59.72\tJDBC\tdb.migration.common.V1_0_59_72__Convert_phone_numbers\t1"
+        exporter['validate_history'](history + [java], 'on')
+        for bad in ([], [java, java], [java[:-1] + '0'], [java.replace('72', '73')],
+                    [java.replace('JDBC', 'SQL')], [java.replace('Convert', 'Rename')]):
+            with self.assertRaises(ValueError):
+                exporter['validate_history'](history + bad, 'on')
+
     def test_resume_requires_all_new_packaged_migrations_and_the_original_history(self):
         previous = ['1', '1.0.1', '1.0.59.62']
         with tempfile.TemporaryDirectory() as temporary:
@@ -50,8 +63,9 @@ class PackageLifecycleTest(unittest.TestCase):
                 old = shipped_migrations('on')
                 for area, version in [('common', '1.0.59.65'), ('common', '1.0.59.100'), ('on', '1.0.59.64')]:
                     (root / 'migration' / area / ('V' + version + '__fixture.sql')).touch()
-                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.100']),
-                                        ('bc', ['1.0.59.65', '1.0.59.100'])]:
+                (root / 'migration' / 'common' / 'V1_0_59_72__Convert_phone_numbers.java').touch()
+                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.72', '1.0.59.100']),
+                                        ('bc', ['1.0.59.65', '1.0.59.72', '1.0.59.100'])]:
                     new = shipped_migrations(province)
                     self.assertTrue(resumed_migrations_match(previous, previous + added, old, new))
                     for incorrect in (previous + added[:-1], previous + added[::-1], previous[1:] + added,
@@ -452,7 +466,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.3.9', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.5.0', 'installedCli': '1.5.0', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -517,14 +531,14 @@ class PackageLifecycleTest(unittest.TestCase):
         version = '2026.08.0~beta11'
         rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
                 f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
-                'carlos-ctl\t1.3.9\tinstall ok installed\n')
+                'carlos-ctl\t1.5.0\tinstall ok installed\n')
         with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
             require_candidate_packages(version, 'half-configured')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
             query.return_value = rows.replace('half-configured', 'installed')
             require_candidate_packages(version, 'installed')
-            query.return_value = query.return_value.replace('1.3.9', '1.3.7')
+            query.return_value = query.return_value.replace('1.5.0', '1.3.7')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
 
@@ -591,7 +605,7 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.3.9', False), ('previous', '1.3.5', True),
+        for role, version, below_floor in [('clean', '1.5.0', False), ('previous', '1.3.5', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
             with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
@@ -676,7 +690,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.3.9','installedCli':'1.3.9','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.5.0','installedCli':'1.5.0','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':

@@ -1,8 +1,9 @@
 # CARLOS Flyway migrations (`database/mysql/migration/`)
 
-The **single source of truth** for the CARLOS `oscar` schema. A fresh `flyway migrate` produces a
-complete, working database — schema **and** required reference data — with no legacy scripts in the
-loop. Dead tables from removed modules are pruned (see `pruned-tables.txt`).
+Use `sudo carlos-ctl db-migrate` with the installed WAR for the complete migration chain.
+Flyway reads the SQL under this directory and the compiled Java migrations under
+`src/main/java/db/migration` from the same classpath locations. A filesystem scan of
+the SQL directory alone skips phone conversion. See `pruned-tables.txt` for removed tables.
 
 ## Layout (Flyway-native: shared + per-province locations)
 
@@ -104,6 +105,8 @@ migration/
            V1.0.59.65__finish_oscar_text_widening.sql
            V1.0.59.69__record_teleplan_practitioners.sql
            V1.0.59.71__phone_number_columns_and_archive.sql
+           V1.0.59.71.1__complete_adopted_phone_columns.sql
+           V1_0_59_72__Convert_phone_numbers.java  # compiled into db/migration/common
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -153,7 +156,17 @@ already hold the entry. The OSCAR 19 import rules those tables `replace_seed`, s
 exactly its own lists (`scripts/migration/o19/overrides_schema.py`). Phone and fax numbers (#7148) take
 `common/V1.0.59.71`: it widens the contact columns, the history copies and the form records filled from
 a contact field, and creates `phone_number_original`, the archive of the values the conversion meets.
-`V1.0.59.72` is reserved for that conversion. The next available version is `V1.0.59.73`.
+`V1.0.59.71.1` handles adopted columns and widens the archive detail. The Java migration
+`V1.0.59.72` runs once on existing data. Flyway records its type as `JDBC`. The next
+available version is `V1.0.59.73`.
+
+Verify a backup before upgrading. Keep the service stopped if the conversion fails.
+Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
+`1.0.59.72` needs repair. Then run `sudo carlos-ctl db-repair`, `sudo carlos-ctl db-migrate`
+and `sudo carlos-ctl db-validate` before starting the service. Never use repair to
+accept a changed checksum. A later data restore can put legacy values back after
+Flyway has recorded success. Use `sudo carlos-ctl phone-convert --dry-run` to review
+counts, then `sudo carlos-ctl phone-convert` with the service stopped.
 
 Schedule a maintenance window and stop the application nodes before applying
 [`V1.0.59.57`](common/V1.0.59.57__widen_bpmh_medication_history.sql). This migration rebuilds the `formBPMH` table.

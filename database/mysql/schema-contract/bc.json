@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8d00704df09ef6750bee6333925999b74f507eaa2d626d02b032983ecdd4160a",
+ "migration_sha256": "ddcae8e67d4d4dba492c3ddb5093881f8167cc9cdd7ec67626a21e833b8c6669",
  "province": "bc",
  "schema": {
   "checks": [
@@ -169647,7 +169647,7 @@
    [
     "phone_number_original",
     "detail",
-    "text",
+    "longtext",
     "YES",
     "NULL",
     "",
