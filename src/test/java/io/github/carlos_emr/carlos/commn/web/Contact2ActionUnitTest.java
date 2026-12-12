@@ -480,6 +480,39 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldConfirmOnlyTheSavedSpecialist_whenTheTeamMemberStillMatches(boolean removed) {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("demographicContactId", "41");
+        addRequestParameter("contactType", "3");
+        addRequestParameter("specialistEditVersion", "original");
+        var link = existingAssociation(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        link.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        var posted = new ProfessionalContact();
+        posted.setId(67890);
+        posted.setSpecialty("12");
+        var saved = new ProfessionalSpecialist(67890);
+        var persister = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
+        when(persister.update(any(), same(posted), eq("original"), same(mockRequest))).thenReturn(saved);
+        if (removed) {
+            org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("removed"))
+                    .when(mockDemographicContactDao).updateTeamRole(41, DEMOGRAPHIC_NUMBER, "67890", 3, "12");
+        }
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(posted);
+            assertThat(action.saveProContact()).isEqualTo("pForm");
+            assertThat(mockResponse.getStatus()).isEqualTo(removed ? 409 : 200);
+            assertThat(mockRequest.getAttribute("specialistEditVersion"))
+                    .isEqualTo(io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(saved));
+            assertThat(mockRequest.getAttribute("contactId")).isEqualTo(removed ? null : 67890);
+            verify(mockDemographicContactDao, never()).persist(any());
+        });
+    }
+
     @Test
     void shouldLinkAnUnassignedProfessional_whenThePatientIsSupplied() {
         registerContactActionBeans();
