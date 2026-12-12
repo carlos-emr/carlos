@@ -39,6 +39,10 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS22;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,6 +63,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -67,7 +72,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -92,22 +99,27 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedConstruction<MSPReconcile> mspReconcileConstruction;
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
+    private SecurityInfoManager securityInfoManager;
     private TeleplanS21Dao s21Dao;
     private TeleplanS00Dao s00Dao;
+    private TeleplanS22Dao s22Dao;
+    private TeleplanS23Dao s23Dao;
+    private TeleplanS25Dao s25Dao;
+    private TeleplanC12Dao c12Dao;
     private Path documentDir;
     private String originalDocumentDir;
     private boolean originalDocumentDirPresent;
 
     @BeforeEach
     void setUp() throws IOException {
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
         s21Dao = createAndRegisterMock(TeleplanS21Dao.class);
         s00Dao = createAndRegisterMock(TeleplanS00Dao.class);
-        createAndRegisterMock(TeleplanS23Dao.class);
-        createAndRegisterMock(TeleplanS25Dao.class);
-        createAndRegisterMock(TeleplanS22Dao.class);
-        createAndRegisterMock(TeleplanC12Dao.class);
+        s23Dao = createAndRegisterMock(TeleplanS23Dao.class);
+        s25Dao = createAndRegisterMock(TeleplanS25Dao.class);
+        s22Dao = createAndRegisterMock(TeleplanS22Dao.class);
+        c12Dao = createAndRegisterMock(TeleplanC12Dao.class);
 
         originalDocumentDirPresent = CarlosProperties.getInstance().containsKey("DOCUMENT_DIR");
         originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
@@ -262,5 +274,164 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
         assertThat(setName).as("genTA.jsp sets the filename attribute").isGreaterThan(-1);
         assertThat(forward).isGreaterThan(setName);
         assertThat(page).contains("String forwardPage = \"/billing/CA/BC/ProcessRemittance\";");
+    }
+
+    private String upload(String... lines) throws Exception {
+        Files.writeString(documentDir.resolve(FILE_NAME), String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
+        request.setAttribute("filename", FILE_NAME);
+        return new GenTa2Action().execute();
+    }
+
+    /** Match the DAO's three-column lookup, including the blank payment for standalone C12. */
+    private List<TeleplanS21> trackSummaries() {
+        List<TeleplanS21> stored = new ArrayList<>();
+        when(s21Dao.findByFilenamePaymentPayeeNo(eq(FILE_NAME), any(), any())).thenAnswer(call ->
+                stored.stream().filter(t -> t.getPayment().equals(call.getArgument(1))
+                        && t.getPayeeNo().equals(call.getArgument(2))).toList());
+        doAnswer(call -> {
+            TeleplanS21 row = call.getArgument(0);
+            row.setId(41 + stored.size());
+            stored.add(row);
+            return null;
+        }).when(s21Dao).persist(any(TeleplanS21.class));
+        return stored;
+    }
+
+    @Test
+    void shouldLeaveTheRemittanceUntouched_whenBillingAccessIsDenied() {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(false);
+        assertThatThrownBy(() -> upload(s21Line())).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(s21Dao, s00Dao, s22Dao, s23Dao, s25Dao, c12Dao);
+        assertThat(mspReconcileConstruction.constructed()).isEmpty();
+    }
+
+    private static final String PREFIX = "T99990000000" + PAYMENT;
+    private static final String PAYEE_CONTROL = PAYEE + "123456";
+    private static final String PRACTICE = PAYEE_CONTROL + "91234";
+    private static final String EXPLANATIONS = "HADRFXABCDXYZZ";
+    private static final String REFUSAL = "C12T99990000005" + PAYEE + "91234" + EXPLANATIONS + "0000127" + " ".repeat(24);
+
+    @Test
+    void shouldApplyPartialHeldAndRejectedClaimsOnlyOnce_whenADetailedFileIsReplayed() throws Exception {
+        var summaries = trackSummaries();
+        String paid = "S01T99990000002" + PAYMENT + "P" + PRACTICE + "010000111" + " ".repeat(45)
+                + "07000150R" + "0000123" + "0012345" + "20260422" + "  L1005213IP" + " ".repeat(29);
+        String held = "S04T99990000003" + PAYMENT + "H" + PRACTICE + "20260423"
+                + "0000124" + EXPLANATIONS + "L1005213IP" + " ".repeat(87);
+        String full = "S02T99990000004" + PAYMENT + "P" + PRACTICE + "20260424"
+                + " ".repeat(69) + "0000050" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
+        assertThat(paid).hasSize(166);
+        assertThat(held).hasSize(166);
+        assertThat(full).hasSize(268);
+        String[] file = {s21Line() + " ", paid, held, full, REFUSAL};
+        assertThat(upload(file)).isEqualTo("C12");
+        assertThat(upload(file)).isEqualTo("C12");
+        assertThat(summaries).hasSize(1);
+        var rows = ArgumentCaptor.forClass(TeleplanS00.class);
+        verify(s00Dao, times(3)).persist(rows.capture());
+        assertThat(rows.getAllValues()).extracting(TeleplanS00::getS00Type).containsExactly("S01", "S04", "S02");
+        assertThat(rows.getAllValues()).extracting(TeleplanS00::getS21Id).containsOnly(41);
+        TeleplanS00 partial = rows.getAllValues().getFirst();
+        assertThat(partial.getPaidAmount()).isEqualTo("0012345");
+        assertThat(partial.getAjc1()).isEqualTo("01");
+        assertThat(partial.getAja7()).isEqualTo("000150R");
+        TeleplanS00 hold = rows.getAllValues().get(1);
+        assertThat(hold.getPaidAmount()).isEmpty();
+        assertThat(hold.getExp7()).isEqualTo("ZZ");
+        assertThat(hold.getMspRcdDate()).as("S04 P16").isEqualTo("20260423");
+        var rejection = ArgumentCaptor.forClass(TeleplanC12.class);
+        verify(c12Dao).persist(rejection.capture());
+        assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
+        MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
+        verify(reconciliation).updateStat(MSPReconcile.SETTLED, "123");
+        verify(reconciliation).updateStat(MSPReconcile.HELD, "124");
+        verify(reconciliation).updateStat(MSPReconcile.PAIDWITHEXP, "125");
+        verify(reconciliation).updateStat(MSPReconcile.REJECTED, "127");
+        verifyNoMoreInteractions(reconciliation);
+        verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
+    }
+
+    @Test
+    void shouldKeepThePayeeAndSignedAdjustments_whenSummaryRecordsAreReplayed() throws Exception {
+        var summaries = trackSummaries();
+        String practitioner = "S22" + PREFIX + "Y" + PRACTICE + "TEST NAME" + " ".repeat(16)
+                + "000023467000012345" + " ".repeat(83);
+        String amounts = "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
+                + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
+        String message = "TEST" + " ".repeat(75) + "Z";
+        String[] file = {s21Line() + " ", practitioner,
+                "S23" + PREFIX + "A" + PAYEE_CONTROL + "05123456789012" + amounts,
+                "S24" + PREFIX + "S" + PAYEE_CONTROL + "06999999999999" + amounts,
+                "S25" + PREFIX + "B" + PRACTICE + message + " ".repeat(46)};
+        assertThat(file).allSatisfy(row -> assertThat(row).hasSize(166));
+        assertThat(upload(file)).isEqualTo("S21");
+        assertThat(upload(file)).isEqualTo("S21");
+        assertThat(summaries).hasSize(1);
+        var totals = ArgumentCaptor.forClass(TeleplanS22.class);
+        verify(s22Dao).persist(totals.capture());
+        assertThat(totals.getValue().getS21Id()).isEqualTo(41);
+        assertThat(totals.getValue().getPractitionerNo()).isEqualTo("91234");
+        assertThat(totals.getValue().getAmountBilled()).isEqualTo("000023467");
+        assertThat(totals.getValue().getAmountPaid()).isEqualTo("000012345");
+        var adjustments = ArgumentCaptor.forClass(TeleplanS23.class);
+        verify(s23Dao, times(2)).persist(adjustments.capture());
+        assertThat(adjustments.getAllValues()).extracting(TeleplanS23::getS23Type).containsExactly("S23", "S24");
+        assertThat(adjustments.getAllValues()).extracting(TeleplanS23::getAji)
+                .containsExactly("123456789012", "999999999999");
+        assertThat(adjustments.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getS21Id()).isEqualTo(41);
+            assertThat(row.getPayeeNo()).as("S23/S24 P10").isEqualTo(PAYEE);
+            assertThat(row.getAdjMade()).isEqualTo("00000150}");
+            assertThat(row.getAdjOutstanding()).isEqualTo("000000200");
+        });
+        var broadcasts = ArgumentCaptor.forClass(TeleplanS25.class);
+        verify(s25Dao).persist(broadcasts.capture());
+        assertThat(broadcasts.getValue().getMessage()).isEqualTo(message);
+        assertThat(broadcasts.getValue().getS21Id()).isEqualTo(41);
+        verifyNoInteractions(s00Dao, c12Dao);
+        mspReconcileConstruction.constructed().forEach(org.mockito.Mockito::verifyNoInteractions);
+    }
+
+    @Test
+    void shouldReuseTheRefusalHeader_whenStandaloneC12RecordsAreReadAgain() throws Exception {
+        var summaries = trackSummaries();
+        assertThat(REFUSAL).hasSize(70);
+        assertThat(upload(REFUSAL)).isEqualTo("C12");
+        assertThat(upload(REFUSAL)).isEqualTo("C12");
+        assertThat(summaries).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo('D');
+            assertThat(row.getPayment()).isEmpty();
+            assertThat(row.getPayeeNo()).isEqualTo(PAYEE);
+        });
+        var saved = ArgumentCaptor.forClass(TeleplanC12.class);
+        verify(c12Dao).persist(saved.capture());
+        TeleplanC12 row = saved.getValue();
+        assertThat(row.getS21Id()).isEqualTo(41);
+        assertThat(row.getOfficeFolioClaimNo()).isEqualTo("0000127");
+        assertThat(row.getExp4()).isEqualTo("AB");
+        assertThat(row.getExp5()).isEqualTo("CD");
+        assertThat(row.getExp6()).isEqualTo("XY");
+        assertThat(row.getExp7()).isEqualTo("ZZ");
+        verify(mspReconcileConstruction.constructed().getFirst()).updateStat(MSPReconcile.REJECTED, "127");
+        verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
+    }
+
+    @Test
+    void shouldLeaveTheLineCodeAbsent_whenTheUploadPageCreatesAC12OnlyHeader() throws IOException {
+        // §3.4 has no line code. With no preceding S21, t_linecode is empty.
+        String page = Files.readString(GEN_TA_JSP);
+        String refusal = page.substring(page.indexOf("header.compareTo(\"C12\")"));
+        assertThat(refusal).contains("t.setStatus('D')").doesNotContain("t.setLineCode(t_linecode.toCharArray()[0])");
+    }
+
+    @Test
+    void shouldAllowRefusalsBeforeAPayeeSummary_whenAFileAlsoContainsControlAndMessageRecords() throws Exception {
+        var summaries = trackSummaries();
+        assertThat(upload("M01" + " ".repeat(373), REFUSAL, s21Line() + " ", "VRC" + " ".repeat(163)))
+                .isEqualTo("C12");
+        assertThat(summaries).extracting(TeleplanS21::getStatus).containsExactly('D', 'N');
+        verify(c12Dao).persist(any(TeleplanC12.class));
+        verifyNoInteractions(s00Dao, s22Dao, s23Dao, s25Dao);
     }
 }
