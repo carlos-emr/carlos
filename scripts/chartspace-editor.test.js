@@ -417,6 +417,71 @@ test('clinic save precedes reset and Done waits for both outcomes', async () => 
   assert.equal(page.closed.length, 1);
 });
 
+test('a provider change waiting for its timer is saved, not dropped, when the clinic default is reset', async () => {
+  // Reset of the clinic default replaces only the clinic's layout. The provider's change still
+  // waiting to be saved goes first, so the reset's answer (their effective layout) already holds it.
+  const page = attach({ buttons: ['cs-layout-reset-clinic'] });
+  page.change();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1, 'one write at a time');
+  assert.equal(page.sent(0).method, 'save');
+  assert.equal(page.sent(0).scope, 'provider');
+  const saved = JSON.parse(page.sent(0).layout);
+  assert.equal(saved.sizes.topRows, 11);
+  page.requests[0].resolve(OK(saved));
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).scope, 'clinic');
+  page.requests[1].resolve(OK(saved));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 11);
+  await page.tick();
+  assert.equal(page.requests.length, 2, 'nothing is left to send');
+});
+
+test('a change made while a save is on its way is still saved, and not redrawn over, when the clinic default is reset', async () => {
+  const page = attach({ buttons: ['cs-layout-reset-clinic'] });
+  page.change();
+  await page.tick();
+  const first = JSON.parse(page.sent(0).layout);
+  page.change();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(OK(first));
+  await settle();
+  assert.equal(page.sent(1).method, 'reset');
+  // The server answers with what it holds: the first save, not the change still to be sent.
+  page.requests[1].resolve(OK(first));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 12, 'the reset\'s answer is not drawn over the newer change');
+  assert.equal(page.requests.length, 3);
+  assert.equal(page.sent(2).method, 'save');
+  assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 12);
+});
+
+test('a failed provider save is still sent again by Done after the clinic default is reset', async () => {
+  const page = attach({ template: { sample: 'some', from: 'preferences' },
+    buttons: ['cs-layout-reset-clinic', 'cs-layout-done'] });
+  page.change();
+  await page.tick();
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'reset');
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 11, 'the unsaved change stays on the page');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 3, 'Done sends the change that failed');
+  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
+});
+
 test('a failed clinic save prevents immediate navigation', async () => {
   const page = chartEditor();
   page.$('cs-layout-save-clinic').dispatch('click');

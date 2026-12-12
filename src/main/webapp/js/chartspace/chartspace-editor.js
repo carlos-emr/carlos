@@ -470,7 +470,13 @@
         if (!root.confirm(t.confirmResetClinic || '')) {
           return;
         }
-        supersede();
+        // Only the clinic's layout is reset, so the provider's own edits are not superseded as
+        // Reset, a preset or the layout text supersede them. A change still waiting for its timer
+        // is sent now, ahead of the reset, so the reset's answer already holds it.
+        if (dirty) {
+          root.clearTimeout(saveTimer);
+          save();
+        }
         var mine = revision;
         say(t.saving);
         queue(function () {
@@ -479,9 +485,15 @@
           if (mine !== revision) {
             return;
           }
+          say(t.clinicResetDone);
+          // A provider save still to be answered, sent again or retried by Done has the last word
+          // on the provider's layout. Drawing this older answer would replace the change on the
+          // page, and the next save, which sends what the page shows, would store the older layout.
+          if (saving || dirty || saveFailed) {
+            return;
+          }
           // What this administrator now sees: unchanged when they have their own layout.
           showSource(answer.source, answer.customised);
-          say(t.clinicResetDone);
           showHere(answer.layout);
         }).catch(function () {
           if (mine === revision) {
