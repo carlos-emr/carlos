@@ -69,7 +69,7 @@ a temporary directory.
 ## Verify the browser report
 
 Run `node scripts/billing-bc-teleplan-file-playwright-checks.js` on an isolated
-BC installation with `NEW_BC_TELEPLAN=yes`. Use the repository’s Playwright
+BC installation. Use the repository’s Playwright
 harness settings and point `HOME_DIR` at the server’s Teleplan output directory.
 Run this check alone because the batch counter and sequence are clinic-wide.
 
@@ -92,10 +92,21 @@ for correction. The file carries its own sequence in P04.
 
 ![BC Teleplan simulation with two fictional claims totalling $54.50](../images/issue-6937/bc-teleplan-preview.png)
 
+Repeat the file workflow with the `legacy-teleplan` profile to simulate an
+upgrade where the clinic left `NEW_BC_TELEPLAN=no` in its properties. Both
+installations must display Simulate Submission File, Generate Teleplan File,
+Manage Teleplan and Upload Remittance Files. The profile runs the same tests
+against the same writer. A saved group report bookmark opens the Activity List.
+The scoped test also checks downloads of historical shared files.
+
+Before the first generation after a group export, synchronize the sequence
+with MSP through Manage Teleplan. The MariaDB tests cover a missing counter
+with existing C02 history without making a network request.
+
 ## Checking a transferred payee
 
-Run `node scripts/billing-bc-remittance-upload-playwright-checks.js` with
-the legacy Teleplan profile. The S00 from the previous data centre shares
+Run `node scripts/billing-bc-remittance-upload-playwright-checks.js` on
+the default BC installation. The S00 from the previous data centre shares
 a numeric office folio with a local S03 refusal. Both remittance pages
 must display the transferred folio as plain text. Only the local refusal
 should link to the bill correction form. The local claim keeps its refusal
@@ -109,7 +120,7 @@ must leave a corrected claim alone. Separate pre-edit explanations on one
 submission remain available. A reused sequence at a different originating
 centre still identifies a distinct claim.
 
-Legacy exports record the transmitted sequence (P04) and office folio (P54)
+Exports record the transmitted sequence (P04) and office folio (P54)
 on each C02 log entry. When older entries lack these values, the importer
 reads them from the stored C02. A delayed refusal for an earlier submission
 leaves the newer claim billed. History records the sequence on the incoming

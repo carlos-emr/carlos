@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * Legacy BC Teleplan write and download scope for a provider-scoped billing login (PR #6960).
+ * BC Teleplan generation and archived file access for a provider-scoped billing login (PR #6960).
  *
  * User path: a throwaway login whose role holds only _billing w (no _admin.billing) is a billing physician with
  * its own practitioner number, in the same payee group as a second owned physician. It signs in through the login
- * form, opens the legacy Teleplan page, and posts that page's own generation form for its own practitioner, with
+ * form, opens the current Teleplan page through a saved bookmark, and posts that page's own generation form for its own practitioner, with
  * its own CSRF token. It then follows the page's download links.
  *
  * Asserted:
@@ -34,9 +34,10 @@ const { withProviderCleanup } = require('./billing-bc-simulation-encoding-playwr
 
 const NAME = 'billing-bc-legacy-teleplan-scope';
 const VIEW = '/billing/CA/BC/ViewBillingTeleplanGroupReport';
-const GENERATE = '/billing/CA/BC/ViewGenTeleplanGroupReport';
+const GENERATE = '/billing/CA/BC/GenerateTeleplanFile';
+const { recordTeleplanState, BATCH_FILE } = require('./billing-bc-teleplan-file-playwright-checks');
 const DOWNLOAD = '/billing/CA/BC/DownloadBilling';
-/** Every legacy Teleplan filename: H, month, then group.batch (claim file) or practitioner_batch.htm (report). */
+/** Every Teleplan filename: H, month, then group.batch (claim file) or practitioner_batch.htm (report). */
 const LEGACY_FILE = /^H[A-L][0-9]{4,5}(?:\.[0-9]{3}|_[0-9]{3}\.htm)$/;
 
 async function preflight({ sql }) {
@@ -74,21 +75,6 @@ async function workflow(s) {
     'The scoped login was not given its practitioner number');
 
   const ownedActivity = `(providerohipno IN (${q(ownOhip)},${q(other.ohipNo)}) OR groupno=${q(group)})`;
-  s.cleanup(() => {
-    const named = sql.rows(`SELECT ohipfilename,htmlfilename FROM billactivity WHERE ${ownedActivity}`).flat();
-    for (const filename of new Set([...ownedFiles, ...named])) {
-      h.assert(LEGACY_FILE.test(filename) && (filename.includes(group) || filename.includes(ownOhip) || filename.includes(other.ohipNo)),
-        `Unexpected owned Teleplan filename ${filename}`);
-      fs.rmSync(path.join(home, filename), { force: true });
-    }
-    // Exclusive execution: every transmission log row above the mark is this run's own.
-    sql.execute(`DELETE FROM billactivity WHERE ${ownedActivity}; DELETE FROM log_teleplantx WHERE log_no>${logMark}`);
-    h.assert(sql.value(`SELECT COUNT(*) FROM billactivity WHERE ${ownedActivity}`) === '0', 'Owned Teleplan activities remain');
-    h.assert(sql.value(`SELECT COUNT(*) FROM log_teleplantx WHERE log_no>${logMark}`) === '0', 'Owned Teleplan logs remain');
-    const left = [...ownedFiles].filter(filename => fs.existsSync(path.join(home, filename)));
-    h.assert(left.length === 0, `Owned Teleplan files remain: ${left.join(', ')}`);
-  });
-
   const fixturePage = await s.context.newPage();
   h.wireStrictPage(fixturePage, `${NAME}-provider-fixture`, s.recorder);
   async function saveScopedProvider(deactivate) {
@@ -112,7 +98,7 @@ async function workflow(s) {
       const response = await as.get(appUrl(VIEW), { failOnStatusCode: false, timeout: 40000 });
       const body = await response.text();
       h.assert(response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER) && !h.isSecurityErrorBody(body),
-        `The scoped login was not served the legacy Teleplan page (HTTP ${response.status()})`);
+        `The scoped login was not served the Teleplan page (HTTP ${response.status()})`);
       return body;
     }
 
@@ -120,23 +106,12 @@ async function workflow(s) {
     async function generate() {
       const page = await openTeleplanPage();
       const options = [...page.matchAll(/<option value="([^"]*)"/g)].map(match => match[1]);
-      const own = options.filter(value => value.startsWith(`${ownOhip},`));
-      h.assert(own.length === 1, 'The legacy Teleplan form does not offer the scoped login its own practitioner');
-      h.assert(!options.some(value => value.startsWith(`${other.ohipNo},`)) && !options.includes('all'),
-        'The legacy Teleplan form offers a provider-scoped login another practitioner or every provider');
-      const HIDDEN_FIELDS = {
-        monthCode: /name="monthCode" value="([^"]*)"/,
-        verCode: /name="verCode" value="([^"]*)"/,
-        curUser: /name="curUser" value="([^"]*)"/,
-        curDate: /name="curDate" value="([^"]*)"/,
-      };
-      const hidden = name => {
-        const match = HIDDEN_FIELDS[name].exec(page);
-        h.assert(match, `The legacy Teleplan form has no ${name} field`);
-        return match[1];
-      };
-      const form = new URLSearchParams({ providers: own[0], monthCode: hidden('monthCode'), verCode: hidden('verCode'),
-        curUser: hidden('curUser'), curDate: hidden('curDate'), Submit: 'Create Report', 'CSRF-TOKEN': token });
+      const own = options.filter(value => value === ownOhip);
+      h.assert(own.length === 1, 'The Teleplan form does not offer the scoped login its own practitioner');
+      h.assert(!options.includes(other.ohipNo) && !options.includes('all'),
+        'The Teleplan form offers a provider-scoped login another practitioner or every provider');
+      h.assert(page.includes(`${GENERATE}" method="post"`), 'The saved bookmark did not open the current form');
+      const form = new URLSearchParams({ providers: own[0], Submit: 'Create Report', 'CSRF-TOKEN': token });
       const response = await as.post(appUrl(GENERATE), {
         headers: { 'content-type': 'application/x-www-form-urlencoded', referer: appUrl(VIEW) },
         data: form.toString(), maxRedirects: 0, failOnStatusCode: false, timeout: 60000,
@@ -156,11 +131,12 @@ async function workflow(s) {
       SELECT ${columns.map(c => copy[c] || `\`${c}\``).join(',')} FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo};
       SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(foreignLine), 'The out-of-scope claim line was not created');
+    recordTeleplanState(s, home, `${claim.billingmasterNo},${foreignLine}`);
     const statuses = () => sql.rows(`SELECT billingstatus FROM billingmaster WHERE billing_no=${claim.billingNo} ORDER BY billingmaster_no`)
       .map(([status]) => status).join('') + sql.value(`SELECT status FROM billing WHERE billing_no=${claim.billingNo}`);
     // Only claim files and provider reports count: the generator keeps recovery bookkeeping in HOME_DIR too.
     const newFiles = () => fs.readdirSync(home)
-      .filter(filename => LEGACY_FILE.test(filename) && !filesBefore.has(filename) && !ownedFiles.has(filename));
+      .filter(filename => BATCH_FILE.test(filename) && !filesBefore.has(filename) && !ownedFiles.has(filename));
     const activities = () => sql.value(`SELECT COUNT(*) FROM billactivity WHERE ${ownedActivity}`);
     const logs = () => sql.value(`SELECT COUNT(*) FROM log_teleplantx WHERE log_no>${logMark}`);
 
@@ -197,7 +173,16 @@ async function workflow(s) {
       const shared = `H${month}${group}.${suffix}`;
       const ownReport = `H${month}${ownOhip}_${suffix}.htm`;
       const otherReport = `H${month}${other.ohipNo}_${suffix}.htm`;
-      // A clinic-wide run puts both physicians of one payee group in one claim file, with one report each.
+      // Remove these historical fixtures before the generated batch is checked and restored.
+      s.cleanup(() => {
+        sql.execute(`DELETE FROM billactivity WHERE ohipfilename=${q(shared)}
+          AND htmlfilename IN (${q(ownReport)},${q(otherReport)}) AND ${ownedActivity}`);
+        for (const name of [shared, ownReport, otherReport]) {
+          h.assert(LEGACY_FILE.test(name) && !filesBefore.has(name), 'Unexpected historical file');
+          fs.rmSync(path.join(home, name), { force: true });
+        }
+      });
+      // Prior releases could put two physicians in one claim file with one report each.
       const both = [ownOhip, other.ohipNo].sort().join(',');
       for (const [report, practitioner] of [[ownReport, ownOhip], [otherReport, other.ohipNo]]) {
         ownedFiles.add(report);

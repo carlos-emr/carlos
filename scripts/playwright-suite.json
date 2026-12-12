@@ -4468,12 +4468,19 @@
         "BC"
       ],
       "profile": "legacy-teleplan",
-      "timeoutSec": 300,
+      "timeoutSec": 420,
       "env": [
         "HOME_DIR"
       ],
-      "fixtures": "Owned FAKE patient, billing physician and claim; deletes only its own activities/files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
-      "notes": "Issue #6002: actual legacy Administration menu and form with NEW_BC_TELEPLAN=no; GET refusal, complete file/activity/log/status commit, authenticated creator despite a forged hidden value, and idempotent retry. Requires runner access to HOME_DIR and exclusive execution."
+      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and four claims (two MSP, one Pay Patient newborn and one WC) on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Upgrade with NEW_BC_TELEPLAN=no left in the local properties. Run the same billing-bc-teleplan-file workflow as on a fresh installation, including access to manual upload.",
+      "mutates": [
+        "billactivity",
+        "log_teleplantx",
+        "teleplan_submission_link",
+        "property:teleplan_sequence",
+        "file:teleplan-home-dir"
+      ]
     },
     {
       "name": "billing-bc-legacy-teleplan-scope",
@@ -4489,8 +4496,15 @@
       "env": [
         "HOME_DIR"
       ],
-      "fixtures": "Owned FAKE patient, billing physician, _billing-w role and login with FAKE practitioner numbers, invoice, and two billactivity rows with their HOME_DIR files; deletes only its own rows, files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
-      "notes": "PR #6960: a provider-scoped login's legacy generation is refused (403, nothing written or marked) when a corrected claim line belongs to another practitioner, and succeeds once that line is gone; a claim file shared with another physician is neither linked nor served while the login's own report is. Requires runner access to HOME_DIR and exclusive execution."
+      "fixtures": "Owned FAKE patient, billing physician, _billing-w role and login with FAKE practitioner numbers, invoice, and two historical activities with their HOME_DIR files. Restores the sequence and removes owned activities, links, logs and files. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No transmission to MSP.",
+      "notes": "PR #6960: a provider-scoped login's generation through a saved bookmark is refused (403, nothing written or marked) when a corrected claim line belongs to another practitioner, and succeeds once that line is gone; a claim file shared with another physician is neither linked nor served while the login's own report is. Requires runner access to HOME_DIR and exclusive execution.",
+      "mutates": [
+        "billactivity",
+        "log_teleplantx",
+        "teleplan_submission_link",
+        "property:teleplan_sequence",
+        "file:teleplan-home-dir"
+      ]
     },
     {
       "name": "billing-bc-teleplan-file",
@@ -4513,7 +4527,7 @@
         "property:teleplan_sequence",
         "file:teleplan-home-dir"
       ],
-      "notes": "BC Administration ▸ Billing ▸ the Teleplan File2 items (NEW_BC_TELEPLAN=yes). A conflicting P102 links to the affected claim and blocks generation with HTTP 400 without changing files, rows or sequence. After correction the simulation shows the local IDs and health numbers of all four claims. Generate for the owned physician writes one batch: its MSP file in HOME_DIR holds exactly the owned claims as C02 records including the PP and WC registration suffixes, which are marked billed, logged and linked to the batch, and the Teleplan sequence moves. The Activity List lists the batch, and a second simulation lists none. Nothing is sent to MSP. First committed coverage of these pages. The last three steps are #4439 defects fixed with it: opening the Teleplan file item from the menu wrote a batch of its own (D3; the menu, a year link and a GET naming a physician now write none, and that GET answers 405), the Activity List's file links answered 404 (D5; they now download the batch's file, and a name no batch names or a path is refused) and the File2 labels were swapped (D4). Before that fix the check failed at the first of the three.",
+      "notes": "BC Administration ▸ Billing ▸ the Teleplan simulation and generation pages. A conflicting P102 links to the affected claim and blocks generation with HTTP 400 without changing files, rows or sequence. After correction the simulation shows the local IDs and health numbers of all four claims. Generate for the owned physician writes one batch: its MSP file in HOME_DIR holds exactly the owned claims as C02 records including the PP and WC registration suffixes, which are marked billed, logged and linked to the batch, and the Teleplan sequence moves. The Activity List lists the batch, and a second simulation lists none. Nothing is sent to MSP. First committed coverage of these pages. The last three steps are #4439 defects fixed with it: opening the Teleplan file item from the menu wrote a batch of its own (D3; the menu, a year link and a GET naming a physician now write none, and that GET answers 405), the Activity List's file links answered 404 (D5; they now download the batch's file, and a name no batch names or a path is refused) and the menu labels were swapped (D4). Before that fix the check failed at the first of the three.",
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and four claims (two MSP, one Pay Patient newborn and one WC) on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -14752,7 +14766,6 @@
       "provinces": [
         "BC"
       ],
-      "profile": "legacy-teleplan",
       "timeoutSec": 300,
       "env": [
         "DOCUMENT_DIR"
@@ -14764,7 +14777,7 @@
         "billingmaster",
         "billing_history"
       ],
-      "notes": "BC Administration ▸ Billing ▸ Upload Remittance Files (NEW_BC_TELEPLAN=no) with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA), a transferred S00 sharing that folio and an S22 summary. Both remittance pages show the S00 as text and link only the local S03 to the correction form. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext, or when Upload Remittance Files isn't offered (NEW_BC_TELEPLAN=no); it runs in the legacy-teleplan profile (run-playwright-suite.js --profile legacy-teleplan).",
+      "notes": "BC Administration ▸ Billing ▸ Upload Remittance Files with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA), a transferred S00 sharing that folio and an S22 summary. Both remittance pages show the S00 as text and link only the local S03 to the correction form. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext.",
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made a BC patient, and two submitted MSP claims for it. It writes the FAKE remittance file, whose name carries the run marker, in a temporary directory and uploads it. Cleanup deletes the remittance's teleplanS21, teleplanS00 and teleplanS22 rows by that file name, the uploaded copy in DOCUMENT_DIR and the local file, every BC billing row of the patient (including the billing-history rows the reconciliation writes) and the physician, and asserts each is gone. The remittance tables are shared with Settle Paid Claims (billing-bc-settle-paid-claims), so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {

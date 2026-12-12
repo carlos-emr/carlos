@@ -7,8 +7,8 @@
  *   - Administration ▸ Select Forms adds BC-WCB to the encounter form list (the BC seed ships it off the list:
  *     encounterForm.hidden is the display order, and 0 means not shown) ▸ the patient's chart ▸ Forms ▸ BC-WCB (a
  *     popup: the seeded form value, billing/CA/BC/viewformwcb, with the patient, formId=0 and the provider);
- *   - Administration ▸ Billing ▸ Simulate Submission File (billing/CA/BC/ViewBillingSim) ▸ the owned billing
- *     physician ▸ Create Report (billing/CA/BC/ViewGenSimulation, a dry run) ▸ the WCB claim's invoice link (a popup:
+ *   - Administration ▸ Billing ▸ Simulate Submission File (billing/CA/BC/SimulateTeleplanFile) ▸ the owned billing
+ *     physician ▸ Create Report (billing/CA/BC/SimulateTeleplanFile, a dry run) ▸ the WCB claim's invoice link (a popup:
  *     billing/CA/BC/billingTeleplanCorrectionWCB, the claim's correction page) ▸ Settle Bill.
  * Asserted:
  *   - Select Forms adds BC-WCB, and the chart's Forms menu offers it;
@@ -272,7 +272,7 @@ async function runScenario(s) {
   let correction;
   await s.step(STEP.correction, async () => {
     const sim = await s.context.newPage();
-    await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/ViewBillingSim');
+    await h.gotoApp(sim, s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
     await h.assertNotErrorPage(sim, 'billing simulation form');
     await sim.locator('select[name="providers"]').selectOption(physician.ohipNo);
     await Promise.all([

@@ -39,8 +39,8 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
     "BillingOnInvoiceBalanceMariaDbIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest",
-    "LegacyBcTeleplanExportMariaDbIntegrationTest":
-        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "TeleplanExportMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportMariaDbIntegrationTest",
     "IncomingDocumentQueuePreferenceIntegrationTest":
         "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
     "ScheduleDateOverrideServiceIntegrationTest":
@@ -108,8 +108,8 @@ REQUIRED_CASES = {
         "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
         "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
     },
-    "LegacyBcTeleplanExportMariaDbIntegrationTest": {
-        "shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstLegacyExport",
+    "TeleplanExportMariaDbIntegrationTest": {
+        "shouldKeepTheNewerClaimBilled_whenARefusalTargetsTheFirstExport",
         "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
     },
@@ -517,7 +517,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 4,
-                           "LegacyBcTeleplanExportMariaDbIntegrationTest": 41,
+                           "TeleplanExportMariaDbIntegrationTest": 41,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
                            "DemographicUpdateDaoTransactionIntegrationTest": 30,

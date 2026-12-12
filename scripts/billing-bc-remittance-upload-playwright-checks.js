@@ -2,9 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * BC MSP remittance: upload a remittance file, reconcile it, and read its Detail and Summary
- * (NEW_BC_TELEPLAN=no, where Upload Remittance Files is offered; under the packaged default the
- * remittance arrives only through ManageTeleplan's Get Remittance, which is live MSP and never used
- * here). billing-bc-settle-paid-claims covers Settle Paid Claims; nothing drove the upload.
+ * through manual upload. This check never contacts the live MSP service.
  * User path: Schedule ▸ Administration ▸ Billing ▸ Upload Remittance Files (billing/CA/BC/ViewBillingTA,
  * in the #dynamic-content iframe) ▸ choose the file ▸ Submit (the upload servlet stores it in
  * DOCUMENT_DIR, ProcessRemittance parses it, and the reconciliation list opens) ▸ the remittance's Detail
@@ -27,7 +25,7 @@
  * Reports from the menu fails on every BC install (#4439, D6); the list's PDF links answer HTTP 404 until
  * #5063 is fixed (they resolve under the page's base to /<context>/createBillingReportAction), the last step.
  * Needs DOCUMENT_DIR, the server's document directory reachable from this runner (the uploaded copy
- * is removed from it), a NEW_BC_TELEPLAN=no install, and Poppler's pdftotext for the PDF text (SKIP otherwise).
+ * is removed from it), and Poppler's pdftotext for the PDF text (SKIP otherwise).
  * Fixtures: one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made a
  * BC patient, and two submitted MSP claims (status B) for it. Cleanup deletes the remittance's
  * teleplanS21, teleplanS00 and teleplanS22 rows (by the file name, which carries the marker), the
@@ -181,7 +179,7 @@ async function workflow(s) {
 
   await s.step(STEP.open, async () => {
     const frame = await openMenu(UPLOAD_ROUTE, 'Upload Remittance Files');
-    if (!frame) throw new h.SkipCheck('Upload Remittance Files is offered only with NEW_BC_TELEPLAN=no');
+    h.assert(frame, 'Administration is missing Upload Remittance Files');
     h.assert(await frame.locator('form[name="form1"] input[type="file"][name="file1"]').count() === 1, 'The upload form has no file field');
   });
 

@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * BC Teleplan claim file: simulate it, then generate it (NEW_BC_TELEPLAN=yes, the packaged default).
- * billing-bc-simulation-encoding drives only the legacy ViewBillingSim by typed URL; no check drove
- * these two pages or the batch Generate writes. Nothing is sent to MSP: the Activity List's Send link
- * is never pressed.
- * User path: Schedule ▸ Administration ▸ Billing ▸ the Teleplan File2 items (in the #dynamic-content
+ * BC Teleplan claim file simulation and generation, including upgrades with an obsolete setting.
+ * The Activity List's Send link is never pressed. Nothing is sent to MSP.
+ * User path: Schedule ▸ Administration ▸ Billing ▸ the Teleplan items (in the #dynamic-content
  * iframe). SimulateTeleplanFile: pick the owned billing physician ▸ Create Report (the claim report,
  * a dry run). GenerateTeleplanFile: pick the physician ▸ Create Report (writes the MSP file and its
  * HTML report into HOME_DIR, a billactivity row, the claims' billed status, their Teleplan log lines,
@@ -21,7 +19,7 @@
  * (a GET) wrote a batch of its own (D3), and now neither the menu, a year link of the Activity List
  * nor a GET naming a physician writes one (that GET answers 405); the Activity List's file links
  * answered 404 (D5), and now return the batch's file as a download while a name no batch names, or
- * a path, is refused; the two File2 menu labels were swapped (D4).
+ * a path, is refused; the two menu labels were swapped (D4).
  * EXCLUSIVE: the batch number, the Teleplan sequence (property teleplan_sequence) and the
  * billactivity, log and link tables are clinic-wide. The check records them first and restores
  * them at the end: it deletes the billactivity, log and link rows written after the record and the
@@ -72,7 +70,7 @@ const STEP = {
   simAgain: 'a second simulation lists none of the billed claims',
   menuGet: 'opening the Teleplan file item from the menu writes no batch of its own',
   download: "the Activity List's MSP file link returns the file",
-  labels: 'each Teleplan File2 menu item is labelled for what it does',
+  labels: 'each Teleplan menu item is labelled for what it does',
 };
 
 /**
@@ -183,6 +181,8 @@ async function workflow(s) {
       WHERE billingmaster_no=? AND demographic_no=?`,
     [BC_PHN, claim.suffix, claim.insurer, claim === newborn ? BC_PHN + '00' : BC_PHN, claim.billingmasterNo, patient]);
   }
+  const comment = 'TELEPLAN P58 COMMENT';
+  sql.execute('UPDATE billingmaster SET claim_comment=? WHERE billingmaster_no=?', [comment, claims[0].billingmasterNo]);
   const masters = claims.map(claim => claim.billingmasterNo).join(',');
   const before = recordTeleplanState(s, dir, masters);
   const counts = () => sql.value(`SELECT CONCAT_WS('|',
@@ -257,7 +257,13 @@ async function workflow(s) {
 
   await s.step(STEP.openSim, async () => {
     const frame = await openMenu(SIM_ROUTE, 'The Teleplan simulation');
-    if (!frame) throw new h.SkipCheck('The Teleplan File2 items are shown only with NEW_BC_TELEPLAN=yes');
+    h.assert(frame, 'Administration is missing the Teleplan simulation');
+    for (const route of ['/billing/CA/BC/ViewBillingTA', '/billing/CA/BC/ManageTeleplan']) {
+      h.assert(await menuLink(route).count() === 1, `Administration is missing ${route}`);
+    }
+    for (const route of ['/billing/CA/BC/ViewBillingSim', '/billing/CA/BC/ViewBillingTeleplanGroupReport']) {
+      h.assert(await menuLink(route).count() === 0, `Administration still offers ${route}`);
+    }
     h.assert(await frame.locator(`select[name="providers"] option[value="${physician.ohipNo}"]`).count() === 1,
       'The simulation form does not list the owned billing physician');
   });
@@ -333,29 +339,33 @@ async function workflow(s) {
   await s.step(STEP.generate, async () => {
     const frame = await contentFrame();
     await createReport(frame, GEN_ROUTE, 'POST', 'Create Report (generate)');
-    const rows = sql.rows(`SELECT id, ohipfilename, htmlfilename, claimrecord, total, status FROM billactivity WHERE id > ${afterMenu}`);
+    const rows = sql.rows(`SELECT id, ohipfilename, htmlfilename, claimrecord, total, status, creator FROM billactivity WHERE id > ${afterMenu}`);
     h.assert(rows.length === 1, `Create Report wrote ${rows.length} batches, not 1`);
-    const [id, msp, html, records, total, status] = rows[0];
+    const [id, msp, html, records, total, status, creator] = rows[0];
+    h.assert(creator === s.provider, 'The batch must identify the authenticated login');
     batch = { id, msp, html };
     h.assert(records === String(claims.length) && total === TOTAL && status === 'A',
       `The batch is ${records} claims, ${total}, status ${status}; not ${claims.length}, ${TOTAL}, A`);
     h.assert(BATCH_FILE.test(msp) && html === `${msp}.html`, `The batch names unexpected files: ${msp}, ${html}`);
     const file = path.join(dir, msp);
     h.assert(fs.existsSync(file) && fs.existsSync(path.join(dir, html)), 'The batch\'s MSP or HTML file is not in HOME_DIR');
-    // The file is the stored text plus println's newline. Compared by digest: the SQL client's batch
+    // The stored file ends in CR. Publishing adds the final LF. Compare by digest because SQL batch
     // output escapes the record separators.
     const bytes = fs.readFileSync(file);
     const body = bytes.length && bytes[bytes.length - 1] === 0x0a ? bytes.subarray(0, bytes.length - 1) : bytes;
     h.assert(createHash('sha256').update(body).digest('hex') === sql.value(`SELECT SHA2(ohipcontext, 256) FROM billactivity WHERE id=${id}`),
       'The MSP file on disk is not the batch\'s stored file');
     const onDisk = bytes.toString('latin1');
-    const lines = onDisk.split(/\r?\n|\r/).map(line => line.trim()).filter(Boolean);
+    h.assert(onDisk.endsWith('\r\n'), 'The final Teleplan record must end with CRLF');
+    const lines = onDisk.split('\r\n').filter(Boolean);
     h.assert(lines[0].startsWith('VS1'), 'The MSP file does not start with its VS1 header');
     const records2 = lines.filter(line => line.startsWith('C02'));
     h.assert(records2.length === claims.length, `The MSP file has ${records2.length} C02 records, not ${claims.length}`);
     for (const claim of claims) {
       const record = records2.filter(line => c02(line).office === claim.billingmasterNo.padStart(7, '0'));
       h.assert(record.length === 1, `The MSP file has ${record.length} C02 records for claim ${claim.billingmasterNo}, not 1`);
+      h.assert(record[0].length === 424, 'C02 must contain 424 characters');
+      if (claim === claims[0]) h.assert(record[0].slice(147, 167) === comment, 'Missing P58 comment');
       const fields = c02(record[0]);
       const expected = { payee: physician.ohipNo, practitioner: physician.ohipNo, phn: claim.insurer ? '0000000000' : phn, code: claim.code,
         amount: claim.wire };
@@ -447,4 +457,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('billing-bc-teleplan-file', workflow, { openMaster: false, preflight });
-module.exports = { workflow, preflight, STEP };
+module.exports = { workflow, preflight, STEP, recordTeleplanState, BATCH_FILE };
