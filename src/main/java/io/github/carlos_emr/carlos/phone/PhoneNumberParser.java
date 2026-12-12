@@ -48,6 +48,8 @@ public final class PhoneNumberParser {
 
     /** The longest stretch {@link #classify} offers the library as "a number" beside something else. */
     private static final int MAX_NUMBER_SIDE = 64;
+    // The 15-digit E.164 limit excludes the access prefix, an optional trunk zero and the extension.
+    private static final int MAX_SIDE_DIGITS = 3 + 15 + 1 + 10;
 
     private static final String REGION = "CA";
     private static final String EXT_MARK = ";ext=";
@@ -65,12 +67,12 @@ public final class PhoneNumberParser {
     private static final String LABEL = "(?:extension|extn|ext|xtn|xt|poste|x|#)";
     /** A label at the end, not the tail of a word, then 1 to 10 digits; or the standard {@code ;ext=}. */
     private static final Pattern EXTENSION_AT_END = Pattern.compile(
-            "(?i)(?:;ext=|(?:[,;] ?)?(?<![a-z])" + LABEL + " ?[.:]? ?)([0-9]{1,10})$");
+            "(?i)(?:;ext=|(?:[,;] ?)?(?<![a-z])" + LABEL + " ?[.:]? ?)([0-9]{1,10})\\z");
     /** A label with no digits, whole or cut off, maybe after a bracket; or a lone {@code , ; :}. */
     private static final Pattern LEFTOVER_AT_END = Pattern.compile(
             "(?i)(?:(?:[,;] ?)?(?:\\( ?)?(?<![a-z])"
             + "(?:extension|extensio|extensi|extens|exten|exte|extn|ext|ex|e|xtn|xt|x|poste|local|loc|#)"
-            + "(?: ?[.:=])?|[,;:])$");
+            + "(?: ?[.:=])?|[,;:])\\z");
     private static final Pattern EXTENSION_FIELD = Pattern.compile(
             "(?i)(?:;ext=|" + LABEL + " ?[.:]? ?)?([0-9]{1,10})");
     /** Digits after a label that are a second number: seven starting 2-9, or ten North American. */
@@ -85,7 +87,7 @@ public final class PhoneNumberParser {
     /** Fix B: a label (rule 4's or B's own words), maybe in brackets, maybe followed by {@code #}, then digits. */
     private static final String FIX_B = "(?<open>\\( ?)?(?<![a-z])(?<label>extension|extn|ext|xtn|xt|x|poste|ex|local|loc|#)"
             + "(?: ?[.:])? ?(?<hash>#)? ?(?<digits>[0-9]{1,10})(?<close> ?\\))?";
-    private static final Pattern FIX_B_AT_END = Pattern.compile("(?i)(?:[,;] ?)?" + FIX_B + "$");
+    private static final Pattern FIX_B_AT_END = Pattern.compile("(?i)(?:[,;] ?)?" + FIX_B + "\\z");
     private static final Pattern FIX_B_FIELD = Pattern.compile("(?i)" + FIX_B);
     private static final String DIGITS = "digits";
     /** Fix A's characters: the keys beside or above {@code -}. */
@@ -486,7 +488,7 @@ public final class PhoneNumberParser {
                     continue;                                                // never half of a bracketed group
                 }
                 int digits = asciiDigits(text).length();
-                if (digits < 7 || digits > 18) {
+                if (digits < 7 || digits > MAX_SIDE_DIGITS) {
                     continue;
                 }
                 if (areaCode != null && bracketedDigitsAfter(body, ownEnd(body, end))) {
@@ -512,41 +514,13 @@ public final class PhoneNumberParser {
      * {@code + - 604-555-0123}.
      */
     private static boolean standsOnItsOwnBefore(String s, int stretchStart) {
-        int start = stretchStart > 0 && OPENING.indexOf(s.charAt(stretchStart - 1)) >= 0 ? stretchStart - 1 : stretchStart;
-        if (start == 0) {
-            return true;
-        }
-        if (prefixInFront(s, start)) {
-            return false;
-        }
-        int before = start - 1;
-        while (before >= 0 && JOINING.indexOf(s.charAt(before)) >= 0) {
-            before--;                                                // a run of joining characters joins as one does
+        // Padding inside a bracket is not a boundary. Look through the entire
+        // run, including nested brackets, before checking for preceding digits.
+        int before = stretchStart - 1;
+        while (before >= 0 && (JOINING.indexOf(s.charAt(before)) >= 0 || OPENING.indexOf(s.charAt(before)) >= 0)) {
+            before--;
         }
         return before < 0 || !joinsLikeADigit(s, before);
-    }
-
-    /**
-     * Whether a {@code +}, or {@code 011} or {@code 00} standing as digits of their own, is in front of
-     * {@code at} through any run of joining characters and opening brackets.
-     */
-    private static boolean prefixInFront(String s, int at) {
-        int p = at - 1;
-        while (p >= 0 && (JOINING.indexOf(s.charAt(p)) >= 0 || OPENING.indexOf(s.charAt(p)) >= 0)) {
-            p--;
-        }
-        if (p < 0) {
-            return false;
-        }
-        if (s.charAt(p) == '+') {
-            return true;
-        }
-        int q = p;
-        while (q >= 0 && isAsciiDigit(s.charAt(q))) {
-            q--;
-        }
-        String digits = s.substring(q + 1, p + 1);
-        return digits.equals("011") || digits.equals("00");
     }
 
     /** A digit, a {@code +}, or the closing bracket of a group (round or square) that holds a digit or a {@code +}. */
@@ -584,15 +558,15 @@ public final class PhoneNumberParser {
      */
     private static boolean standsOnItsOwnAfter(String s, int stretchEnd) {
         int after = ownEnd(s, stretchEnd);
-        while (after < s.length() && JOINING.indexOf(s.charAt(after)) >= 0) {
-            after++;                                                 // a run of joining characters joins as one does
-        }
         return after == s.length() || !isAsciiDigit(s.charAt(after));
     }
 
-    /** {@code end}, or one past a closing bracket directly after it, which belongs to the stretch. */
+    /** Skip closing brackets and their padding so a trailing digit cannot be left behind. */
     private static int ownEnd(String s, int end) {
-        return end < s.length() && CLOSING.indexOf(s.charAt(end)) >= 0 ? end + 1 : end;
+        while (end < s.length() && (JOINING.indexOf(s.charAt(end)) >= 0 || CLOSING.indexOf(s.charAt(end)) >= 0)) {
+            end++;
+        }
+        return end;
     }
 
     /**
@@ -757,11 +731,18 @@ public final class PhoneNumberParser {
         return new ExtensionReading(PhoneReading.Outcome.REFUSED, "", null, null);
     }
 
+    /** Rule 1 folds spaces to ASCII space. Control characters, including tabs, must survive. */
+    private static String trimFoldedSpaces(String text) {
+        int start = text.startsWith(" ") ? 1 : 0;
+        int end = text.endsWith(" ") && text.length() > start ? text.length() - 1 : text.length();
+        return text.substring(start, end);
+    }
+
     /** Rule 2: one {@code *} at the start or end of a patient's number, never on a setter; the value without it. */
     private static String withoutMark(String s, PhoneReadContext context) {
         if (context.kind() == PhoneFieldKind.PATIENT_PHONE && context.route() != PhoneRoute.SETTER
                 && s.indexOf('*') == s.lastIndexOf('*') && (s.charAt(0) == '*' || s.charAt(s.length() - 1) == '*')) {
-            return (s.charAt(0) == '*' ? s.substring(1) : s.substring(0, s.length() - 1)).strip();
+            return trimFoldedSpaces(s.charAt(0) == '*' ? s.substring(1) : s.substring(0, s.length() - 1));
         }
         return s;
     }
@@ -885,7 +866,7 @@ public final class PhoneNumberParser {
         if (!m.find() || !isFixB(m)) {
             return null;
         }
-        String number = s.substring(0, m.start()).strip();
+        String number = trimFoldedSpaces(s.substring(0, m.start()));
         return number.isEmpty() ? null : read(number + " x" + m.group(DIGITS), reportRange);
     }
 
@@ -1071,6 +1052,13 @@ public final class PhoneNumberParser {
             return null;                                     // rule 5, and the explicit forms the rules read
         }
         String typed = asciiDigits(body);
+        // A record's country must never reinterpret an area code followed by
+        // a complete NANP number as a long national number (e.g. in Germany).
+        if (typed.length() >= 13 && typed.charAt(0) >= '2'
+                && (NANP.matcher(typed.substring(3)).matches()
+                || (typed.charAt(3) == '1' && NANP.matcher(typed.substring(4)).matches()))) {
+            return null;
+        }
         String cc = Integer.toString(countryCode);
         String trunk = util.getNddPrefixForRegion(region, true);
         // The national number as written, or after the trunk 0, or after the country code. A
@@ -1165,7 +1153,7 @@ public final class PhoneNumberParser {
     private static Split split(String s) {
         Matcher m = EXTENSION_AT_END.matcher(s);
         if (m.find() && m.start() > 0) {
-            String number = s.substring(0, m.start()).strip();
+            String number = trimFoldedSpaces(s.substring(0, m.start()));
             if (!number.isEmpty()) {
                 String extension = m.group(1);
                 return new Split(number, extension, false, TELEPHONE_SHAPED.matcher(extension).matches(),
@@ -1174,7 +1162,7 @@ public final class PhoneNumberParser {
         }
         Matcher leftover = LEFTOVER_AT_END.matcher(s);
         if (leftover.find() && leftover.start() > 0) {
-            String number = s.substring(0, leftover.start()).strip();
+            String number = trimFoldedSpaces(s.substring(0, leftover.start()));
             if (!number.isEmpty()) {
                 return new Split(number, null, true, false, s.substring(leftover.start()));
             }
@@ -1385,7 +1373,7 @@ public final class PhoneNumberParser {
     }
 
     /**
-     * A side worth giving the library: 7 to 18 digits in at most {@link #MAX_NUMBER_SIDE}
+     * A side worth giving the library: at least seven digits in at most {@link #MAX_NUMBER_SIDE}
      * characters, which holds any readable number with a ten-digit extension. The bound keeps a
      * hostile value from sending hundreds of long strings to the library.
      */
@@ -1394,7 +1382,7 @@ public final class PhoneNumberParser {
             return false;
         }
         int digits = asciiDigits(text).length();
-        return digits >= 7 && digits <= 18;
+        return digits >= 7 && digits <= MAX_SIDE_DIGITS;
     }
 
     private static boolean readsAlone(String text) {

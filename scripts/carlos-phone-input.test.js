@@ -64,3 +64,26 @@ test('should route international searches with country-sensitive punctuation int
     assert.equal(searchTerm('416-555-0100 ext. 22'), '416-555-0100');
     assert.equal(searchTerm('Jones'), null);
 });
+
+test('defers a possible extra trunk zero at the E.164 length limit to the server', () => {
+    for (const value of ['+4-9 (0) 5555555550123', '+49/ (0) 5555555550123', '011 4 9 (0) 5555555550123']) {
+        assert.equal(read(value).outcome, 'asTyped');
+    }
+    for (const prefix of ['+49', '011 49']) {
+        for (const trunk of ['0', '(0)']) {
+            const input = prefix + ' ' + trunk + ' 5555555550123 x22';
+            const answer = read(input);
+            assert.equal(answer.outcome, 'asTyped');
+            assert.equal(answer.shown, input);
+            assert.equal(answer.ext, '22');
+        }
+        assert.equal(read(prefix + ' 55555555550123').outcome, 'flagged');
+    }
+});
+
+test('leaves control characters around labels and stars for refusal', () => {
+    for (const input of ['\t6045550123-22', '*\t6045550123', '6045550123\tx22', '6045550123 x22\n',
+        '6045550123\t ex22', '1-800-555-01BC\x1C x12', '6045550123\t ext.']) {
+        assert.equal(read(input, 'patient').outcome, 'flagged', input);
+    }
+});
