@@ -218,6 +218,14 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        void shouldKeepTheScriptAndDirectoryOptionsOnPhonePostback() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("recordScripts")).isInstanceOf(MasterRecordScriptOptions.class);
+            assertThat(mockRequest.getAttribute("countryList")).isEqualTo(java.util.List.of());
+        }
+
+        @Test
         @DisplayName("should set curMonth and curDay as two-digit zero-padded strings")
         void shouldSetZeroPaddedMonthAndDay_asTwoDigitStrings() throws Exception {
             executeAction(action);

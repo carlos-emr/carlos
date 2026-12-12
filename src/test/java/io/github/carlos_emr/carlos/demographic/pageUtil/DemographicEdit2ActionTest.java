@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -502,6 +503,17 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
             when(mockPatientConsentManager.getAllConsentsByDemographic(any(), anyInt()))
                     .thenReturn(new ArrayList<>());
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"YES", "no"})
+        void shouldRenderTheCurrentEncounterPreference(String preference) throws Exception {
+            UserProperty property = new UserProperty();
+            property.setValue(preference);
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
         }
 
         @Test

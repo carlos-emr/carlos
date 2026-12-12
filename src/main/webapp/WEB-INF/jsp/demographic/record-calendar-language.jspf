@@ -1,5 +1,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <fmt:message key="global.javascript.calendar" var="calendarLanguage"/>
 <c:choose>
     <c:when test="${calendarLanguage eq 'calendar-es.js'}">
