@@ -1,0 +1,695 @@
+openapi: 3.0.3
+info:
+  title: CARLOS Mobile
+  version: 1.0.0
+  description: Synthetic clinic. Use HTTPS. All mobile and exchange responses are no-store. Each protected request
+    needs a new ES256 proof with htu, htm, iat, jti and ath. Never send patient identifiers.
+servers:
+- url: https://clinic.example/carlos
+paths:
+  /mobile/v1/capabilities:
+    get:
+      operationId: getCapabilities
+      description: Public installation features when enabled.
+      security: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /mobile/v1/me:
+    get:
+      operationId: getProfile
+      description: Requires profile.read. Returns the current provider and the grant context.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /mobile/v1/statuses:
+    get:
+      operationId: getStatuses
+      description: Requires schedule.read. The active legend is localized in English or French.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Legend'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          example: fr-CA
+  /mobile/v1/schedule:
+    get:
+      operationId: getSchedule
+      description: Requires schedule.read. Own eligible appointments from seven clinic days before to seven days
+        after today. Sorted by instant and ID ascending.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          example: '2026-12-12'
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+  /mobile/v1/appointments/{ref}/patient:
+    get:
+      operationId: getPatient
+      description: Requires schedule.read and patient.basic.read. Use the originating appointment reference.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+  /mobile/v1/patients/{ref}/appointments:
+    get:
+      operationId: getHistory
+      description: Requires schedule.read, patient.basic.read and appointment.history.read. Pass the patient reference
+        from the card. Last 12 months through today, descending by instant and ID.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+  /mobile/v1/logout:
+    post:
+      operationId: logout
+      description: Revoke only this grant and retain the website session. No body. A second call is unauthorized.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '204':
+          description: Grant invalidation committed
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '409':
+          $ref: '#/components/responses/Failure409'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /oauth2/authorize:
+    get:
+      operationId: authorize
+      description: Browser entry. The staff site handles MFA, facility selection and CSRF-protected approval. Both
+        registered callback outcomes include state and iss.
+      parameters:
+      - name: client_id
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - carlos-mobileapp
+      - name: redirect_uri
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uri
+          example: https://app.example/callback
+      - name: response_type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - code
+      - name: state
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 512
+          minLength: 1
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          example: profile.read schedule.read
+      - name: code_challenge_method
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - S256
+      - name: code_challenge
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 43
+          maxLength: 43
+      - name: dpop_jkt
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 43
+          maxLength: 43
+      responses:
+        '303':
+          description: Continue in the staff website or return to the registered callback
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          description: Invalid or duplicate input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Service or mapping unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /oauth2/token:
+    post:
+      operationId: exchange
+      security:
+      - Proof: []
+      description: Public client, S256 verifier and DPoP proof without ath. No credentials, cookies or refresh grant
+        required.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - client_id
+              - redirect_uri
+              - grant_type
+              - code
+              - code_verifier
+              properties:
+                client_id:
+                  type: string
+                  enum:
+                  - carlos-mobileapp
+                redirect_uri:
+                  type: string
+                  format: uri
+                  example: https://app.example/callback
+                grant_type:
+                  type: string
+                  enum:
+                  - authorization_code
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                  minLength: 43
+                  maxLength: 128
+      responses:
+        '200':
+          description: Grant committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          description: Invalid or duplicate input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+        '503':
+          description: Service or mapping unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    Grant:
+      type: apiKey
+      name: Authorization
+      description: DPoP followed by a space and the opaque grant
+      in: header
+    Proof:
+      type: apiKey
+      name: DPoP
+      in: header
+      description: Signed proof using the enrolled public key
+  schemas:
+    Capabilities:
+      type: object
+      additionalProperties: false
+      required:
+      - issuer
+      - features
+      - protocol
+      - minimumBuild
+      properties:
+        issuer:
+          type: string
+          format: uri
+          example: https://clinic.example/carlos
+        features:
+          type: array
+          items:
+            type: string
+            enum:
+            - profile.read
+            - schedule.read
+            - patient.basic.read
+            - appointment.history.read
+          uniqueItems: true
+        protocol:
+          type: string
+          enum:
+          - OAuth 2.0
+        minimumBuild:
+          type: integer
+          example: 1
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+      - displayName
+      - facility
+      - timeZone
+      - expiresAt
+      - features
+      properties:
+        displayName:
+          type: string
+          example: Example, Robin
+        facility:
+          type: string
+          example: Example Clinic
+        timeZone:
+          type: string
+          example: America/Toronto
+        expiresAt:
+          type: string
+          format: date-time
+        features:
+          type: array
+          items:
+            type: string
+            enum:
+            - profile.read
+            - schedule.read
+            - patient.basic.read
+            - appointment.history.read
+          uniqueItems: true
+    Status:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - label
+      properties:
+        code:
+          type: string
+          enum:
+          - booked
+          - arrived
+          - in_progress
+          - completed
+        label:
+          type: string
+          example: Booked
+    Legend:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Status'
+    Appointment:
+      type: object
+      additionalProperties: false
+      required:
+      - appointmentRef
+      - start
+      - durationMinutes
+      - status
+      properties:
+        appointmentRef:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+        start:
+          type: string
+          format: date-time
+          example: '2026-12-12T09:30:00-05:00'
+        durationMinutes:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+          - booked
+          - arrived
+          - in_progress
+          - completed
+        patientLabel:
+          type: string
+          description: Only with patient.basic.read and chart access.
+    Patient:
+      type: object
+      additionalProperties: false
+      required:
+      - patientRef
+      - name
+      properties:
+        patientRef:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+        name:
+          type: string
+          example: Example, Jamie
+        birthDate:
+          type: string
+          pattern: ^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$
+          example: 1984-02
+        secondaryIdentifier:
+          type: string
+          description: Clinic chart number if explicitly approved.
+    HistoricalVisit:
+      type: object
+      additionalProperties: false
+      required:
+      - start
+      - status
+      properties:
+        start:
+          type: string
+          format: date-time
+          example: '2026-12-12T09:30:00-05:00'
+        status:
+          type: string
+          enum:
+          - booked
+          - arrived
+          - in_progress
+          - completed
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - error
+      - correlationId
+      properties:
+        error:
+          type: string
+          example: invalid_token
+        correlationId:
+          type: string
+          format: uuid
+    Token:
+      type: object
+      additionalProperties: false
+      required:
+      - token_type
+      - access_token
+      - scope
+      - expires_in
+      properties:
+        token_type:
+          type: string
+          enum:
+          - DPoP
+        access_token:
+          type: string
+          description: Opaque, bound to the registered key.
+        scope:
+          type: string
+          example: profile.read schedule.read
+        expires_in:
+          type: integer
+          minimum: 1
+          maximum: 900
+    Schedule:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Appointment'
+          maxItems: 25
+        nextCursor:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+          nullable: true
+          description: Null at exhaustion. Repeat the original query with this cursor. Restart after 409.
+    History:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoricalVisit'
+          maxItems: 25
+        nextCursor:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{48,512}$
+          nullable: true
+          description: Null at exhaustion. Repeat the original query with this cursor. Restart after 409.
+  responses:
+    Failure400:
+      description: Invalid or duplicate input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure401:
+      description: A valid proof and grant are required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: DPoP error="invalid_token", algs="ES256"
+    Failure403:
+      description: Operation not permitted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure404:
+      description: Unavailable record or route
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure409:
+      description: Snapshot changed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure429:
+      description: Rate limited
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+    Failure500:
+      description: Unexpected failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure503:
+      description: Service or mapping unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

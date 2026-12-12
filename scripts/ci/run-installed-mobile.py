@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Exercise a disposable, seeded CARLOS clinic. Never log credentials or callback URLs."""
+
+import argparse
+import base64
+import datetime
+import hashlib
+import hmac
+import http.client
+import http.server
+import json
+import os
+import secrets
+import ssl
+import struct
+import sys
+import threading
+import time
+import zoneinfo
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+from playwright.sync_api import sync_playwright
+
+
+def run(args):
+    if (
+        not __debug__
+        or os.environ.get("CARLOS_DISPOSABLE_HOST") != "true"
+        or os.environ["CARLOS_SUITE_PROVINCE"] != args.profile
+    ):
+        raise ValueError(
+            "An isolated synthetic clinic and enabled test assertions are required"
+        )
+    base = os.environ["BASE_URL"].rstrip("/")
+    if urlsplit(base).scheme != "https" or urlsplit(base).hostname not in (
+        "localhost",
+        "127.0.0.1",
+    ):
+        raise ValueError("Use an isolated loopback HTTPS clinic")
+    tls = Path(os.environ["MOBILE_TEST_TLS_DIR"])
+    checks = {}
+    failed_pages = []
+
+    redirect = "https://localhost:9444/callback"
+    password, pin, secret = (
+        Path(os.environ["MOBILE_TEST_CREDENTIALS"]).read_text().splitlines()
+    )
+
+    def b64(b):
+        return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+    def sha(s):
+        return b64(hashlib.sha256(s.encode()).digest())
+
+    def js(d):
+        return json.dumps(d, separators=(",", ":"), sort_keys=True)
+
+    def status(p, label):
+        print(label, flush=True)
+
+    def login(p):
+        p.locator("#username").fill("mobilepilot")
+        p.locator("#password").fill(password)
+        if p.locator("#pin").is_visible():
+            p.locator("#pin").fill(pin)
+        p.locator("input[type=submit]").click()
+        p.wait_for_load_state("domcontentloaded")
+        status(p, "primary")
+        b = hmac.digest(
+            base64.b32decode(secret), struct.pack(">Q", int(time.time()) // 30), "sha1"
+        )
+        otp = (int.from_bytes(b[b[-1] & 15 :][:4], "big") & 0x7FFFFFFF) % 1000000
+        p.locator("#otpInput").fill("%06d" % otp)
+        p.wait_for_url(
+            lambda u: "/login" not in urlsplit(u).path,
+            wait_until="commit",
+            timeout=80000,
+        )
+        p.wait_for_load_state("domcontentloaded")
+        status(p, "MFA")
+        if urlsplit(p.url).path.endswith("/select_facility"):
+            p.locator('form:has([name=selectedFacilityId][value="1"]) button').click()
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pub = key.public_key().public_numbers()
+    jwk = dict(
+        kty="EC",
+        crv="P-256",
+        x=b64(pub.x.to_bytes(32, "big")),
+        y=b64(pub.y.to_bytes(32, "big")),
+    )
+    jkt = sha(js(jwk))
+
+    def proof(url, method, token=None):
+        payload = dict(
+            htu=url.split("?")[0],
+            htm=method,
+            iat=int(time.time()),
+            jti=secrets.token_urlsafe(18),
+        )
+        if token:
+            payload["ath"] = sha(token)
+        data = (
+            b64(js(dict(typ="dpop+jwt", alg="ES256", jwk=jwk)).encode())
+            + "."
+            + b64(js(payload).encode())
+        )
+        r, s = utils.decode_dss_signature(
+            key.sign(data.encode(), ec.ECDSA(hashes.SHA256()))
+        )
+        return data + "." + b64(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
+
+    callback = []
+
+    class Receiver(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if urlsplit(self.path).path == "/callback":
+                callback.append(parse_qs(urlsplit(self.path).query))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"Callback received")
+
+    server = http.server.HTTPServer(("127.0.0.1", 9444), Receiver)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tls / "test.pem", tls / "test.key")
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=os.environ["MOBILE_TEST_CHROMIUM"], headless=True
+        )
+
+        def tab():
+            p = browser.new_page(ignore_https_errors=True)
+            p.set_default_timeout(90000)
+            p.on(
+                "response",
+                lambda response: (
+                    failed_pages.append(response.status)
+                    if response.request.is_navigation_request()
+                    and response.status >= 400
+                    else None
+                ),
+            )
+            p.on(
+                "console",
+                lambda m: (
+                    print("Form action blocked", flush=True)
+                    if "form-action" in m.text
+                    else None
+                ),
+            )
+
+            return p
+
+        admin = tab()
+        metadata = admin.request.get(
+            "https://"
+            + urlsplit(base).netloc
+            + "/.well-known/oauth-authorization-server"
+            + urlsplit(base).path
+        )
+        assert metadata.status == 200
+        published = metadata.json()
+        assert (
+            published["issuer"] == base
+            and published["authorization_endpoint"] == base + "/oauth2/authorize"
+        )
+        assert published["token_endpoint"] == base + "/oauth2/token" and published[
+            "grant_types_supported"
+        ] == ["authorization_code"]
+        assert published["authorization_response_iss_parameter_supported"] is True
+        checks["metadata"] = True
+        admin.goto(base + "/", wait_until="domcontentloaded")
+        login(admin)
+        admin.goto(base + "/admin/mobile")
+        status(admin, "admin")
+        admin.locator("[name=login]").fill("128")
+        admin.locator("[name=provider]").fill("999998")
+        admin.locator("[name=facility]").fill("1")
+        admin.locator("[name=key]").fill(jkt)
+        admin.locator("[name=verified]").check()
+        admin.locator("[value=enrol]").click()
+        status(admin, "enrolled")
+        assert jkt in admin.locator("body").inner_text()
+        p = tab()
+        verifier = secrets.token_urlsafe(40)
+        state = secrets.token_urlsafe(24)
+        common = dict(client_id="carlos-mobileapp", redirect_uri=redirect)
+        auth = dict(
+            **common,
+            state=state,
+            scope="profile.read schedule.read patient.basic.read appointment.history.read",
+            response_type="code",
+            code_challenge=sha(verifier),
+            code_challenge_method="S256",
+            dpop_jkt=jkt,
+        )
+        invalid = dict(auth, redirect_uri=redirect + "/other")
+        local = p.request.get(
+            base + "/oauth2/authorize?" + urlencode(invalid), max_redirects=0
+        )
+        assert local.status == 400 and "location" not in local.headers
+        p.goto(
+            base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
+        )
+        login(p)
+        assert p.locator("[value=approve]").is_visible()
+        p.locator("[value=approve]").click()
+        p.wait_for_url(lambda u: urlsplit(u).path == "/callback", timeout=25000)
+        cb = callback[-1]
+        assert cb["state"] == [state] and cb["iss"] == [base] and len(cb["code"]) == 1
+        url = base + "/oauth2/token"
+        form = dict(
+            **common,
+            code=cb["code"][0],
+            grant_type="authorization_code",
+            code_verifier=verifier,
+        )
+        checks["mfa-and-consent"] = True
+        assert p.request.post(url, form=form).status == 400
+        assert (
+            p.request.post(
+                url,
+                form=dict(form, code_verifier=secrets.token_urlsafe(40)),
+                headers={"DPoP": proof(url, "POST")},
+            ).status
+            == 400
+        )
+
+        # Independent HTTPS connections exercise actual database serialization.
+        # The harness accepts a self-signed certificate only on the disposable loopback clinic.
+        def exchange(_):
+            target = urlsplit(url)
+            conn = http.client.HTTPSConnection(
+                target.hostname,
+                target.port,
+                context=ssl.create_default_context(cafile=tls / "test.pem"),
+                timeout=60,
+            )
+            try:
+                conn.request(
+                    "POST",
+                    target.path,
+                    urlencode(form),
+                    {
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        "DPoP": proof(url, "POST"),
+                    },
+                )
+                result = conn.getresponse()
+                assert "no-store" in result.getheader("Cache-Control")
+                return result.status, json.loads(result.read())
+            finally:
+                conn.close()
+
+        with ThreadPoolExecutor(2) as pool:
+            exchanges = list(pool.map(exchange, range(2)))
+        assert sorted(status for status, _ in exchanges) == [200, 400]
+        issued = next(data for status, data in exchanges if status == 200)
+        assert set(issued) == {"token_type", "expires_in", "access_token", "scope"}
+        assert issued["token_type"] == "DPoP" and 0 < issued["expires_in"] <= 900
+        assert set(issued["scope"].split()) == set(auth["scope"].split())
+        token = issued["access_token"]
+        checks["single-use-code"] = True
+
+        def call(path, expected, method="GET"):
+            url = base + "/mobile/v1" + path
+            r = p.request.fetch(
+                url,
+                method=method,
+                headers={
+                    "Authorization": "DPoP " + token,
+                    "DPoP": proof(url, method, token),
+                },
+            )
+            print("Resource", path.split("/")[1].split("?")[0], r.status, flush=True)
+            assert r.status == expected and "no-store" in r.headers["cache-control"]
+            if expected != 204:
+                assert r.headers["content-type"].startswith("application/json")
+            if expected >= 400:
+                assert set(r.json()) == {"error", "correlationId"}
+                assert r.json()["correlationId"] == r.headers["x-correlation-id"]
+            if expected == 200:
+                return r.json()
+
+        assert set(call("/me", 200)) == {
+            "facility",
+            "displayName",
+            "timeZone",
+            "features",
+            "expiresAt",
+        }
+        assert (
+            p.request.post(url, form=form, headers={"DPoP": proof(url, "POST")}).status
+            == 400
+        )
+        assert p.request.get(base + "/mobile/v1/me").status == 401
+        assert (
+            p.request.get(
+                base + "/mobile/v1/me", headers={"Authorization": "Bearer " + token}
+            ).status
+            == 401
+        )
+        u = base + "/mobile/v1/me"
+        h = {"Authorization": "DPoP " + token, "DPoP": proof(u, "GET", token)}
+        assert (
+            p.request.get(u, headers=h).status == 200
+            and p.request.get(u, headers=h).status == 401
+        )
+        checks["exchange-and-proof"] = True
+        today = datetime.datetime.now(zoneinfo.ZoneInfo("America/Toronto")).date()
+
+        def when(delta=0):
+            return "/schedule?date=" + str(today + datetime.timedelta(days=delta))
+
+        if "schedule.read" not in auth["scope"]:
+            call(when(), 403)
+        else:
+            assert set(call("/statuses", 200)) == {"items"}
+            s = call(when(), 200)
+            assert len(s["items"]) == 1
+            a = s["items"][0]
+            assert set(a) == {
+                "appointmentRef",
+                "start",
+                "durationMinutes",
+                "status",
+                "patientLabel",
+            }
+            assert a["status"] == "booked" and a["durationMinutes"] == 15
+            card = call("/appointments/" + a["appointmentRef"] + "/patient", 200)
+            assert set(card) == {
+                "patientRef",
+                "name",
+                "birthDate",
+                "secondaryIdentifier",
+            }
+            assert (
+                card["birthDate"] == "1984-02"
+                and card["secondaryIdentifier"] == "CH7217"
+            )
+            path = "/patients/" + card["patientRef"] + "/appointments"
+            history = call(path, 200)
+            assert len(history["items"]) == 25 and history["nextCursor"]
+            last = call(path + "?cursor=" + history["nextCursor"], 200)
+            assert (
+                last["items"][0]["status"] == "arrived"
+                and len(last["items"]) == 1
+                and not last["nextCursor"]
+            )
+            assert all(set(x) == {"start", "status"} for x in history["items"])
+            first = call(when(1), 200)
+            assert len(first["items"]) == 25
+            assert (
+                len(call(when(1) + "&cursor=" + first["nextCursor"], 200)["items"]) == 1
+            )
+            call(when(2), 503)
+            call(when(3), 503)
+            assert call(when(4), 200)["items"] == []
+            call(when(8), 400)
+            call(when() + "&provider=999999", 400)
+            call("/appointments/" + card["patientRef"] + "/patient", 404)
+        checks["authorized-clinical-pages"] = True
+        call("/logout", 204, "POST")
+        call("/logout", 401, "POST")
+        call("/me", 401)
+        p.goto(base + "/admin/mobile")
+        assert p.locator("[name=login]").is_visible()
+        checks["logout-and-session"] = True
+        auth["state"] = secrets.token_urlsafe(32)
+        p.goto(
+            base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
+        )
+        assert p.locator("[value=approve]").is_visible()
+        p.locator("[value=deny]").click()
+        p.wait_for_url(lambda u: urlsplit(u).path == "/callback")
+        assert callback[-1] == {
+            "state": [auth["state"]],
+            "iss": [base],
+            "error": ["access_denied"],
+        }
+        checks["denial-and-issuer"] = True
+        # Consent is always required, even with a remembered staff session.
+        for scopes in [
+            "profile.read",
+            "profile.read schedule.read",
+            "profile.read schedule.read patient.basic.read",
+        ]:
+            auth["state"] = secrets.token_urlsafe(32)
+            verifier = secrets.token_urlsafe(40)
+            auth.update(scope=scopes, code_challenge=sha(verifier))
+            p.goto(
+                base + "/oauth2/authorize?" + urlencode(auth),
+                wait_until="domcontentloaded",
+            )
+            p.locator("[value=approve]").click()
+            p.wait_for_url(lambda u: urlsplit(u).path == "/callback")
+            assert callback[-1]["iss"] == [base] and callback[-1]["state"] == [
+                auth["state"]
+            ]
+            form.update(code=callback[-1]["code"][0], code_verifier=verifier)
+            resp = p.request.post(url, form=form, headers={"DPoP": proof(url, "POST")})
+            assert resp.status == 200
+            token = resp.json()["access_token"]
+            if "schedule.read" not in scopes:
+                call(when(), 403)
+            else:
+                visit = call(when(), 200)["items"][0]
+                target = "/appointments/" + visit["appointmentRef"] + "/patient"
+                if "patient.basic.read" not in scopes:
+                    assert "patientLabel" not in visit
+                    call(target, 403)
+                else:
+                    patient = call(target, 200)["patientRef"]
+                    call("/patients/" + patient + "/appointments", 403)
+            call("/logout", 204, "POST")
+        checks["scope-narrowing"] = True
+        p.goto(base + "/admin/mobile")
+        device = p.locator("section").filter(has_text=jkt)
+        device.locator("[value=device]").click()
+        assert jkt not in p.locator("body").inner_text()
+        checks["withdrawal"] = True
+        assert not failed_pages
+        browser.close()
+    server.shutdown()
+    server.server_close()
+    details = args.output.parent / "mobile-state.json"
+    details.write_text(js(dict(profile=args.profile, checks=checks)))
+    args.output.write_text(
+        js(
+            dict(
+                schemaVersion=1,
+                assertions=checks,
+                inputs=[
+                    dict(
+                        path=details.name,
+                        sha256=hashlib.sha256(details.read_bytes()).hexdigest(),
+                    )
+                ],
+            )
+        )
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", choices=("ON", "BC"), required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        args.output.unlink(missing_ok=True)
+        run(args)
+    except Exception as failure:
+        # Playwright exceptions can contain redirect queries. Emit only a code location.
+        import traceback
+
+        line = next(
+            (
+                f.lineno
+                for f in reversed(traceback.extract_tb(failure.__traceback__))
+                if f.filename == __file__
+            ),
+            0,
+        )
+        print(
+            "Mobile acceptance failed",
+            type(failure).__name__,
+            "at line",
+            line,
+            file=sys.stderr,
+        )
+        sys.exit(1)

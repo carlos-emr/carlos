@@ -28,7 +28,7 @@ public class MobileDao {
     record Client(String issuer, String redirect, String audience, String scopes, boolean enabled) {}
     record Device(String key, int login, String provider, int facility, long expiry, boolean active) {}
     record Flow(String id, Device device, String state, String challenge, Set<String> scopes, long issued,
-                long expiry, boolean approved, boolean exchanged) {}
+                long expiry, boolean approved, boolean exchanged, String codeHash) {}
     record Event(String id, String actor, String operation, String subject, Integer facility, long time) {}
     record Listing(String key, int login, String provider, int facility, long expires, boolean active,
                    String grant, Long grantExpiry) {}
@@ -41,7 +41,7 @@ public class MobileDao {
     private static final RowMapper<Flow> FLOW = (r, i) -> new Flow(r.getString("flow_id"), device(r),
             r.getString("state_value"), r.getString("challenge"), Set.of(r.getString("scopes").split(" ")),
             r.getLong("issued_at"), r.getLong("expires_at"), r.getObject("consent_at") != null,
-            r.getString("token_hash") != null);
+            r.getString("token_hash") != null, r.getString("code_hash"));
 
     private static Device device(ResultSet row) throws SQLException {
         return new Device(row.getString("jkt"), row.getInt("security_no"), row.getString("provider_no"),
@@ -92,7 +92,13 @@ public class MobileDao {
     }
 
     Flow code(String hash) {
-        return one(JOIN + " a.code_hash=? FOR UPDATE", FLOW, hash);
+        // A locking read of the nullable unique index can deadlock with the winner
+        // clearing that same value. Locate without locking, then lock the primary row
+        // and recheck the hash using InnoDB's current read, even at REPEATABLE READ.
+        String id = one("SELECT flow_id FROM mobile_authorization WHERE code_hash=?",
+                (r, i) -> r.getString(1), hash);
+        Flow current = id == null ? null : flow(id);
+        return current != null && MobileProof.matches(hash, current.codeHash()) ? current : null;
     }
 
     Flow token(String hash) {

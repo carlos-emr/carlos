@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -197,7 +198,7 @@ public class MobileClinical {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
             return page(visits, grant, date, names, cursor, v -> new Scheduled(
-                    MobileReferences.reference("visit", grant, v.id(), v.patient()), v.start().toString(),
+                    MobileReferences.reference("visit", grant, v.id(), v.patient()), v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                     v.duration(), v.status(), names.get(v.patient())));
         }
 
@@ -240,7 +241,7 @@ public class MobileClinical {
                 if (batch.size() < BATCH) break;
             }
             visits.sort(MobileVisits.ORDER.reversed());
-            return page(visits, grant, ref + today, Map.of(), cursor, v -> new History(v.start().toString(), v.status()));
+            return page(visits, grant, ref + today, Map.of(), cursor, v -> new History(v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), v.status()));
         }
     }
 

@@ -1118,10 +1118,11 @@
         "scripts/login-mfa-playwright-checks.js",
         "scripts/account-lockout-address-playwright-checks.js",
         "scripts/oauth-rest-surfaces-playwright-checks.js",
-        "scripts/oauth-clinical-api-playwright-checks.js"
+        "scripts/oauth-clinical-api-playwright-checks.js",
+        "scripts/ci/run-installed-mobile.py"
       ],
       "implementation": "Retain Java security/MFA/token unit families and qualify session/OAuth authorization on installed default, no-PIN and address-lock profiles.",
-      "cases": "MFA replay/expiry/reset, lockout/reset/session invalidation; missing/revoked/expired tokens; authorization after import; no principal or patient spoofing; 401/403 and unchanged state.",
+      "cases": "MFA replay/expiry/reset, lockout/reset/session invalidation; missing/revoked/expired tokens; authorization after import; no principal or patient spoofing; 401/403 and unchanged state. On a disposable mobile clinic, test exact issuer, staff MFA and consent, PKCE, DPoP, clinician-only pages, narrower scopes, denial, logout, staff session and withdrawal.",
       "acceptance": "Token/session lifetimes and revocation remain enforced across supported authentication and migrated OAuth clients.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -1139,7 +1140,8 @@
         "packaged-profile-no-pin",
         "packaged-profile-private-consent",
         "manual-account-unlock-address-mode",
-        "manual-oauth-clinical-api"
+        "manual-oauth-clinical-api",
+        "installed-mobile"
       ]
     },
     {
@@ -7075,6 +7077,50 @@
         "{run}/browser.xml"
       ],
       "requireLockedChromium": true
+    },
+    {
+      "id": "installed-mobile",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "requiresEnvironment": [
+        "BASE_URL",
+        "CARLOS_DISPOSABLE_HOST",
+        "CARLOS_SUITE_PROVINCE",
+        "MOBILE_TEST_CREDENTIALS",
+        "MOBILE_TEST_TLS_DIR",
+        "MOBILE_TEST_CHROMIUM"
+      ],
+      "requiresExecutables": [
+        "python3"
+      ],
+      "timeoutSeconds": 600,
+      "command": [
+        "python3",
+        "scripts/ci/run-installed-mobile.py",
+        "--profile",
+        "{profile}",
+        "--output",
+        "{run}/mobile-result.json"
+      ],
+      "resultContract": {
+        "file": "mobile-result.json",
+        "assertions": [
+          "metadata",
+          "mfa-and-consent",
+          "single-use-code",
+          "exchange-and-proof",
+          "authorized-clinical-pages",
+          "logout-and-session",
+          "denial-and-issuer",
+          "scope-narrowing",
+          "withdrawal"
+        ]
+      }
     },
     {
       "id": "manual-demographic-cds-compatibility",
