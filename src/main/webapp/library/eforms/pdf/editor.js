@@ -151,14 +151,14 @@ function place(target, field, groups, changes) {
     input.title = field.name;
     if (type === 'select') {
         input.classList.add('pdf-choice');
-        input.style.cssText = 'width:100%;height:100%';
+        input.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%';
         input.add(new Option('', ''));
         for (const option of field.options)
             input.add(new Option(option.displayValue, option.exportValue ?? option.displayValue));
     } else {
         if (type !== 'textarea') input.type = 'text';
         if (radio) {
-            if (!groups.has(field.group)) groups.set(field.group, 'only-one-radio#' + id);
+            if (!groups.has(field.group)) groups.set(field.group, 'only-one-radio#pdf-' + hex());
             input.classList.add('cradio', groups.get(field.group));
             input.setAttribute('onclick', 'myupdate(this)');
         } else if (tick) {
@@ -188,10 +188,14 @@ function uniqueName(label, names) {
         (label || 'field')
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '_')
-            .slice(0, 48);
+            .slice(0, 26);
     let name = stem,
         index = 1;
-    while (names.has(name)) name = stem + '_' + ++index;
+    // eform_values.var_name has 30 characters including the prefix and collision suffix.
+    while (names.has(name)) {
+        const suffix = '_' + ++index;
+        name = stem.slice(0, 30 - suffix.length) + suffix;
+    }
     names.add(name);
     return name;
 }
@@ -204,7 +208,7 @@ function reviewRow(field, tags, names, overlay) {
     use.disabled = !!field.unsupported || (field.type === 'signature' && !byId('signaturePad'));
     const name = document.createElement('input');
     name.value = field.input?.name || uniqueName(field.label || field.type, names);
-    name.maxLength = 60;
+    name.maxLength = 30;
     name.disabled = !!field.input || field.type === 'signature';
     name.setAttribute('aria-label', messages.name);
     const label = document.createElement('label');
@@ -293,7 +297,7 @@ function review(items, importing) {
         const used = new Set(seen);
         for (const f of selected.flat()) {
             if (f.input || f.type === 'signature') continue;
-            if (!/^pdf_[a-z0-9_]+$/i.test(f.name) || used.has(f.name)) {
+            if (!/^pdf_[a-z0-9_]{1,26}$/i.test(f.name) || used.has(f.name)) {
                 status.textContent = messages.name + ' · pdf_… ' + f.name;
                 return;
             }
@@ -395,7 +399,12 @@ async function start(file, tagOnly = false) {
         review(items, Boolean(file));
     } catch (error) {
         if (!signal.aborted)
-            status.textContent = error instanceof RangeError ? messages.limit : messages.error;
+            status.textContent =
+                error.name === 'NotSupportedError'
+                    ? messages.unsupported
+                    : error instanceof RangeError
+                      ? messages.limit
+                      : messages.error;
     }
 }
 

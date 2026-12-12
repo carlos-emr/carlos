@@ -5625,6 +5625,7 @@ var EFORM_I18N = {
     </footer>
     <div hidden id="pdfMessages">
         <span data-key="error"><fmt:message key="eform.visual.pdf.error"/></span>
+        <span data-key="unsupported"><fmt:message key="eform.visual.pdf.unsupported"/></span>
         <span data-key="limit"><fmt:message key="eform.visual.pdf.limit"/></span>
         <span data-key="empty"><fmt:message key="eform.visual.pdf.empty"/></span>
         <span data-key="unread"><fmt:message key="eform.visual.pdf.unread"/></span>

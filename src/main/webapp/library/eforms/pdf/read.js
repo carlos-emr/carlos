@@ -111,7 +111,12 @@ export async function readPdf(file, mode, signal, progress) {
     signal.addEventListener('abort', cancel, { once: true });
     try {
         const doc = await task.promise;
-        if (doc.numPages > 20 || doc.isPureXfa) throw new RangeError();
+        if (doc.numPages > 20) throw new RangeError();
+        // With XFA rendering disabled, isPureXfa alone misses the placeholder page.
+        const { info } = await doc.getMetadata();
+        if (doc.isPureXfa || (info.IsXFAPresent && !info.IsAcroFormPresent)) {
+            throw new DOMException('XFA', 'NotSupportedError');
+        }
         const pages = [];
         let size = 0,
             count = 0;

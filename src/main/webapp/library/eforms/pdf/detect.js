@@ -183,7 +183,7 @@ const OWNER_CUES = [
     ],
     [
         'guardian',
-        /\b(parents?|guardians?|caregivers?|next of kin|(legal )?representatives?|directors?|emergency contact|in case of emergency|substitute decision maker|witness(es)?|support (persons?|people|contacts?)|names? of supports?|personal supports?|pharmac(y|ies)|friends?|family members?)\b/,
+        /\b(partners?|spouses?|wives|wife|husbands?|mothers?|fathers?|sons?|daughters?|siblings?|brothers?|sisters?|grandparents?|grandmothers?|grandfathers?|child|children|relatives?|parents?|guardians?|caregivers?|next of kin|(legal )?representatives?|directors?|emergency contact|in case of emergency|substitute decision maker|witness(es)?|support (persons?|people|contacts?)|names? of supports?|personal supports?|pharmac(y|ies)|friends?|family members?)\b/,
     ],
     [
         'clinician',
@@ -221,6 +221,11 @@ export function suggest(label, tags, type = 'text') {
     const target = TAG_FOR[owner || 'patient'];
     let tag = TAG_FOR.any[kind] || target[kind];
     if (tag === 'dobc2') {
+        const components = ['year', 'month', 'day'].filter((part) => phrase.split(' ').includes(part));
+        if (components.length === 1) {
+            const component = 'dob_' + components[0];
+            return tags.has(component) ? component : '';
+        }
         if (/\bmm? dd? yy/.test(phrase)) tag = 'dobc3';
         if (/\bdd? mm? yy/.test(phrase)) tag = 'dobc';
     }

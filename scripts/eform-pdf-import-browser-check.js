@@ -43,6 +43,10 @@ function fixture(jpeg) {
         '<< /Type /Annot /Subtype /Widget /T (Answer) /Rect [110 560 260 580] /FT /Ch /Ff 131072 /Opt [(One) (Two)] /F 4 >>',
         stream('0 g 0 0 200 20 re f', '/Type /XObject /Subtype /Form /BBox [0 0 200 20]'),
     ];
+    return pdf(objects);
+}
+
+function pdf(objects) {
     let text = '%PDF-1.7\n',
         refs = '0000000000 65535 f \n';
     objects.forEach((obj, i) => {
@@ -63,6 +67,115 @@ function fixture(jpeg) {
             '\n%%EOF\n',
         'latin1'
     );
+}
+
+async function checkReviewCases(page, getSaved) {
+    const upload = (objects) =>
+        page.setInputFiles('#pdfFile', {
+            name: 'test.pdf',
+            mimeType: 'application/pdf',
+            buffer: pdf(objects),
+        });
+    const catalog = '<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>';
+    const pages = '<< /Type /Pages /Count 1 /Kids [3 0 R] >>';
+    const sheet = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800]';
+    await upload([
+        catalog,
+        pages,
+        sheet + ' >>',
+        '<< /Fields [] /XFA 5 0 R >>',
+        '<< /Length 6 >>\nstream\n<xfa/>\nendstream',
+    ]);
+    await page.waitForFunction(() => document.querySelector('#pdfStatus').textContent.includes('XFA'));
+    assert.equal(await page.isDisabled('#pdfApply'), true);
+    await page.click('#pdfCancel');
+    const labels = [
+        'Partner DOB',
+        'Mother Date of Birth',
+        'Spouse PHN',
+        'Patient DOB year',
+        'Patient DOB month',
+        'Patient DOB day',
+        'Patient Date of Birth DD/MM/YYYY',
+        'Patient Date of Birth DD/MM/YYYY',
+    ];
+    const refs = labels.map((_, i) => i + 5 + ' 0 R').join(' ');
+    await upload([
+        catalog,
+        pages,
+        sheet + ' /Annots [' + refs + '] >>',
+        '<< /Fields [' + refs + '] >>',
+        ...labels.map(
+            (label, i) =>
+                '<< /Type /Annot /Subtype /Widget /T (Text' +
+                i +
+                ') /TU (' +
+                label +
+                ') /Rect [100 ' +
+                (700 - 40 * i) +
+                ' 350 ' +
+                (725 - 40 * i) +
+                '] /FT /Tx /F 4 >>'
+        ),
+    ]);
+    await page.waitForSelector('#pdfResults select');
+    const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(tags, ['', '', '', 'dob_year', 'dob_month', 'dob_day', '', '']);
+    const names = await page
+        .locator('#pdfResults input:not([type=checkbox])')
+        .evaluateAll((els) => els.map((e) => e.value));
+    assert.equal(new Set(names).size, labels.length);
+    assert.ok(names.every((name) => name.length <= 30));
+    assert.ok(names.at(-1).endsWith('_2'));
+    const name = page.locator('#pdfResults input:not([type=checkbox])').first();
+    assert.equal(await name.getAttribute('maxlength'), '30');
+    await name.evaluate((e) => {
+        e.value = 'pdf_' + 'x'.repeat(27);
+    });
+    await page.click('#pdfApply');
+    assert.equal(await page.isVisible('#pdfReview'), true);
+    await page.click('#pdfCancel');
+
+    async function radio(group) {
+        const opts = ['Yes', 'No', 'Other'];
+        await upload([
+            catalog,
+            pages,
+            sheet + ' /Annots [6 0 R 7 0 R 8 0 R] >>',
+            '<< /Fields [5 0 R] >>',
+            '<< /T (' + group + ') /Kids [6 0 R 7 0 R 8 0 R] /FT /Btn /Ff 32768 >>',
+            ...opts.map(
+                (val, i) =>
+                    '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [100 ' +
+                    (700 - 40 * i) +
+                    ' 115 ' +
+                    (715 - 40 * i) +
+                    '] /F 4 /AP << /N << /Off 9 0 R /' +
+                    val +
+                    ' 9 0 R >> >> >>'
+            ),
+            '<< /Type /XObject /Subtype /Form /BBox [0 0 15 15] /Length 0 >>\nstream\n\nendstream',
+        ]);
+        await page.click('#pdfApply');
+    }
+    await radio('History');
+    const radios = page.locator('#inputForm .cradio');
+    assert.equal(await radios.count(), 3);
+    await radios.first().evaluate((el) => el.closest('.gen-widget').remove());
+    await radio('Consent');
+    assert.equal(await radios.count(), 5);
+    await page.evaluate(() => {
+        window.custom_alert = () => {};
+        eformName = 'Radio';
+        saveToOscarEforms(false);
+    });
+    assert.equal(await page.evaluate((html) => loadEformData(html), getSaved()), true);
+    const answers = await radios.evaluateAll((els) => {
+        myupdate(els[0]);
+        myupdate(els[2]);
+        return els.map((e) => e.value);
+    });
+    assert.deepEqual(answers, ['X', '', 'X', '', '']);
 }
 
 async function run() {
@@ -101,7 +214,7 @@ async function run() {
                         return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry' } } });
                 }
                 const body = p.endsWith('databaseTags')
-                    ? ['patient_name', 'hin', 'dobc2']
+                    ? ['patient_name', 'hin', 'dobc2', 'dob_year', 'dob_month', 'dob_day']
                     : p.endsWith('json') || p.endsWith('pdf-pages')
                       ? { id: 42 }
                       : [];
@@ -227,6 +340,17 @@ async function run() {
         );
         assert.equal(await page.locator('#inputForm [oscarDB=patient_name]').count(), 3);
         assert.equal(await page.inputValue('#inputForm .pdf-choice'), 'Two');
+        await page.evaluate(() => dragAndDropEnable(true));
+        const select = page.locator('#inputForm .pdf-choice');
+        const bounds = await select.boundingBox();
+        const x = bounds.x + bounds.width / 2,
+            y = bounds.y + bounds.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 48, y + 48, { steps: 10 });
+        await page.mouse.up();
+        assert.ok((await select.boundingBox()).x > bounds.x + 20);
+        await page.evaluate(() => dragAndDropEnable(false));
         await page.setInputFiles('#pdfFile', file);
         await page.click('#pdfCancel');
         assert.equal(await page.locator('#inputForm .page_container').count(), 3);
@@ -246,6 +370,8 @@ async function run() {
         await page.evaluate(() => saveToOscarEforms(false));
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
+        await page.reload();
+        await checkReviewCases(page, () => saved.formHtml);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         console.log('Import, detection, OCR, undo, serialization and reopen passed.');
