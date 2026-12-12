@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 
@@ -87,6 +90,19 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
             ArrayList<Object> rawIds = new ArrayList<>(List.of(value));
             assertThatThrownBy(() -> submission(null, rawIds).toString())
                     .isInstanceOf(ClassCastException.class);
+        }
+    }
+
+    @Test
+    void shouldPropagateAWriteFailure_whenTheOutputCannotBeFlushed(@TempDir java.nio.file.Path home) {
+        var batch = submission(new ArrayList<>(), new ArrayList<>());
+        var output = home.resolve("HL0001").toFile();
+        try (var streams = mockConstruction(FileOutputStream.class, (stream, context) ->
+                doThrow(new IOException("synthetic write failure")).when(stream)
+                        .write(any(byte[].class), anyInt(), anyInt()))) {
+            assertThatThrownBy(() -> batch.writeFile(output))
+                    .isInstanceOf(IOException.class).hasMessage("synthetic write failure");
+            assertThat(streams.constructed()).hasSize(1);
         }
     }
 

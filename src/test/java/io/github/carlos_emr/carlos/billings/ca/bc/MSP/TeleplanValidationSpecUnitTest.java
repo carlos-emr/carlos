@@ -50,6 +50,7 @@ class TeleplanValidationSpecUnitTest {
     }
 
     @ParameterizedTest
+    @NullAndEmptySource
     @ValueSource(strings = {"0", "000", "-1", "999.1", "1001", "invalid"})
     void shouldFlagP20_forUnrepresentableServiceUnits(String units) {
         assertThat(checker.checkSrvUnits(units)).contains("C02:P20");

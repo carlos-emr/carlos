@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -149,6 +150,12 @@ class TeleplanOutboundSpecUnitTest {
         assertThat(TeleplanAmount.decode(totals.getT_cheque())).isEqualTo("1234552.39");
         assertThat(TeleplanAmount.decode(totals.getT_newbalance())).isEqualTo("0.50");
         assertThat(totals.getT_filler()).hasSize(61);
+    }
+
+    @Test
+    void shouldRefuseUnknownRecordTypes_whenSelectingTheFillerLayout() {
+        assertThatThrownBy(() -> TeleplanRemittanceFields.filler("S99" + " ".repeat(163)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

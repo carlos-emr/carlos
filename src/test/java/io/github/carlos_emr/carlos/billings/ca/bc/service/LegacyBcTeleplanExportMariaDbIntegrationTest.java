@@ -269,6 +269,24 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits() {
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
+                + "VALUES (?,?,'O','20261101','1.23','0','81234','91234','00001','00100','0')", MASTER + 10, BILL);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
+
+        assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("billing units");
+
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billingmaster WHERE billing_no=?", String.class, BILL))
+                .containsExactly("O", "O");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class)).isEqualTo(before);
+        assertThat(directory.resolve("HK81234.001")).doesNotExist();
+    }
+
+    @Test
     void shouldRollbackLogsAndStatuses_whenAllBatchNamesAreOccupied() throws Exception {
         int before=jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class);
         for (int batch=1; batch<=999; batch++) {

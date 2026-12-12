@@ -21,12 +21,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -220,6 +222,75 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"N", "B"})
     void shouldWriteSequentialCrLfRecords_whenTheNoteRollsOverToOne(String correspondence, @TempDir Path dir)
             throws Exception {
+        Billingmaster first = claim();
+        first.setCorrespondenceCode(correspondence);
+        BillingNotes note = new BillingNotes();
+        note.setNote("FIRST\r\nSECOND");
+        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(123, 1)).thenReturn(note);
+        Billingmaster second = claim();
+        second.setBillingmasterNo(124);
+        second.setBillAmount("0.01");
+        second.setCorrespondenceCode("C");
+        TeleplanSubmission batch = submission(true, second, first);
+        Path file = dir.resolve("synthetic.msp");
+        batch.writeFile(file.toFile());
+
+        // §2.2.5 includes the last CR/LF. Reading lines would hide incorrect terminators.
+        String wire = Files.readString(file, US_ASCII);
+        String[] records = wire.split("\r\n", -1);
+        assertThat(records).hasSize(5).endsWith("");
+        // §2.6 field widths, with CARLOS's configured vendor and software identity.
+        assertThat(records[0]).hasSize(200).isEqualTo("VS1A12349999998V6242"
+                + "OSCAR_MCMASTER" + " ".repeat(11) + "V1.1" + " ".repeat(6) + "20030930"
+                + "OSCAR MCMASTER" + " ".repeat(26) + "(905) 575-1300 " + " ".repeat(25 + 57));
+        assertThat(records[1]).hasSize(424).startsWith("C02A123499999998123491234");
+        field(records[1], "C02 P54–P58", 140, "0000123" + correspondence + " ".repeat(20));
+        assertThat(records[2]).hasSize(426)
+                .isEqualTo("N01A123400000018123491234AFIRST SECOND" + " ".repeat(388));
+        assertThat(records[3]).hasSize(424).startsWith("C02A12340000002");
+        field(records[3], "C02 P54–P56", 140, "0000124C");
+        assertThat(batch.getNumClaims()).isEqualTo(2);
+        assertThat(batch.getBigTotal()).isEqualByComparingTo("234.68");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"invalid", "0", "-1", "999.1", "1001"})
+    void shouldReportBadUnitsWithoutConsumingASequence_whenPreviewingMixedClaims(String units) throws Exception {
+        Billingmaster invalid = claim();
+        invalid.setBillingUnit(units);
+        invalid.setPractitionerNo("91111");
+        invalid.setCorrespondenceCode("N");
+        Billingmaster valid = claim();
+        valid.setBillingmasterNo(124);
+        valid.setBillAmount("0.01");
+
+        TeleplanSubmission preview = submission(true, invalid, valid);
+
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "billing unit", "billingmaster_no=124");
+        assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "0000124")
+                .doesNotContain("N01", "91111");
+        assertThat(preview.getNumClaims()).isOne();
+        assertThat(preview.getBigTotal()).isEqualByComparingTo("0.01");
+        assertThat(preview.getCoveredPractitioners()).containsExactly("91234");
+    }
+
+    @Test
+    void shouldRefuseTheWholeInvoiceWithAnActionableError_whenExportingMixedClaims() {
+        Billingmaster invalid = claim();
+        invalid.setBillingmasterNo(124);
+        invalid.setBillingUnit("1000");
+
+        assertThatThrownBy(() -> submission(false, claim(), invalid))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(failure -> {
+                    var error = TeleplanExportErrors.describe(failure);
+                    assertThat(error.status()).isEqualTo(400);
+                    assertThat(error.message()).contains("billing units", "999");
+                });
+    }
+
+    private TeleplanSubmission submission(boolean preview, Billingmaster... rows) throws Exception {
         Property last = new Property();
         last.setValue("9999997");
         when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
@@ -230,42 +301,12 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
         when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
-        Billingmaster first = claim();
-        first.setCorrespondenceCode(correspondence);
-        BillingNotes note = new BillingNotes();
-        note.setNote("FIRST\r\nSECOND");
-        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(123, 1)).thenReturn(note);
-        Billingmaster second = claim();
-        second.setBillingmasterNo(124);
-        second.setBillAmount("0.01");
-        second.setCorrespondenceCode("C");
-        when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(second, first));
+        when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(rows));
         ProviderData provider = new ProviderData();
         provider.setOhip_no("91234");
 
         TeleplanFileWriter writer = new TeleplanFileWriter();
         writer.setBillingmasterDAO(masters);
-        TeleplanSubmission batch = writer.getSubmission(new LoggedInInfo(), true, new ProviderData[]{provider}, "A1234");
-        Path file = dir.resolve("synthetic.msp");
-        batch.writeFile(file.toFile());
-
-        // §2.2.5 includes the last CR/LF. Reading lines would hide incorrect terminators.
-        String wire = Files.readString(file, US_ASCII);
-        String[] records = wire.split("\r\n", -1);
-        assertThat(records).hasSize(5).endsWith("");
-        assertThat(records[0]).hasSize(200).startsWith("VS1A12349999998");
-        assertThat(records[0].substring(15, 20)).as("VS1 P04 vendor").matches("[A-Z][0-9]{4}");
-        assertThat(records[0].substring(20, 45)).as("VS1 P05 software").isNotBlank();
-        assertThat(records[0].substring(45, 55)).as("VS1 P06 version").isNotBlank();
-        assertThat(records[0].substring(55, 63)).as("VS1 P07 installation date").matches("[0-9]{8}");
-        field(records[0], "VS1 P100", 144, " ".repeat(57));
-        assertThat(records[1]).hasSize(424).startsWith("C02A123499999998123491234");
-        field(records[1], "C02 P54–P58", 140, "0000123" + correspondence + " ".repeat(20));
-        assertThat(records[2]).hasSize(426)
-                .isEqualTo("N01A123400000018123491234AFIRST SECOND" + " ".repeat(388));
-        assertThat(records[3]).hasSize(424).startsWith("C02A12340000002");
-        field(records[3], "C02 P54–P56", 140, "0000124C");
-        assertThat(batch.getNumClaims()).isEqualTo(2);
-        assertThat(batch.getBigTotal()).isEqualByComparingTo("234.68");
+        return writer.getSubmission(new LoggedInInfo(), preview, new ProviderData[]{provider}, "A1234");
     }
 }
