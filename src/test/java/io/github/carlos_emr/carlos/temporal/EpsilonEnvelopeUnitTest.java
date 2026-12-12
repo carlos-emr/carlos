@@ -5,7 +5,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
+import org.mockito.Mockito;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -105,5 +107,37 @@ class EpsilonEnvelopeUnitTest {
             }
         }
         assertThat(count).isEqualTo(108);
+    }
+
+    @Test
+    void shouldRejectAFallbackParserOrDivergingOrderObservationAndIdentifier() throws Exception {
+        var group = EpsilonEnvelope.parse((MSH + PID).getBytes(UTF_8)).fragments().getFirst();
+        var parser = Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler.class);
+        try (var factory = Mockito.mockStatic(Factory.class)) {
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("Unexpected");
+            factory.when(() -> Factory.getHandler("EPSILON", group.body())).thenReturn(parser);
+            Mockito.when(parser.getMsgType()).thenReturn("OTHER", "EPSILON");
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("Unexpected");
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("Lost");
+            Mockito.when(parser.getOBRCount()).thenReturn(1);
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("Empty");
+            Mockito.when(parser.getOBXCount(0)).thenReturn(1);
+            Mockito.when(parser.getOBXIdentifier(0, 0)).thenReturn("OTHER", "T");
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("coordinates");
+            assertThat(EpsilonHandler.checkedParser(group)).isSameAs(parser);
+            Mockito.when(parser.getOBXCount(0)).thenReturn(2);
+            assertThatThrownBy(() -> EpsilonHandler.checkedParser(group)).hasMessageContaining("Extra");
+            Mockito.when(parser.getOBXCount(0)).thenReturn(1);
+            for (String additional : java.util.List.of(
+                    "OBX|2|NM|T^Demo||8|mg|||||F|||20240601120000-0400\r",
+                    "OBR|2|||||20240601120000\rOBX|1|NM|T^Demo||8|mg|||||F|||20240601120000-0400\r")) {
+                var two = EpsilonEnvelope.parse((MSH + PID + additional).getBytes(UTF_8)).fragments().getFirst();
+                factory.when(() -> Factory.getHandler("EPSILON", two.body())).thenReturn(parser);
+                assertThatThrownBy(() -> EpsilonHandler.checkedParser(two)).hasMessageContaining("Lost");
+                var misplaced = new EpsilonEnvelope.Fragment(1, 1, two.body(), two.clocks(),
+                        java.util.List.of(two.results().getLast()), false);
+                assertThatThrownBy(() -> EpsilonHandler.checkedParser(misplaced)).hasMessageContaining("coordinates");
+            }
+        }
     }
 }

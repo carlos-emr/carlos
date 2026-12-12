@@ -745,6 +745,58 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldLeaveTheChartUntouchedForAnAlreadySpentQueueItemOrAnInterruptedSweep() {
+        var worker = service("101");
+        when(filingQueue.complete(101, 7)).thenReturn(false);
+        inTransactionWithSynchronization();
+        worker.fileAfterCommit(filing("101", 7, false));
+        commit();
+        verify(filingQueue).complete(101, 7);
+        var item = mock(PendingLabMeasurementFiling.class);
+        when(filingQueue.pendingAfter(anyInt(), any(), anyInt())).thenReturn(List.of(item));
+        Thread.currentThread().interrupt();
+        try {
+            worker.recoverPendingFilings();
+        } finally {
+            Thread.interrupted();
+        }
+        verifyNoInteractions(item, measurementDao, measurementsDeletedDao);
+    }
+
+    @Test
+    void shouldRefuseAnUnlockedVersionBeforeReadingItsPatientOrWritingMeasurements() {
+        var worker = service("100,101");
+        when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(List.of());
+        assertThatThrownBy(() -> worker.file(filing("101", 7, false))).hasMessageContaining("locked reports");
+        verifyNoInteractions(measurementDao, measurementsDeletedDao);
+    }
+
+    @Test
+    void shouldRefuseAnUnreadableOrChangedOntarioReplacement() {
+        ontarioChain();
+        for (var other : java.util.Arrays.asList(null, filing("3", 7, false), filing("2", 8, false))) {
+            var worker = ontarioService((lab, patient) -> other);
+            assertThatThrownBy(() -> worker.file(ontarioFiling("3", "7.4"))).hasMessageContaining("could not be read");
+        }
+        verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+    }
+
+    @Test
+    void shouldRespectAnUnmatchedRoutingAndNeverReplaceAPatientsReadingWithoutARoute() {
+        var worker = service("101");
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
+        assertThat(worker.file(filing("101", 7, false))).isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
+        var noPatient = new PatientLabRouting();
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7")))
+                .thenReturn(List.of(noPatient, routeTo(0)));
+        ontarioChain();
+        var unmatched = new LabMeasurementFilingDto("3", null, false, true, "ACC-1", "FILL-1", List.of());
+        assertThat(ontarioService((lab, patient) -> null).file(unmatched))
+                .isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+        verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+    }
+
     @Nested
     class EpsilonRehearsal {
         private final TemporalPilotDao dao = mock(TemporalPilotDao.class);

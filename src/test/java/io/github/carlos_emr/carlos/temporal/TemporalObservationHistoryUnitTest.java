@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.temporal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange;
 import io.github.carlos_emr.carlos.temporal.ClinicalMoment.Precision;
 import io.github.carlos_emr.carlos.temporal.ClinicalMoment.Status;
@@ -51,5 +52,39 @@ class TemporalObservationHistoryUnitTest {
         assertThat(history.graph(day).held()).isEqualTo(1);
         assertThat(history.graph(day).undated()).isEqualTo(1);
         assertThat(history.unambiguousLatest(true)).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveFractionalScaleAndRefuseInconsistentCoordinatesOrStatus() {
+        var time = Optional.of(Instant.parse("2025-06-01T12:00:00.100Z"));
+        int digits = 0;
+        for (var precision : List.of(Precision.FRACTION_1, Precision.FRACTION_2,
+                Precision.FRACTION_3, Precision.FRACTION_4)) {
+            var row = new Observation(41, 1, 1, Status.RESOLVED, precision, time, false);
+            assertThat(row.display(CLINIC)).endsWith(".1" + "0".repeat(digits++) + "-04:00");
+            assertThat(row.toString()).isEqualTo("Observation[RESOLVED]");
+        }
+        for (int[] id : List.of(new int[]{0, 1, 1}, new int[]{1, 0, 1}, new int[]{1, 1, 0})) {
+            assertThatThrownBy(() -> new Observation(id[0], id[1], id[2], Status.RESOLVED,
+                    Precision.SECOND, time, false)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new Observation(1, 1, 1, Status.MISSING, Precision.UNKNOWN, time, true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Observation(1, 1, 1, Status.RESOLVED, Precision.SECOND, Optional.empty(), false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Observation(1, 1, 1, Status.RESOLVED, Precision.UNKNOWN, time, false).display(CLINIC))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldHaveNoLatestForMissingClocksAndExcludeTheDayBeforeTheWindow() {
+        var missing = new Observation(1, 1, 1, Status.MISSING, Precision.UNKNOWN, Optional.empty(), true);
+        assertThat(missing.display(CLINIC)).isEqualTo("MISSING");
+        assertThat(new TemporalObservationHistory(List.of()).latestKnown()).isEmpty();
+        assertThat(new TemporalObservationHistory(List.of(missing)).latestKnown()).isEmpty();
+        var range = FieldNoteDateRange.parse("2025-03-09", "2025-03-09", CLINIC);
+        var history = new TemporalObservationHistory(List.of(at(2, range.start().minusNanos(1), false), missing));
+        assertThat(history.graph(range).plotted()).isEmpty();
+        assertThat(history.graph(range).held()).isOne();
     }
 }

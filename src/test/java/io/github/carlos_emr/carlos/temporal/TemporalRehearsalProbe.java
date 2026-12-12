@@ -220,6 +220,8 @@ public final class TemporalRehearsalProbe {
         db.commit();
         service.execute(RECHECK);
         assertThat(dao.observations(1, Set.of(id)).unambiguousLatest(true)).isPresent();
+        readerControls(db, dao, id);
+        service.execute(RECHECK);
         dao.write("UPDATE measurements SET dataField='10' WHERE id=?", id);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
         dao.write("UPDATE measurementsExt SET val='0-1' WHERE measurement_id=? AND keyval='other_id'", id);
@@ -243,6 +245,61 @@ public final class TemporalRehearsalProbe {
         assertThat(dao.observations(1, Set.of(id)).rows()).isEmpty();
         dao.write("UPDATE measurementsDeleted SET dateObserved='2024-04-01 10:00:00' WHERE id=?", id);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
+    }
+
+    /** Add synthetic neighbours in this transaction only, then restore the committed chart. */
+    private static void readerControls(Connection db, TemporalPilotDao dao, int filed) throws Exception {
+        int late = filed + 10;
+        int unknown = filed + 11;
+        int anotherPatient = filed + 12;
+        int restricted = filed + 13;
+        int newer = filed + 14;
+        insert(dao, late, 1, envelope(late, 1, 1, 1, "20250630120000-0400"), true);
+        insert(dao, unknown, 1, envelope(unknown, 1, 1, 1, "-"), true);
+        insert(dao, anotherPatient, 2, envelope(anotherPatient, 2, 1, 1, "20250702120000-0400"), true);
+        var privateBody = new String(envelope(restricted, 1, 1, 1, "20250703120000-0400").bytes(), UTF_8)
+                .replace("|F|||", "|F||R|");
+        var blocked = EpsilonEnvelope.parse(privateBody.getBytes(UTF_8));
+        assertThat(blocked.fragments().getFirst().restricted()).isTrue();
+        insert(dao, restricted, 1, blocked, true);
+        insert(dao, newer, 1, envelope(newer, 1, 1, 1, "20250704120000-0400"), true);
+
+        assertThat(dao.observations(1, Set.of()).rows()).isEmpty();
+        assertThatThrownBy(() -> dao.observations(0, Set.of(filed))).isInstanceOf(SQLException.class);
+        var oversized = java.util.stream.IntStream.rangeClosed(1, 257).boxed().collect(java.util.stream.Collectors.toSet());
+        assertThatThrownBy(() -> dao.observations(1, oversized)).isInstanceOf(SQLException.class);
+        var authorized = Set.of(unknown, late, anotherPatient, restricted, filed);
+        var history = dao.observations(1, authorized);
+        assertThat(history.rows()).extracting(TemporalObservationHistory.Observation::lab)
+                .containsExactly(filed, late, unknown);
+        assertThat(history.latestKnown()).extracting(TemporalObservationHistory.Observation::lab).containsExactly(filed);
+        assertThat(history.unambiguousLatest(true)).isEmpty();
+        assertThat(history.rows().getFirst().display(TORONTO)).isEqualTo("2025-07-01T12:00:00-04:00");
+        assertThat(history.rows().getLast().instant()).isEmpty();
+        var graph = history.graph(io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange.parse(
+                "2025-07-01", "2025-07-01", TORONTO));
+        assertThat(graph.plotted()).extracting(TemporalObservationHistory.Observation::lab).containsExactly(filed);
+        assertThat(graph.held()).isEqualTo(2);
+        assertThat(dao.observations(2, authorized).rows()).extracting(TemporalObservationHistory.Observation::lab)
+                .containsExactly(anotherPatient);
+        assertThat(dao.observations(1, Set.of(newer, filed)).rows()).extracting(TemporalObservationHistory.Observation::lab)
+                .containsExactly(newer, filed);
+
+        // A duplicate routing must not multiply an observation or confer access.
+        dao.write("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
+                + " VALUES(?,'HL7',2,CURRENT_TIMESTAMP)", late);
+        assertThat(dao.observations(1, Set.of(late)).rows()).isEmpty();
+        assertThat(dao.observations(2, Set.of(late)).rows()).isEmpty();
+        // The structured CDS source owns this clock even for a caller authorized on both sides.
+        dao.write("""
+                INSERT INTO cds_laboratory_result(id,demographicNo,runId,sourcePath,laboratoryName,abnormalFlag,
+                    collectionPrecision,requisitionPrecision,nativeLabNo,importedBy)
+                VALUES(REPEAT('a',64),1,?,'/synthetic','synthetic','N','DAY','DAY',?,'test')
+                """, UUID.randomUUID().toString(), filed);
+        assertThat(dao.observations(1, Set.of(filed)).rows()).isEmpty();
+        db.rollback();
+        assertThat(dao.observations(1, authorized).rows()).extracting(TemporalObservationHistory.Observation::lab)
+                .containsExactly(filed);
     }
 
     private static void measurement(TemporalPilotDao dao, int id) throws SQLException {

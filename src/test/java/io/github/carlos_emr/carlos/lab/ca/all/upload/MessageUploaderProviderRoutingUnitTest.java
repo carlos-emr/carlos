@@ -342,4 +342,17 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
             ReflectionTestUtils.setField(MessageUploader.class, "hl7TextInfoDao", previousInfo);
         }
     }
+
+    @Test
+    void shouldKeepHandlerSpecificAndOrdinaryDisciplinesWhenRoutingOtherLabs() {
+        var meditech = mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MEDITECHHandler.class);
+        when(meditech.getDiscipline()).thenReturn("Chemistry");
+        assertThat(MessageUploader.disciplineForStorage(meditech)).isEqualTo("Chemistry");
+        var handler = mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class);
+        when(handler.getHeaders()).thenReturn(null);
+        assertThat(MessageUploader.disciplineForStorage(handler)).isEmpty();
+        when(handler.getHeaders()).thenReturn(new java.util.ArrayList<>(
+                java.util.Arrays.asList(null, "", "CBC<br />section", "Chemistry panel", "Other")));
+        assertThat(MessageUploader.disciplineForStorage(handler)).isEqualTo("CBC/Chemistry/Other");
+    }
 }
