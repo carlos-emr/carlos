@@ -70,7 +70,7 @@ async function workflow(s) {
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
     await addNew(plainName, first[0]);
     const pros = specialist(plainName);
-    h.assert(pros.length === 1 && pros[0][1] === first[0] && pros[0][2] === '416-555-0150', `The saved professional is ${JSON.stringify(pros)}`);
+    h.assert(pros.length === 1 && pros[0][1] === first[0] && pros[0][2] === '+14165550150', `The saved professional is ${JSON.stringify(pros)}`);
     [specId] = pros[0];
     const rows = team(specId);
     h.assert(rows.length === 1 && rows[0][1] === '3' && rows[0][2] === first[0] && rows[0][3] === '0', `The team rows are ${JSON.stringify(rows)}`);
@@ -94,7 +94,7 @@ async function workflow(s) {
     await master.waitForTimeout(1500);
     if (!form.isClosed()) await form.close();
     await expectValue(sql, `SELECT CONCAT(IFNULL(specType,''),'|',IFNULL(phone,'')) FROM professionalSpecialists WHERE specId=${specId}`,
-      `${second[0]}|416-555-0188`, 'The edit did not store the new specialty and phone on the same professional');
+      `${second[0]}|+14165550188`, 'The edit did not store the new specialty and phone on the same professional');
     const rows = team(specId);
     h.assert(rows.length === 1 && rows[0][0] === memberId && rows[0][2] === second[0] && rows[0][3] === '0',
       `After the edit the team rows are ${JSON.stringify(rows)}`);
