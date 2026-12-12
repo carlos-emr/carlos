@@ -137,13 +137,17 @@ class MSPReconcileUpdateStatUnitTest extends CarlosUnitTestBase {
                 doThrow(new BillingHistoryDAO.MissingBillingLineException()).when(archive)
                         .createBillingHistoryArchive("55", 2.0, MSPReconcile.PAYTYPE_IA));
         var remittances = createAndRegisterMock(TeleplanS00Dao.class);
-        var batch = java.util.List.of(bgClaim(55), bgClaim(56));
+        var batch = java.util.List.of(bgClaim(53), bgClaim(54), bgClaim(55), bgClaim(56));
+        when(billingmasterDao.getBillingmaster(53)).thenReturn(null);
+        billingmasterDao.getBillingmaster(54).setBillingstatus(MSPReconcile.SETTLED);
         when(remittances.findBgs()).thenReturn(batch);
         var reconcile = spy(new MSPReconcile());
         doReturn(2.0).when(reconcile).getAmountOwing(anyString(), anyString(), anyString());
         doNothing().when(reconcile).settleIfBalanced(anyString());
 
-        assertThat(reconcile.settleBGBillsWithReport()).containsExactly(55);
+        assertThat(reconcile.settleBGBillsWithReport()).containsExactly(53, 55);
+        verify(reconcile, never()).settleIfBalanced("53");
+        verify(reconcile, never()).settleIfBalanced("54");
         verify(reconcile, never()).settleIfBalanced("55");
         verify(history()).createBillingHistoryArchive("56", 2.0, MSPReconcile.PAYTYPE_IA);
         verify(reconcile).settleIfBalanced("56");

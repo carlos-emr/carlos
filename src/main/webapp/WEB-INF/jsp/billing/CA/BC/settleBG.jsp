@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -48,7 +49,7 @@
                 Some BG claims could not be adjusted. Check the billing lines and their invoices before retrying.
                 <ul>
                     <c:forEach items="${requestScope.skippedBgClaims}" var="line">
-                        <li>Billing line <c:out value="${line}"/></li>
+                        <li>Billing line <carlos:encode value="${line}" context="html"/></li>
                     </c:forEach>
                 </ul>
             </div>
