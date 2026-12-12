@@ -107,8 +107,9 @@ def build(source, target):
         unordered.unlink()
         result = work / "addresses.zip"
         unique = pack(ordered, result)
-        print(f"NAR June 2026: {total} rows, {usable} usable, {unique} distinct civic addresses")
         result.replace(target)
+        print(f"NAR June 2026: {total} rows, {usable} usable, {unique} distinct civic addresses")
+        print(f"Installed addresses.zip size: {target.stat().st_size} bytes")
 
 
 if __name__ == "__main__":
