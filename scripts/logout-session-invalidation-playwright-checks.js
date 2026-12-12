@@ -78,7 +78,7 @@ async function assertAuthenticatedPage(page, label) {
   const bodyText = await assertNotBlank(page, label, 1000);
   const html = await page.content();
   assert(/Search|Schedule|Preference|appointment/i.test(bodyText + html), `${label} did not look authenticated`);
-  assert(html.includes('window.__carlosLogoutActive=true;'), `${label} did not include logout broadcast listener`);
+  assert(await page.evaluate(() => window.__carlosLogoutActive === true), `${label} did not include logout broadcast listener`);
 }
 
 async function assertLoggedOutPage(page, label) {

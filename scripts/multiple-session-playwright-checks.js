@@ -105,7 +105,7 @@ async function assertAuthenticated(page, label) {
   const { text, html } = await assertNotBlank(page, label, 1000);
   assert(!/logoutPage|\/logout\b|\/index\b|login=failed/i.test(url), `${label} was redirected out of the app: ${url}`);
   assert(/Search|Schedule|Preference|appointment|provider/i.test(text + html), `${label} did not look authenticated`);
-  assert(html.includes('window.__carlosLogoutActive=true;'), `${label} did not include logout broadcast listener`);
+  assert(await page.evaluate(() => window.__carlosLogoutActive === true), `${label} did not include logout broadcast listener`);
 }
 
 async function assertStillAuthenticated(page, label) {

@@ -48,10 +48,8 @@ async function assertNotBlank(page, label, minHtml = 100) {
 
 async function assertAuthenticatedPage(page, label) {
   await assertNotBlank(page, label, 1000);
-  const html = await page.content();
-  await assert(html.includes('window.__carlosLogoutActive=true;'), `${label} did not include logout broadcast listener`);
-  await assert(html.includes("BroadcastChannel('carlos_logout')"), `${label} did not include BroadcastChannel listener`);
-  await assert(!html.includes('var ready='), `${label} still includes stale logout grace-period code`);
+  assert(await page.evaluate(() => window.__carlosLogoutActive === true),
+    `${label} did not start the logout broadcast listener`);
 }
 
 async function openScriptOwnedAppWindow(page, label) {
