@@ -71,6 +71,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -93,14 +96,20 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-04
  */
+@Component(DemographicEdit2Action.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DemographicEdit2Action extends ActionSupport {
+    public static final String SPRING_BEAN_NAME = "demographicEdit2Action";
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private transient SecurityInfoManager securityInfoManager;
+    private transient MasterRecordViewModelAssembler pages;
 
-    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    public DemographicEdit2Action(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages) {
+        this.securityInfoManager = securityInfoManager;
+        this.pages = pages;
+    }
 
     /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
@@ -154,6 +163,7 @@ public class DemographicEdit2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.warn("DemographicEdit2Action: missing session");
@@ -424,6 +434,11 @@ public class DemographicEdit2Action extends ActionSupport {
                 CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
         request.setAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
+        if (pages == null) {
+            pages = SpringUtils.getBean(MasterRecordViewModelAssembler.class);
+        }
+        request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
+                String.join("-", birthYear, birthMonth, birthDate)));
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);

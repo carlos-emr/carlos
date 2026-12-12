@@ -12,76 +12,10 @@
     @since 2026-04-04
 --%>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@ page import="java.util.*" %>
-
-<%@ page import="java.text.DecimalFormat" %>
-
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
-
-<%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
+<%@ page import="java.util.ResourceBundle" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-
-
-
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.LookupList" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicMerged" %>
-
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper" %>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -95,23 +29,8 @@
 <%
     String demographic_no = (String) request.getAttribute("demographic_no");
     Demographic demographic = (Demographic) request.getAttribute("demographic");
-    Map<String, String> demoExt = (Map<String, String>) request.getAttribute("demoExt");
-    List<DemographicArchive> archives = (List<DemographicArchive>) request.getAttribute("archives");
-    List<DemographicExtArchive> extArchives = (List<DemographicExtArchive>) request.getAttribute("extArchives");
-    Admission communityAdmission = (Admission) request.getAttribute("communityAdmission");
-    List<Admission> serviceAdmissions = (List<Admission>) request.getAttribute("serviceAdmissions");
-    if (serviceAdmissions == null) serviceAdmissions = new ArrayList<Admission>();
-    List<Provider> providers = (List<Provider>) request.getAttribute("providers");
-    List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
-    List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
-    List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
-    boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
-    String privacyConsent = (String) request.getAttribute("privacyConsent");
-    String informedConsent = (String) request.getAttribute("informedConsent");
     boolean privateConsentEnabled = Boolean.TRUE.equals(request.getAttribute("privateConsentEnabled"));
-    ProvinceNames pNames = (ProvinceNames) request.getAttribute("pNames");
     String dateString = (String) request.getAttribute("dateString");
     String noteReason = (String) request.getAttribute("noteReason");
     String currentProgram = (String) request.getAttribute("currentProgram");
@@ -124,29 +43,6 @@
     String appointment = (String) request.getAttribute("appointment");
     CarlosProperties oscarProps = (CarlosProperties) request.getAttribute("oscarProps");
 
-    // DAOs/Managers from request attributes
-    ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
-    WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
-    WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
-    DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
-    DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
-    DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
-    DemographicExtArchiveDao demographicExtArchiveDao = (DemographicExtArchiveDao) request.getAttribute("demographicExtArchiveDao");
-    DemographicManager demographicManager = (DemographicManager) request.getAttribute("demographicManager");
-    ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
-    ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
-    AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
-    DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
-    LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
-    ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
-    // Cross-fragment variables (computed locally since they depend on request context)
-    Admission bedAdmission = null;
-    
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -172,77 +68,10 @@
     // link shows while the feature is on and any current list exists (issue #4229).
     boolean waitingListLinkVisible = Boolean.TRUE.equals(request.getAttribute("waitingListLinkVisible"));
     
-    String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
-    if (warningLevel == null) warningLevel = "0";
-
-    String demographicExt = oscarProps != null ? oscarProps.getProperty("demographicExt") : null;
-    String[] propDemoExt = new String[0];
-    DecimalFormat decF = new DecimalFormat();
-    java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
-    LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
-    LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
-    // View section variables also used in edit sections
-    String hasPrimaryCarePhysician = "N/A";
-    String employmentStatus = "N/A";
-    final String hasPrimary = "Has Primary Care Physician";
-    final String empStatus = "Employment Status";
-    boolean hasDemoExt = (demographicExt != null && !demographicExt.trim().isEmpty());
-    boolean hasHasPrimary = (oscarProps != null && oscarProps.isPropertyActive("showPrimaryCarePhysicianCheck"));
-    boolean hasEmpStatus = (oscarProps != null && oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit"));
-    if (hasDemoExt && propDemoExt != null) {
-        for (String item : propDemoExt) {
-            if (hasPrimary.equals(item)) {
-                hasPrimaryCarePhysician = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(hasPrimary.replace(" ", "_")), "N/A");
-            }
-            if (empStatus.equals(item)) {
-                employmentStatus = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(empStatus.replace(" ", "_")), "N/A");
-            }
-        }
-    }
-    if (demographicExt != null && !demographicExt.isEmpty()) {
-        propDemoExt = demographicExt.split("\\|");
-    }
-
-    
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
     
-    int nStrShowLen = 20;
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
-%>
-<%!
-    // Helper methods available in each fragment (delegating to DemographicEditHelper)
-    public String getDisabled(String fieldName) {
-        return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
-    }
-%>
-<%
-    // Computed intermediate values (set by action)
-    String rd = (String) request.getAttribute("rd");
-    String rdohip = (String) request.getAttribute("rdohip");
-    String family_doc = (String) request.getAttribute("family_doc");
-    String resident = (String) request.getAttribute("resident");
-    String nurse = (String) request.getAttribute("nurse");
     String alert = (String) request.getAttribute("alert");
-    String notes = (String) request.getAttribute("notes");
-    String midwife = (String) request.getAttribute("midwife");
-    String birthYear = (String) request.getAttribute("birthYear");
-    String birthMonth = (String) request.getAttribute("birthMonth");
-    String birthDate = (String) request.getAttribute("birthDate");
-    DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
-    // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
@@ -281,6 +110,7 @@
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
@@ -599,6 +429,7 @@
                 document.getElementById('editDemographic').style.display = 'table';
                 document.getElementById('viewDemographics2').style.display = 'none';
                 document.getElementById('updateButton').style.display = 'block';
+                document.getElementById("editDemographicWrapper").classList.add("editing");
                 var swipeBtn = document.getElementById('swipeButton');
                 if (swipeBtn) swipeBtn.style.display = 'block';
                 var editBtn = document.getElementById('editBtn');
@@ -615,6 +446,8 @@
 
                 showHideBtn('editBtn');
                 showHideBtn('closeBtn');
+                document.getElementById("editDemographicWrapper").classList.toggle("editing",
+                    document.getElementById("viewDemographics2").style.display === "none");
 
             }
 
@@ -1076,70 +909,52 @@
                 loadProvinceList('#residentialCountry', '#residentialProvince', province, null);
             }
         </script>
-        <style>
-            /* for the search buttons at the top of the page
-			this should be removed if the page is updated to bootstrap
-		*/
-            .searchBox .select-group, .searchBox div.input-group {
-                display: flex;
-                flex-direction: row;
-                align-items: stretch;
-            }
-
-            .searchBox {
-                margin: 0 !important;
-            }
-
-        </style>
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/demographic/demographiceditdemographic.css" type="text/css"/>
-
+    </head>
     <body onLoad="setfocus(); checkONReferralNo(); formatPhoneNum(); checkRosterStatus2();"
           topmargin="0" leftmargin="0" rightmargin="0" id="demographiceditdemographic">
     <div><source:cdsSourceFields demographicNo="${requestScope.demographic_no}" category="Demographics"/></div>
     <!-- Bootstrap dismissible alert container -->
     <div id="carlos-alert-container" aria-live="polite"
          style="position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;min-width:300px;max-width:600px;"></div>
-    <%-- demographic, archives, extArchives, admissions already loaded by DemographicEdit2Action --%>
+    <%-- Keep the raw entity available to legacy form fragments only. --%>
     <%
         pageContext.setAttribute("demographic", demographic, PageContext.PAGE_SCOPE);
     %>
-    <div id="editDemographicWrapper" style="margin: 0 auto;">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <div id="editDemographicWrapper">
+        <table role="presentation" class="MainTable" id="scrollNumber1" name="encounterTable">
+            <colgroup><col class="record-rail"><col></colgroup>
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn" colspan="2">
-                    <table class="TopStatusBar">
-                        <tr>
-                            <td>
-                                <%
-                                    // Birth date and referral doctor fields already computed by DemographicEdit2Action
-                                    int dob_year = Integer.parseInt(birthYear);
-                                    int dob_month = Integer.parseInt(birthMonth);
-                                    int dob_date = Integer.parseInt(birthDate);
-
-                                    if (demographic == null) {
-                                        out.println("failed!!!");
-                                    } else {
-                                %>
-                                <span class="patient-header-name"><carlos:encode value='<%= demographic.getLastName() %>' context="html"/>, <carlos:encode value='<%= demographic.getFirstName() %>' context="html"/></span>
-                                <%
-                                    String genderDisplayText = DemographicEditHelper.getGenderDisplayText(request.getLocale(), demographic.getSex());
-                                %>
-                                <span class="patient-header-details"><carlos:encode value='<%= genderDisplayText %>' context="html"/> &middot; <carlos:encode value='<%= demographic.getAgeAsOf(new Date(), request.getLocale()) %>' context="html"/> &middot; <fmt:message key="demographic.demographiceditdemographic.formDOB"/>: <carlos:encode value='<%= birthYear %>' context="html"/>-<carlos:encode value='<%= birthMonth %>' context="html"/>-<carlos:encode value='<%= birthDate %>' context="html"/></span>
-                                <% if (demographic.getHin() != null && !demographic.getHin().isEmpty()) { %>
-                                <span class="patient-header-hin"><fmt:message key="demographic.patient.context.hin"/>: <carlos:encode value='<%= demographic.getHin() %>' context="html"/><% if (demographic.getVer() != null && !demographic.getVer().isEmpty()) { %> <carlos:encode value='<%= demographic.getVer() %>' context="html"/><% } %></span>
-                                <% } %>
-                                <span class="patient-header-appt"><fmt:message key="demographic.demographiceditdemographic.msgNextAppt"/>: <oscar:nextAppt demographicNo='<%=demographic.getDemographicNo().toString()%>'/></span>
-
-                            </td>
-                        </tr>
-                    </table>
+                    <header class="TopStatusBar d-flex align-items-center flex-wrap">
+                        <h1 class="patient-header-name"><carlos:encode value="${masterRecord.lastName}" context="html"/>, <carlos:encode value="${masterRecord.firstName}" context="html"/></h1>
+                        <span class="patient-header-details">
+                            <carlos:encode value="${masterRecord.sexLabel}" context="html"/> &middot;
+                            <carlos:encode value="${masterRecord.age}" context="html"/> &middot;
+                            <fmt:message key="demographic.demographicaddrecordhtm.formDOB"/>: <carlos:encode value="${masterRecord.birthDate}" context="html"/>
+                        </span>
+                        <c:if test="${not empty masterRecord.hin}">
+                            <span class="patient-header-hin">
+                                <fmt:message key="demographic.patient.context.hin"/>: <carlos:encode value="${masterRecord.hin}" context="html"/>
+                                <carlos:encode value="${masterRecord.version}" context="html"/>
+                            </span>
+                        </c:if>
+                        <span class="patient-header-appt">
+                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                            <fmt:message key="demographic.demographiceditdemographic.msgNextAppt"/>:
+                            <c:choose>
+                                <c:when test="${masterRecord.appointmentUnavailable}"><fmt:message key="appointment.appointmentgrouprecords.legendUnavailable"/></c:when>
+                                <c:when test="${empty masterRecord.nextAppointment}"><fmt:message key="global.none"/></c:when>
+                                <c:otherwise><carlos:encode value="${masterRecord.nextAppointment}" context="html"/></c:otherwise>
+                            </c:choose>
+                        </span>
+                    </header>
                 </td>
             </tr>
             <tr>
                 <td class="MainTableLeftColumn" valign="top">
                     <table role="presentation" border=0 cellspacing=0 width="100%" id="appt_table">
                         <tr class="Header">
-                            <td style="font-weight: bold"><fmt:message key="demographic.demographiceditdemographic.msgAppt"/></td>
+                            <td><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgAppt"/></td>
                         </tr>
                         <tr id="appt_hx">
                             <td><a
@@ -1161,7 +976,7 @@
                         <%}%>
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
                             <tr class="Header">
-                                <td style="font-weight: bold"><fmt:message key="admin.admin.billing"/></td>
+                                <td><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i> <fmt:message key="admin.admin.billing"/></td>
                             </tr>
                             <tr>
                                 <td>
@@ -1254,7 +1069,7 @@
 
                         </security:oscarSec>
                         <tr class="Header">
-                            <td style="font-weight: bold"><fmt:message key="encounter.Index.clinicalModules"/></td>
+                            <td><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalModules"/></td>
                         </tr>
                         <tr>
                             <td><c:url var="masterRecordLink3" value="/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests">
@@ -1341,7 +1156,7 @@
                         </tr>
                         <% } %>
                     <tr class="Header">
-                            <td style="font-weight: bold"><fmt:message key="encounter.Index.clinicalResources"/></td>
+                            <td><i class="fa-solid fa-folder-open" aria-hidden="true"></i> <fmt:message key="encounter.Index.clinicalResources"/></td>
                         </tr>
                         <special:SpecialPlugin moduleName="inboxmnger">
                             <tr>
@@ -1368,9 +1183,7 @@
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink11)}"
                                        onClick="popupPage(710,970,this.href);return false;"><fmt:message key="demographic.demographiceditdemographic.msgDocuments"/></a></td>
                             </tr>
-                            <%
-                                UserProperty upDocumentBrowserLink = pref.getProp(curProvider_no, UserProperty.EDOC_BROWSER_IN_MASTER_FILE);
-                                if (upDocumentBrowserLink != null && upDocumentBrowserLink.getValue() != null && upDocumentBrowserLink.getValue().equals("yes")) {%>
+                            <c:if test="${masterRecord.documentBrowser}">
                             <tr>
                                 <td>
                                     <c:url var="masterRecordLink12" value="/documentManager/ViewDocumentBrowser">
@@ -1382,7 +1195,7 @@
                                     <a href="${carlos:forHtmlAttribute(masterRecordLink12)}"
                                        onClick="popupPage(710,970,this.href);return false;"><fmt:message key="demographic.demographiceditdemographic.msgDocumentBrowser"/></a></td>
                             </tr>
-                            <%}%>
+                            </c:if>
                         </special:SpecialPlugin>
                         <tr>
                             <td><a
@@ -1409,16 +1222,6 @@
                         </ul>
                     </div>
                     <table border=0 width="100%">
-                        <tr>
-                            <td class="search-toggle-bar">
-                                <a href="javascript:void(0)" onclick="var el=document.getElementById('searchTable'); el.className = el.className.indexOf('show-search')>=0 ? '' : 'show-search';">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" style="vertical-align: text-bottom;">
-                                        <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/>
-                                    </svg>
-                                    <fmt:message key="demographic.demographiceditdemographic.searchPatient"/>
-                                </a>
-                            </td>
-                        </tr>
                         <tr id="searchTable">
                             <td>
                                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch"/>
@@ -1436,43 +1239,48 @@
                                     <input type="hidden" name="demographicVersion"
                                            value="<carlos:encode value='${demographicEditVersion}' context="htmlAttribute"/>">
                                     <table width="100%" class="demographicDetail">
-                                        <%
-                                            DemographicMerged dmDAO = new DemographicMerged();
-                                            String dboperation = "search_detail";
-                                            String head = dmDAO.getHead(demographic_no);
-                                            ArrayList<String> records = dmDAO.getTail(head);
-                                            records.add(0, head);
-                                            SecurityInfoManager mergeAccess = SpringUtils.getBean(SecurityInfoManager.class);
-                                            records.removeIf(id -> !mergeAccess.hasPrivilege(loggedInInfo, "_demographic", "r", Integer.parseInt(id)));
-                                        %>
                                         <tr>
                                             <td>
-                                                <div class="demo-toolbar">
-                                                    <span class="demo-toolbar-id">
-                                                        <% for (int i = 0; i < records.size(); i++) {
-                                                            String linkedId = records.get(i);
-                                                            if (i > 0) { %>, <% }
-                                                            if (linkedId.equals(demographic_no) && !linkedId.equals(head)) { %>
-                                                                #<carlos:encode value='<%= linkedId %>' context="html"/>
-                                                            <% } else { %>
-                                                                <a href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= linkedId %>' context="uriComponent"/>">#<carlos:encode value='<%= linkedId %>' context="html"/></a>
-                                                            <% }
-                                                        }
-                                                        if (records.size() > 1) { %>
+                                                <div class="demo-toolbar d-flex flex-wrap align-items-center gap-2">
+                                                    <div class="demo-toolbar-id me-auto">
+                                                        <strong><fmt:message key="encounter.Index.masterFile"/></strong>
+                                                        <c:forEach var="chart" items="${masterRecord.charts}" varStatus="row">
+                                                            <c:if test="${not row.first}">, </c:if>
+                                                            <c:choose>
+                                                                <c:when test="${chart.link}">
+                                                                    <c:url var="recordUrl" value="/demographic/DemographicEdit">
+                                                                        <c:param name="demographic_no" value="${chart.number}"/>
+                                                                    </c:url>
+                                                                    <a href="${carlos:forHtmlAttribute(recordUrl)}">#<c:out value="${chart.number}"/></a>
+                                                                </c:when>
+                                                                <c:otherwise>#<c:out value="${chart.number}"/></c:otherwise>
+                                                            </c:choose>
+                                                        </c:forEach>
+                                                        <c:if test="${masterRecord.charts.size() gt 1}">
                                                             <span class="small"><fmt:message key="demographic.merged.reviewSourceCharts"/></span>
-                                                        <% } %>
-                                                    </span>
+                                                        </c:if>
+                                                    </div>
+                                                    <button type="button" id="masterRecordSearch" class="btn btn-sm btn-link"
+                                                            aria-controls="searchTable" aria-expanded="false">
+                                                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                                        <fmt:message key="demographic.demographiceditdemographic.searchPatient"/>
+                                                    </button>
+                                                    <fmt:message key="demographic.demographiceditdemographic.showAllFields" var="showFields"/>
+                                                    <fmt:message key="demographic.demographiceditdemographic.hideEmptyFields" var="hideFields"/>
+                                                    <button type="button" id="toggleEmptyFields" class="btn btn-sm btn-link"
+                                                            aria-controls="viewDemographics2" aria-expanded="false" hidden
+                                                            data-show-text="${carlos:forHtmlAttribute(showFields)}" data-hide-text="${carlos:forHtmlAttribute(hideFields)}">
+                                                        <i class="fa-solid fa-list" aria-hidden="true"></i>
+                                                        <span><c:out value="${showFields}"/></span>
+                                                    </button>
                                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
-                                                        <% if (head.equals(demographic_no)) { %>
-                                                        <button type="button" id="editBtn" class="demo-toolbar-btn" onclick="showHideDetail();">
-                                                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" style="vertical-align: text-bottom; margin-right: 3px;">
-                                                                <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/>
-                                                                <path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>
-                                                            </svg>
-                                                            <fmt:message key="demographic.demographiceditdemographic.msgEdit"/>
-                                                        </button>
-                                                        <button type="button" id="closeBtn" class="demo-toolbar-btn" onclick="showHideDetail();" style="display:none;"><fmt:message key="global.btnClose"/></button>
-                                                        <% } %>
+                                                        <c:if test="${masterRecord.head}">
+                                                            <button type="button" id="editBtn" class="btn btn-sm btn-primary demo-toolbar-btn">
+                                                                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                                                <fmt:message key="demographic.demographiceditdemographic.msgEdit"/>
+                                                            </button>
+                                                            <button type="button" id="closeBtn" class="btn btn-sm btn-secondary demo-toolbar-btn" style="display:none;"><fmt:message key="global.btnClose"/></button>
+                                                        </c:if>
                                                     </security:oscarSec>
                                                 </div>
                                             </td>
@@ -1480,133 +1288,64 @@
                                         <%-- Print label URLs already computed in preamble --%>
                                         <%if (oscarProps.getProperty("workflow_enhance") != null && oscarProps.getProperty("workflow_enhance").equals("true")) {%>
 
-                                        <tr bgcolor="#CCCCFF">
+                                        <tr>
                                             <td>
-                                                <table border="0" width="100%" cellpadding="0" cellspacing="0">
-                                                    <tr>
-                                                        <td width="30%" valign="top">
-
-                                                            <input type="hidden" name="displaymode"
-                                                                   value="Update Record">
-
-                                                            <input type="hidden" name="dboperation"
-                                                                   value="update_record">
-
-                                                            <security:oscarSec roleName="<%=roleName$%>"
-                                                                               objectName="_demographicExport"
-                                                                               rights="r" reverse="<%=false%>">
-                                                                <input type="button"
-                                                                       value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
-                                                                       onclick="window.open('<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>');">
-                                                            </security:oscarSec>
-                                                        </td>
-                                                        <td width="30%" align='center' valign="top">
-                                                            <span id="swipeButton" style="display: inline;">
+                                                <div class="record-actions d-flex flex-wrap align-items-center gap-1">
+                                                <input type="hidden" name="displaymode"
+                                                       value="Update Record">
+                                                <input type="hidden" name="dboperation"
+                                                       value="update_record">
+                                                <security:oscarSec roleName="<%=roleName$%>"
+                                                                   objectName="_demographicExport"
+                                                                   rights="r" reverse="<%=false%>">
+                                                    <input type="button"
+                                                           value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
+                                                           onclick="window.open('<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>');">
+                                                </security:oscarSec>
+                                                <span id="swipeButton" style="display: inline;">
                                     <input type="button" name="Button"
                                            value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>"
                                            onclick="window.open('<%= request.getContextPath() %>/demographic/ViewZdemographicSwipe','', 'scrollbars=yes,resizable=yes,width=600,height=300, top=360, left=0')">
                                 </span>
-                                                            <!--input type="button" name="Button" value="<fmt:message key="demographic.demographiceditdemographic.btnSwipeCard"/>" onclick="javascript:window.alert('Health Card Number Already Inuse');"-->
-                                                        </td>
-                                                        <td width="40%" align='right' valign="top">
-                                                            <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
-                                                                <a href="<%=request.getContextPath()%>/report/ViewGenerateLetters?demo=<carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/>" target="_blank" rel="noopener"><fmt:message key="report.GenerateLetters.title"/></a>
-                                                            </security:oscarSec>
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/>"
-                                                                   onclick="popupPage(400,700,'<%=printEnvelope%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/>"
-                                                                   onclick="popupPage(400,700,'<%=printLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/>"
-                                                                   onclick="popupPage(400,700,'<%=printAddressLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
-                                                                   onclick="popupPage(400,700,'<%=printChartLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <%
-                                                                if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
-                                                            %>
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
-                                                                   onclick="popupPage(400,700,'<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <% } %>
-                                                            <input type="button" name="Button" size="110"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
-                                                                   onclick="popupPage(600,800,'<%=printHtmlLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                            <input type="button" size="110" name="Button"
-                                                                   value="<fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/>"
-                                                                   onclick="popupPage(400,700,'<%=printLabLbl%><%=demographic.getDemographicNo()%>');return false;">
-                                                        </td>
-                                                    </tr>
-                                                </table>
+                                                <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
+                                                    <a href="<%=request.getContextPath()%>/report/ViewGenerateLetters?demo=<carlos:encode value='<%= String.valueOf(demographic.getDemographicNo()) %>' context="uriComponent"/>" target="_blank" rel="noopener"><fmt:message key="report.GenerateLetters.title"/></a>
+                                                </security:oscarSec>
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFEnvelope"/>"
+                                                       onclick="popupPage(400,700,'<%=printEnvelope%><%=demographic.getDemographicNo()%>');return false;">
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/>"
+                                                       onclick="popupPage(400,700,'<%=printLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/>"
+                                                       onclick="popupPage(400,700,'<%=printAddressLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
+                                                       onclick="popupPage(400,700,'<%=printChartLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                <%
+                                                    if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
+                                                %>
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
+                                                       onclick="popupPage(400,700,'<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                <% } %>
+                                                <input type="button" name="Button" size="110"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
+                                                       onclick="popupPage(600,800,'<%=printHtmlLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                <input type="button" size="110" name="Button"
+                                                       value="<fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/>"
+                                                       onclick="popupPage(400,700,'<%=printLabLbl%><%=demographic.getDemographicNo()%>');return false;">
+                                                </div>
                                             </td>
                                         </tr>
-
-
                                         <%} %>
 
                                         <tr>
                                             <td class="lightPurple"><!---new-->
-                                                <div class="toggle-empty-bar">
-                                                    <a href="javascript:void(0)" id="toggleEmptyFields"
-                                                       data-show-text="<fmt:message key="demographic.demographiceditdemographic.showAllFields"/>"
-                                                       data-hide-text="<fmt:message key="demographic.demographiceditdemographic.hideEmptyFields"/>"><fmt:message key="demographic.demographiceditdemographic.showAllFields"/></a>
-                                                </div>
-                                                <script>
-                                                    jQuery(document).ready(function() {
-                                                        // Mark empty list items
-                                                        jQuery('#viewDemographics2 .demographicSection li').each(function() {
-                                                            var $li = jQuery(this);
-                                                            var text = '';
-                                                            // Check span.info, strong, b, and anchor text (in priority order)
-                                                            var infoSpan = $li.find('span.info');
-                                                            var strongEl = $li.find('strong');
-                                                            var boldEl = $li.find('b');
-                                                            var anchorEl = $li.find('a');
-                                                            if (infoSpan.length) {
-                                                                text = infoSpan.text();
-                                                            } else if (strongEl.length) {
-                                                                text = strongEl.text();
-                                                            } else if (boldEl.length) {
-                                                                text = boldEl.text();
-                                                            } else if (anchorEl.length) {
-                                                                text = anchorEl.text();
-                                                            } else {
-                                                                // Fall back to full li text minus label
-                                                                text = $li.clone().children('span.label').remove().end().text();
-                                                            }
-                                                            // Normalize: trim whitespace and non-breaking spaces
-                                                            text = text.replace(/\u00a0/g, ' ').trim();
-                                                            if (text === '') {
-                                                                $li.addClass('empty-field');
-                                                            }
-                                                        });
-                                                        // Start with empties hidden
-                                                        jQuery('#viewDemographics2').addClass('hide-empties');
-                                                        // Toggle
-                                                        jQuery('#toggleEmptyFields').on('click', function() {
-                                                            var wrapper = jQuery('#viewDemographics2');
-                                                            var showText = jQuery(this).data('showText');
-                                                            var hideText = jQuery(this).data('hideText');
-                                                            if (wrapper.hasClass('hide-empties')) {
-                                                                wrapper.removeClass('hide-empties');
-                                                                jQuery(this).text(hideText);
-                                                            } else {
-                                                                wrapper.addClass('hide-empties');
-                                                                jQuery(this).text(showText);
-                                                            }
-                                                        });
-                                                    });
-                                                </script>
-
                                                 <%-- === Included fragments (each compiles as separate class) === --%>
                                                 <jsp:include page="edit-view.jsp"/>
                                                 <jsp:include page="edit-form-personal.jsp"/>
                                                 <jsp:include page="edit-form-clinical.jsp"/>
-                <%
-                    }
-                %>
                     </table>
                 </td>
             </tr>

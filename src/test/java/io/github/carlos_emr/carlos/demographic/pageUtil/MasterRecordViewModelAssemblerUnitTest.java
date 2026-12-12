@@ -1,0 +1,134 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.DataAccessResourceFailureException;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/** Pin the authorization, graph and error contracts separately from the markup. */
+@Tag("unit")
+@Tag("demographic")
+class MasterRecordViewModelAssemblerUnitTest {
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final AppointmentManager appointments = mock(AppointmentManager.class);
+    private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
+    private final DemographicMergedDao merges = mock(DemographicMergedDao.class);
+    private final LoggedInInfo login = mock(LoggedInInfo.class);
+    private final MasterRecordViewModelAssembler assembler = new MasterRecordViewModelAssembler(
+            new DemographicMergeResolver(merges), security, appointments, properties);
+
+    private static DemographicMerged source(int id, int head) {
+        var row = new DemographicMerged();
+        row.setDemographicNo(id);
+        row.setMergedTo(head);
+        return row;
+    }
+
+    private MasterRecordViewModel render(int id) {
+        var patient = new Demographic();
+        patient.setDemographicNo(id);
+        patient.setFirstName("Synthetic");
+        patient.setLastName("A < B");
+        patient.setSex("F");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("03");
+        patient.setDateOfBirth("21");
+        when(login.getLoggedInProviderNo()).thenReturn("99");
+        return assembler.assemble(login, patient, Locale.CANADA, "1980-03-21");
+    }
+
+    @Test
+    void shouldResolveNewActionPerRequest_whenSpringBuildsTheStrutsBean() {
+        try (var beans = new AnnotationConfigApplicationContext()) {
+            beans.registerBean(SecurityInfoManager.class, () -> security);
+            beans.registerBean(AppointmentManager.class, () -> appointments);
+            beans.registerBean(UserPropertyDAO.class, () -> properties);
+            beans.registerBean(DemographicMergedDao.class, () -> merges);
+            beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEdit2Action.class);
+            beans.refresh();
+            assertThat(beans.getBean(DemographicEdit2Action.SPRING_BEAN_NAME))
+                    .isInstanceOf(DemographicEdit2Action.class).isNotSameAs(beans.getBean(DemographicEdit2Action.class));
+        }
+    }
+
+    @Test
+    void shouldKeepSiblingRestrictionsAndSourceReadOnly_whenOpeningLinkedChart() {
+        var source = source(2, 1);
+        when(merges.findCurrentByDemographicNo(2)).thenReturn(List.of(source));
+        when(merges.findCurrentByMergedTo(1)).thenReturn(List.of(source, source(3, 1), source(4, 1), source));
+        when(security.hasPrivilege(login, "_demographic", "r", 1)).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "r", 3)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
+        when(appointments.getNextAppointmentDate(2)).thenReturn("");
+        var page = render(2);
+        assertThat(page.head()).isFalse();
+        assertThat(page.appointmentUnavailable()).isFalse();
+        assertThat(page.nextAppointment()).isEmpty();
+        assertThat(page.charts()).containsExactly(new MasterRecordViewModel.Chart(1, true),
+                new MasterRecordViewModel.Chart(2, false));
+        assertThatThrownBy(() -> page.charts().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void shouldDistinguishFailureFromNoAppointment_whenCalendarUnavailable() {
+        when(appointments.getNextAppointmentDate(1)).thenThrow(new DataAccessResourceFailureException("test"));
+        var preference = new UserProperty();
+        preference.setValue("yes");
+        when(properties.getProp("99", UserProperty.EDOC_BROWSER_IN_MASTER_FILE)).thenReturn(preference);
+        var page = render(1);
+        assertThat(page.appointmentUnavailable()).isTrue();
+        assertThat(page.head()).isTrue();
+        assertThat(page.documentBrowser()).isTrue();
+        assertThat(page.lastName()).isEqualTo("A < B");
+        assertThat(page.birthDate()).isEqualTo("1980-03-21");
+        preference.setValue("no");
+        assertThat(render(1).documentBrowser()).isFalse();
+    }
+
+    @Test
+    void shouldStopBeforeCalendarRead_whenMergeHasNoHead() {
+        when(merges.findCurrentByDemographicNo(1)).thenReturn(List.of(source(1, 1)));
+        assertThatThrownBy(() -> render(1)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(appointments);
+    }
+}

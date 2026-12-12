@@ -103,12 +103,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicEdit2Action();
-
-        // Inject mocks via reflection (fields initialized at declaration time)
-        java.lang.reflect.Field secField = DemographicEdit2Action.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = new DemographicEdit2Action(mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
     }
 
     @Nested
@@ -520,7 +515,14 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set demographic and demographic_no request attributes on success")
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            var model = mock(MasterRecordViewModel.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"))).thenReturn(model);
+            replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
+            action = new DemographicEdit2Action(mockSecurityInfoManager, null);
             executeAction(action);
+
+            assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);

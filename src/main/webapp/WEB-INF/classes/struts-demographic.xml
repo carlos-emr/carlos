@@ -131,7 +131,7 @@
         </action>
 
         <action name="demographic/DemographicEdit"
-                class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEdit2Action">
+                class="demographicEdit2Action">
             <result name="success">/WEB-INF/jsp/demographic/edit.jsp</result>
         </action>
 

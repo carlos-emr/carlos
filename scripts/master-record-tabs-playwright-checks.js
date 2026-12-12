@@ -160,6 +160,45 @@ async function openMasterRecord(context, schedulePage, recorder, options) {
   return { masterPage, searchPage };
 }
 
+/** Assert the layout without copying chart values into test diagnostics. */
+async function checkMasterRecordLayout(page, timeout) {
+  const banner = page.locator('.TopStatusBar');
+  assert(await banner.isVisible(), 'The Master Record patient context is hidden');
+  assert(!await banner.evaluate(el => el.textContent.includes('???')), 'The banner contains an unresolved translation');
+  const toggle = page.locator('#toggleEmptyFields');
+  const readView = page.locator('#viewDemographics2');
+  await toggle.press('Enter', { timeout });
+  assert(await toggle.getAttribute('aria-expanded') === 'true'
+    && !await readView.evaluate(el => el.classList.contains('hide-empties')), 'Show all fields did not expand the view');
+  await toggle.press('Space', { timeout });
+  assert(await toggle.getAttribute('aria-expanded') === 'false'
+    && await readView.evaluate(el => el.classList.contains('hide-empties')), 'Hide empty fields did not restore the view');
+  const search = page.locator('#masterRecordSearch');
+  await search.click({ timeout });
+  assert(await page.locator('#searchTable').isVisible(), 'Search did not open');
+  await search.click({ timeout });
+  assert(await page.locator('#searchTable').isHidden(), 'Search did not close');
+
+  const viewport = page.viewportSize();
+  if (!viewport) return;
+  try {
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 860 });
+      const layout = await readView.evaluate(view => {
+        const left = view.querySelector('.leftSection').getBoundingClientRect();
+        const right = view.querySelector('.rightSection').getBoundingClientRect();
+        const clipped = [...view.querySelectorAll('li > .info')].some(el =>
+          el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1);
+        return { stacked: right.top >= left.bottom - 1, clipped };
+      });
+      assert(layout.stacked === (width < 961), 'Master Record sections did not adapt to the viewport');
+      assert(!layout.clipped, 'A Master Record value overflows its row');
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function main() {
   const config = readConfig();
   const searchTerm = process.env.MASTER_RECORD_SEARCH || 'FAKE-';
@@ -183,6 +222,7 @@ async function main() {
     // recorded and thrown away.
     assertStrictPage(recorder, ['login', 'patient-search', 'master-record']);
 
+    await checkMasterRecordLayout(masterPage, timeout);
     const items = dedupe(await catalogueLinks(masterPage));
     assert(items.length > 0, 'The Master Record offered no navigable links at all');
 
@@ -211,4 +251,4 @@ if (require.main === module) {
   runCheck({ name: 'master-record-tabs', run: main });
 }
 
-module.exports = { SKIP_ITEMS, main, openMasterRecord };
+module.exports = { SKIP_ITEMS, checkMasterRecordLayout, main, openMasterRecord };

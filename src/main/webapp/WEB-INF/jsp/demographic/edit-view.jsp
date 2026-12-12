@@ -237,7 +237,7 @@
                                                     <div class="demographicWrapper">
                                                         <div class="leftSection">
                                                             <div class="demographicSection" id="demographic">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3>
+                                                                <h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3>
                                                                 <% if (StringUtils.isNotBlank(demographic.getSourceOfIncome())) { %>
                                                                 <div id="legacyDemographicText" style="margin-top: 6px;">
                                                                     <span class="label"><fmt:message key="demographic.legacySourceOfIncome"/></span>
@@ -355,7 +355,7 @@
                                                             <%if (!oscarProps.isPropertyActive("NEW_CONTACTS_UI")) { %>
 
                                                             <div class="demographicSection" id="otherContacts">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>
+                                                                <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>
                                                                     <a class="h3-pill" href="javascript: function myFunction() {return false; }"
                                                                             onClick="popup(700,960,'<%= request.getContextPath() %>/demographic/AddRelation?demo=<%=demographic.getDemographicNo()%>','AddRelation')">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></a>
@@ -390,7 +390,7 @@
                                                             <% } else { %>
 
                                                             <div class="demographicSection" id="otherContacts2">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
+                                                                <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
                                                                     <b><a
                                                                             href="javascript: function myFunction() {return false; }"
                                                                             onClick="popup(700,960,'${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>','ManageContacts')">
@@ -427,7 +427,7 @@
 
                                                             <% } %>
                                                             <div class="demographicSection" id="clinicStatus">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/>
+                                                                <h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/>
                                                                     <c:set var="__encEnrollmentHistoryDemoNo"><carlos:encode value='<%= demographic_no %>' context="uriComponent"/></c:set>
                                                                     <c:set var="__encEnrollmentHistoryUrl" value="${pageContext.request.contextPath}/demographic/ViewEnrollmentHistory?demographicNo=${__encEnrollmentHistoryDemoNo}" />
                                                                     <a class="h3-pill" href="#"
@@ -529,15 +529,13 @@
                                                             </div>
 
                                                             <div class="demographicSection" id="alert">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.formAlert"/></h3>
-                                                                <b style="color: brown;"><carlos:encode value='<%= alert %>' context="html"/>
-                                                                </b>
-                                                                &nbsp;
+                                                                <h3><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.formAlert"/></h3>
+                                                                <b style="color: brown;"><carlos:encode value='<%= alert %>' context="html"/></b>
                                                             </div>
 
                                                             <div class="demographicSection"
                                                                  id="rxInteractionWarningLevelDisplay">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3>
+                                                                <h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3>
                                                                 <%
                                                                     // warningLevel already defined in preamble
                                                                     String warningLevelStr = "Not Specified";
@@ -561,7 +559,7 @@
                                                             </div>
 
                                                             <div class="demographicSection" id="paperChartIndicator">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.paperChartIndicator"/></h3>
+                                                                <h3><i class="fa-solid fa-folder" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.paperChartIndicator"/></h3>
                                                                 <%
                                                                     String archived = demoExt.get("paper_chart_archived");
                                                                     String archivedStr = "", archivedDate = "", archivedProgram = "";
@@ -596,7 +594,7 @@
                                                                                         value="true">
 
                                                                 <div class="demographicSection" id="consent">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.consent"/></h3>
+                                                                    <h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.consent"/></h3>
 
                                                                     <ul>
 
@@ -689,7 +687,7 @@
                                                                 if (hasDemoExt || hasHasPrimary || hasEmpStatus) {
                                                             %>
                                                             <div id="special" class="demographicSection">
-                                                                <h3>&nbsp;Custom</h3>
+                                                                <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Custom</h3>
                                                                 <ul>
 
                                                                     <%
@@ -729,7 +727,7 @@
 
                                                         <div class="rightSection">
                                                             <div class="demographicSection" id="contactInformation">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3>
+                                                                <h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3>
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<span
                                                                             class="popup"
@@ -804,7 +802,7 @@
                                                             </div>
 
                                                             <div class="demographicSection" id="healthInsurance">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3>
+                                                                <h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3>
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formHin"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getHin()) %>' context="html"/>
@@ -842,8 +840,8 @@
                                                             <oscar:oscarPropertiesCheck value="true"
                                                                                         property="workflow_enhance">
                                                                 <div class="demographicSection">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3>
-                                                                    <div style="background-color: #EEEEFF;">
+                                                                    <h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3>
+                                                                    <div class="provider-schedule">
                                                                         <ul>
                                                                             <%-- timeStrToMins() is now in DemographicEditHelper and available via preamble --%>
                                                                             <% // ===== quick appointment booking =====
@@ -1224,7 +1222,7 @@
 
                                                                 <div class="demographicSection"
                                                                      id="patientClinicStatus">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgPatientClinicStatus"/></h3>
+                                                                    <h3><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgPatientClinicStatus"/></h3>
                                                                     <ul>
                                                                         <li><span class="label">
 							<% if (oscarProps.getProperty("demographicLabelDoctor") != null) {
@@ -1263,9 +1261,9 @@
 
 
                                                             <div class="demographicSection" id="notes">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.formNotes"/></h3>
+                                                                <h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.formNotes"/></h3>
 
-                                                                <carlos:encode value='<%= notes %>' context="html"/>&nbsp;
+                                                                <div class="record-text"><carlos:encode value='<%= notes %>' context="html"/></div>
                                                             </div>
 
                                                                 <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
@@ -1273,7 +1271,7 @@
                                                                     property="DEMOGRAPHIC_PROGRAM_ADMISSIONS"
                                                                     value="true">
                                                                 <div class="demographicSection" id="programs">
-                                                                    <h3>Programs</h3>
+                                                                    <h3><i class="fa-solid fa-building" aria-hidden="true"></i> Programs</h3>
                                                                     <ul>
                                                                         <%
                                                                             for (Admission adm : serviceAdmissions) {

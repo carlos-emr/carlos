@@ -47,6 +47,8 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
@@ -116,6 +118,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("integration")
 @Tag("demographic")
 class MasterRecordEditPageJspIntegrationTest {
+    private static MasterRecordViewModelAssembler pages;
     private static final String PAGE = "/WEB-INF/jsp/demographic/edit.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
@@ -195,8 +198,10 @@ class MasterRecordEditPageJspIntegrationTest {
         var access = mock(SecurityInfoManager.class);
         when(access.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt()))
                 .thenAnswer(call -> !Integer.valueOf(1004).equals(call.getArgument(3)));
+        when(access.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");
+        pages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access, appointments, mock(UserPropertyDAO.class));
         ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
         when(templates.findTimeCodeByProviderNo2(any(), any())).thenReturn(List.of());
 
@@ -386,6 +391,19 @@ class MasterRecordEditPageJspIntegrationTest {
         return pinned;
     }
 
+    @Test
+    void shouldRenderEncodedPatientContextAndToolbar_whenOpeningTheMasterRecord() throws Exception {
+        var html = openMasterRecord();
+        var banner = html.selectFirst(".TopStatusBar");
+        assertThat(banner).isNotNull();
+        assertThat(banner.text()).contains(HIN, VER, "1980-02-03", "2026-12-01").doesNotContain("???");
+        assertThat(banner.select(".fake-injected")).isEmpty();
+        assertThat(html.select("script[defer][src$=/js/demographic/master-record.js]")).hasSize(1);
+        assertThat(html.select("link[href$=/demographic/demographiceditdemographic.css]")).hasSize(1);
+        assertThat(html.select(".demo-toolbar button[type=button]"))
+                .extracting(Element::id).containsExactly("masterRecordSearch", "toggleEmptyFields", "editBtn", "closeBtn");
+    }
+
     private static Document openMasterRecord() throws Exception {
         return server.request(PAGE)
                 .parameter("demographic_no", PATIENT)
@@ -428,6 +446,8 @@ class MasterRecordEditPageJspIntegrationTest {
 
         request.setAttribute("demographic_no", PATIENT);
         request.setAttribute("demographic", patient);
+        request.setAttribute("masterRecord", pages.assemble(login, patient, request.getLocale(),
+                String.join("-", patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth())));
         request.setAttribute("demoExt", extensions);
         request.setAttribute("demographicCust", cust);
         request.setAttribute("demographicCustDao", mock(DemographicCustDao.class));

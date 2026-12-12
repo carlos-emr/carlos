@@ -1,0 +1,39 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+(() => {
+    'use strict';
+
+    const search = document.getElementById('masterRecordSearch');
+    const searchRow = document.getElementById('searchTable');
+    search.addEventListener('click', () => {
+        const expanded = searchRow.classList.toggle('show-search');
+        search.setAttribute('aria-expanded', String(expanded));
+        if (expanded) {
+            searchRow.querySelector('input:not([type=hidden]):not([disabled])')?.focus();
+        }
+    });
+
+    // The legacy form also opens through the swipe and validation flows.
+    for (const id of ['editBtn', 'closeBtn']) {
+        document.getElementById(id)?.addEventListener('click', () => {
+            window.showHideDetail();
+            document.getElementById(id === 'editBtn' ? 'closeBtn' : 'editBtn').focus();
+        });
+    }
+
+    // Collapse only plain empty values. A history link, control, or additional text
+    // outside the value must remain available even when the current value is empty.
+    const view = document.getElementById('viewDemographics2');
+    for (const item of view.querySelectorAll('.demographicSection li')) {
+        const label = item.querySelector(':scope > .label');
+        if (!label || item.querySelector('a, button, input, select, textarea, .popup, img')) continue;
+        const hasValue = Array.from(item.childNodes).some(node => node !== label && node.textContent.trim());
+        if (!hasValue) item.classList.add('empty-field');
+    }
+    const toggle = document.getElementById('toggleEmptyFields');
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+        const hide = view.classList.toggle('hide-empties');
+        toggle.setAttribute('aria-expanded', String(!hide));
+        toggle.querySelector('span').textContent = hide ? toggle.dataset.showText : toggle.dataset.hideText;
+    });
+})();
