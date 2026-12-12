@@ -94,7 +94,7 @@ class LabTextResultLabelJspRegressionTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepTheNewestObservation_whenOneReportRepeatsATest(boolean newestText, @TempDir Path scratch)
+    void shouldKeepEachCollectionAndTheNewestObservation_whenOneReportRepeatsATest(boolean newestText, @TempDir Path scratch)
             throws Exception {
         String grid = read("src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues3.jsp");
         int selectionStart = grid.indexOf("for (int j = 0; j < labList.size(); j++) {");
@@ -141,10 +141,15 @@ class LabTextResultLabelJspRegressionTest {
             assertThat(row.get("latestDate")).isEqualTo("2026-11-12");
             assertThat(row.get("latestText")).isEqualTo(newestText);
             List<?> cells = (List<?>) row.get("cells");
-            assertThat(cells).hasSize(1);
+            assertThat(cells).hasSize(2);
             Map<?, ?> cell = (Map<?, ?>) cells.getFirst();
             assertThat(cell.get("val")).isEqualTo(newest.get("result"));
             assertThat(cell.get("text")).isEqualTo(String.valueOf(newestText));
+            assertThat(cell.get("abn")).isEqualTo("N");
+            Map<?, ?> earlier = (Map<?, ?>) cells.getLast();
+            assertThat(earlier.get("val")).isEqualTo(older.get("result"));
+            assertThat(earlier.get("text")).isEqualTo(String.valueOf(!newestText));
+            assertThat(earlier.get("abn")).isEqualTo("A");
         }
     }
 

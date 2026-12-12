@@ -219,8 +219,10 @@
                     success: function (data) {
                         jQuery("#note-form").dialog("close");
                     },
-                    error: function (jqXHR, textStatus, errorThrown) {
-                        alert('${carlos:forJavaScriptBlock(ticklerNoteSaveFailed)}');
+                    error: function (jqXHR) {
+                        const showFailure = () => alert('${carlos:forJavaScriptBlock(ticklerNoteSaveFailed)}');
+                        if (jqXHR.status === 409) reloadTicklerNoteAfterConflict('<%=request.getContextPath()%>', showFailure);
+                        else showFailure();
                     }
                 });
             }
@@ -1157,6 +1159,7 @@
                 <input type="hidden" name="tickler_note_noteId" id="tickler_note_noteId" value=""/>
                 </tbody>
             </table>
+            <%@ include file="ticklerNoteConflict.jspf" %>
             <br/>
             <table>
                 <tr>

@@ -205,7 +205,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> results = ticklerDao.getTicklers(filter);
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             // filter based on facility
             results = ticklerFacilityFiltering(loggedInInfo, results);
 

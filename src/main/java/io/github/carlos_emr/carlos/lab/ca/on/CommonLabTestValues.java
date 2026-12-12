@@ -30,8 +30,6 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import java.io.Serializable;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.function.IntPredicate;
 
@@ -58,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -530,12 +529,14 @@ public class CommonLabTestValues {
                 Boolean uniqueCode = null;
 
                 MessageHandler handler = Factory.getHandler(lab_no);
+                boolean useObservationTime = handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
                 // One history row for each observation of this identifier in the report, each marked by its
                 // own OBR-OBX position: a report can hold 5.7 and then a filed Not detected with the same
                 // code, and the graph can then count the text result it leaves out (#6142 review).
                 for (int i = 0; i < handler.getOBRCount(); i++) {
                     for (int j = 0; j < handler.getOBXCount(i); j++) {
-                        if (!handler.getOBXIdentifier(i, j).equals(identCode)) {
+                        if (!handler.getOBXIdentifier(i, j).equals(identCode)
+                                || !MessageHandler.isCurrentMeasurement(handler, i, j)) {
                             continue;
                         }
                         String result = handler.getOBXResult(i, j);
@@ -553,10 +554,12 @@ public class CommonLabTestValues {
                             }
                         }
                         // only add measurements with actual results
-                        if (!result.equals("")) {
-                            HashMap<String, Serializable> h = new HashMap<String, Serializable>();
+                        if (result != null && !result.isEmpty()) {
+                            Map<String, Serializable> h = new HashMap<>();
                             h.put("testName", testName);
-                            h.put("abn", handler.getOBXAbnormalFlag(i, j));
+                            String flag = handler.getOBXAbnormalFlag(i, j);
+                            h.put("abn", flag);
+                            h.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
                             h.put("result", result);
                             h.put("range", handler.getOBXReferenceRange(i, j));
                             h.put("units", handler.getOBXUnits(i, j));
@@ -565,9 +568,9 @@ public class CommonLabTestValues {
                                 h.put(VALUE_TYPE, MeasurementsExt.TEXT_VALUE_TYPE);
                             }
 
-                            String collDate = handler.getServiceDate();
+                            String collDate = useObservationTime ? handler.getTimeStamp(i, j) : handler.getServiceDate();
                             if (collDate == null || collDate.isEmpty()) {
-                                collDate = handler.getTimeStamp(i, j);
+                                collDate = useObservationTime ? handler.getServiceDate() : handler.getTimeStamp(i, j);
                             }
                             h.put("collDate", collDate);
                             labList.add(h);
@@ -578,23 +581,9 @@ public class CommonLabTestValues {
 
 
         }
-        // sort the lab list
-        Collections.sort(labList, new Comparator<Map<String, Serializable>>() {
-            @Override
-            public int compare(Map o1, Map o2) {
-                SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm");
-                Date dateOne = new Date();
-                Date dateTwo = new Date();
-                try {
-                    dateOne = simpleDateFormat.parse((String) o1.get("collDate"));
-                    dateTwo = simpleDateFormat.parse((String) o2.get("collDate"));
-                } catch (ParseException e) {
-                    logger.error("Issue while parsing date for commons test values. Using current date.");
-                } finally {
-                    return dateOne.before(dateTwo) ? 1 : dateOne.equals(dateTwo) ? 0 : -1;
-                }
-            }
-        });
+        labList.sort(Comparator.comparing(
+                row -> ObservationTime.parse((String) row.get("collDate")),
+                Comparator.nullsLast(Comparator.reverseOrder())));
 
         return labList;
     }

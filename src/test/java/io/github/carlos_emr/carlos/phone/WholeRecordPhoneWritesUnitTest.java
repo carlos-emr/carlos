@@ -4,9 +4,7 @@
  */
 package io.github.carlos_emr.carlos.phone;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.web.CreateAnonymousClientAction;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -56,12 +54,10 @@ class WholeRecordPhoneWritesUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeavePhoneColumnsAtTheirNativeDefaults_whenAnAnonymousClientIsGenerated() {
         var clients = createAndRegisterMock(ClientManager.class);
-        createAndRegisterMock(AdmissionManager.class);
-        createAndRegisterMock(ProgramManager.class);
         var fresh = new Demographic();
         doAnswer(call -> { call.<Demographic>getArgument(0).setDemographicNo(71); return null; })
                 .when(clients).saveClient(any());
-        var saved = CreateAnonymousClientAction.generateAnonymousClient("37", 7);
+        var saved = CreateAnonymousClientAction.generateAnonymousClient("37");
         verify(clients).saveClient(saved);
         assertThat(ReflectionTestUtils.getField(saved, "phone")).isEqualTo(ReflectionTestUtils.getField(fresh, "phone"));
         assertThat(ReflectionTestUtils.getField(saved, "phone2")).isEqualTo(ReflectionTestUtils.getField(fresh, "phone2"));

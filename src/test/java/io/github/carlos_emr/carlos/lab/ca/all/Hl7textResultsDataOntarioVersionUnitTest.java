@@ -94,7 +94,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
     }
 
     private static String identity(String message) {
-        return Hl7textResultsData.ontarioReportIdentity(encoded(message));
+        return Hl7textResultsData.storedReportIdentity(encoded(message));
     }
 
     @Test
@@ -121,7 +121,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"1", "2"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Missing Ontario report in version history");
+                .hasMessage("Missing report in version history");
     }
 
     @Test
@@ -131,7 +131,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"1", "2"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Incomplete Ontario report in version history");
+                .hasMessage("Inconsistent report in version history");
     }
 
     @Test
@@ -141,7 +141,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"1", "2"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Incomplete Ontario report in version history");
+                .hasMessage("Inconsistent report in version history");
     }
 
     @Test
@@ -150,7 +150,7 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"1", "2a"}, false, true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Malformed lab number in Ontario version history")
+                .hasMessage("Malformed lab number in version history")
                 .hasCauseInstanceOf(NumberFormatException.class);
     }
 

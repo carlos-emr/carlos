@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/PatientConsentManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "9b1a3d32be2151f10dd8a257c74c95c75321913b"
+  },
+  "evidenceSha256": "a3ce6252961e43d80d539cdf4eb6bf9cb57b47f0fd592b3098ffda3e1cb694c4"
+}

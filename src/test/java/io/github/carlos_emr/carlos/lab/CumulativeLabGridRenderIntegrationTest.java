@@ -51,6 +51,7 @@ class CumulativeLabGridRenderIntegrationTest {
         var measurements = mock(MeasurementDao.class);
         when(measurements.findMeasurementsByDemographicIdAndLocationCode(patient, "14647-2")).thenReturn(List.of(
                 new Object[]{latest, "2026-11-01 09:00:00", "103", "N", MeasurementsExt.TEXT_VALUE_TYPE},
+                new Object[]{"Indeterminate", "2026-10-31 08:00:00", "103", "U", MeasurementsExt.TEXT_VALUE_TYPE},
                 new Object[]{"5.7", "2025-10-31 09:00:00", "102", "N", null},
                 new Object[]{"Not detected", "2023-12-29 09:00:00", "101", "N", MeasurementsExt.TEXT_VALUE_TYPE}));
         var security = mock(SecurityInfoManager.class);
@@ -71,14 +72,24 @@ class CumulativeLabGridRenderIntegrationTest {
             var table = page.document().getElementById("cumulativeLabTable");
             assertThat(table).isNotNull();
             var cells = table.select("tbody tr td");
-            assertThat(cells).hasSize(6);
+            assertThat(cells).hasSize(7);
             assertThat(cells.get(0).text()).isEqualTo("CHOLESTEROL");
             assertObservation(cells.get(1), latest, true);
             var headers = table.select("thead [data-seg-id]");
-            assertThat(headers.eachAttr("data-seg-id")).containsExactlyInAnyOrder("101", "102", "103");
+            assertThat(headers.eachAttr("data-seg-id")).containsExactlyInAnyOrder("101", "102", "103", "103");
+            assertThat(table.select("tbody td.abn-U abbr")).hasSize(1);
             for (int column = 0; column < headers.size(); column++) {
                 String report = headers.get(column).attr("data-seg-id");
                 var cell = cells.get(column + 3);
+                if (report.equals("103") && headers.get(column).attr("title").startsWith("2026-10-31")) {
+                    assertThat(cell.hasClass("abn-U")).isTrue();
+                    assertThat(cell.select("abbr").text()).isEqualTo("?");
+                    assertThat(cell.select("abbr").attr("title")).isNotBlank();
+                    var observation = cell.clone();
+                    observation.select("abbr").remove();
+                    assertObservation(observation, "Indeterminate", true);
+                    continue;
+                }
                 String expected = switch (report) {
                     case "101" -> "Not detected";
                     case "102" -> "5.7";

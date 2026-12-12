@@ -44,6 +44,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.StringJoiner;
 import java.util.StringTokenizer;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -288,15 +289,25 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        String abnormalFlag = getOBXAbnormalFlag(i, j);
-        if (abnormalFlag.equals("") || abnormalFlag.equals("N"))
-            return (false);
-        else
-            return (true);
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
+        return !flag.isEmpty() && !"N".equals(flag);
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField(i, j, 8, 0, 1));
+        try {
+            // Generic segments have no typed getAbnormalFlags(). Read the actual repetitions,
+            // including any after a blank, without asking HAPI to create another field.
+            Segment obx = obrGroups.get(i).get(j);
+            int repetitions = obx.getField(8).length;
+            StringJoiner flags = new StringJoiner("~");
+            for (int rep = 0; rep < repetitions; rep++) {
+                String flag = getString(Terser.get(obx, 8, rep, 1, 1));
+                if (!flag.isEmpty()) flags.add(flag);
+            }
+            return flags.toString();
+        } catch (HL7Exception | IndexOutOfBoundsException unavailable) {
+            return "";
+        }
     }
 
     public String getObservationHeader(int i, int j) {

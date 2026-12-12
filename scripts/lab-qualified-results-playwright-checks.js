@@ -171,6 +171,36 @@ async function workflow(s){
         assert.equal(await notices.count(),0,'Pending note belongs to another observation');
       }
       await Promise.all([rows.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/lab/ViewDisplayLabValue')),button.click()]);const section=rows.locator('#cumulativeLab .preventionSection').filter({hasText:test.name.slice(0,8)}).last();await section.waitFor();const actual=await section.locator('.preventionProcedure').evaluateAll(nodes=>nodes.map(node=>{const copy=node.cloneNode(true);const label=copy.querySelector('[data-carlos-lab-text-result="true"]');if(label)label.remove();return {text:(copy.innerText??copy.textContent).replace(/\s+/g,' ').trim(),textLabel:!!label};}));const history=labs.flatMap(lab=>lab.tests.filter(row=>row.code===test.code&&!isUnfiledPending(row)).map(row=>({...row,date:lab.date})));h.assert(actual.length===history.length,'Row history lost or duplicated observations');for(const expected of history){h.assert(actual.some(row=>row.text.startsWith(expected.value+' '+expected.date)&&row.textLabel===isTextLiteral(expected)),'Row history lost literal/time association or its text label: '+test.name+' '+expected.date);const procedure=section.locator('.preventionProcedure').filter({hasText:expected.value}).filter({hasText:expected.date});h.assert(await procedure.count()===1,'Native row history identity is ambiguous');await procedure.hover();await rows.waitForFunction(({value,units,range})=>typeof oDv!=='undefined'&&getComputedStyle(oDv).visibility==='visible'&&dvHdr.textContent.trim()===value&&dvBdy.textContent.trim()===units+' '+range,{value:expected.value,units:expected.unit,range:expected.low+' - '+expected.high},{timeout:10000});}});await rows.close();
+    await checks.check('one report shows its two collections with their own values and flags', async () => {
+      const earlier = labs.at(-2);
+      const newer = labs.at(-1);
+      const [reference] = sql.rows(`SELECT e.id FROM measurements m JOIN measurementsExt e ON e.measurement_id=m.id
+        WHERE m.demographicNo=? AND m.dataField=? AND e.keyval='lab_no' AND e.val=?`, [patient, earlier.tests[0].value, earlier.id]).flat();
+      h.assert(/^[1-9]\d*$/.test(reference), 'The owned earlier measurement reference is missing');
+      sql.execute("UPDATE measurementsExt SET val=? WHERE id=? AND keyval='lab_no' AND val=?", [newer.id, reference, earlier.id]);
+      try {
+        const splitGrid = await menu('Grid Display');
+        try {
+          const columns = await splitGrid.locator('#cumulativeLabTable thead a[data-seg-id]').evaluateAll(links =>
+            links.map(link => ({id: link.dataset.segId, date: link.title.slice(0, 10)})));
+          const result = splitGrid.locator('#cumulativeLabTable tbody tr').filter({has: splitGrid.locator('td:first-child', {hasText: HGB.name})});
+          const cells = result.locator('td');
+          assert.equal(await cells.nth(1).innerText(), newer.tests[0].value);
+          assert.equal(await cells.nth(2).innerText(), newer.date);
+          for (const collection of [earlier, newer]) {
+            const index = columns.findIndex(column => column.id === newer.id && column.date === collection.date);
+            h.assert(index >= 0, 'A collection was omitted from its report column');
+            const cell = cells.nth(index + 3);
+            assert.equal(await cell.innerText(), collection.tests[0].value);
+            assert.match(await cell.getAttribute('class'), new RegExp('\\babn-' + collection.tests[0].flag + '\\b'));
+          }
+        } finally {
+          await splitGrid.close();
+        }
+      } finally {
+        sql.execute("UPDATE measurementsExt SET val=? WHERE id=? AND keyval='lab_no' AND val=?", [earlier.id, reference, newer.id]);
+      }
+    });
     await checks.check('read/print/plot preserve exact owned and unrelated clinical state',unchanged);await checks.check('strict browser diagnostics',()=>h.assertStrictPage(s.recorder));checks.finish();
   }catch(error){try{if(!error.labAcceptance)checks.finish();}catch(findings){if(findings!==error)primary=new AggregateError([error,findings],error.message+'; '+findings.message);}primary||=error;}
   try{if(guard)await guard.shutdown();}catch(error){primary=primary?new AggregateError([primary,error],primary.message+'; native request drain: '+error.message):error;}

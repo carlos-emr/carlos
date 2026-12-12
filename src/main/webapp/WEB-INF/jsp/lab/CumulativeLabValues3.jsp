@@ -118,13 +118,14 @@
                     Hashtable h  = (Hashtable) labList.get(j);
                     String date  = (String) h.get("date");
                     String id    = (String) h.get("lab_no");
-                    // The DAO returns newest first; keep that observation when a report repeats a LOINC.
-                    idMap.putIfAbsent(id, h);
-                    if (!idList.contains(id)) {
-                        idList.add(id);
+                    String key   = id + "|" + date;
+                    idMap.putIfAbsent(key, h);
+                    if (!idList.contains(key)) {
+                        idList.add(key);
                         Hashtable<String, String> dateIdHash = new Hashtable<>();
                         dateIdHash.put("date", date);
                         dateIdHash.put("id",   id);
+                        dateIdHash.put("key",  key);
                         dateList.add(dateIdHash);
                     }
                 }
@@ -207,12 +208,12 @@
             // One cell map per dated column, in sorted date order
             List<Map<String, String>> cells = new ArrayList<>();
             for (Hashtable<String, String> dateEntry : dateList) {
-                String labNo   = dateEntry.get("id");
+                String collection = dateEntry.get("key");
                 String cellVal = "";
                 String cellAbn = "N";
                 boolean cellText = false;
                 if (idMap != null) {
-                    Hashtable ht = idMap.get(labNo);
+                    Hashtable ht = idMap.get(collection);
                     if (ht != null) {
                         cellVal = StringUtils.noNull((String) ht.get("result"));
                         cellAbn = StringUtils.noNull((String) ht.get("abn"));
@@ -239,6 +240,7 @@
 
 <%-- ========== BUNDLE (single, pre-DOCTYPE) ========== --%>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -301,6 +303,7 @@
                     <th>
                         <a href="#"
                            data-seg-id="${carlos:forHtmlAttribute(dateEntry['id'])}"
+                           title="${carlos:forHtmlAttribute(dateEntry['date'])}"
                            data-provider-no="${carlos:forHtmlAttribute(providerNo)}"
                            onclick="reportWindow('${carlos:forJavaScriptAttribute(ctx)}/lab/CA/ALL/ViewLabDisplay?segmentID=' + this.dataset.segId + '&amp;providerNo=' + this.dataset.providerNo); return false;">
                             ${carlos:forHtml(dateEntry['formattedDate'])}
@@ -329,10 +332,10 @@
                     <c:otherwise>
                         <tr>
                             <td>${carlos:forHtml(row['testName'])}</td>
-                            <td class="lab-result-cell abn-${carlos:forHtmlAttribute(row['latestAbn'])}"><span class="lab-result-value">${carlos:forHtml(row['latestVal'])}</span><c:if test="${row['latestText']}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if></td>
+                            <td class="lab-result-cell abn-${carlos:forHtmlAttribute(row['latestAbn'])}"><span class="lab-result-value">${carlos:forHtml(row['latestVal'])}</span><c:if test="${row['latestText']}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if><c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             <td>${carlos:forHtml(row['latestDate'])}</td>
                             <c:forEach items="${row['cells']}" var="cell">
-                                <td class="lab-result-cell abn-${carlos:forHtmlAttribute(cell['abn'])}"><span class="lab-result-value">${carlos:forHtml(cell['val'])}</span><c:if test="${cell['text'] eq 'true'}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if></td>
+                                <td class="lab-result-cell abn-${carlos:forHtmlAttribute(cell['abn'])}"><span class="lab-result-value">${carlos:forHtml(cell['val'])}</span><c:if test="${cell['text'] eq 'true'}"> <span class="badge text-bg-light border" data-carlos-lab-text-result="true"><fmt:message key="lab.measurement.textResult"/></span></c:if><c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             </c:forEach>
                         </tr>
                     </c:otherwise>

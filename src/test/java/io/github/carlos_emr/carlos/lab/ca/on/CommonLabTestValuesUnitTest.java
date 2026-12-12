@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.lab.ca.on;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
@@ -292,6 +293,42 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
 
             assertThat(rows).hasSize(1);
             assertThat(rows.get(0)).containsEntry("result", "6.2").containsEntry("collDate", "2026-02-03 09:00");
+        }
+    }
+
+    @Test
+    void shouldKeepCurrentFlagsTimesAndTextLabels_whenDynacareReplacesPartOfAReport() {
+        var dao = createAndRegisterMock(MeasurementDao.class);
+        when(dao.findLabNumbers(17, "FAKE-3007")).thenReturn(List.of("300"));
+        when(dao.findTextResultPositions(17, "FAKE-3007")).thenReturn(List.<Object[]>of(
+                new Object[]{"300", "0-0"}, new Object[]{"300", "0-2"}));
+        var report = mock(GDMLHandler.class);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(4);
+        for (int j = 0; j < 4; j++) {
+            when(report.getOBXIdentifier(0, j)).thenReturn("FAKE-3007");
+            when(report.isCurrentMeasurement(0, j)).thenReturn(j != 0);
+        }
+        when(report.getServiceDate()).thenReturn("2026-02-02 08:00");
+        when(report.getOBXResult(0, 1)).thenReturn(null);
+        when(report.getOBXResult(0, 2)).thenReturn("Not detected");
+        when(report.getTimeStamp(0, 2)).thenReturn("2026-02-03 09:00");
+        when(report.getOBXAbnormalFlag(0, 2)).thenReturn("N~L");
+        when(report.getOBXResult(0, 3)).thenReturn("6.2");
+        when(report.getTimeStamp(0, 3)).thenReturn("");
+        when(report.getOBXAbnormalFlag(0, 3)).thenReturn("N~H");
+
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler("300")).thenReturn(report);
+            var rows = CommonLabTestValues.findValuesForTest("HL7", 17, "FAKE GLUCOSE", "FAKE-3007");
+            assertThat(rows).hasSize(2);
+            assertThat(rows.getFirst()).containsEntry("result", "Not detected").containsEntry("abn", "N~L")
+                    .containsEntry("measurementFlag", "L").containsEntry("collDate", "2026-02-03 09:00");
+            assertThat(CommonLabTestValues.isTextResult(rows.getFirst())).isTrue();
+            assertThat(rows.getLast()).containsEntry("result", "6.2").containsEntry("measurementFlag", "A")
+                    .containsEntry("collDate", "2026-02-02 08:00");
+            assertThat(CommonLabTestValues.isTextResult(rows.getLast())).isFalse();
+            verify(report, never()).getOBXResult(0, 0);
         }
     }
 

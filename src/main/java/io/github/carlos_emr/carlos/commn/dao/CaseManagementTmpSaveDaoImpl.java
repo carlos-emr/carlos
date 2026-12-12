@@ -96,6 +96,23 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
     }
 
     @Override
+    public CaseManagementTmpSave findClinicDraft(String providerNo, Integer demographicNo, Date since) {
+        Query query = since == null ? entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft
+                where draft.providerNo = :provider and draft.demographicNo = :patient
+                order by case when draft.programId = 0 then 0 else 1 end, draft.updateDate desc, draft.id desc
+                """) : entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft
+                where draft.providerNo = :provider and draft.demographicNo = :patient and draft.updateDate >= :since
+                order by case when draft.programId = 0 then 0 else 1 end, draft.updateDate desc, draft.id desc
+                """);
+        query.setParameter("provider", providerNo);
+        query.setParameter("patient", demographicNo);
+        if (since != null) query.setParameter("since", since);
+        return getSingleResultOrNull(query);
+    }
+
+    @Override
     public boolean noteHasContent(Integer id) {
         Query query = entityManager.createNativeQuery("SELECT * FROM casemgmt_tmpsave x WHERE x.id = ?1 and x.note  NOT REGEXP ?2 order by x.update_date DESC", CaseManagementTmpSave.class);
 
@@ -103,5 +120,18 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
         query.setParameter(2, NOTE_TAG_REGEXP);
 
         return (this.getSingleResultOrNull(query) != null);
+    }
+
+    @Override
+    public int removeOwnedDraft(int id, String provider, int patient, Integer program) {
+        Query query = program == null ? entityManager.createQuery("""
+                delete from CaseManagementTmpSave draft where draft.id = :id
+                and draft.providerNo = :provider and draft.demographicNo = :patient
+                """) : entityManager.createQuery("""
+                delete from CaseManagementTmpSave draft where draft.id = :id
+                and draft.providerNo = :provider and draft.demographicNo = :patient and draft.programId = :program
+                """).setParameter("program", program);
+        return query.setParameter("id", id).setParameter("provider", provider).setParameter("patient", patient)
+                .executeUpdate();
     }
 }

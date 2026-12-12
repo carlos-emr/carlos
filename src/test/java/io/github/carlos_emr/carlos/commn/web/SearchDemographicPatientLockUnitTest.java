@@ -103,11 +103,11 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private void stubEverySearch(List<Demographic> rows) {
-        when(demographics.searchDemographicByName("FAKE", 100, 0, PROVIDER, false)).thenReturn(rows);
-        when(demographics.searchDemographicByHIN("FAKE", 20, 0, PROVIDER, false)).thenReturn(rows);
-        when(demographics.searchDemographicByPhone("FAKE", 20, 0, PROVIDER, false)).thenReturn(rows);
-        when(demographics.searchDemographicByAddress("FAKE", 20, 0, PROVIDER, false)).thenReturn(rows);
-        when(demographics.searchDemographicByDOB("1990-01-15", 100, 0, PROVIDER, false)).thenReturn(rows);
+        when(demographics.searchDemographicByName("FAKE", 100, 0, PROVIDER, true)).thenReturn(rows);
+        when(demographics.searchDemographicByHIN("FAKE", 20, 0, PROVIDER, true)).thenReturn(rows);
+        when(demographics.searchDemographicByPhone("FAKE", 20, 0, PROVIDER, true)).thenReturn(rows);
+        when(demographics.searchDemographicByAddress("FAKE", 20, 0, PROVIDER, true)).thenReturn(rows);
+        when(demographics.searchDemographicByDOB("1990-01-15", 100, 0, PROVIDER, true)).thenReturn(rows);
     }
 
     private void lockPatientSeven() {
@@ -149,7 +149,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
 
         search();
 
-        verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, false);
+        verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, true);
         verify(customFields).find((Object) Integer.valueOf(6));
         verify(customFields).find((Object) Integer.valueOf(8));
         verify(customFields, never()).find((Object) Integer.valueOf(7));
@@ -198,7 +198,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
 
         assertThat(rows).hasSize(99);
         assertThat(ids(rows)).doesNotContain("7").startsWith("1", "2", "3", "4", "5", "6", "8");
-        verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, false);
+        verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, true);
     }
 
     @Test
@@ -210,5 +210,20 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(demographics, customFields, appointments);
+    }
+
+    @Test
+    void shouldKeepTheAdmissionFilter_whenTheProgramsServiceReportsEnabled() throws Exception {
+        // Release configuration always retires Programs. Exercise the compatibility branch explicitly.
+        var properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.doReturn(true).when(properties).isProgramsEnabled();
+        try (var settings = org.mockito.Mockito.mockStatic(CarlosProperties.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(demographics.searchDemographicByName("FAKE", 100, 0, PROVIDER, false)).thenReturn(openLockedOpen());
+            lockPatientSeven();
+
+            assertThat(ids(search())).containsExactly("6", "8");
+            verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, false);
+        }
     }
 }
