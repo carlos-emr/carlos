@@ -230,8 +230,8 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.dao.ValidationsDao validationsDao =
                 mock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class, validationsDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class));
+        var saved = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class, saved);
         io.github.carlos_emr.carlos.commn.model.MeasurementType numericType =
                 new io.github.carlos_emr.carlos.commn.model.MeasurementType();
         numericType.setValidation("14");
@@ -251,6 +251,10 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         action.execute();
 
+        org.mockito.Mockito.verify(saved).persist(org.mockito.ArgumentMatchers.argThat(
+                (io.github.carlos_emr.carlos.commn.model.Measurement value) ->
+                "ECGT".equals(value.getType()) && Integer.valueOf(123).equals(value.getDemographicId())
+                        && "FAKE sinus rhythm, rate 72 bpm, no acute ST changes".equals(value.getDataField())));
         // A refused submission answers {"errors":[...]}; a saved one names the patient.
         assertThat(response.getContentAsString()).doesNotContain("errors.numeric")
                 .contains("\"demographicNo\":\"123\"");

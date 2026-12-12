@@ -40,6 +40,7 @@ import jakarta.persistence.PersistenceContext;
  */
 @Tag("integration")
 @Tag("manager")
+@Tag("dao")
 @Tag("create")
 @DisplayName("MeasurementManagerImpl retry across committed transactions")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

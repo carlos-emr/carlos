@@ -110,6 +110,38 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldBatchProvidersAndLimitResults_whenPreviewingAndPagingHistory() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        EctMeasurementTypesBean type = mock(EctMeasurementTypesBean.class);
+        when(catalog.getByType("ECGT")).thenReturn(type);
+        when(type.getValidation()).thenReturn("");
+        ProviderDao providers = mock(ProviderDao.class);
+        registerMock(ProviderDao.class, providers);
+        Provider provider = new Provider();
+        provider.setProviderNo("999998");
+        provider.setFirstName("FAKE");
+        when(providers.getProvidersByIds(List.of("999998"))).thenReturn(List.of(provider));
+        var rows = java.util.stream.IntStream.rangeClosed(1, 51).mapToObj(id -> {
+            Measurement row = ecgReading(id, new Date(1_000), new Date(1_000));
+            row.setProviderNo("999998");
+            return row;
+        }).toList();
+        when(measurementDao.findHistoryPage(3, "ECGT", 0, 51)).thenReturn(rows);
+        when(measurementDao.findHistoryPage(3, "ECGT", 0, 1)).thenReturn(rows.subList(0, 1));
+        try (var catalogAccess = mockStatic(MeasurementTypes.class)) {
+            catalogAccess.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            var preview = new EctMeasurementsDataBeanHandler(3, "ECGT", 0, true);
+            assertThat(preview.getMeasurementsDataVector()).hasSize(1);
+            verifyNoInteractions(extensions, providers);
+            var history = new EctMeasurementsDataBeanHandler(3, "ECGT", 0, false);
+            assertThat(history.isMoreReadings()).isTrue();
+            assertThat(history.getMeasurementsDataVector()).hasSize(50)
+                    .extracting(EctMeasurementsDataBean::getProviderFirstName).containsOnly("FAKE");
+            verify(providers).getProvidersByIds(List.of("999998"));
+        }
+    }
+
+    @Test
     @DisplayName("should list a type's readings newest first when its rule names no validations row")
     void shouldListReadingsNewestFirst_whenTypeRuleIsMissing() {
         MeasurementTypes catalog = mock(MeasurementTypes.class);
@@ -132,6 +164,7 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
 
             assertThat(readings).extracting(EctMeasurementsDataBean::getId).containsExactly(4, 2, 1, 3);
             assertThat(readings).extracting(EctMeasurementsDataBean::getTypeDisplayName).containsOnly("ECG Report");
+            verifyNoInteractions(validationsDao);
             // No rule, so nothing to plot.
             assertThat(readings).extracting(EctMeasurementsDataBean::getCanPlot).containsOnlyNulls();
         }
@@ -262,6 +295,9 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
         Validations validation = new Validations();
         validation.setName("A1C");
         Object[] row = reading(7);
+        validation.setNumeric(true);
+        when(validationsDao.find(1)).thenReturn(validation);
+        when(measurementDao.findHistoryPage(3, "A1C", 50, 51)).thenReturn(List.of((Measurement) row[0]));
         when(validationsDao.findValidationsBy(3, "A1C", 1))
                 .thenReturn(Collections.singletonList(new Object[] {validation, row[0]}));
         when(extensions.findByMeasurementIdsAndKey(List.of(7), "lab_no"))
@@ -269,6 +305,12 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
 
         try (var catalogAccess = mockStatic(MeasurementTypes.class)) {
             catalogAccess.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            var page = new EctMeasurementsDataBeanHandler(3, "A1C", 50, false);
+            assertThat(page.isMoreReadings()).isFalse();
+            assertThat(page.getMeasurementsDataVector()).extracting(EctMeasurementsDataBean::getCanPlot)
+                    .containsExactly("true");
+            assertThat(page.getMeasurementsDataVector()).extracting(EctMeasurementsDataBean::getSourceLabNo)
+                    .containsExactly(216);
             assertThat(new EctMeasurementsDataBeanHandler(3, "A1C").getMeasurementsDataVector())
                     .extracting(EctMeasurementsDataBean::getSourceLabNo).containsExactly(216);
         }

@@ -118,6 +118,18 @@ class EctSetupDisplayHistory2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturn400_whenHistoryPageIsInvalidOrOverflows() throws Exception {
+        request.setParameter("type", "BP");
+        when(measurementTypeDao.findByType("BP")).thenReturn(List.of(new MeasurementType()));
+        for (String page : List.of("-1", "bad", "2147483647")) {
+            response.reset();
+            request.setParameter("historyPage", page);
+            assertThat(new EctSetupDisplayHistory2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
+    }
+
+    @Test
     void shouldProceed_whenTypeIsKnownMeasurementType() throws Exception {
         request.setParameter("type", "BP");
         MeasurementType bp = new MeasurementType();

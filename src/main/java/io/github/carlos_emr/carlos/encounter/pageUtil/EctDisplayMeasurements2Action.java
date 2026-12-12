@@ -285,7 +285,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 winName = type + bean.demographicNo;
                 hash = Math.abs(winName.hashCode());
 
-                hd = new EctMeasurementsDataBeanHandler(demo, data.getType());
+                hd = new EctMeasurementsDataBeanHandler(demo, data.getType(), 0, true);
                 Vector measures = (Vector) hd.getMeasurementsDataVector();
 
                 if (measures.size() > 0) {
