@@ -11,8 +11,9 @@ sections 2.2.4–2.2.5 and 2.4–2.6.
 The Java test inserts mapped invoices, detail rows and notes into H2, then
 flushes and clears the persistence context. It uses the production invoice
 selection and detail queries, TeleplanFileWriter and TeleplanSubmission.
-The detail DAO normally opens a new transaction. The test invokes its target
-in the existing transaction so the rows are visible and roll back together.
+The writer reads the invoice, claim, form and note rows under locks in the
+publishing transaction. The H2 fixture uses these same DAO methods inside
+its rollback transaction. Simulation uses ordinary reads.
 It writes files locally without committing a submission or contacting MSP.
 
 | Large run | Expected |
@@ -42,12 +43,18 @@ copies and check that each corruption fails for the expected reason.
 The Pay Patient examples include 200 blank registrations that use the stored BC
 PHN and 200 newborns using suffix 66. The 200 WC registrations require suffix 00.
 The byte checker rejects a left-padded BC PHN and both incorrect suffixes.
+The writer folds accents before padding reciprocal names and addresses,
+worker names, short comments and MSP notes. The saved chart stays unchanged.
+The writer checks printable ASCII and the byte widths of VS1, C02 and N01
+records. If a claim or its note cannot be encoded, simulation links the
+claim for correction and skips the entire service without using a sequence.
+Generation stops before publishing any part of the batch.
 
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and
 uses the same P102 in the preview and the file. When a report is required,
-a missing report type or a null problem or clinical information field
-produces a correction link in simulation and stops generation. An explicitly
+a blank or missing report type or clinical entry, or a missing prior-problems
+value, produces a correction link in simulation and stops generation. An explicitly
 empty problem still produces the “Intentionally left blank” note. Fee-only
 claims do not require report notes. A form saved through correction can
 carry the PHN with its chart version. Only a matching version is accepted
@@ -65,7 +72,9 @@ display and settlement and checks that the older report stays closed.
 The correction renders the PHN, area code, city and postal code as
 read-only text. ICD-9, body part and nature of injury remain editable.
 Settling the report preserves those codes, its middle initial and the
-additional fee code omitted from the page.
+additional fee code omitted from the page. Corrections save the service
+date and ICD-9 code on both the form and the selected claim in one
+transaction. Preview and export read the claim's P30 and P36 values.
 
 The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
 The fee combinations and amounts are artificial, including a 999-unit
@@ -127,7 +136,10 @@ The scoped test also checks downloads of historical shared files.
 
 Before the first generation after a group export, synchronize the sequence
 with MSP through Manage Teleplan. The MariaDB tests cover a missing counter
-with existing C02 history without making a network request.
+with existing C02 history without making a network request. A second
+connection tests invoice, claim and form locks after rendering and again
+after a forced rollback. Another test submits a WorkSafeBC correction and
+checks the saved form, preview, and the units, date and diagnosis in the file.
 
 ## Checking a transferred payee
 

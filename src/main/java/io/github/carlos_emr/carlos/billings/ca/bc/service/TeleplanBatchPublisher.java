@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -24,25 +26,33 @@ public class TeleplanBatchPublisher {
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /** The activity is written only after both output names have passed the collision check. */
+    public record Batch(String name, String claim, String report, IntSupplier recordBatch) { }
+
     /**
-     * The activity, invoice statuses, log, links and sequence share a transaction. Keep the journal
-     * until a fresh read confirms whether that transaction committed, even on a lost acknowledgement.
+     * Render inside the publishing transaction so invoice, detail and form locks survive until
+     * the activity, statuses, log, links and sequence commit. Keep journal recovery outside
+     * that transaction so a lost acknowledgement can be checked against committed activity.
      */
-    public void publish(Path home, String name, String claim, String report, IntSupplier recordBatch) throws IOException {
-        var files = new TeleplanBatchFiles(home);
+    public void publish(String home, Supplier<Batch> render) throws IOException {
+        var directory = PathValidationUtils.validateConfiguredDirectory(home, "Teleplan output directory");
+        var files = new TeleplanBatchFiles(directory.toPath());
         files.recover(this::hasCommittedActivity);
-        String html = name + ".html";
-        if (files.exists(name) || files.exists(html)) {
-            throw new IOException("Teleplan output filename is already in use");
-        }
         try {
             transactions.executeWithoutResult(status -> {
-                requireSequenceForExistingClinic();
-                int activity = recordBatch.getAsInt();
-                entityManager.flush();
+                Batch batch = render.get();
+                String name = batch.name();
+                String html = name + ".html";
                 try {
-                    Path batch = files.stage(Map.of(name, claim, html, report), Map.of(name, activity, html, activity));
-                    files.publish(batch);
+                    if (files.exists(name) || files.exists(html)) {
+                        throw new IOException("Teleplan output filename is already in use");
+                    }
+                    requireSequenceForExistingClinic();
+                    int activity = batch.recordBatch().getAsInt();
+                    entityManager.flush();
+                    Path staged = files.stage(Map.of(name, batch.claim(), html, batch.report()),
+                            Map.of(name, activity, html, activity));
+                    files.publish(staged);
                 } catch (IOException failure) {
                     throw new UncheckedIOException(failure);
                 }

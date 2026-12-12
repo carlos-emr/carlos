@@ -185,6 +185,68 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepThePostalCodeAtByte419_whenAReciprocalNameHasAccents(@TempDir Path directory) throws Exception {
+        var row = claim();
+        row.setOinInsurerCode("AB");
+        row.setOinRegistrationNo("12345678");
+        row.setOinFirstName("RENÉE");
+        row.setOinSurname("TEST");
+        row.setOinAddress("12 RUE DE L'E\u0301COLE");
+        row.setOinPostalcode("T2T2T2");
+        row.setCorrespondenceCode("N");
+        var note = new BillingNotes();
+        note.setNote("CAFÉ");
+        when(createAndRegisterMock(BillingNoteDao.class).lockSingleNote(123, 1)).thenReturn(note);
+
+        Path output = directory.resolve("reciprocal.msp");
+        submission(false, row).writeFile(output.toFile());
+
+        // Decode the saved bytes strictly so UTF-8 multi-byte characters cannot hide a shifted column.
+        var lines = Files.readAllLines(output, US_ASCII);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(1)).hasSize(424);
+        field(lines.get(1), "P106", 287, "RENEE       ");
+        field(lines.get(1), "P114", 319, "12 RUE DE L'ECOLE");
+        field(lines.get(1), "P122", 419, "T2T2T2");
+        assertThat(lines.get(2)).hasSize(426).contains("CAFE");
+        assertThat(row.getOinFirstName()).isEqualTo("RENÉE");
+    }
+
+    @Test
+    void shouldSkipAnUnencodableNoteAndItsClaimTogether_onlyInPreview() throws Exception {
+        var invalid = claim();
+        invalid.setCorrespondenceCode("N");
+        var note = new BillingNotes();
+        note.setNote("Unsupported \u2265");
+        var notes = createAndRegisterMock(BillingNoteDao.class);
+        when(notes.findSingleNote(123, 1)).thenReturn(note);
+        when(notes.lockSingleNote(123, 1)).thenReturn(note);
+        var valid = claim();
+        valid.setBillingmasterNo(124);
+        var preview = submission(true, invalid, valid);
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "printable ASCII");
+        assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "0000124")
+                .doesNotContain("N01", "0000123");
+        assertThatThrownBy(() -> submission(false, invalid, valid)).hasMessageContaining("printable ASCII");
+    }
+
+    @Test
+    void shouldKeepAllWorkSafeClaimsFixedWidth_whenAWorkerNameHasAccents() throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setFirstName("RENÉE");
+        var batch = compensation(fixture, false);
+        assertThat(batch.getMspFile().lines().filter(line -> line.startsWith("C02"))).hasSize(4).allSatisfy(line -> {
+            assertThat(line.getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(424);
+            field(line, "P106", 287, "RENEE       ");
+        });
+        fixture.worker().setFirstName("李");
+        var preview = compensation(fixture, true);
+        assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(preview.getHtmlFile()).contains("billing_no=0000123", "printable ASCII");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("printable ASCII");
+    }
+
+    @Test
     void shouldZeroBcIdentification_whenAnOtherInsurerClaimStillHasLocalIdentifiers() {
         // §2.4.1 P14, P16 and P18 override the patient's local identifiers for other insurers.
         for (String insurer : List.of("NU", "IN")) {
@@ -471,7 +533,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         rows[0].setCorrespondenceCode("N");
         BillingNotes note = new BillingNotes();
         note.setNote("TEST NOTE");
-        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(1, 1)).thenReturn(note);
+        when(createAndRegisterMock(BillingNoteDao.class).lockSingleNote(1, 1)).thenReturn(note);
         assertThatThrownBy(() -> submission(false, rows)).satisfies(failure -> {
             var error = TeleplanExportErrors.describe(failure);
             assertThat(error.status()).isEqualTo(400);
@@ -496,6 +558,8 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
                 .thenReturn(List.of(invoice));
         when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(rows));
+        when(masters.lockTeleplanInvoices("91234")).thenReturn(List.of(invoice));
+        when(masters.lockTeleplanClaims(41)).thenReturn(List.of(rows));
         ProviderData provider = new ProviderData();
         provider.setOhip_no("91234");
 
@@ -595,6 +659,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
 
     private TeleplanSubmission compensation(WorkSafeClaim claim, boolean preview) throws Exception {
         when(masters.getWCBForm("12")).thenReturn(claim.form());
+        when(masters.lockTeleplanForm(41, 12)).thenReturn(claim.form());
         DemographicManager charts = mock(DemographicManager.class);
         when(charts.getDemographic(org.mockito.ArgumentMatchers.any(LoggedInInfo.class),
                 org.mockito.ArgumentMatchers.eq("42"))).thenReturn(claim.worker());
@@ -690,12 +755,16 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"report", "problem", "clinical"})
+    @ValueSource(strings = {"report", "problem", "clinical", "empty report", "blank report", "empty clinical", "blank clinical"})
     void shouldLinkTheIncompleteWorkSafeReport_withoutSendingPartialNotes(String missing) throws Exception {
         java.util.function.Consumer<WCB> incomplete = switch (missing) {
             case "report" -> form -> form.setW_reporttype(null);
             case "problem" -> form -> form.setW_problem(null);
             case "clinical" -> form -> form.setW_clinicinfo(null);
+            case "empty report" -> form -> form.setW_reporttype("");
+            case "blank report" -> form -> form.setW_reporttype(" ");
+            case "empty clinical" -> form -> form.setW_clinicinfo("");
+            case "blank clinical" -> form -> form.setW_clinicinfo(" \r\n\t ");
             default -> throw new AssertionError(missing);
         };
         var preview = compensation("19937", "1", 123, true, "23.00", incomplete);

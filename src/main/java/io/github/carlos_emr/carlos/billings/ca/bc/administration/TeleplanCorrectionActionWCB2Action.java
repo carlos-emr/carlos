@@ -32,6 +32,9 @@ package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -148,10 +151,23 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             return NONE;
         }
 
+        LocalDate serviceDate;
+        try {
+            serviceDate = StringUtils.isNullOrEmpty(getW_servicedate()) ? null : LocalDate.parse(getW_servicedate());
+        } catch (DateTimeParseException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the WorkSafeBC service date.");
+            return NONE;
+        }
+        String icd9 = getW_icd9() == null ? "" : getW_icd9().strip();
+        if (icd9.length() > 5) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-character WorkSafeBC ICD-9 code.");
+            return NONE;
+        }
+
         try {
             // The claim, invoice, history and form must all commit before a successful redirect.
             new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                    .executeWithoutResult(transaction -> saveCorrection());
+                    .executeWithoutResult(transaction -> saveCorrection(serviceDate, icd9));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
                     "Cannot identify the same WorkSafeBC form. Check the invoice and reopen the correction.");
@@ -170,12 +186,14 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         private static final long serialVersionUID = 1L;
     }
 
-    private void saveCorrection() {
+    private void saveCorrection(LocalDate serviceDate, String icd9) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
         BillingmasterDAO masters = SpringUtils.getBean(BillingmasterDAO.class);
-        var claim = masters.lockForRemittance(Integer.parseInt(getId()));
+        // Take locks in the same order as generation to avoid a correction/export deadlock.
         int invoice = Integer.parseInt(getBillingNo());
+        Billing billing = billingDao.findForUpdate(invoice);
+        var claim = masters.lockForRemittance(Integer.parseInt(getId()));
         if (claim == null || claim.getBillingNo() != invoice) {
             throw new IllegalStateException("The WorkSafeBC claim no longer belongs to this invoice");
         }
@@ -212,9 +230,12 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
              */
             dao.createBillingHistoryArchive(this.getId());
         }
+        // C02 uses the selected claim's P30 and P36. Keep these in step with the form
+        // without clearing existing values on a legacy submission that omitted a field.
+        if (serviceDate != null) claim.setServiceDate(serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
+        if (!icd9.isEmpty()) claim.setDxCode1(icd9);
         masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
 
-        Billing billing = billingDao.find(invoice);
         if (billing != null) {
             if (!StringUtils.isNullOrEmpty(status)) {
                 billing.setStatus(status);
@@ -255,9 +276,9 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setrPhysician(this.getW_rphysician());
         w.setDuration(Integer.parseInt(this.getW_duration()));
         w.setProblem(this.getW_problem());
-        w.setServiceDate(ConversionUtils.fromDateString(this.getW_servicedate()));
+        if (serviceDate != null) w.setServiceDate(java.sql.Date.valueOf(serviceDate));
         w.setDiagnosis(this.getW_diagnosis());
-        w.setIcd9(this.getW_icd9());
+        if (!icd9.isEmpty()) w.setIcd9(icd9);
         w.setBp(this.getW_bp());
         w.setSide(this.getW_side());
         w.setNoi(this.getW_noi());

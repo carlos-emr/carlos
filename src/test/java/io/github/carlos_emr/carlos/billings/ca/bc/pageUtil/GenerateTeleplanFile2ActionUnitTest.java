@@ -29,6 +29,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
@@ -123,6 +124,11 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(ProviderDao.class).getBillableProvidersByOHIPNo(PRACTITIONER)).thenReturn(List.of(holder));
         var coordinator=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator.class);
         when(coordinator.generate(any())).thenAnswer(call -> ((java.util.concurrent.Callable<?>) call.getArgument(0)).call());
+        var publisher = createAndRegisterMock(TeleplanBatchPublisher.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<java.util.function.Supplier<TeleplanBatchPublisher.Batch>>getArgument(1).get();
+            return null;
+        }).when(publisher).publish(nullable(String.class), any());
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
         servlet = mockStatic(ServletActionContext.class);
@@ -165,7 +171,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         var through = java.time.LocalDate.of(2026, 11, 1);
         verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(from.isEmpty() ? null : through), eq(through));
         assertThat(request.getAttribute("TeleplanHtmlFile")).isEqualTo("preview");
-        verify(submission, never()).commit(any(), any(), any(), any(), any());
+        verify(submission, never()).prepareBatch(any(), any(), any(), any());
         assertThat(billActivity.constructed()).isEmpty();
     }
 
@@ -212,7 +218,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("providers", PRACTITIONER);
         assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(java.time.LocalDate.of(2026, 11, 1)), eq(null));
-        verify(submission, never()).commit(any(), any(), any(), any(), any());
+        verify(submission, never()).prepareBatch(any(), any(), any(), any());
     }
 
     @Test
@@ -279,7 +285,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo(PRACTITIONER);
         verify(writer.constructed().get(0)).getSubmission(any(), eq(false), any(ProviderData[].class), nullable(String.class));
-        verify(submission).commit(startsWith("HJ"), nullable(String.class), eq("J"), eq("1"), nullable(String.class));
+        verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), nullable(String.class));
         assertThat(request.getAttribute("error")).isNull();
     }
 
@@ -320,7 +326,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         execute();
 
         verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo("%");
-        verify(submission).commit(anyString(), nullable(String.class), anyString(), anyString(), nullable(String.class));
+        verify(submission).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
     }
 
     /** With no physician the lookup matched none, and the commit still wrote an empty batch. */
@@ -390,7 +396,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
-        verify(submission, never()).commit(anyString(), nullable(String.class), anyString(), anyString(), nullable(String.class));
+        verify(submission, never()).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
         assertThat(billActivity.constructed()).isEmpty();
     }
 
@@ -405,7 +411,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         when(submission.getCoveredPractitioners()).thenReturn(covered);
 
         assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
-        verify(submission, never()).commit(anyString(), nullable(String.class), anyString(), anyString(), nullable(String.class));
+        verify(submission, never()).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
     }
 
     private void grantClinicWideBillingAdmin() {

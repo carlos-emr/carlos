@@ -40,6 +40,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 
@@ -184,6 +185,33 @@ public class BillingmasterDAO {
         return list;
     }
 
+    /** Only generation holds these locks. The regular DAO reads start independent transactions. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Billing> lockTeleplanInvoices(String practitioner) {
+        return entityManager.createQuery("select b from Billing b where b.providerOhipNo = :practitioner "
+                        + "and b.status in ('O','W') and b.billingtype in ('MSP','ICBC','WCB') order by b.id", Billing.class)
+                .setParameter("practitioner", practitioner).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Billingmaster> lockTeleplanClaims(int invoice) {
+        List<Billingmaster> lines = entityManager.createQuery("select b from Billingmaster b where b.billingNo = :invoice "
+                        + "and b.billingstatus in ('O','W') order by b.billingmasterNo", Billingmaster.class)
+                .setParameter("invoice", invoice).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        // The writer sets the transmission data centre on its copy. Detaching keeps this out
+        // of the database without releasing the transaction's row locks.
+        lines.forEach(entityManager::detach);
+        return lines;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WCB lockTeleplanForm(int invoice, Integer formId) {
+        if (formId != null && formId != 0) {
+            return entityManager.find(WCB.class, formId, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return singleOpenWcbForm(invoice, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     public List<Billingmaster> getBillingMasterByBillingNo(String billingNo) {
         return loadBillingmastersByBillingNo(Integer.parseInt(billingNo));
     }
@@ -295,9 +323,13 @@ public class BillingmasterDAO {
 
     /** Before wcb_id was recorded on the claim, forms were linked from the invoice. */
     public WCB findSingleOpenWcbForm(int invoice) {
+        return singleOpenWcbForm(invoice, LockModeType.NONE);
+    }
+
+    private WCB singleOpenWcbForm(int invoice, LockModeType lockMode) {
         List<WCB> forms = entityManager.createQuery(
                 "select w from WCB w where w.billing_no = :invoice and w.status in ('O','W')", WCB.class)
-                .setParameter("invoice", invoice).setMaxResults(2).getResultList();
+                .setParameter("invoice", invoice).setLockMode(lockMode).setMaxResults(2).getResultList();
         return forms.size() == 1 ? forms.getFirst() : null;
     }
 

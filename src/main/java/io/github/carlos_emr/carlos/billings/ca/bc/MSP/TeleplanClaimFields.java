@@ -43,6 +43,25 @@ public final class TeleplanClaimFields {
     private TeleplanClaimFields() {
     }
 
+    /** Fold accents before padding so decomposed names occupy the same bytes as composed names. */
+    public static String textField(String value, int width) {
+        return Misc.backwardSpace(StringUtils.stripAccents(value), width);
+    }
+
+    /** Every printable ASCII column occupies exactly one byte in the UTF-8 file and transmission log. */
+    public static String wireRecord(String record, int width) {
+        if (record.length() != width) {
+            throw new IllegalArgumentException("Teleplan claim record length is invalid");
+        }
+        for (int i = 0; i < record.length(); i++) {
+            char c = record.charAt(i);
+            if (c < ' ' || c > '~') {
+                throw new IllegalArgumentException("Teleplan records require printable ASCII characters");
+            }
+        }
+        return record;
+    }
+
     /** Teleplan 4.8 P20 allows 001–999. Check the quantity before left padding can discard digits. */
     static String roundedClaimUnits(String value) {
         BigDecimal units = TeleplanAmount.knownDecimal(value == null ? null : value.strip());
@@ -99,7 +118,7 @@ public final class TeleplanClaimFields {
         if (("N".equals(correspondence) || "B".equals(correspondence)) && !bm.getClaimComment().isBlank()) {
             throw new IllegalArgumentException("Use either a Teleplan short comment or a note");
         }
-        return Misc.backwardSpace(bm.getClaimComment(), 20);
+        return textField(bm.getClaimComment(), 20);
     }
 
     /** Teleplan 4.8 §2.4.1, p. 61. Keep the full 424-column layout for regular MSP claims. */
@@ -107,17 +126,17 @@ public final class TeleplanClaimFields {
         if (bm.getOinInsurerCode().isBlank()) {
             return " ".repeat(160);
         }
-        return Misc.backwardSpace(bm.getOinInsurerCode(), 2)    //p100  2
+        return Misc.backwardSpace(bm.getOinInsurerCode(), 2)        //p100  2
                 + registrationNumber(bm)                            //p102 12
                 + Misc.backwardSpace(bm.getOinBirthdate(), 8)       //p104  8
-                + Misc.backwardSpace(bm.getOinFirstName(), 12)     //p106 12
-                + Misc.backwardSpace(bm.getOinSecondName(), 1)     //p108  1
-                + Misc.backwardSpace(bm.getOinSurname(), 18)        //p110 18
-                + Misc.backwardSpace(bm.getOinSexCode(), 1)        //p112  1
-                + Misc.backwardSpace(bm.getOinAddress(), 25)        //p114 25
-                + Misc.backwardSpace(bm.getOinAddress2(), 25)       //p116 25
-                + Misc.backwardSpace(bm.getOinAddress3(), 25)       //p118 25
-                + Misc.backwardSpace(bm.getOinAddress4(), 25)       //p120 25
+                + textField(bm.getOinFirstName(), 12)               //p106 12
+                + textField(bm.getOinSecondName(), 1)               //p108  1
+                + textField(bm.getOinSurname(), 18)                 //p110 18
+                + Misc.backwardSpace(bm.getOinSexCode(), 1)         //p112  1
+                + textField(bm.getOinAddress(), 25)                 //p114 25
+                + textField(bm.getOinAddress2(), 25)                //p116 25
+                + textField(bm.getOinAddress3(), 25)                //p118 25
+                + textField(bm.getOinAddress4(), 25)                //p120 25
                 + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
     }
 

@@ -40,6 +40,7 @@ import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -121,19 +122,19 @@ public class TeleplanFileWriter {
         return sequenceNum;
     }
 
-    /*
-     * After the sequence gets to 9999999  (7 9's) it rolls over to one again
-        Conditions. 
-     *    Last line is 9999999 
-     *    9999999 is hit in the middle of a file generation
-     */
     private String getNextSequenceNumber() {
-        sequenceNum = nextSequenceNumber();
+        sequenceNum = sequenceAfter(1);
         return Integer.toString(sequenceNum);
     }
 
-    private int nextSequenceNumber() {
-        return sequenceNum >= 9999999 ? 1 : sequenceNum + 1;
+    /** Sequence 9,999,999 rolls over to 1, including within a multi-record service. */
+    private int sequenceAfter(int offset) {
+        return (sequenceNum + offset - 1) % 9_999_999 + 1;
+    }
+
+    /** Validate a whole service and its notes before consuming their numbers. */
+    private String upcomingSequence(int offset) {
+        return Integer.toString(sequenceAfter(offset));
     }
 
     private void appendToFile(String str) {
@@ -144,7 +145,8 @@ public class TeleplanFileWriter {
         mspHtmlStr.append(str);
     }
 
-    public TeleplanSubmission getSubmission(LoggedInInfo loggedInInfo, boolean testRun, ProviderData[] providers, String dataCenterId) throws Exception {
+    /** Generation requires the publisher's transaction. Preview reads never lock source rows. */
+    public TeleplanSubmission getSubmission(LoggedInInfo loggedInInfo, boolean testRun, ProviderData[] providers, String dataCenterId) {
         return buildSubmission(loggedInInfo, testRun, providers, dataCenterId, null, null);
     }
 
@@ -155,12 +157,14 @@ public class TeleplanFileWriter {
     }
 
     private TeleplanSubmission buildSubmission(LoggedInInfo loggedInInfo, boolean testRun, ProviderData[] providers,
-                                               String dataCenterId, LocalDate from, LocalDate through) throws Exception {
+                                               String dataCenterId, LocalDate from, LocalDate through) {
         log.debug("Start getSubmission");
 
         String logNo = getNextSequenceNumber();
         log.debug("LogNo :" + logNo);
-        String headerLine = "VS1" + dataCenterId + Misc.forwardZero(logNo, 7) + "V6242" + "OSCAR_MCMASTER           " + "V1.1      " + "20030930" + "OSCAR MCMASTER                          " + "(905) 575-1300 " + Misc.space(25) + Misc.space(57) + "\r";
+        String headerLine = TeleplanClaimFields.wireRecord("VS1" + dataCenterId + Misc.forwardZero(logNo, 7)
+                + "V6242" + "OSCAR_MCMASTER           " + "V1.1      " + "20030930"
+                + "OSCAR MCMASTER                          " + "(905) 575-1300 " + Misc.space(25) + Misc.space(57), 200) + "\r";
         String errorMsg = checkData.checkVS1("VS1", dataCenterId, Misc.forwardZero(logNo, 7), "V6242", "OSCAR_MCMASTER           ", "V1.1      ", "20030930", "OSCAR MCMASTER                          ", "(905) 575-1300 ", Misc.space(25), Misc.space(57));
         setLog(logNo, headerLine);
 
@@ -183,8 +187,9 @@ public class TeleplanFileWriter {
         for (String providerBillingNumber : providerBillingNumbers) {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
-            List<Billing> invoices = SpringUtils.getBean(BillingDao.class)
-                    .findByProviderStatusForTeleplanFileWriter(providerBillingNumber);
+            List<Billing> invoices = testRun
+                    ? SpringUtils.getBean(BillingDao.class).findByProviderStatusForTeleplanFileWriter(providerBillingNumber)
+                    : billingmasterDAO.lockTeleplanInvoices(providerBillingNumber);
             int providerClaimsCount = 0;
             BigDecimal providerTotals = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
             for (Billing invoice : invoices) {
@@ -243,7 +248,8 @@ public class TeleplanFileWriter {
         return submission;
     }
 
-    private List<Billingmaster> openClaimLines(String billingNo) {
+    private List<Billingmaster> openClaimLines(String billingNo, boolean preview) {
+        if (!preview) return billingmasterDAO.lockTeleplanClaims(Integer.parseInt(billingNo));
         return billingmasterDAO.getBillingMasterByBillingNo(billingNo).stream()
                 .filter(line -> "O".equals(line.getBillingstatus()) || "W".equals(line.getBillingstatus()))
                 .sorted(java.util.Comparator.comparing(Billingmaster::getBillingmasterNo))
@@ -252,14 +258,14 @@ public class TeleplanFileWriter {
 
     private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners,
                               boolean preview) {
-        List<Billingmaster> openLines = openClaimLines(billing_no);
+        List<Billingmaster> openLines = openClaimLines(billing_no, preview);
         if (openLines.isEmpty()) {
             return new Claims();
         }
         Billingmaster bm = openLines.getFirst();
         WCB wcbForm;
         WCBTeleplanSubmission wcbSub;
-        boolean includeNotes;
+        List<String> records;
         BigDecimal amount;
         try {
             if (openLines.size() != 1) {
@@ -267,9 +273,13 @@ public class TeleplanFileWriter {
             }
             // An explicit claim link takes precedence. Never substitute an invoice form for a broken link.
             Integer formId = bm.getWcbId();
-            wcbForm = formId == null || formId == 0
-                    ? billingmasterDAO.findSingleOpenWcbForm(bm.getBillingNo())
-                    : billingmasterDAO.getWCBForm(formId.toString());
+            if (preview) {
+                wcbForm = formId == null || formId == 0
+                        ? billingmasterDAO.findSingleOpenWcbForm(bm.getBillingNo())
+                        : billingmasterDAO.getWCBForm(formId.toString());
+            } else {
+                wcbForm = billingmasterDAO.lockTeleplanForm(bm.getBillingNo(), formId);
+            }
             if (wcbForm == null || !("O".equals(wcbForm.getStatus()) || "W".equals(wcbForm.getStatus()))
                     || (wcbForm.getBilling_no() != 0 && wcbForm.getBilling_no() != bm.getBillingNo())) {
                 throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
@@ -285,11 +295,11 @@ public class TeleplanFileWriter {
             TeleplanClaimFields.officeFolio(bm.getBillingmasterNo());
             TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit());
             amount = TeleplanClaimFields.claimAmount(bm.getBillAmount());
-            includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && WCBTeleplanSubmission.isFormNeeded(bm);
+            boolean includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && WCBTeleplanSubmission.isFormNeeded(bm);
             // A legacy form can lack fields used by notes 1, 2 and 4. An explicit empty
             // problem still selects the existing "Intentionally left blank" note.
-            if (includeNotes && (wcbForm.getW_reporttype() == null || wcbForm.getW_problem() == null
-                    || wcbForm.getW_clinicinfo() == null)) {
+            if (includeNotes && (StringUtils.isBlank(wcbForm.getW_reporttype()) || wcbForm.getW_problem() == null
+                    || StringUtils.isBlank(wcbForm.getW_clinicinfo()))) {
                 throw new IllegalArgumentException(TeleplanExportErrors.INCOMPLETE_WCB_REPORT);
             }
             // Clinical information is MEDIUMTEXT in upgraded installations. Each of the two
@@ -299,6 +309,16 @@ public class TeleplanFileWriter {
             }
             var worker = demographicManager.getDemographic(loggedInInfo, String.valueOf(bm.getDemographicNo()));
             wcbSub = new WCBTeleplanSubmission(worker, TeleplanClaimFields.workSafeRegistration(worker, bm, wcbForm));
+            records = includeNotes
+                    ? List.of(wcbSub.Line1(upcomingSequence(1), bm, wcbForm),
+                            wcbSub.Line2(upcomingSequence(2), bm, wcbForm),
+                            wcbSub.Line3(upcomingSequence(3), bm, wcbForm),
+                            wcbSub.Line4(upcomingSequence(4), bm, wcbForm),
+                            wcbSub.Line5(upcomingSequence(5), bm, wcbForm),
+                            wcbSub.Line6(upcomingSequence(6), bm, wcbForm),
+                            wcbSub.Line7(upcomingSequence(7), bm, wcbForm),
+                            wcbSub.Line8(upcomingSequence(8), bm, wcbForm))
+                    : List.of(wcbSub.Line9(upcomingSequence(1), bm, wcbForm));
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
@@ -314,54 +334,9 @@ public class TeleplanFileWriter {
         contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
 
         claims.addToTotal(amount);
-
-
-        if (includeNotes) {
-
-            String logNo = getNextSequenceNumber();
-            String lines = wcbSub.Line1(logNo, bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line2(String.valueOf(logNo), bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line3(logNo, bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line4(String.valueOf(logNo), bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line5(logNo, bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line6(String.valueOf(logNo), bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line7(logNo, bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-
-            logNo = getNextSequenceNumber();
-            lines = wcbSub.Line8(String.valueOf(logNo), bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
-        } else {
-            String logNo = getNextSequenceNumber();
-            String lines = wcbSub.Line9(logNo, bm, wcbForm);
-            appendToFile("\n" + lines + "\r");
-            setLog(logNo, lines, "" + bm.getBillingmasterNo());
+        for (String record : records) {
+            appendToFile("\n" + record + "\r");
+            setLog(getNextSequenceNumber(), record, bm.getBillingmasterNo());
         }
         addToMarkBillingmasterList("" + bm.getBillingmasterNo());
         return claims;
@@ -374,14 +349,14 @@ public class TeleplanFileWriter {
         log.debug("createMSPICBCLines Start");
 
         Claims claims = new Claims();
-        for (Billingmaster bm : openClaimLines(billing_no)) {
+        for (Billingmaster bm : openClaimLines(billing_no, preview)) {
             bm.setDatacenter(dataCenterId);
 
-            int candidate = nextSequenceNumber();
-            String logNo = Integer.toString(candidate);
             String dataLine;
+            String noteLine;
             try {
-                dataLine = getClaimDetailRecord(bm, logNo);
+                dataLine = getClaimDetailRecord(bm, upcomingSequence(1));
+                noteLine = bm.hasNoteRecord() ? getNoteRecord(bm, upcomingSequence(2), preview) : null;
             } catch (IllegalArgumentException invalid) {
                 // Committing a partial invoice would also mark the parent of the omitted line billed.
                 if (!preview) {
@@ -392,17 +367,14 @@ public class TeleplanFileWriter {
                 continue;
             }
 
-            sequenceNum = candidate;
             claims.increaseClaims();
             contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
             appendToFile("\n" + dataLine + "\r");
-            setLog(logNo, dataLine, bm.getBillingmasterNo());
+            setLog(getNextSequenceNumber(), dataLine, bm.getBillingmasterNo());
 
-            if (bm.hasNoteRecord()) {
-                String noteLogNo = getNextSequenceNumber();
-                String noteRecordLine = getNoteRecord(bm, noteLogNo);
-                appendToFile("\n" + noteRecordLine + "\r");
-                setLog(noteLogNo, noteRecordLine, bm.getBillingmasterNo());
+            if (noteLine != null) {
+                appendToFile("\n" + noteLine + "\r");
+                setLog(getNextSequenceNumber(), noteLine, bm.getBillingmasterNo());
             }
             claims.addToTotal(bm.getBillingAmountBigDecimal());
             //?this null is supposed to be the demographic name
@@ -415,18 +387,16 @@ public class TeleplanFileWriter {
         return claims;
     }
 
-    public String getNoteRecord(Billingmaster bm, String seqNo) {
-        MSPBillingNote note = new MSPBillingNote();
-        return MSPBillingNote.getN01(bm.getDatacenter(), seqNo, bm.getPayeeNo(), bm.getPractitionerNo(), "A", note.getNote("" + bm.getBillingmasterNo()));
+    private String getNoteRecord(Billingmaster bm, String seqNo, boolean preview) {
+        var notes = SpringUtils.getBean(BillingNoteDao.class);
+        var note = preview ? notes.findSingleNote(bm.getBillingmasterNo(), 1)
+                : notes.lockSingleNote(bm.getBillingmasterNo(), 1);
+        return MSPBillingNote.getN01(bm.getDatacenter(), seqNo, bm.getPayeeNo(), bm.getPractitionerNo(),
+                "A", note == null ? "" : note.getNote());
     }
-
 
     private void setLog(String logNo, String value) {
         logList.add(new TeleplanLog(logNo, value));
-    }
-
-    private void setLog(String logNo, String value, String billingmaster) {
-        logList.add(new TeleplanLog(logNo, value, billingmaster));
     }
 
     private void setLog(String logNo, String value, int billingmaster) {
@@ -488,7 +458,7 @@ public class TeleplanFileWriter {
         dLine.append(Misc.forwardZero(bm.getFacilitySubNo(), 5));                   //p72   5
         dLine.append(Misc.space(58));                                               //p80  58
         dLine.append(TeleplanClaimFields.otherInsurerFields(bm));
-        return dLine.toString();
+        return TeleplanClaimFields.wireRecord(dLine.toString(), 424);
     }
 
     public void setBillingmasterDAO(BillingmasterDAO masDAO) {

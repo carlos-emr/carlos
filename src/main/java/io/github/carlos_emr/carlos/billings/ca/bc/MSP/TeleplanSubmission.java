@@ -158,11 +158,10 @@ public class TeleplanSubmission {
     }
 
 
-    /** Called under the generation lock after the practitioner scope check. */
-    public void commit(String fileName, String dirToSaveFiles, String monthCode, String batchCount, String providerNo) throws Exception {
-        File directory = PathValidationUtils.validateConfiguredDirectory(dirToSaveFiles, "Teleplan output directory");
+    /** Called by the publisher while the source rows are locked. */
+    public TeleplanBatchPublisher.Batch prepareBatch(String fileName, String monthCode, String batchCount, String providerNo) {
         String name = PathValidationUtils.validateGeneratedFileName(fileName);
-        SpringUtils.getBean(TeleplanBatchPublisher.class).publish(directory.toPath(), name, mspFileStr, mspHtmlStr,
+        return new TeleplanBatchPublisher.Batch(name, mspFileStr, mspHtmlStr,
                 () -> recordBatch(name, monthCode, batchCount, providerNo));
     }
 

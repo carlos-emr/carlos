@@ -287,7 +287,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setBillingNo("998");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        verify(mockBillingDao).find(40);
+        verify(mockBillingDao).findForUpdate(40);
         verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
         assertThat(action.getId()).isEqualTo("41");
         assertThat(action.getBillingNo()).isEqualTo("40");
@@ -295,11 +295,41 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted() throws Exception {
+        var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        form.setServiceDate(java.sql.Date.valueOf("2026-01-03"));
+        form.setIcd9("780");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setServiceDate("20260103");
+        lockedClaim.setDxCode1("780");
+        var action = postedSave("Settle Bill");
+        action.setW_servicedate("");
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getServiceDate()).isEqualTo("2026-01-03");
+        assertThat(form.getIcd9()).isEqualTo("780");
+        assertThat(lockedClaim.getServiceDate()).isEqualTo("20260103");
+        assertThat(lockedClaim.getDxCode1()).isEqualTo("780");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-02-30, 724", "2026-01-04, 123456"})
+    void shouldRefuseInvalidClaimCorrections_beforeAnyWrite(String date, String code) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_servicedate(date);
+        action.setW_icd9(code);
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @Test
     void shouldSettleHeaderAndClaim_whenPreviouslyNotSubmitted() throws Exception {
         TeleplanCorrectionActionWCB2Action action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
         action.setStatus(MSPReconcile.NOTSUBMITTED);
         Billing header = new Billing();
-        when(mockBillingDao.find(40)).thenReturn(header);
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
@@ -315,7 +345,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         if (missing) when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(null);
         assertThat(postedSave("Settle Bill").execute()).isEqualTo(ActionSupport.NONE);
         verify(transactions).rollback(transaction);
-        verifyNoInteractions(mockBillingDao, mockWcbDao);
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verifyNoInteractions(mockWcbDao);
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
@@ -328,7 +359,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setAdjType(type);
         action.setAdjAmount("2.75");
         var header = new Billing();
-        when(mockBillingDao.find(40)).thenReturn(header);
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
@@ -364,7 +395,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("O");
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
-        verifyNoInteractions(mockBillingDao, mockWcbDao);
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verifyNoInteractions(mockWcbDao);
         verify(transactions).rollback(transaction);
     }
 
@@ -374,7 +406,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setW_diagnosis("D".repeat(120));
         action.setW_problem("P".repeat(160));
         action.setW_capreason(null);
-        when(mockBillingDao.find(40)).thenReturn(new Billing());
+        when(mockBillingDao.findForUpdate(40)).thenReturn(new Billing());
         when(mockWcbDao.find(43)).thenThrow(new IllegalStateException("Cannot read form"));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -402,7 +434,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPreserveHeaderStatus_whenSubmitCarriesNoStatus() throws Exception {
         Billing header = new Billing();
         header.setStatus("O");
-        when(mockBillingDao.find(40)).thenReturn(header);
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         var action = postedSave("Submit");
         action.setAdjAmount("");

@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.test.util.AopTestUtils;
 
 /**
  * Fictional H2 invoices through the production BC DAOs, writer and disk output.
@@ -134,9 +133,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         ProviderData provider = new ProviderData();
         provider.setOhip_no(practitioner);
         TeleplanFileWriter writer = new TeleplanFileWriter();
-        // The DAO proxy starts REQUIRES_NEW and cannot see uncommitted fixtures. Run its real
-        // query in the test transaction so every inserted bill is rolled back.
-        writer.setBillingmasterDAO(AopTestUtils.getUltimateTargetObject(masters));
+        writer.setBillingmasterDAO(masters);
         return writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, CENTRE);
     }
 

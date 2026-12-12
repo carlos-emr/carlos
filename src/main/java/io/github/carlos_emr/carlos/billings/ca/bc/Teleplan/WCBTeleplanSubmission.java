@@ -62,7 +62,7 @@ public class WCBTeleplanSubmission {
 
     public String getHtmlLine(WCB wcb, Billingmaster bm) {
         return getHtmlLine(String.valueOf(bm.getBillingmasterNo()), String.valueOf(bm.getBillingNo()),
-                worker.getLastName() + "," + worker.getFirstName(), registration, dateFormat(wcb.getW_servicedate()),
+                worker.getLastName() + "," + worker.getFirstName(), registration, bm.getServiceDate(),
                 bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), "", "");
     }
 
@@ -248,7 +248,9 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note(String logNo, String a, String b, Billingmaster bm, WCB wcb) {
-        return "N01" + this.ClaimNote1Head(logNo, bm.getPayeeNo(), bm.getPractitionerNo()) + "W" + replaceExtendedAskiiValues(a) + replaceExtendedAskiiValues(b);
+        String note = "N01" + this.ClaimNote1Head(logNo, bm.getPayeeNo(), bm.getPractitionerNo())
+                + "W" + replaceExtendedAskiiValues(a) + replaceExtendedAskiiValues(b);
+        return TeleplanClaimFields.wireRecord(note, 426);
     }
 
 
@@ -310,16 +312,16 @@ public class WCBTeleplanSubmission {
         dLine.append("WC");
         dLine.append(registration);
         dLine.append(Misc.forwardZero(bm.getBirthDate(), 8));
-        dLine.append(Misc.backwardSpace(worker.getFirstName(), 12));
+        dLine.append(TeleplanClaimFields.textField(worker.getFirstName(), 12));
         dLine.append(' '); // Middle initial
-        dLine.append(Misc.backwardSpace(worker.getLastName(), 18));
+        dLine.append(TeleplanClaimFields.textField(worker.getLastName(), 18));
         dLine.append(Misc.backwardSpace(worker.getSex(), 1));
         dLine.append(Misc.backwardSpace(dateFormat(wcb.getW_doi()), 25));
         dLine.append(Misc.backwardSpace(Misc.backwardSpace(wcb.getW_bp(), 5) + Misc.backwardSpace(wcb.getW_side(), 2), 25));
         dLine.append(Misc.backwardSpace(wcb.getW_noi(), 25));
         dLine.append(Misc.backwardSpace(wcb.getW_wcbno(), 25));
         dLine.append(Misc.space(6));
-        return dLine.toString();
+        return TeleplanClaimFields.wireRecord(dLine.toString(), 424);
     }
 
     private String ClaimNote1Head(String logNo, String w_payeeno, String w_pracno) {

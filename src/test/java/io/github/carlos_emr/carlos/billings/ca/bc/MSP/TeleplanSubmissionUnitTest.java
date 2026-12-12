@@ -32,9 +32,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,13 +53,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Tag("unit")
 @Tag("billing")
 class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
-    private TeleplanBatchPublisher publisher;
-
-    @BeforeEach
-    void setUp() {
-        publisher = createAndRegisterMock(TeleplanBatchPublisher.class);
-    }
-
     @Test
     void shouldKeepTheLegacyEmptySubmission_whenConstructedWithoutAFile() {
         var submission = new TeleplanSubmission();
@@ -110,7 +101,7 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRecordEachFilesOwnPractitioners_whenCommittingTheBatch(@TempDir java.nio.file.Path home) throws Exception {
+    void shouldRecordEachFilesOwnPractitioners_whenCommittingTheBatch() {
         registerMock(BillingmasterDAO.class, org.mockito.Mockito.mock(BillingmasterDAO.class));
         var claimLines = new java.util.LinkedHashSet<>(List.of("22222"));
         var reportSections = new java.util.LinkedHashSet<>(List.of("11111", "22222"));
@@ -121,17 +112,16 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanLogDAO> logs = mockConstruction(TeleplanLogDAO.class);
              MockedConstruction<TeleplanSubmissionLinkDAO> links = mockConstruction(TeleplanSubmissionLinkDAO.class);
              MockedConstruction<TeleplanSequenceDAO> sequence = mockConstruction(TeleplanSequenceDAO.class)) {
-            org.mockito.Mockito.doAnswer(invocation -> {
-                invocation.<java.util.function.IntSupplier>getArgument(4).getAsInt();
-                return null;
-            }).when(publisher).publish(eq(home), eq("HL0001"), eq("msp"), eq("html"), any());
-            submission.commit("HL0001", home.toString(), "L", "1", "100001");
+            var batch = submission.prepareBatch("HL0001", "L", "1", "100001");
+            assertThat(batch.name()).isEqualTo("HL0001");
+            assertThat(batch.claim()).isEqualTo("msp");
+            assertThat(batch.report()).isEqualTo("html");
+            batch.recordBatch().getAsInt();
 
             verify(activity.constructed().getFirst()).saveBillactivity(eq("L"), eq("1"), eq("HL0001.html"),
                     eq("HL0001"), eq("100001"), eq(java.util.Set.of("22222")), eq(java.util.Set.of("11111", "22222")),
                     eq("html"), eq("msp"), any(java.util.Date.class), anyInt(), anyString());
         }
-        verify(publisher).publish(eq(home), eq("HL0001"), eq("msp"), eq("html"), any());
     }
 
     private TeleplanSubmission submission(ArrayList<String> ids, ArrayList<?> masterIds) {
@@ -150,13 +140,10 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldStopBeforeMarkingBills_whenThePublisherRejectsACollision(@TempDir java.nio.file.Path home) throws Exception {
+    void shouldDeferMarkingBills_untilThePublisherAcceptsTheBatch() {
         BillingmasterDAO masters = createAndRegisterMock(BillingmasterDAO.class);
         var batch = submission(new ArrayList<>(List.of("41")), new ArrayList<>(List.of("123")));
-        doThrow(new IOException("Teleplan output filename is already in use")).when(publisher)
-                .publish(eq(home), eq("HL0001"), anyString(), anyString(), any());
-        assertThatThrownBy(() -> batch.commit("HL0001", home.toString(), "L", "1", "100001"))
-                .isInstanceOf(IOException.class).hasMessageContaining("already in use");
+        batch.prepareBatch("HL0001", "L", "1", "100001");
         verifyNoInteractions(masters);
     }
 

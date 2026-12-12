@@ -481,7 +481,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
             new TeleplanSequenceDAO().saveUpdateSequence(lastSequence);
             var writer = new TeleplanFileWriter();
             writer.setDemographicManager(patients);
-            writer.setBillingmasterDAO(org.springframework.test.util.AopTestUtils.getUltimateTargetObject(dao));
+            writer.setBillingmasterDAO(dao);
             var batch = writer.getSubmission(null, false, new ProviderData[]{provider}, "T9999");
             batch.commitLog();
             entityManager.flush();

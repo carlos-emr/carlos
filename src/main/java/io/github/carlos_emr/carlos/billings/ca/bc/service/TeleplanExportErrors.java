@@ -29,6 +29,7 @@ public final class TeleplanExportErrors {
             entry("Teleplan claim amount exceeds the wire capacity", 400),
             entry("Teleplan claim amount must use whole cents", 400),
             entry("Teleplan claim record length is invalid", 400),
+            entry("Teleplan records require printable ASCII characters", 400),
             entry("Teleplan office folio must fit seven digits", 400),
             entry("Teleplan P102 requires a valid ten-digit BC PHN", 400),
             entry("Teleplan P102 has an invalid dependent code", 400),

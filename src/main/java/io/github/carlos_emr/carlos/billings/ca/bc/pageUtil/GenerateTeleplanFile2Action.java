@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
@@ -119,27 +120,22 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         ProviderData[] providers = selectedProviders(selection);
 
-        //To prevent multiple submissions being generated at the same time
+        // Serialize exports across the clinic. The publisher locks the selected claims during rendering.
         try {
             SpringUtils.getBean(TeleplanExportCoordinator.class).generate(() -> {
-
-                TeleplanSubmission submission = newWriter().getSubmission(loggedInInfo, false, providers, dataCenterId);
-
-                if (submission.getNumClaims() == 0) {
-                    throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
-                }
-                BcTeleplanAccessValidator.requireContributors(writeScope, submission.getCoveredPractitioners());
-                BillActivityDAO bActDao = new BillActivityDAO();
-                String batchCount = bActDao.getNextMonthlySequence("");
-
-                // -commit the record to Bill Activity
-                //Create Filename
-                String filename = "H" + bActDao.getMonthCode() + UtilDateUtilities.getToday("yyMMdd_HHmmss") + "_" + Misc.forwardZero(batchCount, 3);
-
-                MiscUtils.getLogger().debug("filename: " + filename + " home_dir " + home_dir);
-                MiscUtils.getLogger().debug("Preparing Teleplan batch with {} claims", submission.getNumClaims());
-                submission.commit(filename, home_dir, bActDao.getMonthCode(), batchCount, providerNo);
-
+                SpringUtils.getBean(TeleplanBatchPublisher.class).publish(home_dir, () -> {
+                    TeleplanSubmission submission = newWriter().getSubmission(loggedInInfo, false, providers, dataCenterId);
+                    if (submission.getNumClaims() == 0) {
+                        throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
+                    }
+                    BcTeleplanAccessValidator.requireContributors(writeScope, submission.getCoveredPractitioners());
+                    BillActivityDAO activity = new BillActivityDAO();
+                    String batchCount = activity.getNextMonthlySequence("");
+                    String month = activity.getMonthCode();
+                    String filename = "H" + month + UtilDateUtilities.getToday("yyMMdd_HHmmss")
+                            + "_" + Misc.forwardZero(batchCount, 3);
+                    return submission.prepareBatch(filename, month, batchCount, providerNo);
+                });
                 return null;
             });
         } catch (SecurityException refused) {
