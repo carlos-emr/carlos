@@ -114,11 +114,13 @@
 
         close.addEventListener('click', () => panel.close());
         panel.addEventListener('close', () => {
+            if (panel.open) return; // A queued close can follow a rapid reopen.
             clear();
             query.value = '';
             unit.value = '';
         });
         toggle.addEventListener('click', () => {
+            clear();
             notice.textContent = '';
             const match = address.value.trim().match(/^([A-Za-z0-9]+)-(?=\d)/);
             unit.value = match?.[1] || '';
@@ -129,7 +131,11 @@
             query.select();
         });
         panel.addEventListener('keydown', event => {
-            if (event.key === 'Enter' && (event.target === query || event.target === unit)) {
+            // A populated search input otherwise consumes the first Escape to clear its text.
+            if (event.key === 'Escape' && !event.isComposing) {
+                event.preventDefault();
+                panel.close();
+            } else if (event.key === 'Enter' && !event.isComposing && (event.target === query || event.target === unit)) {
                 event.preventDefault();
                 search();
             }

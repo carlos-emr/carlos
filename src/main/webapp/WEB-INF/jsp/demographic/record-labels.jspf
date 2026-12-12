@@ -43,5 +43,5 @@
     <span data-key="invalid"><fmt:message key="demographic.address.invalid"/></span>
     <span data-key="applied"><fmt:message key="demographic.address.applied"/></span>
 </div>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-kPqCx2zFDaRKvbcnzZpaz9AxhWknv74Yp+t8DVEYejRCK7oHxjH8qZDAnkNvCsm3"
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-KHja3DNW02yEz3Qnh+jn5GS2LnWaAxyEtNf0rjy3XrfoPjz0vJX0VK8QwzrL9hxb"
         data-endpoint="${pageContext.request.contextPath}/demographic/MasterRecordAddress"></script>

@@ -97,7 +97,14 @@ async function workflow(s) {
         () => form.locator('input[type="submit"][value="Add Record"]').first().click(), { accept: true });
       h.assert(requests === 1 && dialogs.length === 1 && dialogs[0].type === 'alert',
         'A missing duplicate result must stop submission and explain the failure');
-      h.assert(await form.locator('input[name="last_name"]').inputValue() === marker, 'The draft was lost');
+      // Registration uppercases both name fields on blur before checking for duplicates.
+      for (const [name, expected] of Object.entries({
+        last_name: marker.toUpperCase(), first_name: typed.first.toUpperCase(), sex: 'F',
+        inputDOB: typed.dob, hin, postal: typed.postal,
+      })) {
+        h.assert(await form.locator(`[name="${name}"]`).inputValue() === expected,
+          `The failed duplicate check changed the draft field ${name}`);
+      }
       h.assert(sql.value(`SELECT COUNT(*) FROM ${row}`) === '0', 'A failed duplicate check wrote a patient');
     } finally {
       await add.unroute(target, unavailable);

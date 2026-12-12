@@ -118,7 +118,14 @@ async function workflow(s) {
     });
     try {
       await street.fill('6-1 Draft St');
-      await master.locator('.record-address-open').first().press('Enter');
+      const open = master.locator('.record-address-open').first();
+      await open.press('Space');
+      await query.fill('K1A0A2');
+      await query.press('Escape');
+      await panel.waitFor({state: 'hidden'});
+      h.assert(await open.evaluate(el => el === document.activeElement), 'Escape did not return to address search');
+      h.assert(await street.inputValue() === '6-1 Draft St', 'Cancelling the search changed the draft');
+      await open.press('Enter');
       await query.waitFor({state: 'visible'});
       await query.fill('K1A0A2');
       await query.press('Enter');
