@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import release_verification as gate
 from junit_evidence import EvidenceError
-from lifecycle_baselines import BASELINE_TAGS
+from lifecycle_baselines import BASELINE_TAGS, CANDIDATE_CLI_FLOOR, candidate_cli
 from o19_package_lifecycle import (OSCAR_COMMIT, contract_digest, fixture_resume_flags, pre_copy_state,
                                    require_candidate_packages, require_drugref_deferral, resumed_migrations_match, shipped_migrations)
 from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
@@ -448,17 +448,18 @@ class PackageLifecycleTest(unittest.TestCase):
     def fixture(self, root):
         source = {'commit': 'a' * 40, 'tree': 'b' * 40, 'clean': True}
         document = {'schemaVersion': 1, 'source': source, 'profile': 'ON', 'warSha256': 'c' * 64, 'targetPackageSha256': 'd' * 64, 'cells': []}
+        pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
+        cli_version = candidate_cli(pins)['version']
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.4.0', 'olderCliRefused': True,
+                'dependencyContract': {'floor': CANDIDATE_CLI_FLOOR, 'installedCli': cli_version, 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
                 'candidateDeployment': {'scope': 'installed-package-application', 'warSha256': 'c' * 64,
                     'contentSha256': 'f' * 64}}
             if role != 'clean':
-                pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
                 baseline = next(row for row in (pins, *pins['additionalSupportedBaselines'])
                                 if row['tag'] == BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
                 cell['dependencyContract']['installedCli'] = baseline['cliVersion']
@@ -514,18 +515,20 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_resume_requires_the_candidate_versions_and_all_three_configured_at_completion(self):
         version = '2026.08.0~beta11'
+        cli_version = '1.4.1'
         rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
                 f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
-                'carlos-ctl\t1.4.0\tinstall ok installed\n')
+                f'carlos-ctl\t{cli_version}\tinstall ok installed\n')
         with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
-            require_candidate_packages(version, 'half-configured')
+            require_candidate_packages(version, 'half-configured', cli_version=cli_version)
             with self.assertRaises(EvidenceError):
-                require_candidate_packages(version, 'installed')
+                require_candidate_packages(version, 'installed', cli_version=cli_version)
             query.return_value = rows.replace('half-configured', 'installed')
-            require_candidate_packages(version, 'installed')
-            query.return_value = query.return_value.replace('1.4.0', '1.3.9')
-            with self.assertRaises(EvidenceError):
-                require_candidate_packages(version, 'installed')
+            require_candidate_packages(version, 'installed', cli_version=cli_version)
+            for incorrect in ('1.4.0', '1.4.2'):
+                query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, incorrect)
+                with self.subTest(installed_cli=incorrect), self.assertRaises(EvidenceError):
+                    require_candidate_packages(version, 'installed', cli_version=cli_version)
 
     def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
         vendor = {'severity': 'blocker', 'id': 'B2-unknown-columns', 'accept': 'unknown-as-archive',
@@ -584,15 +587,18 @@ class PackageLifecycleTest(unittest.TestCase):
 
     def test_dependency_probe_uses_the_shipped_floor_and_each_installed_cli(self):
         import importlib.util
-        from lifecycle_baselines import CANDIDATE_CLI_FLOOR
         spec = importlib.util.spec_from_file_location('lifecycle_dependency', Path(__file__).with_name('run-package-lifecycle-cell.py'))
         cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.4.0', False), ('previous', '1.3.5', True),
-                                          ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
-            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
+        # The second Beta 10 case models a host that already upgraded the CLI
+        # independently. The published Beta 10 CLI pin remains 1.3.7.
+        for role, version, below_floor in [('clean', CANDIDATE_CLI_FLOOR, False),
+                                          ('previous', '1.3.5', True), ('main', '1.3.1', True),
+                                          ('historical', '1.3.0', True), ('beta10', '1.3.7', True),
+                                          ('beta10', '1.4.0', True)]:
+            with self.subTest(role=role, cli=version), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
                     patch.object(cell.subprocess, 'check_output', side_effect=['nginx, ' + dependency, version, version + '\n']), \
                     patch.object(cell.state, 'clinical_state', return_value={}), patch.object(cell.state, 'stored_files', return_value={}), \
@@ -656,19 +662,21 @@ class PackageLifecycleTest(unittest.TestCase):
         producer.write_text('''import sys,json,pathlib
 sys.path.insert(0,sys.argv[1])
 import release_verification as gate
-from lifecycle_baselines import BASELINE_TAGS
+from lifecycle_baselines import BASELINE_TAGS, CANDIDATE_CLI_FLOOR, candidate_cli
 from o19_package_lifecycle import OSCAR_COMMIT, contract_digest
 from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS
 directory=pathlib.Path(sys.argv[2]); artifact=pathlib.Path(sys.argv[3]); source=gate.source_identity(pathlib.Path.cwd())
 document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.digest(artifact),'targetPackageSha256':'d'*64,'cells':[]}
+pins=gate.read_json(gate.ROOT/'docs/testing/release-2026.08-lifecycle-baselines.json')
+cli_version=candidate_cli(pins)['version']
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.3.9','installedCli':'1.4.0','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':CANDIDATE_CLI_FLOOR,'installedCli':cli_version,'olderCliRefused':True,
+   'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':
-  pins=gate.read_json(gate.ROOT/'docs/testing/release-2026.08-lifecycle-baselines.json')
   baseline=next(row for row in (pins, *pins['additionalSupportedBaselines']) if row['tag']==BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
   cell['dependencyContract']['installedCli']=baseline['cliVersion']
   cell['initialDeployment']['packageSha256']=next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))

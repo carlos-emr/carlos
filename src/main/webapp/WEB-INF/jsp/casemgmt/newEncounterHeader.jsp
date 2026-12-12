@@ -111,9 +111,10 @@
     pageContext.setAttribute("popupPatientAge", popupPatientAge);
     pageContext.setAttribute("popupDemographicNo", demoNo);
     pageContext.setAttribute("summaryDemographicNo", Integer.parseInt(demoNo));
+    pageContext.setAttribute("chartUpdatesEnabled", io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled());
     pageContext.setAttribute("summaryPrototypeEnabled", "true".equals(CarlosProperties.getInstance()
             .getProperty("clinical.ai_summary_prototype.enabled", "false")));
-    // The overview resolves its CAISI program from this chart window's signed context, like the other chart links.
+    // Both AI chart links use this window's signed CAISI program context.
     pageContext.setAttribute("summaryChartContext", io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request));
 
     // Same resolution the <fmt:message> tags below perform, so the Java-formatted age and the
@@ -264,6 +265,10 @@ function fallbackCopy(text) {
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
       <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
            (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
+      <c:if test="${chartUpdatesEnabled}">
+      <span class="echart-header-item echart-header-link"><a class="chart-update-launch chart-update-workflow-link" aria-haspopup="dialog" target="_blank" rel="noopener noreferrer"
+         href="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewDocumentReport?function=demographic&amp;functionid=${carlos:forUriComponent(popupDemographicNo)}&amp;chartUpdates=1<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="chartUpdates.title"/></a></span>
+      </c:if>
       <c:if test="${summaryPrototypeEnabled}">
       <span class="echart-header-item echart-header-link"><a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(ctx)}/clinical/AiSummaryPrototype?demographicNo=${carlos:forHtmlAttribute(summaryDemographicNo)}<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="clinical.aiSummaryPrototype.labelPatientOverview"/></a></span>
       </c:if>

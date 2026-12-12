@@ -54,6 +54,11 @@ public final class IncomingDocumentMutationLock {
      * worker permit, so the read-only HTTP request can retry without an inversion.
      */
     public static Lease acquireForRender(File source, File allowedDirectory) throws IOException {
+        return tryAcquire(source, allowedDirectory);
+    }
+
+    /** Immediate admission for operations already holding database or worker resources. */
+    public static Lease tryAcquire(File source, File allowedDirectory) throws IOException {
         return acquire(source, allowedDirectory, true, 0);
     }
 
