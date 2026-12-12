@@ -65,7 +65,7 @@ async function workflow(s) {
   serviceId = insertId(sql, `INSERT INTO consultationServices(serviceDesc,active) VALUES(${q(serviceName)},'1')`, 'service');
   specId = insertId(sql, `INSERT INTO professionalSpecialists
     (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Ann',${q(lastName)},'555-0170',${q(CONSULTANT_FAX)},'3 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
+    VALUES('Ann',${q(lastName)},'+16135550170',${q(CONSULTANT_FAX)},'3 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(${serviceId},${specId})`);
   const faxJobs = () => sql.value(`SELECT COUNT(*) FROM faxes WHERE demographicNo=${patient}`);
 

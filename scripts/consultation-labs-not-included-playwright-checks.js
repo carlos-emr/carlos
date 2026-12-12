@@ -127,7 +127,7 @@ async function workflow(s) {
   owned.serviceId = insertId(sql, `INSERT INTO consultationServices(serviceDesc,active) VALUES(${h.sqlString(serviceName)},'1')`, 'service');
   const specId = insertId(sql, `INSERT INTO professionalSpecialists
     (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Ann',${h.sqlString(lastName)},'555-0160','555-0161','2 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
+    VALUES('Ann',${h.sqlString(lastName)},'+16135550160','+16135550161','2 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(${owned.serviceId},${specId})`);
   owned.requestId = insertId(sql, `INSERT INTO consultationRequests
     (referalDate,serviceId,specId,providerNo,demographicNo,status,urgency,reason,clinicalInfo,currentMeds,
