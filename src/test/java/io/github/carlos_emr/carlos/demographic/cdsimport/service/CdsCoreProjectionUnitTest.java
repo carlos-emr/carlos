@@ -548,7 +548,7 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
                 parse(
                         "",
                         "<PhoneNumber phoneNumberType='R'><cdsd:areaCode>"
-                                + "1".repeat(26)
+                                + "1".repeat(CdsPhoneProjection.MAX_COMPONENT + 1)
                                 + "</cdsd:areaCode><cdsd:number>5550142</cdsd:number></PhoneNumber>");
         demographics.prepare("run", 1, "unit", record, command);
         var dto = captured(CdsDemographicNativeDto.class);
