@@ -16,6 +16,23 @@ The pilot covers `hl7TextMessage.type=EPSILON` routed as `HL7`. Legacy Epsilon a
 
 For native EPSILON events preserve the raw token, offset and supplied precision. Resolve a local clock only with a trusted sender zone and unambiguous rules. An unknown, partial, invalid or conflicting value remains distinguishable. Never use the JVM default, midnight or today to repair it. See the [approved plan](plan.md) for precedence and recovery.
 
+## Implemented checks and remaining decisions
+
+The new classes have no live filing caller. They can be exercised separately from the clinical rollout.
+
+| Interface | Contract under test |
+| --- | --- |
+| `ClinicalDate` | Represent year, month or day. `possibleDays()` gives inclusive calendar bounds and `exactDate()` is empty for a partial. Calendar years 1 through 9999 remain usable independently of SQL capacity. |
+| `EpsilonTimestamp.parse` | Pass the original TS time component and an optional trusted sender zone. Absent, empty, explicit HL7 null and invalid are distinct. Only second or finer precision can resolve. The pilot accepts up to four fractional digits and uses the native CDS offset limit of ±14 hours. Conflicting offsets remain unresolved. Preserve the original separately. |
+| `ClinicalMoment` | Read the source date, supplied offset and precision separately. Only a resolved observation supplies `resolvedInstant()`, `inZone(zone)` and `calendarDateIn(zone)`. Never use an empty view as permission to substitute another clock. |
+| `ScheduledTime` and `FieldNoteDateRange` | Keep the booking local. A repeated clock needs a valid confirmed offset. Compute report midnights independently in the requested zone. The existing two-argument report method retains the server default. |
+| `UtcDateTime` | Validate the final UTC value against DATETIME(6) capacity, years 1000 through 9999 and whole microseconds. The test converter binds a UTC LocalDateTime directly. Applying this new binding to a legacy TIMESTAMP would change its meaning. |
+| `ClinicZone` and `TemporalSessionVerifier` | Compare a supplied named clinic zone with explicit launcher, JVM and CDS settings. Check the actual session name and representative historical and future clocks on a borrowed connection. The UTC role requires an explicit +00:00. The verifier does not alter connection state. |
+
+The two repository EPSILON fixtures have 108 empty OBX-14 fields across 12 orders. All 12 OBR-7 fields are empty and the OBR-14 receipt fields contain minute precision. The test checks them separately. Neither these samples nor the synthetic suite establish a policy for real clinic data.
+
+Keep the independent CDS parser and its ruleset fingerprint unchanged until CDS actually uses the new classes. At that point include every new rules dependency and nested class in the fingerprint and confirm recovery of prepared imports. The session checks still need the verified site record, launcher and pool integration, reporting and CLI checks, reborrow controls and a restore rehearsal. Existing clinical reader, permission and export evidence remains required.
+
 ## Consumer review
 
 References use class or file names and line numbers on `release/2026.08` at `489299eb`. Existing tests are starting points. Keep activation blocked until each check in the last column passes.

@@ -24,6 +24,11 @@ public record FieldNoteDateRange(Instant start, Instant endExclusive) {
      * @throws IllegalArgumentException for missing, malformed, impossible, or reversed dates
      */
     public static FieldNoteDateRange parse(String startText, String endText) {
+        return parse(startText, endText, ZoneId.systemDefault());
+    }
+
+    /** Parse both calendar boundaries in the supplied zone, independent of the host. */
+    public static FieldNoteDateRange parse(String startText, String endText, ZoneId zone) {
         if (startText == null || endText == null) {
             throw new IllegalArgumentException("Missing report dates");
         }
@@ -31,7 +36,6 @@ public record FieldNoteDateRange(Instant start, Instant endExclusive) {
             LocalDate start = LocalDate.parse(startText);
             LocalDate end = LocalDate.parse(endText);
             if (start.isAfter(end)) throw new IllegalArgumentException("Reversed report dates");
-            ZoneId zone = ZoneId.systemDefault();
             return new FieldNoteDateRange(start.atStartOfDay(zone).toInstant(),
                     end.plusDays(1).atStartOfDay(zone).toInstant());
         } catch (DateTimeException ex) {

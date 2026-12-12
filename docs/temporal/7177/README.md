@@ -41,7 +41,7 @@ Review new reads, writes and removals before accepting any new fingerprint. Reco
 After an approved kit change, regenerate the manifest from this directory and inspect its diff.
 
 ```bash
-sha256sum README.md plan.md pilot.md storage-probe.md CARLOS-2026.08-*.csv cases.tsv TemporalReview.java verify_temporal_snapshots.py release-checklist.csv > SHA256SUMS
+sha256sum README.md plan.md pilot.md storage-probe.md CARLOS-2026.08-*.csv cases.tsv TemporalReview.java ParserCheck.java verify_temporal_snapshots.py release-checklist.csv > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
@@ -67,6 +67,19 @@ python3 -B /path/to/kit/verify_temporal_snapshots.py
 Both versions should detect a swap, duplicate, deletion and a one-microsecond change with keyed UTC snapshots. The intentionally weaker local-time and unkeyed checks should miss the swap. Failure means the comparison method, database setup or prerequisites must be examined.
 
 The separate Hibernate probe is documented in [storage-probe.md](storage-probe.md). It shows why a second, independent database connection is required even after a successful object round trip.
+
+## Run the application parser comparison
+
+From the CARLOS repository root, compile the production EPSILON parser alongside the independent oracle. The script regression workflow repeats this comparison under UTC, Toronto, Vancouver, Regina and Dawson Creek JVM defaults.
+
+```bash
+classes=$(mktemp -d)
+javac --release 25 -d "$classes" -sourcepath src/main/java \
+  docs/temporal/7177/TemporalReview.java docs/temporal/7177/ParserCheck.java
+java -cp "$classes" ParserCheck
+```
+
+[ParserCheck](ParserCheck.java) compares status, precision, supplied offset, UTC instant and Toronto day with all 16 literal answers in the independent checker. It reads only synthetic inputs. The adapter never emits a post-filing result file. For the additional tests, run the repository Java suite, including the native MariaDB configuration of `JdbcConnectorMariaDbIntegrationTest`. The native probe uses the disposable test schema created by that test and needs named time zone tables.
 
 ## What needs the future CARLOS integration test
 

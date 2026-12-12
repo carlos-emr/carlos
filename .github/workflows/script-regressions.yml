@@ -44,10 +44,16 @@ jobs:
       - name: Verify temporal field coverage and lab access
         run: |
           python3 -B scripts/ci/temporal_contract.py
+          classes=$(mktemp -d)
+          javac --release 25 -d "$classes" -sourcepath src/main/java \
+            docs/temporal/7177/TemporalReview.java docs/temporal/7177/ParserCheck.java
           cd docs/temporal/7177
           sha256sum -c SHA256SUMS
-          java TemporalReview.java --self-test
-          java TemporalReview.java --inputs | diff -u cases.tsv -
+          java -cp "$classes" TemporalReview --self-test
+          java -cp "$classes" TemporalReview --inputs | diff -u cases.tsv -
+          for zone in UTC America/Toronto America/Vancouver America/Regina America/Dawson_Creek; do
+            java -Duser.timezone="$zone" -cp "$classes" ParserCheck
+          done
       - name: Install supported npm
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts

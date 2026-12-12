@@ -88,6 +88,41 @@ class CdsTemporalReadServiceUnitTest {
     }
 
     @Test
+    void shouldKeepEarlyPartialMonthAcrossJsonAndXml_whenAnchorLooksLikeAnExactDay()
+            throws Exception {
+        var partial =
+                CdsTemporalNativeDateDto.from(Date.valueOf("0996-02-01"), PartialDate.YEARMONTH);
+        ObjectMapper json = new ObjectMapper();
+        var restored =
+                json.readValue(json.writeValueAsBytes(partial), CdsTemporalNativeDateDto.class);
+        var adapter = new CdsTemporalNativeDateDto.JaxbAdapter();
+        var xml = adapter.unmarshal(adapter.marshal(restored));
+        assertEquals("MONTH", xml.getPrecision());
+        assertEquals("0996-02", xml.display());
+        assertEquals("0996-02-01", xml.getIntervalStart());
+        assertEquals("0996-02-29", xml.getIntervalEnd());
+        assertThrows(CdsTemporalPrecisionException.class, xml::requireDateOnlySafe);
+    }
+
+    @Test
+    void shouldRejectNarrowedInterval_whenCarrierClaimsOnlyTheAnchorDay() throws Exception {
+        var month =
+                CdsTemporalNativeDateDto.from(Date.valueOf("2024-02-01"), PartialDate.YEARMONTH);
+        var adapter = new CdsTemporalNativeDateDto.JaxbAdapter();
+        var carrier = adapter.marshal(month);
+        carrier.intervalEnd = carrier.intervalStart;
+        assertThrows(CdsTemporalPrecisionException.class, () -> adapter.unmarshal(carrier));
+
+        ObjectMapper json = new ObjectMapper();
+        byte[] wire = json.writeValueAsBytes(carrier);
+        var error =
+                assertThrows(
+                        com.fasterxml.jackson.databind.JsonMappingException.class,
+                        () -> json.readValue(wire, CdsTemporalNativeDateDto.class));
+        assertInstanceOf(CdsTemporalPrecisionException.class, error.getCause());
+    }
+
+    @Test
     void shouldNeverTurnUnknownDate_intoTodayOrFirstDay() {
         var value = CdsTemporalNativeDateDto.from(null, null);
         assertEquals("UNKNOWN", value.getPrecision());

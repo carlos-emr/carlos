@@ -403,6 +403,13 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ScheduledTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/UtcDateTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifierUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
         "scripts/ci/test_temporal_contract.py",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
@@ -1786,6 +1793,13 @@
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
+        "ClinicalDateUnitTest": 7,
+        "ClinicZoneUnitTest": 1,
+        "EpsilonTimestampUnitTest": 9,
+        "ScheduledTimeUnitTest": 4,
+        "UtcDateTimeUnitTest": 2,
+        "FieldNoteDateRangeUnitTest": 9,
+        "TemporalSessionVerifierUnitTest": 5,
         "TemporalFieldsContractUnitTest": 3,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
@@ -8544,8 +8558,8 @@
         "CdsSourceFieldsViewModelAssemblerUnitTest": 2,
         "CdsSpecificationCrosswalkUnitTest": 6,
         "CdsTargetReceiptMariaDbIntegrationTest": 9,
-        "CdsTemporalReadServiceUnitTest": 9,
-        "CdsTemporalUnitTest": 26,
+        "CdsTemporalReadServiceUnitTest": 11,
+        "CdsTemporalUnitTest": 30,
         "CdsUnwrittenRevisionReviewServiceUnitTest": 4,
         "CdsUploadServiceUnitTest": 22,
         "CdsUploadSubmissionServiceUnitTest": 9,
@@ -10979,6 +10993,109 @@
       "workstreams": [
         "T23",
         "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalDate.java": {
+      "reason": "Keep year and month bounds separate from exact calendar days, including early dates and leap years.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicalDateUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicalMoment.java": {
+      "reason": "Only resolved source clocks have instants. Distinguish source date, clinic day, precision, supplied offset and missing or ambiguous outcomes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ClinicZone.java": {
+      "reason": "Require a named site zone and explicit agreement across configured settings. No inferred host fallback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ClinicZoneUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestamp.java": {
+      "reason": "Parse the original EPSILON timestamp before formatting, verify the 16 independent cases and keep receipt separate from observation in both fixtures.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/EpsilonTimestampUnitTest.java",
+        "docs/temporal/7177/ParserCheck.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/ScheduledTime.java": {
+      "reason": "A booking retains its clock and named zone. Gaps and unconfirmed overlaps cannot be silently resolved.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/ScheduledTimeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T09"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/UtcDateTime.java": {
+      "reason": "Reject range or precision loss before binding a new UTC DATETIME(6). Compare JDBC and Hibernate writes with keyed UTC SQL reads.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/UtcDateTimeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRange.java": {
+      "reason": "Compute both day boundaries in the explicit zone while keeping the original server-default overload.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRangeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifier.java": {
+      "reason": "Detect a borrowed UTC session on the clinical path, the reverse mismatch and disagreement between MariaDB and JVM clock rules.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/TemporalSessionVerifierUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/UtcDateTimeStorageProbe.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated"
+      ],
+      "workstreams": [
+        "T14"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java": {

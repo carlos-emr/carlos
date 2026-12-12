@@ -49,6 +49,45 @@ class CdsTemporalUnitTest {
     }
 
     @Test
+    void shouldKeepEarlyCalendarInterval_whenXmlMonthHasAnOffset() {
+        var month = CdsTemporal.parse(null, "0996-02+14:00", null, null, "Date");
+        assertThat(month.precision()).isEqualTo(Precision.MONTH);
+        assertThat(month.original()).isEqualTo("0996-02+14:00");
+        assertThat(month.earliest()).isEqualTo(LocalDate.of(996, 2, 1));
+        assertThat(month.latest()).isEqualTo(LocalDate.of(996, 2, 29));
+        assertThat(month.exactCalendarDate()).isFalse();
+        assertThat(month.localDateTime()).isNull();
+        assertThat(month.offsetDateTime()).isNull();
+    }
+
+    @Test
+    void shouldRetainFractionAndOffset_whenLegacyProjectionHasLessPrecision() {
+        String source = "2024-02-29T23:59:59.999900-05:00";
+        var value = CdsTemporal.parse(null, null, null, source, "Date");
+        var anchor = value.timestampStorageAnchor(ZoneId.of("America/Toronto"));
+        assertThat(anchor.toInstant()).isEqualTo(java.time.Instant.parse("2024-03-01T04:59:59.999Z"));
+        assertThat(value.precision()).isEqualTo(Precision.OFFSET_DATE_TIME);
+        assertThat(value.original()).isEqualTo(source);
+        assertThat(value.earliest()).isEqualTo(LocalDate.of(2024, 2, 29));
+        assertThat(value.offsetDateTime().toInstant())
+                .isEqualTo(java.time.Instant.parse("2024-03-01T04:59:59.999900Z"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2025-03-09T02:30:00", "2025-11-02T01:30:00"})
+    void shouldUseTheSuppliedZone_whenLocalClockIsUniqueOnlyOutsideToronto(String clock) {
+        var value = CdsTemporal.parse(null, null, null, clock, "Date");
+        assertThat(value.precision()).isEqualTo(Precision.LOCAL_DATE_TIME);
+        assertThat(value.offsetDateTime()).isNull();
+        assertThatThrownBy(() -> value.timestampStorageAnchor(ZoneId.of("America/Toronto")))
+                .isInstanceOf(CdsClinicalException.class)
+                .hasMessageContaining("CDS_LOCAL_TIME_REQUIRES_REVIEW");
+        assertThat(value.timestampStorageAnchor(ZoneId.of("UTC")).toInstant())
+                .isEqualTo(java.time.Instant.parse(clock + "Z"));
+        assertThat(value.original()).isEqualTo(clock);
+    }
+
+    @Test
     void shouldKeepJanuaryFirstExact_whenFullDateWasActuallySupplied() {
         var value = CdsTemporal.parse(null, null, "2020-01-01", null, "Date");
         assertThat(value.precision()).isEqualTo(Precision.FULL_DATE);

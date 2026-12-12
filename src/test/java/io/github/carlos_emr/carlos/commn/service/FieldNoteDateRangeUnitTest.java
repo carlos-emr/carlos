@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.commn.service;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.junit.jupiter.api.Tag;
@@ -17,6 +18,15 @@ class FieldNoteDateRangeUnitTest {
             ",2026-03-02", "2026-03-01,"})
     void shouldRejectInvalidRanges_beforeQueryingReports(String start, String end) {
         assertThatIllegalArgumentException().isThrownBy(() -> FieldNoteDateRange.parse(start, end));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2025-03-09,2025-03-09T05:00:00Z,2025-03-10T04:00:00Z",
+            "2025-11-02,2025-11-02T04:00:00Z,2025-11-03T05:00:00Z"})
+    void shouldBindBothMidnights_inTheSuppliedClinicZone(String day, String start, String end) {
+        var range = FieldNoteDateRange.parse(day, day, ZoneId.of("America/Toronto"));
+        assertThat(range.start()).isEqualTo(Instant.parse(start));
+        assertThat(range.endExclusive()).isEqualTo(Instant.parse(end));
     }
 
     @Test

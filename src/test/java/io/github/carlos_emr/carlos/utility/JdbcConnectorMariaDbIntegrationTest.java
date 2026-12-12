@@ -486,6 +486,7 @@ class JdbcConnectorMariaDbIntegrationTest {
                 assertThat(rows.getTimestamp(2).toInstant()).isEqualTo(instant);
             }
         }
+        UtcDateTimeStorageProbe.verify(server + database, credentials, legacy);
     }
 
     @ParameterizedTest
