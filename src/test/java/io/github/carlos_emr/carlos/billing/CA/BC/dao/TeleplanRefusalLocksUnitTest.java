@@ -108,7 +108,7 @@ class TeleplanRefusalLocksUnitTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    void shouldRejectAnUnknownDatabase(String catalog) throws Exception {
+    void shouldRejectTheImport_whenTheDatabaseIsUnknown(String catalog) throws Exception {
         when(connection.getCatalog()).thenReturn(catalog);
         assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("database");
