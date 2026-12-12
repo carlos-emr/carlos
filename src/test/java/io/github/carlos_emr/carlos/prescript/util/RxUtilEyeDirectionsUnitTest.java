@@ -146,6 +146,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OU in the L eye BID for 7 days",
             "Instill 1 drop OD BID,TID x 7 days",
             "Instill 1 drop OD every hour while awake x 7 days",
+            "Instill 1 drop in the right eye every 6 hours for 7 days during waking hours only",
             "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill 1 drop in each eye BID every-other-day for 14 days",
             "Instill 1 drop in each eye BID every second day for 14 days",
@@ -172,7 +173,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {". Discard bottle 28 days after opening", "; return in 7 days", ". Store for 14 days",
-            " (dispense 30 days supply)", ". Use within 28 days", " for 1.2.5 weeks", " for 1/2 week"})
+            " (dispense 30 days supply)", ". Use within 28 days", " for 1.2.5 weeks", " for 1/2 week", " for seven days"})
     void shouldWithholdQuantity_whenThereIsNoUsableCourseDuration(String suffix) {
         var rx = parse("Instill 1 drop in each eye BID" + suffix);
         assertThat(rx.isDurationSpecifiedByUser()).isFalse();

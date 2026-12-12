@@ -194,13 +194,13 @@ public class RxUtil {
     // A maximum can qualify an interval, but is not itself another daily schedule.
     // Keep the marker even when we cannot parse the full limit. A partial match needs manual review.
     private static final Pattern DAILY_LIMIT = Pattern.compile(
-            "(?i)\\b(?:max(?:imum)?\\b[.:]?(?:\\s++of)?|(?:not\\s++to|do\\s++not)\\s++exceed\\b"
-            + "|(?:no|not(?:\\s++take)?)\\s++more\\s++than\\b)"
+            "(?i)\\b(?:(?:max(?:imum)?|limit)\\b[.:]?(?:\\s++(?:of|to))?|(?:not\\s++to|do\\s++not)\\s++exceed\\b"
+            + "|(?:no|(?:not|never)(?:\\s++(?:take|use|give))?)\\s++more\\s++than\\b|up\\s++to\\b)"
             + "(?:\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
             + "(?:daily|(?:per|a|each|/|in\\s++(?:a|one|any))\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b)?");
     // A single uniform frequency cannot represent exclusions or different doses during the day.
     private static final Pattern VARIABLE_SCHEDULE = Pattern.compile(
-            "(?i)\\b(?:(?:while|when)\\s++awake|except|weekdays?|weekends?"
+            "(?i)\\b(?:(?:while|when)\\s++awake|waking\\s++hours|except|weekdays?|weekends?"
             + "|alternate[\\s-]++days|every[\\s-]++(?:other|second|2nd)[\\s-]++day"
             + "|and\\s++(?:take\\s++)?" + COUNT + "\\s*+(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b");
     private static final Pattern NON_EYE_PAIR = Pattern.compile("(?i)\\b(?:per|each)\\s++(?:ear|nostril)\\b");
