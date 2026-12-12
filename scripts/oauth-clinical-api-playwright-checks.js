@@ -41,6 +41,8 @@ const {
   SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
   appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage, withExpectedDialogs,
 } = require('./lib/playwright-harness');
+const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { parseProperties } = require('./lib/java-properties');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
 
@@ -690,9 +692,14 @@ async function setUpRun(state) {
     [config.testUser],
   );
   if (!providerNo) throw new SkipCheck(`${config.testUser} has no security row; a real provider login is required`);
-  const admissionProgramId = sql.value('SELECT id FROM program ORDER BY id LIMIT 1');
+  // IncomingEncounter checks the patient's admission against the signed-in provider's programs.
+  const admissionProgramId = sql.value(
+    'SELECT p.id FROM program p JOIN program_provider pp ON pp.program_id=p.id'
+      + ' WHERE pp.provider_no=? ORDER BY p.id LIMIT 1',
+    [providerNo],
+  );
   assert(/^[1-9]\d*$/.test(admissionProgramId),
-    'The install has no program to admit the synthetic demographic to');
+    'The test provider needs a program assignment for the synthetic patient admission');
 
   state.marker = marker;
   state.formName = formName;
@@ -1098,12 +1105,12 @@ async function checkMeasurementWrite(ctx) {
 }
 
 async function checkFreeTextMeasurement({
-  state, sql, signedRequest, fullToken, limitedToken,
-  recordEndpoint, runMarker, marker, patientNo,
+  state, sql, config, recorder, sessionContext, signedRequest, fullToken, limitedToken,
+  recordEndpoint, runMarker, marker, providerNo, patientNo,
 }) {
   // Free-text measurement (up to 4,000 chars) on an uncached blank-validation type, verified
   // over OAuth REST (exact retry idempotency, case-sensitive MariaDB retry distinction, 4,001-char
-  // refusal).
+  // refusal) and in the provider browser (DisplayHistory and eChart Measurements box).
   const freeTextType = `ECG${runMarker.slice(0, 8)}`;
   const freeTextDisplayName = 'ECG <Report>';
   assert(sql.value('SELECT COUNT(*) FROM measurementType WHERE type=?', [freeTextType]) === '0',
@@ -1199,6 +1206,85 @@ async function checkFreeTextMeasurement({
   'OAuth free-text measurement read-after-write lost or altered the stored 4,000-char readings');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', freeTextReadResponse,
     '4,000-character free-text readings returned intact on read-after-write');
+
+  // Verify the provider browser renders the uncached blank-validation type and encodes markup.
+  const openProviderPage = createProviderPageOpener({ state, config, recorder, sessionContext });
+  {
+    const { page, response } = await openProviderPage(
+      'oauth-clinical-api-measurement-history',
+      `/encounter/oscarMeasurements/SetupDisplayHistory?type=${encodeURIComponent(freeTextType)}&demographicNo=${patientNo}`,
+    );
+    try {
+      const dataCells = await page.locator('tr.data td[title="data"]').allTextContents();
+      assert(dataCells.length === 2 && [freeTextReport, freeTextCaseVariant]
+        .every((report) => dataCells.some((text) => text.trim() === report)),
+        `Measurement history did not display the exact 4,000-char free-text report for the uncached type (rows=${dataCells.length}, lengths=${dataCells.map((t) => t.trim().length).join(',')})`);
+      assert(await page.locator('#pw-meas-xss').count() === 0,
+        'Markup inside the free-text measurement became a DOM element on DisplayHistory');
+      const older = Array.from({ length: 50 }, (_, index) => 'FAKE ECG history ' + index);
+      sql.execute(`INSERT INTO measurements
+          (type,demographicNo,providerNo,dataField,measuringInstruction,comments,dateObserved,dateEntered)
+        VALUES ${older.map(() => "(?,?,?,?,'','',DATE_SUB(NOW(),INTERVAL 1 DAY),NOW())").join(',')}`,
+      older.flatMap((text) => [freeTextType, patientNo, providerNo, text]));
+      await page.reload();
+      const history = page.locator('tr.data td[title="data"]');
+      const first = (await history.allTextContents()).map((text) => text.trim());
+      assert(first.length === 50 && first[0] === freeTextCaseVariant && first[1] === freeTextReport,
+        'History did not start with the two most recent reports in deterministic order');
+      await page.locator('a[rel="next"]').click();
+      await page.waitForURL((url) => url.searchParams.get('historyPage') === '1');
+      const second = (await history.allTextContents()).map((text) => text.trim());
+      assert(second.length === 2 && await page.locator('a[rel="next"]').count() === 0
+        && first.slice(2).concat(second).every((text, index) => text === older[49 - index]),
+      'Paging lost, duplicated or reordered a report with matching timestamps');
+      await page.locator('a[rel="prev"]').click();
+      await page.waitForURL((url) => url.searchParams.get('historyPage') === '0');
+      assert(await history.count() === 50 && (await history.first().textContent()).trim() === freeTextCaseVariant,
+        'Returning to the first history page did not restore the latest report');
+      recordEndpoint('WEB', '/encounter/oscarMeasurements/SetupDisplayHistory', response,
+        'uncached blank-validation type renders full 4,000-char encoded report in history');
+    } finally {
+      await page.close();
+    }
+  }
+  {
+    const { page: chartPage, response: chartResponse } = await openProviderPage(
+      'oauth-clinical-api-measurement-echart',
+      `/encounter/IncomingEncounter?demographicNo=${encodeURIComponent(patientNo)}&providerNo=${encodeURIComponent(providerNo)}`,
+    );
+    try {
+      await waitForNavbars(chartPage, 20000);
+      const typeLink = chartPage.locator(`#measurements a[onclick*="type=${freeTextType}"]`);
+      if (await typeLink.count() === 0) {
+        const expand = chartPage.locator('#measurements img[src*="expand.gif"]');
+        if (await expand.count() > 0) {
+          await expand.first().click();
+          await typeLink.first().waitFor({ state: 'visible', timeout: 15000 });
+        }
+      }
+      assert(await typeLink.count() > 0,
+        'The eChart Measurements box did not list the uncached blank-validation free-text type');
+      const row = chartPage.locator('#measurements li', {
+        has: chartPage.locator(`a[onclick*="type=${freeTextType}"]`),
+      }).first();
+      const labelText = (await row.locator('.measureCol1').innerText()).trim();
+      assert(labelText === freeTextDisplayName,
+        `eChart Measurements box cropped or unencoded display name: got ${JSON.stringify(labelText)}`);
+      const rowText = await row.innerText();
+      assert(rowText.includes('NSR <b id=...'),
+        `eChart Measurements box did not show flattened encoded preview: got ${JSON.stringify(rowText)}`);
+      assert(await chartPage.locator('#pw-meas-xss').count() === 0,
+        'Markup inside the free-text measurement became a DOM element in eChart');
+      recordEndpoint('WEB', '/encounter/displayMeasurements', chartResponse,
+        'eChart Measurements box preserves encoded display name and flattened 12-char preview');
+    } finally {
+      try {
+        await releaseChartLocks(sessionContext, config.baseUrl, [chartPage]);
+      } finally {
+        await chartPage.close();
+      }
+    }
+  }
 
   const changedReport = freeTextReport.replace('end-report-', 'new-report-');
   assert(changedReport.length === 4000 && changedReport !== freeTextReport, 'Missing replacement text fixture');
