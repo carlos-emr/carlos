@@ -3164,6 +3164,28 @@
               "container": ""
             },
             {
+              "name": "shouldHoldSourceLocksUntilPublicationEnds_evenForInvoiceLinkedForms(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldHoldSourceLocksUntilPublicationEnds_evenForInvoiceLinkedForms(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldHoldSourceLocksUntilPublicationEnds_evenForInvoiceLinkedForms(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong",
+              "container": ""
+            },
+            {
               "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
               "container": ""
             },
@@ -5999,7 +6021,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 44,
+        "TeleplanExportMariaDbIntegrationTest": 48,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,

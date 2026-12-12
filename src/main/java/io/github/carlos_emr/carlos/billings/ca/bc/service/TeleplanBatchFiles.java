@@ -26,8 +26,19 @@ final class TeleplanBatchFiles {
     private static final String MANIFEST = "manifest.properties";
     private final Path home;
     private final Path journal;
+    private final Linker linker;
+
+    @FunctionalInterface
+    interface Linker {
+        void create(Path destination, Path source) throws IOException;
+    }
 
     TeleplanBatchFiles(Path home) throws IOException {
+        this(home, Files::createLink);
+    }
+
+    TeleplanBatchFiles(Path home, Linker linker) throws IOException {
+        this.linker = linker;
         this.home = home.toRealPath();
         if (!Files.isDirectory(this.home) || !Files.isWritable(this.home)) throw new IOException("Teleplan output directory is unavailable");
         journal = this.home.resolve(".carlos-bc-teleplan");
@@ -120,14 +131,23 @@ final class TeleplanBatchFiles {
         verify(source, expected);
         // A hard link publishes the already forced complete bytes atomically, without replacing anything.
         try {
-            Files.createLink(destination, source);
+            linker.create(destination, source);
         } catch (UnsupportedOperationException | java.nio.file.FileSystemException unavailable) {
-            // Some otherwise supported HOME_DIR filesystems do not implement hard links.
-            // Copy still uses CREATE_NEW; no activity can expose it before the complete file is forced.
-            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) throw unavailable;
-            Files.copy(source, destination);
-            try (var channel = FileChannel.open(destination, StandardOpenOption.WRITE)) { channel.force(true); }
+            // Keep the original recovery witness. An interrupted copy stays in the private
+            // batch directory, where normal recovery can discard it after checking activity.
+            publishCopy(source, destination);
         }
+    }
+
+    static void publishCopy(Path source, Path destination) throws IOException {
+        // A cross-device move can degrade to a copy directly into the final name.
+        if (!Files.getFileStore(source).equals(Files.getFileStore(destination.getParent()))) {
+            throw new IOException("Teleplan journal and output must share a filesystem");
+        }
+        Path copy = source.resolveSibling("copy-" + UUID.randomUUID());
+        writeNew(copy, Files.readAllBytes(source));
+        // Same-filesystem rename under the generation lock. Never request replacement.
+        Files.move(copy, destination);
     }
 
     private Map<String, Artifact> manifest(Path batch) throws IOException {

@@ -409,6 +409,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     void shouldWriteEightZeros_whenIcbcClaimNumberIsUnused(String number) {
         Billingmaster bill = claim();
         bill.setIcbcClaimNo(number);
+        assertThat(CheckBillingData.checkIcbcClaimNumber(number)).isEmpty();
         field(format(bill), "P62", 169, "00000000");
     }
 
@@ -620,6 +621,41 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThat(remainder.billingToBeMarkedAsBilled).containsExactly("42");
         assertThat(second.getMspFile().lines()).hasSize(3);
         assertThat(second.getMspFile()).contains("VS1A12340009000", "C02A12340009001", "N01A12340009002", "STAY WITH CLAIM");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"19937, 7", "19950, 0"})
+    void shouldDeferTheWholeWorkSafeInvoice_whenTheReportCannotFit(String fee, int remaining) {
+        var fixture = workSafeClaim(fee, "1", 123, "12.34");
+        var invoice = mock(Billing.class);
+        when(invoice.getId()).thenReturn(41);
+        when(invoice.getBillingtype()).thenReturn("WCB");
+        when(masters.lockTeleplanInvoices("91234", 9_000)).thenReturn(List.of(invoice));
+        when(masters.lockTeleplanClaims(41, 9_000)).thenReturn(List.of(fixture.row()));
+        when(masters.lockTeleplanForm(41, 12)).thenReturn(fixture.form());
+        var provider = new ProviderData();
+        provider.setOhip_no("91234");
+        var other = new ProviderData();
+        other.setOhip_no("91235");
+
+        // Account for VS1 before testing capacity for either eight records or one.
+        var prior = java.util.Collections.<TeleplanLog>nCopies(8_999 - remaining, null);
+        var writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(masters);
+        writer.logList.addAll(prior);
+        var batch = writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, "A1234");
+        assertThat(writer.hasMoreInvoices()).isTrue();
+        assertThat(batch.getMspFile()).doesNotContain("C02", "N01");
+        assertThat(writer.billingmasterToBeMarkedAsBilled).isEmpty();
+        assertThat(writer.billingToBeMarkedAsBilled).isEmpty();
+
+        var combined = new TeleplanFileWriter();
+        combined.setBillingmasterDAO(masters);
+        combined.logList.addAll(prior);
+        var login = new LoggedInInfo();
+        var providers = new ProviderData[]{provider, other};
+        assertThatThrownBy(() -> combined.getSubmission(login, false, providers, "A1234"))
+                .hasMessage(TeleplanExportErrors.BATCH_LIMIT);
     }
 
     private TeleplanSubmission submission(boolean preview, Billingmaster... rows) throws Exception {

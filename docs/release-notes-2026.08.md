@@ -842,6 +842,14 @@ report again. Downloads are never cached by the browser.
   to previews. Upload Remittance Files remains available alongside Manage
   Teleplan. The writer includes claim comments in P58 and rounds WorkSafeBC
   service units up in P20. Previously exported files remain unchanged.
+- When a single provider exceeds 9,000 Teleplan records, Generate stops
+  between invoices and prompts you to generate the remaining invoices.
+  Send the resulting files in sequence. For multiple providers, select
+  fewer providers. Correct invalid nonzero ICBC claim numbers before export.
+- A remittance filename conflict can also follow an interrupted import.
+  Verify posted payments before retrying. Before reverting to the group
+  exporter, [reconcile pending journals](testing/bc-teleplan-outgoing.md#recovering-an-interrupted-publication)
+  with the current writer. The older version cannot read the new filenames.
 - MSP remittance and remittance summary PDFs no longer answer HTTP 500 when a stored
   Teleplan amount is malformed. The row is printed, the field is shown as an unparsed
   Teleplan amount with its source text, and totals are marked as known amounts only

@@ -275,7 +275,7 @@ async function workflow(s) {
       const correction = frame.getByRole('link', { name: conflict, exact: true });
       h.assert(await correction.isVisible() &&
         (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
-        'The P102 error does not link to the affected claim');
+        'The validation error does not link to the affected claim');
       for (const claim of claims) {
         h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === invalid ? 0 : 1),
           'Only the conflicting claim should be omitted from the simulation');
@@ -288,7 +288,7 @@ async function workflow(s) {
       });
       const message = await refused.text();
       h.assert(refused.status() === 400 && message.includes(conflict) && !message.includes(OTHER_PHN),
-        `Generate must report the P102 conflict with HTTP 400, got ${refused.status()}`);
+        `Generate must report the validation error with HTTP 400, got ${refused.status()}`);
       assertUnchanged();
     };
     const suffixConflict = 'Teleplan P102 conflicts with the dependent code';
@@ -305,6 +305,13 @@ async function workflow(s) {
     setWcRegistration(OTHER_PHN);
     await expectConflict(wc, phnConflict);
     setWcRegistration(BC_PHN);
+    const icbc = claims.find(claim => !claim.insurer);
+    const setIcbc = value => sql.execute(
+      'UPDATE billingmaster SET icbc_claim_no=? WHERE billingmaster_no=? AND demographic_no=?',
+      [value, icbc.billingmasterNo, patient]);
+    setIcbc('LU005214');
+    await expectConflict(icbc, 'Invalid ICBC claim number (P62). Check the number and check digit.');
+    setIcbc('  '); // An unused P62 must occupy eight zeroes on the wire.
     await createReport(frame, SIM_ROUTE, 'GET', 'The corrected simulation');
     const total = frame.locator('tr').filter({ hasText: `Report total: ${claims.length} RECORDS PROCESSED` });
     h.assert(await total.isVisible() && (await total.innerText()).includes(`TOTAL: ${TOTAL}`),
@@ -366,6 +373,7 @@ async function workflow(s) {
       h.assert(record.length === 1, `The MSP file has ${record.length} C02 records for claim ${claim.billingmasterNo}, not 1`);
       h.assert(record[0].length === 424, 'C02 must contain 424 characters');
       if (claim === claims[0]) h.assert(record[0].slice(147, 167) === comment, 'Missing P58 comment');
+      h.assert(record[0].slice(168, 176) === '00000000', 'An unused P62 must contain eight zeroes');
       const fields = c02(record[0]);
       const expected = { payee: physician.ohipNo, practitioner: physician.ohipNo, phn: claim.insurer ? '0000000000' : phn, code: claim.code,
         amount: claim.wire };

@@ -705,7 +705,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong() {
+    void shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong() throws Exception {
         jdbc.update("UPDATE billing SET billingtype='ICBC' WHERE billing_no=?", BILL);
         jdbc.update("UPDATE billingmaster SET icbc_claim_no='L1005214' WHERE billingmaster_no=?", MASTER);
         var preview = build(true);
@@ -717,6 +717,11 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
         assertThat(jdbc.queryForObject("SELECT value FROM property WHERE name='teleplan_sequence'", String.class)).isEqualTo("400");
         assertThat(directory.resolve(FIRST)).doesNotExist();
+
+        jdbc.update("UPDATE billingmaster SET icbc_claim_no='LU005213' WHERE billingmaster_no=?", MASTER);
+        assertThat(generate(CLINIC_WIDE)).isOne();
+        assertThat(Files.readString(directory.resolve(FIRST)))
+                .contains("VS1000010000401", "C02000010000402", "LU005213").doesNotContain("L1005214");
     }
 
     @Test

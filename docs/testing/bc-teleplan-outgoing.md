@@ -53,7 +53,8 @@ The Pay Patient examples include 200 blank registrations that use the stored BC
 PHN and 200 newborns using suffix 66. The 200 WC registrations require suffix 00.
 The byte checker rejects a left-padded BC PHN and both incorrect suffixes.
 A nonzero ICBC claim number must pass the P62 format and check digit tests
-before it can be exported. Preview links an invalid line for correction
+before it can be exported. An unused P62, including a whitespace-only value,
+is sent as eight zeroes. Preview links an invalid line for correction
 and gives its unused sequence number to the next valid line.
 The writer folds accents before padding reciprocal names and addresses,
 worker names, short comments and MSP notes. The saved chart stays unchanged.
@@ -123,8 +124,9 @@ harness settings and point `HOME_DIR` at the server’s Teleplan output director
 Run this check alone because the batch counter and sequence are clinic-wide.
 
 The check uses two ordinary MSP claims, a Pay Patient newborn and a WC claim.
-It checks a conflicting newborn suffix and then a WC registration with a
-different check-digit-valid PHN. Each simulation must link to the affected
+It checks a conflicting newborn suffix, a WC registration with a different
+check-digit-valid PHN and a P62 number with a bad check digit (LU005214).
+Each simulation must link to the affected
 claim for correction and leave the other three visible. Generation must return
 HTTP 400 without creating files, changing bill status, advancing the sequence
 or recording a batch, submission link or log entry.
@@ -154,6 +156,23 @@ with existing C02 history without making a network request. A second
 connection tests invoice, claim and form locks after rendering and again
 after a forced rollback. Another test submits a WorkSafeBC correction and
 checks the saved form, preview, and the units, date and diagnosis in the file.
+
+## Recovering an interrupted publication
+
+Keep the output directory and its private `.carlos-bc-teleplan` journal
+together on one filesystem. When hard links are unavailable, the writer
+forces a complete private copy before renaming it into place. A failed copy
+can leave temporary bytes only inside the journal. Recovery checks the
+committed activity ID and filenames before completing or removing files.
+If the files have changed or the activity evidence conflicts, preserve them
+for reconciliation. Never delete the journal to force a retry.
+
+Before reverting to a version with the old group exporter, reconcile any
+pending journal with the current writer under the generation lock. The
+older reader cannot parse timestamped filenames even though both use
+version 2. Check the Activity List, actual files, invoice statuses and last
+sequence before permitting another submission. Do not send any batch until
+the outcome of the first attempt is known.
 
 ## Checking a transferred payee
 
@@ -254,7 +273,9 @@ Flyway test checks that records before and after a conflict import once on
 retry.
 
 The upload requires billing administration write access. An existing filename
-also returns HTTP 409 and leaves the original file untouched. Verify which
-file was already imported before choosing another name. The C12 replay,
+also returns HTTP 409 and leaves the original file untouched. A stored
+file can predate a failed or interrupted import. Check the payment details,
+adjustments, receipts and claim history against the original remittance
+before choosing another name. If posting is uncertain, reconcile first. The C12 replay,
 payment detail and adjustment checks also cover renamed files. Payment summaries
 still use the original filename, payment date, payee and occurrence.

@@ -29,6 +29,47 @@ class TeleplanBatchFilesUnitTest {
     }
 
     @Test
+    void shouldRecoverInterruptedPrivateCopies_whenHardLinksAreUnavailable() throws Exception {
+        var files = new TeleplanBatchFiles(directory, (target, source) -> {
+            throw new UnsupportedOperationException("no links");
+        });
+        Path batch = files.stage(Map.of(CLAIM, "complete"), Map.of(CLAIM, 42));
+        Files.writeString(batch.resolve("copy-incomplete"), "partial");
+        files.recover((id, name) -> true);
+        assertThat(directory.resolve(CLAIM)).hasContent("complete" + System.lineSeparator());
+        assertThat(batch).doesNotExist();
+
+        Path rolledBack = files.stage(Map.of(HTML, "uncommitted"), Map.of(HTML, 43));
+        Files.writeString(rolledBack.resolve("copy-incomplete"), "partial");
+        files.recover((id, name) -> false);
+        assertThat(directory.resolve(HTML)).doesNotExist();
+        assertThat(rolledBack).doesNotExist();
+    }
+
+    @Test
+    void shouldNeverReplaceAnotherFile_whenLinkCreationRacesAnExistingDestination() throws Exception {
+        var files = new TeleplanBatchFiles(directory, (target, source) -> {
+            Files.writeString(target, "operator file");
+            throw new java.nio.file.FileAlreadyExistsException(target.toString());
+        });
+        Path batch = files.stage(Map.of(CLAIM, "submission"), Map.of(CLAIM, 42));
+        assertThatThrownBy(() -> files.publish(batch)).isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
+        assertThat(directory.resolve(CLAIM)).hasContent("operator file");
+        assertThat(batch.resolve(CLAIM)).hasContent("submission" + System.lineSeparator());
+    }
+
+    @Test
+    void shouldRefuseCrossDeviceCopies_beforeExposingAnyBytes() throws Exception {
+        var zip = directory.resolve("separate.zip");
+        try (var other = java.nio.file.FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
+            var staged = Files.writeString(other.getPath("/claim"), "submission");
+            assertThatThrownBy(() -> TeleplanBatchFiles.publishCopy(staged, directory.resolve(CLAIM)))
+                    .isInstanceOf(java.io.IOException.class).hasMessageContaining("share a filesystem");
+            assertThat(directory.resolve(CLAIM)).doesNotExist();
+        }
+    }
+
+    @Test
     void shouldDiscardOwnedArtifacts_whenDatabaseConfirmsRollback() throws Exception {
         var files = new TeleplanBatchFiles(directory);
         Path journal = files.stage(Map.of(CLAIM, "synthetic claim", HTML, "synthetic report"), Map.of(CLAIM, 42, HTML, 42));
