@@ -89,22 +89,36 @@ async function checkReviewCases(page, getSaved) {
     await page.waitForFunction(() => document.querySelector('#pdfStatus').textContent.includes('XFA'));
     assert.equal(await page.isDisabled('#pdfApply'), true);
     await page.click('#pdfCancel');
-    const labels = [
+    const relatives = [
         'Partner DOB',
         'Mother Date of Birth',
         'Spouse PHN',
+        "Wife's DOB",
+        "Child's PHN",
+        'Child2 DOB',
+        'Aunt PHN',
+    ];
+    const labels = [
+        ...relatives,
         'Patient DOB year',
         'Patient DOB month',
         'Patient DOB day',
+        'Date of Birth YYYY',
+        'DOB MM',
+        'Date of Birth DD',
+        'Patient DOB M/D/YYYY',
         'Patient Date of Birth DD/MM/YYYY',
         'Patient Date of Birth DD/MM/YYYY',
     ];
-    const refs = labels.map((_, i) => i + 5 + ' 0 R').join(' ');
+    const refs = labels.map((_, i) => i + 8 + ' 0 R').join(' ');
     await upload([
         catalog,
         pages,
-        sheet + ' /Annots [' + refs + '] >>',
-        '<< /Fields [' + refs + '] >>',
+        sheet + ' /Annots [6 0 R 7 0 R ' + refs + '] >>',
+        '<< /Fields [5 0 R ' + refs + '] >>',
+        '<< /T (Partner) /Kids [6 0 R 7 0 R] >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (DOB) /Rect [100 750 200 770] /FT /Tx /F 4 >>',
+        '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (PHN) /TU (Health Number) /Rect [250 750 350 770] /FT /Tx /F 4 >>',
         ...labels.map(
             (label, i) =>
                 '<< /Type /Annot /Subtype /Widget /T (Text' +
@@ -120,11 +134,13 @@ async function checkReviewCases(page, getSaved) {
     ]);
     await page.waitForSelector('#pdfResults select');
     const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
-    assert.deepEqual(tags, ['', '', '', 'dob_year', 'dob_month', 'dob_day', '', '']);
+    const untagged = Array(relatives.length + 2).fill(''); // Includes both children of Partner.
+    const dobParts = ['dob_year', 'dob_month', 'dob_day'];
+    assert.deepEqual(tags, [...untagged, ...dobParts, ...dobParts, 'dobc3', 'dobc', 'dobc']);
     const names = await page
         .locator('#pdfResults input:not([type=checkbox])')
         .evaluateAll((els) => els.map((e) => e.value));
-    assert.equal(new Set(names).size, labels.length);
+    assert.equal(new Set(names).size, labels.length + 2);
     assert.ok(names.every((name) => name.length <= 30));
     assert.ok(names.at(-1).endsWith('_2'));
     const name = page.locator('#pdfResults input:not([type=checkbox])').first();
@@ -134,7 +150,8 @@ async function checkReviewCases(page, getSaved) {
     });
     await page.click('#pdfApply');
     assert.equal(await page.isVisible('#pdfReview'), true);
-    await page.click('#pdfCancel');
+    await name.fill(names[0]);
+    await page.click('#pdfApply');
 
     async function radio(group) {
         const opts = ['Yes', 'No', 'Other'];
@@ -170,6 +187,21 @@ async function checkReviewCases(page, getSaved) {
         saveToOscarEforms(false);
     });
     assert.equal(await page.evaluate((html) => loadEformData(html), getSaved()), true);
+    const imported = await page.locator('#inputForm .TextBox').evaluateAll((els) =>
+        els.map((el) => [el.getAttribute('oscarDB') || '', el.classList.contains('hasDatepicker')])
+    );
+    assert.deepEqual(
+        imported.map(([tag]) => tag),
+        tags
+    );
+    for (const [tag, picker] of imported) {
+        if (dobParts.includes(tag)) assert.equal(picker, false, tag);
+        if (tag === 'dobc') assert.equal(picker, true, tag);
+    }
+    await page.click('#pdfTag');
+    const retry = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(retry, untagged);
+    await page.click('#pdfCancel');
     const answers = await radios.evaluateAll((els) => {
         myupdate(els[0]);
         myupdate(els[2]);
@@ -214,7 +246,7 @@ async function run() {
                         return route.fulfill({ json: { status: 'ERROR', error: { message: 'Retry' } } });
                 }
                 const body = p.endsWith('databaseTags')
-                    ? ['patient_name', 'hin', 'dobc2', 'dob_year', 'dob_month', 'dob_day']
+                    ? ['patient_name', 'hin', 'dobc', 'dobc2', 'dobc3', 'dob_year', 'dob_month', 'dob_day']
                     : p.endsWith('json') || p.endsWith('pdf-pages')
                       ? { id: 42 }
                       : [];
