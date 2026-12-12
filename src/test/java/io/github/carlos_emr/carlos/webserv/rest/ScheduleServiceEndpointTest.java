@@ -105,6 +105,31 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
+    @Test
+    void shouldExposeOnlyAvailability_whenCheckingWindow() {
+        when(mockScheduleManager.isProviderAvailable("999001", java.time.LocalDate.of(2026, 8, 1),
+                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 30))).thenReturn(true);
+        try (Response response = request().path("/schedule/2026-08-01/999001/09:00/09:30/checkProvAvali").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeaderString("Cache-Control")).contains("no-store");
+            var body = responseJson(response);
+            assertThat(body.size()).isEqualTo(1);
+            assertThat(body.at("/available").booleanValue()).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "2026-02-30/101/09:00/09:30", "2026-08-01/101/09:30/09:30", "2026-08-01/101/09:30/09:29",
+            "2026-08-01/101/09:00/24:00", "2026-08-01/101/9:00/09:30", "2026-08-01/1234567/09:00/09:30",
+            "01-08-2026/101/09:00/09:30", "2026-08-01/101/09:00/09:30:00"})
+    void shouldRequireAValidDayProviderAndWindow_whenCheckingAvailability(String path) {
+        try (Response response = request().path("/schedule/" + path + "/checkProvAvali").get()) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockScheduleManager);
+        }
+    }
+
     @BeforeEach
     void setUpSecurityDefaults() {
         when(mockSecurityInfoManager.hasPrivilegeReadOnly(any(),eq("_appointment"),eq("r"),any())).thenReturn(true);

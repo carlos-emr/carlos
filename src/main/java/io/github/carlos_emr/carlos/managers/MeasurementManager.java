@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -175,6 +176,23 @@ public interface MeasurementManager {
      * @throws IllegalArgumentException when the measurement's patient does not exist
      */
     public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /** The requested reading was already archived or has associated data requiring source-specific correction. */
+    final class CorrectionConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Prepare a validated replacement under the patient and reading locks, then archive, replace and audit atomically.
+     * @param caller authorized clinician making the correction
+     * @param patient authorized patient
+     * @param id original reading id
+     * @param prepare constructs a new reading from the original without mutating it
+     * @return the replacement or null if the original does not belong to this patient
+     * @throws CorrectionConflict if the reading is already retired or linked to external data
+     */
+    Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                    UnaryOperator<Measurement> prepare);
 
     public List<Measurement> getMeasurementsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo,
                                                                              Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive,

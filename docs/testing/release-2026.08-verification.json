@@ -5651,7 +5651,7 @@
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "MeasurementServiceWriteReadIntegrationTest": 4,
+        "MeasurementServiceWriteReadIntegrationTest": 10,
         "EFormInstanceServiceIntegrationTest": 8,
         "ConsultDocsDaoIntegrationTest": 9
       },

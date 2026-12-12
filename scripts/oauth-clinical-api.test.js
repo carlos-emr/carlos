@@ -12,7 +12,7 @@ test('shouldFailAcceptance_whenARequestStillNeedsValidation', () => {
   assert.throws(() => finishRun(ctx, {}), /1 endpoint validation\(s\) failed or remained incomplete/);
 });
 
-test('shouldReturnTheSummary_whenAllEndpointsAreVerifiedOrDocumentedGaps', (t) => {
+test('shouldRejectGapsAndReturnTheSummaryOnlyAfterVerification', (t) => {
   const previous = process.env.REQUIRE_LAB_UPLOAD_VERIFICATION;
   t.after(() => {
     if (previous === undefined) delete process.env.REQUIRE_LAB_UPLOAD_VERIFICATION;
@@ -21,6 +21,8 @@ test('shouldReturnTheSummary_whenAllEndpointsAreVerifiedOrDocumentedGaps', (t) =
   process.env.REQUIRE_LAB_UPLOAD_VERIFICATION = 'false';
   const summary = { selected: 'all' };
   const ctx = { recorder: createRecorder(), endpointResults: [{ outcome: 'PASS' }, { outcome: 'GAP' }] };
+  assert.throws(() => finishRun(ctx, summary), /1 endpoint validation/);
+  ctx.endpointResults[1].outcome = 'PASS';
   assert.equal(finishRun(ctx, summary), summary);
 });
 

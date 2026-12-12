@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -34,11 +35,16 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
@@ -54,9 +60,11 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.EmbeddedMeasurementTo1;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
 
 /**
- * Read-after-write for {@code POST /measurements/{demographicNo}/new} against the database (#6136).
+ * Creation and immutable correction of patient measurements against the database (#6136).
  *
  * <p>The measurement type and validation rule are the BP row as the ON and BC seeds configure it
  * ({@code BP} / {@code sitting position} / rule "Blood Pressure"). The DAOs and the measurement
@@ -91,6 +99,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     private final ObjectMapper mapper = new ObjectMapper();
     private MeasurementService service;
     private int patient;
+    private SecurityInfoManager security;
 
     private OscarLogDao previousAuditDao;
     private final Validations bloodPressure = new Validations();
@@ -135,13 +144,17 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         patient = demographic.getDemographicNo();
 
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), anyString(), anyString()))
                 .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("d"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
         MeasurementManagerImpl manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
         ReflectionTestUtils.setField(manager, "demographicDao", demographicDao);
+        ReflectionTestUtils.setField(manager, "measurementsDeletedDao", getBean(MeasurementsDeletedDao.class));
+        ReflectionTestUtils.setField(manager, "measurementsExtDao", getBean(MeasurementsExtDao.class));
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
@@ -227,15 +240,171 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             List<Measurement> rows = tx.execute(status -> measurementDao.findByType(patient, List.of(type)));
             assertThat(rows).extracting(Measurement::getId).containsExactly(retried.getId());
         } finally {
-            tx.executeWithoutResult(status -> {
-                entityManager.createQuery("delete from OscarLog l where l.demographicId=:patient and l.content='measurement'")
-                        .setParameter("patient", patient).executeUpdate();
-                entityManager.createQuery("delete from Measurement m where m.demographicId=:patient")
-                        .setParameter("patient", patient).executeUpdate();
-                entityManager.remove(entityManager.find(Demographic.class, patient));
-                measurementTypeDao.remove(bp.getId());
-                validationsDao.remove(bloodPressure.getId());
+            cleanup(tx);
+        }
+    }
+
+    private void cleanup(TransactionTemplate tx) {
+        tx.executeWithoutResult(status -> {
+            entityManager.createQuery("delete from MeasurementsDeleted d where d.demographicNo=:patient")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.createQuery("delete from OscarLog l where l.demographicId=:patient and l.content='measurement'")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.createQuery("delete from Measurement m where m.demographicId=:patient")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.remove(entityManager.find(Demographic.class, patient));
+            measurementTypeDao.remove(bp.getId());
+            validationsDao.remove(bloodPressure.getId());
+        });
+    }
+
+    private int createReading(String type) {
+        return service.addMeasurement(mapper.createObjectNode().put("type", type).put("dataField", "122/80")
+                .put("measuringInstruction", "sitting position").put("comments", "FAKE original")
+                .put("dateObserved", 1_770_000_000_000L), patient).getId();
+    }
+
+    private ObjectNode correction(int id) {
+        return mapper.createObjectNode().put("id", id).put("dataField", "123/81");
+    }
+
+    private List<MeasurementsDeleted> archived(int id) {
+        return entityManager.createQuery("select d from MeasurementsDeleted d where d.originalId=:id "
+                        + "and d.demographicNo=:patient", MeasurementsDeleted.class)
+                .setParameter("id", id).setParameter("patient", patient).getResultList();
+    }
+
+    @Test
+    @DisplayName("A correction preserves the original in the archive and audits both ids once")
+    void shouldArchiveAndAuditOriginal_whenCorrected() {
+        prepareReading("BP");
+        int id = createReading("BP");
+        var result = service.correctMeasurement(correction(id), patient);
+        int replacement = result.measurement().getId();
+        assertThat(result.archivedId()).isEqualTo(id);
+        assertThat(replacement).isNotEqualTo(id);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(measurementDao.find(id)).isNull();
+        assertThat(archived(id)).singleElement().satisfies(row -> {
+            assertThat(row.getDataField()).isEqualTo("122/80");
+            assertThat(row.getComments()).isEqualTo("FAKE original");
+            assertThat(row.getProviderNo()).isEqualTo(PROVIDER_NO);
+        });
+        assertThat(measurementDao.findByType(patient, List.of("BP"))).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(replacement);
+            assertThat(row.getDataField()).isEqualTo("123/81");
+            assertThat(row.getMeasuringInstruction()).isEqualTo("sitting position");
+            assertThat(row.getDateObserved().getTime()).isEqualTo(1_770_000_000_000L);
+            assertThat(row.getComments()).isEqualTo("FAKE original");
+        });
+        assertThat(entityManager.createQuery("select l from OscarLog l where l.demographicId=:patient "
+                        + "and l.action='MeasurementManager.correctMeasurement'", OscarLog.class)
+                .setParameter("patient", patient).getResultList()).singleElement().satisfies(log -> {
+            assertThat(log.getContentId()).isEqualTo(String.valueOf(replacement));
+            assertThat(log.getData()).isEqualTo("originalId=" + id + ", replacementId=" + replacement);
+        });
+    }
+
+    @Test
+    void shouldPreserveOriginal_whenReplacementInvalid() {
+        prepareReading("BP");
+        int id = createReading("BP");
+        assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id).put("dataField", "high"),
+                patient), BadRequestException.class)).isNotNull();
+        assertUnchanged("BP", id);
+    }
+
+    private void assertUnchanged(String type, int id) {
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(archived(id)).isEmpty();
+        assertThat(measurementDao.findByType(patient, List.of(type))).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(id);
+            assertThat(row.getDataField()).isEqualTo("122/80");
+        });
+    }
+
+    @Test
+    void shouldHideReadingsForOtherPatients_whenCorrecting() {
+        prepareReading("BP");
+        int id = createReading("BP");
+        int owner = patient;
+        // A different, accessible chart must not reveal the original or its archive.
+        Demographic other = new Demographic();
+        other.setFirstName("FAKE");
+        other.setLastName("FAKE-Other");
+        other.setSex("U");
+        other.setPrefName("");
+        other.setProviderNo(PROVIDER_NO);
+        entityManager.persist(other);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(other.getDemographicNo())))
+                .thenReturn(true);
+        assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id), other.getDemographicNo()),
+                NotFoundException.class)).isNotNull();
+        assertUnchanged("BP", id);
+        service.correctMeasurement(correction(id), owner);
+        assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id), other.getDemographicNo()),
+                NotFoundException.class)).isNotNull();
+    }
+
+    @Test
+    void shouldPreserveLabProvenance_whenExtensionsPresent() {
+        prepareReading("BP");
+        int id = createReading("BP");
+        var extension = new MeasurementsExt();
+        extension.setMeasurementId(id);
+        extension.setKeyVal("lab_no");
+        extension.setVal("FAKE");
+        entityManager.persist(extension);
+        var conflict = catchThrowableOfType(() -> service.correctMeasurement(correction(id), patient),
+                WebApplicationException.class);
+        assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+        assertUnchanged("BP", id);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRollbackCorrection_whenAuditFails() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading("Q740"));
+        try {
+            int id = createReading("Q740");
+            OscarLogDao failed = mock(OscarLogDao.class);
+            doThrow(new IllegalStateException("Audit unavailable")).when(failed).persist(any(OscarLog.class));
+            LogActionTestHooks.useOscarLogDao(failed);
+            var failure = catchThrowableOfType(() -> service.correctMeasurement(correction(id), patient),
+                    IllegalStateException.class);
+            assertThat(failure).hasMessage("Audit unavailable");
+            tx.executeWithoutResult(status -> assertUnchanged("Q740", id));
+        } finally {
+            cleanup(tx);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldReplaceOnlyOnce_whenCorrectionsOverlap() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading("Q741"));
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            int id = createReading("Q741");
+            Future<WebApplicationException> retry = tx.execute(status -> {
+                service.correctMeasurement(correction(id), patient);
+                entityManager.flush();
+                var second = executor.submit(() -> catchThrowableOfType(
+                        () -> service.correctMeasurement(correction(id), patient), WebApplicationException.class));
+                awaitPatientLock(second);
+                return second;
             });
+            assertThat(retry.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(409);
+            tx.executeWithoutResult(status -> {
+                assertThat(archived(id)).hasSize(1);
+                assertThat(measurementDao.findByType(patient, List.of("Q741"))).extracting(Measurement::getDataField)
+                        .containsExactly("123/81");
+            });
+        } finally {
+            cleanup(tx);
         }
     }
 

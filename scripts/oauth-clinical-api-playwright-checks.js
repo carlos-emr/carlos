@@ -347,6 +347,7 @@ async function cleanup(state) {
           sql.execute(`DELETE FROM measurementsExt WHERE measurement_id IN
             (SELECT id FROM measurements WHERE demographicNo=?)`, [id]);
           sql.execute('DELETE FROM measurements WHERE demographicNo=?', [id]);
+          sql.execute('DELETE FROM measurementsDeleted WHERE demographicNo=?', [id]);
           sql.execute('DELETE FROM demographicExtArchive WHERE demographic_no=?', [id]);
           sql.execute('DELETE FROM demographicExt WHERE demographic_no=?', [id]);
           sql.execute('DELETE FROM demographicArchive WHERE demographic_no=?', [id]);
@@ -364,9 +365,10 @@ async function cleanup(state) {
           assert(sql.value(`SELECT (SELECT COUNT(*) FROM drugs WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM prescription WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM measurements WHERE demographicNo=?)
+              + (SELECT COUNT(*) FROM measurementsDeleted WHERE demographicNo=?)
               + (SELECT COUNT(*) FROM eform_data WHERE demographic_no=?)
               + (SELECT COUNT(*) FROM eform_values WHERE demographic_no=?)`,
-          [id, id, id, id, id]) === '0',
+          [id, id, id, id, id, id]) === '0',
           'Owned clinical test rows remain after cleanup');
           if (labCleanupError) throw labCleanupError;
         }
@@ -1012,20 +1014,52 @@ async function checkMeasurementWrite({
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', newMeasurementReadResponse,
     'new reading persisted and previous reading retained on read-after-write');
 
-  // Correcting an existing measurement is not implemented (#6136): the service routes no PUT.
-  // Sent with the full token, which holds measurement.write, so a 404/405 is the missing route
-  // and not a scope refusal.
-  const measurementCorrectionResponse = await signedRequest(
-    'PUT', `/ws/services/measurements/${patientNo}`, fullToken,
-    { id: Number(newMeasurementId), dataField: '123/81' },
-  );
-  assert([404, 405].includes(measurementCorrectionResponse.status()),
-    `Measurement correction route should be unavailable, got HTTP ${measurementCorrectionResponse.status()}`);
-  assert(sql.value('SELECT dataField FROM measurements WHERE id=?', [newMeasurementId])
-    === newMeasurementPayload.dataField,
-  'The unrouted measurement correction changed the stored reading');
-  recordEndpoint('PUT', '/ws/services/measurements/{demographicNo}', measurementCorrectionResponse,
-    'measurement correction is not implemented (see #6136); PUT is not routed', 'GAP');
+  const route = '/ws/services/measurements/{demographicNo}';
+  const correct = (token, dataField) => signedRequest('PUT', `/ws/services/measurements/${patientNo}`, token,
+    { id: Number(newMeasurementId), dataField });
+  const denied = await correct(limitedToken, '123/81');
+  await expectInsufficientScope(denied, 'OAuth measurement correction with read-only token');
+  recordEndpoint('PUT', route, denied, 'measurement.read cannot correct a reading');
+  const invalid = await correct(fullToken, 'high');
+  await expectStatus(invalid, 400, 'OAuth invalid replacement');
+  assert((await invalid.json()).code === 'VALUE_REJECTED'
+    && sql.value('SELECT dataField FROM measurements WHERE id=? AND demographicNo=?',
+      [newMeasurementId, patientNo]) === newMeasurementPayload.dataField,
+  'Invalid correction must leave the original intact');
+  recordEndpoint('PUT', route, invalid, 'invalid replacement refused and original retained');
+
+  const attempts = await concurrentWrites(() => correct(fullToken, '123/81'));
+  const accepted = attempts.find(response => response.status() === 200);
+  const conflict = attempts.find(response => response.status() === 409);
+  assert(accepted && conflict,
+    `Concurrent corrections must return 200 and 409, got ${attempts.map(r => r.status()).join(', ')}`);
+  assert((await conflict.json()).code === 'CORRECTION_CONFLICT', 'Wrong correction conflict response');
+  recordEndpoint('PUT', route, conflict, 'overlapping correction refused');
+  const { archivedId, measurement } = await accepted.json();
+  const replacementId = sqlId(measurement?.id, 'Replacement id');
+  assert(String(archivedId) === newMeasurementId && replacementId !== newMeasurementId
+    && String(measurement.demographicId) === patientNo && measurement.type === 'BP'
+    && measurement.dataField === '123/81' && measurement.dateObserved === observed
+    && measurement.comments === newMeasurementComment, 'Wrong replacement or archived id');
+  assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted
+    WHERE originalId=? AND demographicNo=? AND dataField=? AND comments=?`,
+  [newMeasurementId, patientNo, newMeasurementPayload.dataField, newMeasurementComment]) === '1',
+  'The original reading must be archived exactly once');
+  assert(sql.value('SELECT COUNT(*) FROM measurements WHERE id=?', [newMeasurementId]) === '0'
+    && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND comments=?',
+      [patientNo, newMeasurementComment]) === '1', 'Expected only one active replacement');
+  assert(sql.value(`SELECT COUNT(*) FROM log WHERE action='MeasurementManager.correctMeasurement'
+    AND demographic_no=? AND contentId=? AND data=?`,
+  [patientNo, replacementId, `originalId=${newMeasurementId}, replacementId=${replacementId}`]) === '1',
+  'Missing or duplicate correction audit entry');
+  recordEndpoint('PUT', route, accepted, 'original archived and replacement audited under the patient');
+  const readback = await signedRequest('POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] });
+  await expectStatus(readback, 200, 'OAuth read after correction');
+  const corrected = (await readback.json()).measurements?.BP;
+  assert(Array.isArray(corrected) && corrected.some(row => String(row.id) === replacementId && row.dataField === '123/81')
+    && corrected.some(row => String(row.id) === measurementId && row.dataField === '121/79')
+    && !corrected.some(row => String(row.id) === newMeasurementId), 'Incorrect patient history after correction');
+  recordEndpoint('POST', route, readback, 'corrected BP visible and earlier reading retained');
 }
 
 async function checkLabs(ctx) {
@@ -1359,7 +1393,7 @@ async function checkMedicationLifecycle({
 }
 
 async function checkSchedule({
-  signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
+  signedRequest, fullToken, limitedToken, recordEndpoint, providerNo, patientNo, today, isoDate, sql, marker,
 }) {
   const scheduleRoutes = [
     ['/schedule/day/today', 'daily appointment list', null],
@@ -1389,15 +1423,55 @@ async function checkSchedule({
   recordEndpoint('POST', '/ws/services/schedule/{demographicNo}/appointmentHistory',
     existingAppointmentsResponse, 'patient appointment history returned');
 
-  const availabilityResponse = await signedRequest(
-    'GET',
-    `/ws/services/schedule/${isoDate}/${providerNo}/09%3A00/09%3A30/checkProvAvali`,
-    fullToken,
-  );
-  assert([404, 405].includes(availabilityResponse.status()),
-    `Provider-availability route should be unavailable, got HTTP ${availabilityResponse.status()}`);
-  recordEndpoint('GET', '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali',
-    availabilityResponse, 'availability operation is commented out and not routed', 'GAP');
+  const route = '/ws/services/schedule/{date}/{provider}/{start}/{end}/checkProvAvali';
+  const availability = (token, end, date = isoDate) => signedRequest('GET',
+    `/ws/services/schedule/${date}/${providerNo}/09%3A00/${end}/checkProvAvali`, token);
+  const denied = await availability(limitedToken, '09%3A30');
+  await expectInsufficientScope(denied, 'OAuth availability without schedule.read');
+  recordEndpoint('GET', route, denied, 'schedule.read required');
+  const invalid = await availability(fullToken, '09%3A00');
+  await expectStatus(invalid, 400, 'OAuth empty availability interval');
+  recordEndpoint('GET', route, invalid, 'empty interval refused');
+  // Use an unused day on the disposable installation. Never change a pre-existing schedule or booking.
+  let date;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = new Date(Date.UTC(2040, 0, 1 + crypto.randomInt(15000))).toISOString().slice(0, 10);
+    const occupied = sql.value(`SELECT (SELECT COUNT(*) FROM scheduledate WHERE provider_no=? AND sdate=?)
+        + (SELECT COUNT(*) FROM scheduleholiday WHERE sdate=?)
+        + (SELECT COUNT(*) FROM appointment WHERE provider_no=? AND appointment_date=?)`,
+    [providerNo, candidate, candidate, providerNo, candidate]);
+    if (occupied === '0') {
+      date = candidate;
+      break;
+    }
+  }
+  assert(date, 'No unused schedule date found for the availability fixture');
+  const verifyAvailability = async (expected, label) => {
+    const response = await availability(fullToken, '09%3A30', date);
+    await expectStatus(response, 200, 'OAuth provider availability');
+    const result = await response.json();
+    assert(result?.available === expected && Object.keys(result).length === 1
+      && response.headers()['cache-control']?.includes('no-store'),
+    `Expected available=${expected} without patient or appointment details for ${label}`);
+    recordEndpoint('GET', route, response, label);
+  };
+  try {
+    await verifyAvailability(false, 'no work schedule');
+    sql.execute('INSERT INTO scheduletemplate(provider_no,name,summary,timecode) VALUES(?,?,?,?)',
+      [providerNo, marker, marker, '_'.repeat(36) + '11' + '_'.repeat(58)]);
+    sql.execute(`INSERT INTO scheduledate(sdate,provider_no,available,priority,reason,hour,creator,status)
+        VALUES(?,?,'1','c',?,?,?,'A')`, [date, providerNo, marker, marker, providerNo]);
+    await verifyAvailability(true, 'two consecutive open quarter hours');
+    sql.execute(`INSERT INTO appointment(provider_no,appointment_date,start_time,end_time,name,demographic_no,status)
+        VALUES(?,?,'09:15:00','09:44:00',?,?,'t')`, [providerNo, date, marker, patientNo]);
+    await verifyAvailability(false, 'booking overlaps the second quarter hour');
+  } finally {
+    sql.execute('DELETE FROM appointment WHERE provider_no=? AND appointment_date=? AND name=? AND demographic_no=?',
+      [providerNo, date, marker, patientNo]);
+    sql.execute('DELETE FROM scheduledate WHERE provider_no=? AND sdate=? AND reason=? AND hour=?',
+      [providerNo, date, marker, marker]);
+    sql.execute('DELETE FROM scheduletemplate WHERE provider_no=? AND name=? AND summary=?', [providerNo, marker, marker]);
+  }
 }
 
 async function checkEformTemplates({
@@ -1929,7 +2003,7 @@ async function checkEformInstances(ctx) {
 /** Fails the run if the browser pages or any endpoint check failed; otherwise returns the summary. */
 function finishRun({ recorder, endpointResults, state }, summary) {
   assertStrictPage(recorder);
-  const failedEndpoints = endpointResults.filter(({ outcome }) => !['PASS', 'GAP', 'UNVERIFIED'].includes(outcome));
+  const failedEndpoints = endpointResults.filter(({ outcome }) => !['PASS', 'UNVERIFIED'].includes(outcome));
   assert(failedEndpoints.length === 0,
     `${failedEndpoints.length} endpoint validation(s) failed or remained incomplete. See the endpoint results table.`);
   if (process.env.REQUIRE_LAB_UPLOAD_VERIFICATION === 'true') {

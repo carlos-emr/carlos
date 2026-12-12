@@ -278,6 +278,94 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("123456");
         }
 
+        private void allowCorrection() {
+            allowMeasurementWrite();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), any())).thenReturn(true);
+            when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
+            allowConfiguredBloodPressure();
+        }
+
+        private void withOriginalReading() {
+            when(mockMeasurementManager.correctMeasurement(any(), eq(123), eq(61), any())).thenAnswer(invocation -> {
+                Measurement original = new Measurement(61);
+                original.setType("BP");
+                original.setMeasuringInstruction("sitting position");
+                original.setDemographicId(123);
+                original.setProviderNo("654321");
+                java.util.function.UnaryOperator<Measurement> prepare = invocation.getArgument(3);
+                return prepare.apply(original);
+            });
+        }
+
+        @Test
+        void shouldReturnArchivedIdAndReplacement_whenCorrected() {
+            allowCorrection();
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"type\":\"BP\",\"dataField\":\"123/81\","
+                            + "\"comments\":\"FAKE replacement\",\"dateObserved\":1770000000123}"))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var body = responseJson(response);
+                assertThat(body.at("/archivedId").intValue()).isEqualTo(61);
+                assertThat(body.at("/measurement/type").textValue()).isEqualTo("BP");
+                assertThat(body.at("/measurement/dataField").textValue()).isEqualTo("123/81");
+                assertThat(body.at("/measurement/comments").textValue()).isEqualTo("FAKE replacement");
+                assertThat(body.at("/measurement/providerNo").textValue()).isEqualTo("123456");
+                assertThat(body.at("/measurement/dateObserved").longValue()).isEqualTo(1770000000000L);
+                verify(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"null", "0", "-1", "1.5", "\"61\"", "2147483648"})
+        void shouldRejectInvalidId_whenCorrecting(String id) {
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":" + id + ",\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_ID");
+                verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"global-delete", "patient-delete", "write", "record"})
+        void shouldDenyCorrectionBeforeLookup_whenPrivilegeMissing(String denied) {
+            allowMeasurementWrite();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(!denied.equals("global-delete"));
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("123")))
+                    .thenReturn(!denied.equals("patient-delete"));
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("w"), eq("123")))
+                    .thenReturn(!denied.equals("write"));
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123)))
+                    .thenReturn(!denied.equals("record"));
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(403);
+                verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
+            }
+        }
+
+        @Test
+        void shouldRejectChangingType_whenCorrecting() {
+            allowCorrection();
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"type\":\"WT\",\"dataField\":\"71\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("TYPE_MISMATCH");
+            }
+        }
+
+        @Test
+        void shouldReturnNotFound_whenReadingUnknown() {
+            allowCorrection();
+            try (Response response = request().path("/measurements/123")
+                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(404);
+            }
+        }
+
         /** BP as the ON and BC seeds configure it: sitting position, validation rule 6. */
         private void allowConfiguredBloodPressure() {
             configureSeededBloodPressureRule();

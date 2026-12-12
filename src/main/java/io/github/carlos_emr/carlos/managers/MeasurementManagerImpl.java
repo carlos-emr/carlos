@@ -37,14 +37,18 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
@@ -65,6 +69,12 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 public class MeasurementManagerImpl implements MeasurementManager {
     @Autowired
     private MeasurementDao measurementDao;
+
+    @Autowired
+    private MeasurementsDeletedDao measurementsDeletedDao;
+
+    @Autowired
+    private MeasurementsExtDao measurementsExtDao;
 
     @Autowired
     private MeasurementMapDao measurementMapDao;
@@ -200,6 +210,34 @@ public class MeasurementManagerImpl implements MeasurementManager {
             }
         }
         return addMeasurement(loggedInInfo, measurement);
+    }
+
+    @Override
+    @Transactional
+    public Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        if (demographicDao.findForUpdate(patient) == null) return null;
+        Measurement original = measurementDao.findForCorrection(patient, id);
+        if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
+        if (original == null) return null;
+        // The native archive has no place for lab provenance or other extension fields.
+        if (!measurementsExtDao.getMeasurementsExtByMeasurementId(id).isEmpty()) throw new CorrectionConflict();
+        MeasurementsDeleted archive = new MeasurementsDeleted(original);
+        Measurement replacement = prepare.apply(original);
+        if (replacement.getId() != null || !Objects.equals(archive.getType(), replacement.getType())
+                || !Objects.equals(patient, replacement.getDemographicId())
+                || !Objects.equals(caller.getLoggedInProviderNo(), replacement.getProviderNo())) {
+            throw new IllegalArgumentException("Invalid measurement replacement");
+        }
+        replacement.setAppointmentNo(original.getAppointmentNo());
+        measurementsDeletedDao.persist(archive);
+        measurementDao.remove(original);
+        // A correction has its own identity, even when the same value occurs in another reading.
+        measurementDao.persist(replacement);
+        LogAction.addLogStrict(caller, "MeasurementManager.correctMeasurement", "measurement",
+                String.valueOf(replacement.getId()), String.valueOf(patient),
+                "originalId=" + id + ", replacementId=" + replacement.getId());
+        return replacement;
     }
 
     /**

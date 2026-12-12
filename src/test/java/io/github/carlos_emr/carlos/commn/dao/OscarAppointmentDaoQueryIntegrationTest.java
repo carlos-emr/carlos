@@ -146,6 +146,22 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         return appt;
     }
 
+    @Test
+    void shouldCountOverlappingBookingsOnly_whenCheckingAvailability() {
+        Date lastMinute = java.sql.Time.valueOf("09:29:00");
+        Date nextMinute = java.sql.Time.valueOf("09:30:00");
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time0900, lastMinute);
+        createAndPersistWithTimes(today, PROVIDER_NO_2, 1, "t", time0900, time1000);
+        createAndPersistWithTimes(tomorrow, PROVIDER_NO, 1, "t", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "C", nextMinute, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "t", time1000, time1100);
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, lastMinute, time1000)).isTrue();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1100)).isTrue();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, nextMinute, time1000)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, nextMinute, time1100)).isTrue();
+    }
+
     private Appointment createAndPersist(Date date, String providerNo, int demoNo, String status) {
         Appointment appt = createTestAppointment(date, providerNo, demoNo, status);
         entityManager.persist(appt);

@@ -70,7 +70,15 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
-    "MeasurementServiceWriteReadIntegrationTest": {"shouldStoreOneReading_whenDatedRequestsOverlap"},
+    "MeasurementServiceWriteReadIntegrationTest": {
+        "shouldStoreOneReading_whenDatedRequestsOverlap",
+        "shouldArchiveAndAuditOriginal_whenCorrected",
+        "shouldPreserveOriginal_whenReplacementInvalid",
+        "shouldHideReadingsForOtherPatients_whenCorrecting",
+        "shouldPreserveLabProvenance_whenExtensionsPresent",
+        "shouldRollbackCorrection_whenAuditFails",
+        "shouldReplaceOnlyOnce_whenCorrectionsOverlap",
+    },
     "ConsultDocsDaoIntegrationTest": {
         "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests",
         "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms",
@@ -475,7 +483,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
                        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                        "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-                       "MeasurementServiceWriteReadIntegrationTest": 4,
+                       "MeasurementServiceWriteReadIntegrationTest": 10,
                        "EFormInstanceServiceIntegrationTest": 8,
                        "ConsultDocsDaoIntegrationTest": 9,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,

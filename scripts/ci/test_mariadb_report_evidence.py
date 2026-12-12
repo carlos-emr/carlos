@@ -274,7 +274,13 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
         self.seed()
         for family, count, method in (
-                ("MeasurementServiceWriteReadIntegrationTest", 4, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
                 ("EFormInstanceServiceIntegrationTest", 8,

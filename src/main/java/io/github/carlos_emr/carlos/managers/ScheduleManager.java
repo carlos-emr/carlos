@@ -61,6 +61,10 @@ public interface ScheduleManager {
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
 
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    boolean isProviderAvailable(String providerNo, java.time.LocalDate day,
+                                java.time.LocalTime start, java.time.LocalTime end);
+
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Calendar date);

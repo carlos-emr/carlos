@@ -83,6 +83,12 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
  */
 public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatientTableReadDao {
 
+    /** Lock an active reading on this patient for the duration of a correction. */
+    Measurement findForCorrection(int patient, int id);
+
+    /** Whether this patient already has an archive row for the supplied original id. */
+    boolean isArchived(int patient, int id);
+
     /**
      * CDS export only: this patient's HL7 results filed as measurements (a {@code lab_no}
      * extension) whose report is not routed to the patient as an HL7 lab, so the

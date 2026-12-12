@@ -52,6 +52,9 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public boolean checkForConflict(Appointment appt);
 
+    /** Whether an appointment or block occupies any part of the requested half-open window. */
+    boolean hasBooking(String providerNo, Date day, Date start, Date end);
+
     /**
      * Locks and refreshes an appointment from the current database row, including
      * when it was already loaded in the persistence context. Callers must invoke

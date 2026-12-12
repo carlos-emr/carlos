@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -111,6 +114,39 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
     @Mock
     private io.github.carlos_emr.carlos.commn.dao.DemographicDao mockDemographicDao;
+
+    @Nested
+    class CorrectMeasurement {
+        @Test
+        void shouldStopBeforeReading_whenPatientNoLongerExists() {
+            assertThat(measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61,
+                    original -> { throw new AssertionError("Unexpected replacement"); })).isNull();
+            verifyNoInteractions(mockMeasurementDao);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"id", "type", "patient", "provider"})
+        void shouldRejectInvalidReplacementBeforeArchiving(String changed) {
+            var deleted = mock(MeasurementsDeletedDao.class);
+            injectDependency(measurementManager, "measurementsDeletedDao", deleted);
+            injectDependency(measurementManager, "measurementsExtDao", mock(MeasurementsExtDao.class));
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            when(mockDemographicDao.findForUpdate(123)).thenReturn(new Demographic());
+            var original = new Measurement(61);
+            original.setDemographicId(123);
+            original.setType("BP");
+            when(mockMeasurementDao.findForCorrection(123, 61)).thenReturn(original);
+            var replacement = changed.equals("id") ? new Measurement(62) : new Measurement();
+            replacement.setDemographicId(changed.equals("patient") ? 124 : 123);
+            replacement.setType(changed.equals("type") ? "WT" : "BP");
+            replacement.setProviderNo(changed.equals("provider") ? "987654" : "999998");
+            assertThatIllegalArgumentException().isThrownBy(() ->
+                    measurementManager.correctMeasurement(mockLoggedInInfo, 123, 61, reading -> replacement));
+            verifyNoInteractions(deleted);
+            verify(mockMeasurementDao, never()).persist(any(Measurement.class));
+            verify(mockMeasurementDao, never()).remove(original);
+        }
+    }
 
     /** The MeasurementManagerImpl instance under test. */
     private MeasurementManagerImpl measurementManager;
@@ -704,6 +740,25 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
             when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
                     .thenReturn(List.of(previous));
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, submitted)).isSameAs(submitted);
+            verify(mockMeasurementDao).persist(submitted);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"type", "instruction", "comments", "no-results"})
+        void shouldKeepDistinctReadings_whenRetryMetadataDiffers(String difference) {
+            Measurement submitted = createTestMeasurement();
+            Measurement prior = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
+            submitted.setDemographicId(4321);
+            prior.setDemographicId(4321);
+            switch (difference) {
+                case "type" -> prior.setType("ALT");
+                case "instruction" -> prior.setMeasuringInstruction("FAKE alternate position");
+                case "comments" -> prior.setComments("FAKE different comment");
+            }
+            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new Demographic());
+            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
+                    .thenReturn(difference.equals("no-results") ? null : List.of(prior));
             assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, submitted)).isSameAs(submitted);
             verify(mockMeasurementDao).persist(submitted);
         }

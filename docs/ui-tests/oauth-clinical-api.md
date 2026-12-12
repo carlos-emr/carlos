@@ -16,8 +16,9 @@ together.
 - Scoped measurement read and new-measurement write using an owned synthetic BP
   measurement. Two concurrent requests for the same dated reading must return one ID and
   the same whole-second observation time. The check verifies that exactly one row was stored
-  and the earlier measurement remains unchanged. A `PUT` correction of a measurement is recorded as a `GAP`
-  (HTTP 404/405, see #6136).
+  and the earlier measurement remains unchanged. Two concurrent corrections of that
+  reading must produce one replacement and one conflict. The check verifies both
+  measurement tables, the patient audit entry and the history returned by the API.
 - eForm template listing, create, load, update, and persisted read-after-write.
 - Saved patient eForm instance create, read, revise, and delete at
   `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
@@ -41,9 +42,10 @@ together.
   history, and prescription listing (which must include the prescription the
   run created).
 - Scheduling day/status/month/provider-period/patient-history reads, including
-  the endpoint used to find the patient's existing appointments.
-- `insufficient_scope` refusals for demographic update, measurement create,
-  and eForm template and instance operations when the token lacks the
+  the endpoint used to find the patient's existing appointments. On an otherwise unused
+  date the check verifies a closed day, two consecutive open slots and a partial booking.
+- `insufficient_scope` refusals for demographic update, measurement create and correction,
+  provider availability, and eForm template and instance operations when the token lacks the
   corresponding scope. The limited `demographic.read measurement.read` token is
   accepted for the measurement read. A token with only `eform.read` can read an
   instance but cannot create, revise or delete one.
@@ -56,10 +58,10 @@ with a measurement `type` and `dataField`, plus optional comments, instructions,
 and observation timestamp. This records a separate reading and does not edit a
 previous measurement, preserving CARLOS EMR's measurement immutability and audit
 history. `dataField` is limited to 255 characters, further limited by the
-type's configured validation rule; `comments` and `measuringInstruction` are
+type's configured validation rule. `comments` and `measuringInstruction` are
 also limited to 255.
 The type must be a configured measurement type. `measuringInstruction` may be
-left out only when the type is configured with one instruction; for a type such
+left out only when the type is configured with one instruction. For a type such
 as BP or WT, configured per site with several, send the exact configured
 instruction (for example `sitting position`), or the request is refused with
 `INSTRUCTION_REQUIRED`. The reading is stored under the configured spelling of
@@ -72,14 +74,52 @@ client that sends `dateObserved` can retry safely. Validation failures return HT
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,
-hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. The endpoint
-creates readings only: it does not correct or replace an existing measurement
-(see #6136), and `PUT` to the measurements service is not routed.
-Provider availability is not routed (the implementation is commented out),
-and is reported as a capability gap. When the document-store environment
-variable is omitted, the check still verifies rejection of a malformed upload
-but marks successful HL7 import as unverified rather than leaving a stored lab
-file behind.
+hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`.
+
+### Correct a measurement
+
+Send `PUT /ws/services/measurements/{demographicNo}` with the positive integer
+`id` of the original reading and a validated replacement value.
+
+```json
+{"id":61,"dataField":"123/81"}
+```
+
+The caller needs `measurement.write`, access to the patient record and both
+write and delete privileges for `_measurement`. The patient and type stay fixed.
+An optional `type` must match the original. Omitted or null `comments`,
+`measuringInstruction` and `dateObserved` inherit the original values. The
+replacement uses the same type configuration and validation rules as creation.
+The signed-in provider records the new reading.
+
+HTTP 200 returns `archivedId` (the original reading ID) and `measurement`
+(the saved replacement, including its new ID). The transaction archives the
+original in `measurementsDeleted`, removes it from active readings, saves the
+replacement and records both IDs in a single patient audit entry. A failure
+rolls back all four steps. Invalid values and type changes return 400, missing
+permissions return 403 and unknown IDs or readings on another chart return
+404. A repeated correction of an archived ID returns 409. Readings with
+extension data, including lab provenance, also return 409 and must be
+corrected at their source. After a conflict, reload the history before acting.
+
+### Check provider availability
+
+`GET /ws/services/schedule/2026-08-03/999998/09:00/09:30/checkProvAvali`
+requires `schedule.read` and `_appointment` read access. Use the clinic-local
+date (`yyyy-MM-dd`), provider number and two 24-hour `HH:mm` times on one day.
+The start is inclusive and the end is exclusive. Invalid or empty intervals
+return 400. The historical spelling of `checkProvAvali` is part of the path.
+
+The response contains only `{"available":true}` or `{"available":false}`.
+The provider must be active and working for the whole interval. Holidays,
+missing or closed schedules and overlapping bookings block availability.
+Cancelled appointments do not block a slot. The check does not reserve time.
+
+### Lab upload verification
+
+When the document-store environment variable is omitted, the check verifies
+rejection of a malformed upload and marks successful HL7 import as unverified
+to avoid leaving a stored lab file behind.
 
 ## Prerequisites and execution
 
@@ -141,8 +181,8 @@ OAUTH_CLINICAL_API_ONLY=eforms.instances EXPECT_OAUTH_MODE=scoped node scripts/o
 ```
 
 `all` or an unset selector runs the full check. `measurements` runs both the
-read and new-measurement write checks. The `.read` and `.write` selectors run only
-that operation group; the write group also verifies that a token without
+read and write checks, including correction. The `.read` and `.write` selectors run only
+that operation group. The write group also verifies that a token without
 `measurement.write` is refused and reads the saved result back to verify
 persistence. `eforms` runs both `eforms.templates` and `eforms.instances`. Every focused run still performs OAuth and creates the synthetic
 patient and measurement fixture used by the API workflows, then skips the
@@ -153,8 +193,8 @@ rows.
 The script refuses a non-scoped expectation, and the OAuth consent page must
 not show a legacy-mode warning. A run prints an endpoint-by-endpoint table after
 cleanup, including HTTP status, persisted read-after-write checks, scope
-refusals, `UNVERIFIED` activities not executed, and explicit `GAP` rows for
-unsupported operations. Only Rx lookup-details and the drug-list reads are
+refusals and `UNVERIFIED` activities that were skipped. Any remaining
+capability gap fails the run. Only Rx lookup-details and the drug-list reads are
 isolated: their failures are recorded while the run continues. Any other
 failure stops the run, so every later group is skipped (its endpoints are
 absent from the table). The script exits nonzero if any endpoint check failed.
@@ -163,14 +203,16 @@ The Rx lookup details check requires a DrugRef service that supports both
 `get_drug_2` and `get_generic_name`; a successful search alone does not verify
 that details can be loaded.
 
-The check creates one uniquely marked synthetic demographic, two BP
-measurements (a SQL fixture and, when the measurement-write group runs, the
-API reading), one synthetic medication/prescription, two eForm templates with
+The check creates one uniquely marked synthetic demographic, a BP fixture,
+an API reading and its correction, a temporary schedule template, one day
+of provider hours, an overlapping appointment, one synthetic
+medication/prescription, two eForm templates with
 the patient's saved instances, and
 one temporary OAuth client with issued tokens/nonces. When the `demographics`
 group runs, the API soft-deletes the synthetic demographic (the row stays with
 `patient_status` `DE`, which the check verifies). Final cleanup removes the
-demographic row and verifies/removes any remaining owned clinical rows, OAuth
+demographic row, active and archived test measurements, the schedule fixtures,
+any remaining owned clinical rows, OAuth
 records, the eForm templates and instances, and (when configured) the imported lab rows, the
 lab routing lock rows the run created, and the archived file. Run it serially
 and never against a shared or production database.
