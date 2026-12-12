@@ -216,6 +216,14 @@ async function workflow(s) {
     const row = codeRow(page, first.loinc).filter({hasText: 'FLOWSHEET'});
     h.assert(await row.count() === 1, 'The owned FLOWSHEET mapping is not listed once');
     const remap = await s.popup(page, row.getByRole('button', {name: 'REMAP', exact: true}), 'remap-measurement-mapping');
+    await remap.locator('input[name="searchstring"]').fill(second.name);
+    await landOn(remap, 'ViewRemapMeasurementMap', () => remap.getByRole('button', {name: 'Search', exact: true}).click());
+    const search = new URL(remap.url()).searchParams;
+    h.assert([...search.keys()].sort().join(',') === 'id,identifier,name,searchstring,type'
+      && search.get('id') === oldId && search.get('searchstring') === second.name,
+    'Remap search must keep the mapping identity and send only the five search fields');
+    h.assert(await remap.locator('select[name="loinc_code"] option').count() === 2,
+      'Remap search must offer just None Selected and the matching code');
     await remap.locator('select[name="loinc_code"]').selectOption(second.loinc);
     const closed = remap.waitForEvent('close', {timeout: 20000});
     const dialogs = await h.withExpectedDialogs(remap, async () => {
