@@ -20,7 +20,7 @@
 | Compatibility | Preserve existing API shapes, local query semantics, edit tokens, billing files and scheduled times. Verify clinic SQL before activation. Introduce explicit precision-aware reads alongside them. |
 | Migration | Use additive SQL, restricted evidence and a resumable CARLOS Java conversion service. Leave the package database minimum unchanged for this work. |
 
-**Scope boundary.** All proposed changes live in this repository, including Java, JSPs, browser code, SQL, shipped manifest definitions, fixtures, tests and packaging checks. The OSCAR copy engine lives elsewhere. This plan defines what CARLOS can verify at its boundary. It excludes other repositories, whole-schema rewrites, historical form payload rewrites, changes to provincial file formats and a new FHIR R4 implementation.
+**Scope boundary.** Keep all CARLOS changes in [PR #7208](https://github.com/carlos-emr/carlos/pull/7208), including Java, JSPs, browser code, SQL, shipped manifest definitions, fixtures, tests and packaging checks. Keep the OSCAR 19 copy engine and its temporal preservation checks in one companion [carlos-ctl](https://github.com/carlos-emr/carlos-ctl) PR. Both target `release/2026.08`. Verify the CLI branch and the version pinned by CARLOS separately before claiming compatibility. Exclude whole-schema rewrites, historical form payload rewrites, changes to provincial file formats and a new FHIR R4 implementation.
 
 ## The release baseline
 
@@ -92,7 +92,7 @@ Keep the [latest applicable partial_date metadata](https://github.com/carlos-emr
 
 ## Implementation sequence
 
-Each numbered change is a reviewable pull request against `release/2026.08`. Ship new features off by default. Changes 1–3 characterize the release, add isolated types and validate configuration. Change 4 adds storage. Changes 5–6 implement separately testable capture, filing and readers. Rehearse and decide activation in change 7. If the release window closes early, leave unqualified behaviour disabled.
+The seven stages are review checkpoints within the same CARLOS PR. Record each stage’s test evidence, remaining gaps and disposition before going on. Keep companion CLI evidence in its single linked PR. Ship new features off by default. Changes 1–3 characterize the release, add isolated types and validate configuration. Change 4 adds storage. Changes 5–6 implement separately testable capture, filing and readers. Rehearse and decide activation in change 7. If the release window closes early, leave unqualified behaviour disabled.
 
 | Operating mode | Permitted effect and failure handling |
 | --- | --- |

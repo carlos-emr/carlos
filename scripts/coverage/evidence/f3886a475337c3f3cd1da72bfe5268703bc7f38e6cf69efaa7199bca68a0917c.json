@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "908e342ed41d179429fc44b7c49b43dca3546a63",
+  "comparisonSha256": "245de0c5e69b2b56704758d22e92473861f7f08ac7167d6fadedbea0f51a4a77",
+  "baselineCommit": "cf4806187f8fdb87c148d1b5e766a127cb68bced",
+  "baselineSourceTree": "908e342ed41d179429fc44b7c49b43dca3546a63",
+  "baselineReportSha256": "71167f29dded9b6200f4ce3d970687c1a35de88a15afc0a0202eeca9a13296a9",
+  "baselineLane": "Focused TemporalFieldsContractUnitTest for #7177 on Temurin 25.0.5.1+2, JUnit Platform 6.1.3 and JaCoCo 0.8.16. All 16 executable lines and 77 instructions covered. No branches. Full release qualification remains separate.",
+  "baselineTestCounts": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "28f39fca2ff1e0e9e2409a4fb708e2e0e066bfa8e364ff822fea10787dc6bb3b",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.temporal.TemporalFieldsContractUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a930895772e1c8c61b73e0099e860c50695c0606"
+    }
+  }
+}

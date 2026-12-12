@@ -15,7 +15,7 @@
 | [MariaDB snapshot check](verify_temporal_snapshots.py) | Keyed comparisons in two disposable database versions |
 | [Release checklist](release-checklist.csv) | 29 evidence requirements. All remain blocked for the application until demonstrated. |
 
-The plan is the approved review snapshot. Its activation criteria still apply. The inventories refer to the pinned release commit. Track implementation progress and evidence on the issue and work PR. All files are provided as reviewable source. From this directory, run `sha256sum -c SHA256SUMS` to check the kit.
+The [initial review snapshot](https://github.com/carlos-emr/carlos/blob/4705a41edb858ca6b10aaedfc2d9775f7e59dfb1/docs/temporal/7177/plan.md) preserves the original proposal. The current plan groups all seven stages in one CARLOS PR, with one companion CLI PR. The activation criteria still apply. The inventories refer to the pinned release commit. Track implementation progress and evidence on the issue and work PR. All files are provided as reviewable source. From this directory, run `sha256sum -c SHA256SUMS` to check the kit.
 
 ## Check the release contract
 

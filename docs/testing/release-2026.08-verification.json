@@ -403,6 +403,8 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
+        "scripts/ci/test_temporal_contract.py",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValuesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java",
@@ -1582,6 +1584,17 @@
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_malformed_xml_fails_without_upload_artifacts",
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_no_findings_produces_an_empty_sarif_run_and_zero_metrics",
         "test_spotbugs_xml_to_sarif.SpotBugsXmlToSarifTest.test_only_locatable_security_findings_are_uploaded_and_counted",
+        "test_temporal_contract.LabAccessTest.test_adding_removing_or_replacing_a_read_requires_review",
+        "test_temporal_contract.LabAccessTest.test_handles_properties_wire_contracts_cds_and_raw_source_reads",
+        "test_temporal_contract.LabAccessTest.test_missing_or_duplicate_access_inventory_fails",
+        "test_temporal_contract.LabAccessTest.test_release_lab_access_matches_review_inventory",
+        "test_temporal_contract.TemporalFieldsTest.test_detects_storage_or_policy_change_at_same_key",
+        "test_temporal_contract.TemporalFieldsTest.test_duplicate_header_and_extra_cells_cannot_be_ignored",
+        "test_temporal_contract.TemporalFieldsTest.test_equal_counts_do_not_mask_a_missing_or_duplicated_field",
+        "test_temporal_contract.TemporalFieldsTest.test_ineligible_pilot_type_cannot_drop_out_of_discovery",
+        "test_temporal_contract.TemporalFieldsTest.test_missing_raw_payload_cannot_vanish_from_both_sides",
+        "test_temporal_contract.TemporalFieldsTest.test_new_temporal_column_or_logical_field_requires_review",
+        "test_temporal_contract.TemporalFieldsTest.test_release_fields_match_both_provinces",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_boolean_string_float_and_missing_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_current_shipped_manifests_match_the_installed_cli_contract",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_nonobject_malformed_and_missing_files_cannot_qualify",
@@ -1773,6 +1786,7 @@
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
+        "TemporalFieldsContractUnitTest": 3,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
@@ -10965,6 +10979,20 @@
       "workstreams": [
         "T23",
         "T18"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java": {
+      "reason": "The laboratory registry binds legacy report, observation and archive projections and both structured CDS precision pairs to the Ontario and BC contracts. Inventory and access checks detect changes before any filing decision.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/temporal/TemporalFieldsContractUnitTest.java",
+        "scripts/ci/test_temporal_contract.py"
+      ],
+      "checks": [
+        "java-all",
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T14"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {

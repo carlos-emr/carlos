@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/TemporalFields.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a930895772e1c8c61b73e0099e860c50695c0606"
+  },
+  "evidenceSha256": "f3886a475337c3f3cd1da72bfe5268703bc7f38e6cf69efaa7199bca68a0917c"
+}
