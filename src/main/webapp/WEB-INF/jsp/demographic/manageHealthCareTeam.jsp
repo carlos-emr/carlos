@@ -106,7 +106,7 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-ilGlXqaw07qhD27J/VuPR8MbeSZMgkXr6PEm3vf2uuugcTFSKAiXfAUWD6wbDLyX"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-OTurV1IEBJ61+mgXafv7MGYhtXxIW+5jbKcFjcDb52n58jtPBNQeeVJ0fXaggXoj"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>
@@ -142,6 +142,9 @@
     <table>
         <tr>
             <td>
+                <div id="teamRequestError" role="alert" hidden>
+                    <fmt:message key="demographic.demographiceditdemographic.msgAjaxError"/>
+                </div>
                 <table id="listHealthCareTeam" class="${carlos:forHtmlAttribute(param.view)}View">
                         <%-- MANAGE PATIENTS HEALTH CARE TEAM  --%>
                         <%-- LIST CURRENT HEALTH CARE TEAM --%>

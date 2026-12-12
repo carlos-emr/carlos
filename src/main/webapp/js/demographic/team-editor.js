@@ -4,7 +4,7 @@ const teamEditorData = document.currentScript.dataset;
 var popupWindow;
 
 //--> Add contact from popup selection or internal method.
-function popUpData(data) {
+function popUpData(data, onRendered) {
     if (data != null) {
         jQuery('#searchHealthCareTeamInput').attr('value', null);
         var path = teamEditorData.contextPath + '/demographic/Contact';
@@ -49,108 +49,49 @@ function popUpData(data) {
             role = jQuery('#selectHealthCareTeamRoleType option:selected').val();
         }
 
-        var param =
-            'postMethod=ajax&method=' +
-            method +
-            '&demographic_no=' +
-            demographic_no +
-            '&procontact_num=' +
-            procontact_num +
-            '&contact_num=' +
-            contact_num +
-            '&' +
-            contactObject +
-            'id=' +
-            id +
-            '&' +
-            contactObject +
-            'contactId=' +
-            contactId +
-            '&' +
-            contactObject +
-            'contactName=' +
-            contactName +
-            '&' +
-            contactObject +
-            'type=' +
-            type +
-            '&' +
-            contactObject +
-            'role=' +
-            role +
-            '&' +
-            contactObject +
-            'active=' +
-            active +
-            '&' +
-            contactObject +
-            'consentToContact=' +
-            consentToContact;
-
-        //this.window.focus();
-        return sendData(path, param, target);
+        const params = {
+            postMethod: 'ajax', method, demographic_no, procontact_num, contact_num,
+            [contactObject + 'id']: id,
+            [contactObject + 'contactId']: contactId,
+            [contactObject + 'contactName']: contactName,
+            [contactObject + 'type']: type,
+            [contactObject + 'role']: role,
+            [contactObject + 'active']: active,
+            [contactObject + 'consentToContact']: consentToContact
+        };
+        return sendData(path, params, target, onRendered);
     }
 }
 
-//--> AJAX the data to the server.
-function sendData(path, param, target) {
-    var success = false;
-    jQuery.ajax({
-        url: path,
-        type: 'POST',
-        data: param,
-        dataType: 'html',
-        success: function (data) {
+// Contact accepts the usual form fields. jQuery encodes each value independently.
+// Only notify an editor once its confirmed row is in the refreshed team table.
+function sendData(path, params, target, onRendered) {
+    const status = document.getElementById('teamRequestError');
+    status.hidden = true;
+    const showError = () => { status.hidden = false; };
+    return jQuery.ajax({ url: path, type: 'POST', data: params, dataType: 'html' })
+        .fail(showError)
+        .done(function (data) {
             if (target === 'popup') {
                 popupWindow = window.open('', '_blank', 'scrollbars=yes, resizable=yes, width=600, height=600');
-                with (popupWindow.document) {
-                    open();
-                    write(data);
-                    close();
-                }
-            } else {
-                renderResponse(jQuery(data), target);
+                if (!popupWindow) return showError();
+                popupWindow.document.open();
+                popupWindow.document.write(data);
+                popupWindow.document.close();
+                return;
             }
-            success = true;
-        }
-    });
-    return success;
-}
-
-//--> Refresh containing elements
-function renderResponse(html, id) {
-    console.log(html);
-    console.log(id);
-    if (id instanceof Array) {
-        jQuery.each(id, function (i, val) {
-            jQuery(val).replaceWith(jQuery(val, html));
+            const parsed = new DOMParser().parseFromString(data, 'text/html');
+            const replacement = parsed.querySelector(target);
+            const current = document.querySelector(target);
+            if (!replacement || !current) return showError();
+            current.replaceWith(replacement);
+            jQuery().bindFunctions();
+            jQuery().resetFields();
+            if (typeof onRendered === 'function') onRendered();
+            if (window.opener && !window.opener.closed && typeof window.opener.popUpData === 'function') {
+                window.opener.popUpData(jQuery(parsed.body));
+            }
         });
-    } else {
-        jQuery(id).replaceWith(jQuery(id, html));
-    }
-
-    jQuery().bindFunctions();
-
-    // bounce back to parent
-    try {
-        opener.popUpData(html);
-    } catch (error) {
-        // do nothing
-    }
-
-    try {
-        jQuery('input:submit').eq(1).focus();
-        jQuery().resetFields();
-    } catch (error) {
-        // do nothing
-    }
-
-    /* var lastrow = jQuery( id + " tr:last" );
-    lastrow.css( { backgroundColor: "yellow" } );
-
-    setTimeout(function(){
-        lastrow.css( { backgroundColor:"inherit" });
-    },3000); */
 }
 
 //--> reset all list input fields
@@ -163,21 +104,10 @@ jQuery.fn.resetFields = function () {
 jQuery.fn.bindFunctions = function () {
     jQuery('.actionlink').on('click', function (event) {
         var id = this.id.split('_')[1].trim();
-        var param =
-            '{"contactId":"' +
-            id +
-            '","contactName":"' +
-            '","contactRole":"' +
-            '","demographicContactId":"0' +
-            '","contactType":"';
-
-        if (this.value == 'remove') {
-            param += '","method":"removeContact"}';
-        } else if (this.value == 'edit') {
-            param += '","method":"editHealthCareTeam"}';
-        }
-
-        popUpData(param);
+        popUpData(JSON.stringify({
+            contactId: id, contactName: '', contactRole: '', demographicContactId: '0', contactType: '',
+            method: this.value === 'remove' ? 'removeContact' : 'editHealthCareTeam'
+        }));
     });
 };
 
@@ -193,9 +123,9 @@ function searchExternalProviders(action) {
             '&elementName=contactName' +
             '&elementId=contactId' +
             '&keyword=' +
-            searchfield +
+            encodeURIComponent(searchfield) +
             '&contactRole=' +
-            contactRole +
+            encodeURIComponent(contactRole) +
             '&submit=' +
             action +
             '&list=all',
@@ -221,18 +151,10 @@ jQuery(document).ready(function ($) {
         var contactId = selected.val();
         var contactName = selectedtext.split('(')[0].trim();
 
-        var param =
-            '{"contactId":"' +
-            contactId +
-            '","contactName":"' +
-            contactName +
-            '","contactRole":"' +
-            roledata +
-            '","demographicContactId":"0' +
-            '","method":"saveManage' +
-            '","contactType":""}';
-
-        popUpData(param);
+        popUpData(JSON.stringify({
+            contactId, contactName, contactRole: roledata, demographicContactId: '0',
+            method: 'saveManage', contactType: ''
+        }));
     });
 
     //--> Search external providers events

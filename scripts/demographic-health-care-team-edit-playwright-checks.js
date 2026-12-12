@@ -57,9 +57,11 @@ async function workflow(s) {
     await search.locator('[name="pcontact.firstName"]').fill('Team');
     await search.locator('select[name="pcontact.specialty"]').selectOption(specialty);
     await search.locator('[name="pcontact.workPhone"]').fill('416-555-0150');
-    await Promise.all([search.waitForEvent('load'), search.locator('input[name="submitbtn"]').click()]);
-    await master.waitForTimeout(1500); // the form hands the contact to the panel, which saves it and redraws the list
-    if (!search.isClosed()) await search.close();
+    await Promise.all([
+      search.waitForEvent('close', { timeout: TIMEOUT }),
+      search.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
+    ]);
+    h.assert(await master.locator('#teamRequestError').isHidden(), 'The team request failed');
   }
 
   let specId;
@@ -90,9 +92,11 @@ async function workflow(s) {
     h.assert(await form.locator('[name="demographicContactId"]').inputValue() === memberId, 'The edit form is not tied to the member\'s team row');
     await form.locator('select[name="pcontact.specialty"]').selectOption(second[0]);
     await form.locator('[name="pcontact.workPhone"]').fill('416-555-0188');
-    await Promise.all([form.waitForEvent('load'), form.locator('input[name="submitbtn"]').click()]);
-    await master.waitForTimeout(1500);
-    if (!form.isClosed()) await form.close();
+    await Promise.all([
+      form.waitForEvent('close', { timeout: TIMEOUT }),
+      form.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
+    ]);
+    h.assert(await master.locator('#teamRequestError').isHidden(), 'The team request failed');
     await expectValue(sql, `SELECT CONCAT(IFNULL(specType,''),'|',IFNULL(phone,'')) FROM professionalSpecialists WHERE specId=${specId}`,
       `${second[0]}|+14165550188`, 'The edit did not store the new specialty and phone on the same professional');
     const rows = team(specId);

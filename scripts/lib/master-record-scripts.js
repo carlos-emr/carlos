@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 
 /** Observe enforcement from document creation, including scripts loaded before DOMContentLoaded. */
 async function monitorRecordScripts(context) {
-  const policies = new WeakMap();
+  const policies = new Map();
   context.on('response', response => {
     if (response.request().isNavigationRequest()) {
-      policies.set(response.frame(), response.headers()['content-security-policy'] || '');
+      policies.set(response.url(), response.headers()['content-security-policy'] || '');
     }
   });
   await context.addInitScript(() => {
@@ -24,7 +24,7 @@ async function monitorRecordScripts(context) {
   });
   return async page => {
     await page.waitForLoadState('load');
-    const policy = policies.get(page.mainFrame());
+    const policy = policies.get(page.url().split('#')[0]);
     assert.match(policy, /script-src 'self'(?:;|$)/);
     assert.match(policy, /script-src-attr 'none'(?:;|$)/);
     const problems = await page.evaluate(() => {

@@ -47,19 +47,20 @@ function forwardToParent() {
         data.method = 'saveManage';
         data.contactType = contactType;
 
+        if (!window.opener || window.opener.closed) return;
         try {
             if (typeof opener.popUpData === 'function') {
                 // The Health Care Team panel takes the whole contact and links it to the patient.
-                if (opener.popUpData(JSON.stringify(data))) {
-                    this.window.close();
-                }
+                const closeEditor = () => window.close();
+                const result = opener.popUpData(JSON.stringify(data), closeEditor);
+                if (result === true) closeEditor();
             } else if (fillParentFields(contactId, contactName, contactType)) {
                 // The Contacts editor only has an id and a name field on the row being filled: choose the
                 // saved contact there, the same as picking it from the search list (#4987).
                 this.window.close();
             }
         } catch (error) {
-            // do nothing
+            document.getElementById('contactReturnError').hidden = false;
         }
     }
 }

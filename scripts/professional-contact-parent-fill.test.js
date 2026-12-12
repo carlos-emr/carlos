@@ -6,17 +6,16 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp'), 'utf8');
+  '../src/main/webapp/js/demographic/professional-contact-editor.js'), 'utf8');
 
 // Run the page's own fillParentFields, replacing only its three server-rendered request values (#4987).
 function fillParentFields(rendered, opener, contactId, contactName, contactType = '2') {
-  const match = jsp.match(/function fillParentFields\(contactId, contactName, contactType\) \{([\s\S]*?)^ {12}\}/m);
+  const match = jsp.match(/function fillParentFields\(contactId, contactName, contactType\) \{([\s\S]*?)^\}/m);
   assert.ok(match, 'fillParentFields was not found');
-  const values = [rendered.form, rendered.id, rendered.name];
-  const body = match[1].replace(/'\$\{carlos:forJavaScript\(param\.\w+\)\}'/g, () => JSON.stringify(values.shift()));
-  assert.equal(values.length, 0, 'the three parent field names must be supplied');
+  const professionalContactEditorData = { parentForm: rendered.form, parentElementId: rendered.id, parentElementName: rendered.name };
+  const body = match[1];
   return vm.runInNewContext(`(function (contactId, contactName, contactType) {${body}})(contactId, contactName, contactType)`,
-    { opener, contactId, contactName, contactType }, { timeout: 1000 });
+    { professionalContactEditorData, opener, contactId, contactName, contactType }, { timeout: 1000 });
 }
 
 const openerWith = (rowType = '2') => {
@@ -54,6 +53,6 @@ test('a row whose type was changed while the popup was open is left alone', () =
 });
 
 test('the form prefers the Health Care Team hand-back when the opener offers one', () => {
-  const forward = jsp.match(/function forwardToParent\(\) \{[\s\S]*?^ {12}\}/m)[0];
+  const forward = jsp.match(/function forwardToParent\(\) \{[\s\S]*?^\}/m)[0];
   assert.ok(forward.indexOf("typeof opener.popUpData === 'function'") < forward.indexOf('fillParentFields('));
 });

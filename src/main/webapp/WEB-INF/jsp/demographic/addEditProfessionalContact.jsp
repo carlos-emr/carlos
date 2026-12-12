@@ -59,7 +59,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
-        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-u7YM8SCrpLtxgbBs/U5Tr0bc6qUEi1fRai7QAtXLXFLdOPN6+JqkTU+3lD2b8jeD"
+        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-/Oy3ZpT3aKlU/Xb7rqmCEgIAOc6NEJDG/bk1+m6uZTpkDqeeWBJA2Hbhhl31lDa9"
                 data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
                 data-first-name="${carlos:forHtmlAttribute(pcontact.firstName)}"
                 data-last-name="${carlos:forHtmlAttribute(pcontact.lastName)}"
@@ -92,6 +92,9 @@
         </tr>
     </table>
 
+    <div id="contactReturnError" role="alert" hidden>
+        <fmt:message key="demographic.demographiceditdemographic.msgAjaxError"/>
+    </div>
     <form action="<%= request.getContextPath() %>/demographic/Contact" method="post" id="addEditProfessionalForm" name="contactForm">
         <c:if test="${requestScope.contactUnavailable}">
             <div class="alert alert-danger" role="alert"><fmt:message key="contact.directory.unavailable"/></div>
