@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.AlertTimer;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -393,6 +394,17 @@ public final class Login2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws ServletException, IOException {
+        String result = executeLogin();
+        if (!"mfaHandler".equals(result) && !mobileLoginCompleted) {
+            HttpSession current = request.getSession(false);
+            if (current != null) current.removeAttribute(MobileBrowser.class.getName());
+        }
+        return result;
+    }
+
+    private boolean mobileLoginCompleted;
+
+    private String executeLogin() throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
             MiscUtils.getLogger().info("Rejected non-POST login request: method={}, remote={}, uri={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -817,6 +829,7 @@ public final class Login2Action extends ActionSupport {
                                             String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
                                             long authStartEpoch) {
         HttpSession session = request.getSession(false);
+        List<String> mobileRequests = MobileBrowser.pending(session);
         Map<String, String> oauthAuthorizationNonces =
                 OAuthAuthorizationSessionState.snapshotNonces(session);
         if (session != null) {
@@ -824,6 +837,7 @@ public final class Login2Action extends ActionSupport {
         }
         session = request.getSession();
         OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
+        MobileBrowser.restore(session, mobileRequests);
         session.setMaxInactiveInterval(300);
         String registrationSecret = null;
         try {
@@ -1333,6 +1347,7 @@ public final class Login2Action extends ActionSupport {
                                                 boolean isMobileOptimized, String submitType,
                                                 boolean ajaxResponse, long authStartEpoch) throws IOException {
         HttpSession session = request.getSession(false);
+        List<String> mobileRequests = MobileBrowser.pending(session);
         Map<String, String> oauthAuthorizationNonces =
                 OAuthAuthorizationSessionState.snapshotNonces(session);
         if (session != null) {
@@ -1340,6 +1355,7 @@ public final class Login2Action extends ActionSupport {
         }
         session = request.getSession();
         OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
+        MobileBrowser.restore(session, mobileRequests);
         session.setMaxInactiveInterval(7200);
 
         if (security != null) {
@@ -1453,6 +1469,10 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
         List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
+        if (!mobileRequests.isEmpty() && facilityIds.isEmpty()) {
+            session.removeAttribute(MobileBrowser.class.getName());
+        }
+        mobileLoginCompleted = true;
         if (facilityIds.size() > 1) {
             // The authentication is audited now; SelectFacility2Action audits the facility then chosen.
             auditSignIn(strAuth[0], "", ip);
@@ -1496,6 +1516,10 @@ public final class Login2Action extends ActionSupport {
             return oauthBindingResult;
         }
 
+        if (!MobileBrowser.pending(session).isEmpty() && request.getParameter("oauth_token") == null) {
+            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT));
+            return NONE;
+        }
         if ("provider".equals(where) && !ajaxResponse) {
             response.sendRedirect(buildDefaultProviderSchedulePath());
             return NONE;

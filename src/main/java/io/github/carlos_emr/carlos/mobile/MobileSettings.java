@@ -1,0 +1,76 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import io.github.carlos_emr.CarlosProperties;
+import org.apache.logging.log4j.LogManager;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+
+/** External addresses come only from the clinic configuration, never from forwarded headers. */
+@Component
+public class MobileSettings {
+    static final List<String> SCOPES = List.of("profile.read", "schedule.read", "patient.basic.read",
+            "appointment.history.read");
+    static final String CLIENT = "carlos-mobileapp";
+    private final Properties properties;
+
+    public MobileSettings() {
+        this(CarlosProperties.getInstance());
+    }
+
+    MobileSettings(Properties properties) {
+        this.properties = properties;
+    }
+
+    record Config(String issuer, String redirect, ZoneId zone, boolean issuance, boolean clinical) {
+        String audience() {
+            return issuer + "/mobile/v1";
+        }
+    }
+
+    boolean enabled() {
+        return "true".equals(properties.getProperty("mobile.enabled"));
+    }
+
+    Config read() {
+        if (!enabled()) throw new MobileError(404, "not_found");
+        try {
+            String issuer = https("issuer");
+            String redirect = https("redirect");
+            String zone = properties.getProperty("mobile.zone");
+            if (issuer.endsWith("/") || zone == null || !ZoneId.getAvailableZoneIds().contains(zone)) {
+                throw new IllegalArgumentException();
+            }
+            return new Config(issuer, redirect, ZoneId.of(zone), flag("issuance"), flag("clinical"));
+        } catch (IllegalArgumentException e) {
+            LogManager.getLogger(MobileSettings.class).error("Check mobile issuer, redirect, zone and switches");
+            throw new MobileError(503, "configuration_unavailable");
+        }
+    }
+
+    private boolean flag(String name) {
+        String value = properties.getProperty("mobile." + name, "false");
+        if (!Set.of("true", "false").contains(value)) throw new IllegalArgumentException();
+        return Boolean.parseBoolean(value);
+    }
+
+    private String https(String name) {
+        String value = properties.getProperty("mobile." + name, "");
+        URI uri = URI.create(value);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
+                || uri.getPort() > 65535 || uri.getPort() == 0 || !uri.normalize().equals(uri)
+                || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || !uri.getRawPath().matches("[a-zA-Z0-9._~/-]*") || value.length() > 512) {
+            throw new IllegalArgumentException();
+        }
+        return value;
+    }
+}

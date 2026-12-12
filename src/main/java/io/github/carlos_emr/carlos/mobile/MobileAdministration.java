@@ -1,0 +1,138 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.apache.logging.log4j.LogManager;
+import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.List;
+
+@Service
+public class MobileAdministration {
+    private final MobileDao dao;
+    private final MobileClients clients;
+    private final MobileIdentity identity;
+    private final MobileSettings settings;
+    private final TransactionTemplate transactions;
+
+    public MobileAdministration(MobileDao dao, MobileClients clients, MobileIdentity identity,
+                                MobileSettings settings, org.springframework.transaction.PlatformTransactionManager tm) {
+        this.dao = dao;
+        this.clients = clients;
+        this.identity = identity;
+        this.settings = settings;
+        this.transactions = new TransactionTemplate(tm);
+    }
+
+    @Transactional
+    public List<MobileDao.Listing> list(LoggedInInfo actor) {
+        identity.admin(actor, "r");
+        return dao.list(now());
+    }
+
+    @Transactional
+    public void enrol(LoggedInInfo actor, String key, int login, String provider, int facility) {
+        identity.admin(actor, "w");
+        if (!key.matches("[A-Za-z0-9_-]{43}") || !provider.matches("[a-zA-Z0-9]{1,6}") || facility <= 0 || login <= 0) {
+            throw new MobileError(400, "invalid_assignment");
+        }
+        var config = settings.read();
+        if (!config.issuance()) throw new MobileError(503, "issuance_suspended");
+        if (clients.findById(MobileSettings.CLIENT) == null) clients.save(MobileClients.registration(config));
+        var assignment = new MobileDao.Device(key, login, provider, facility, now() + 90 * 86400L, false);
+        identity.resolve(assignment, actor.getIp());
+        dao.enrol(assignment, actor.getLoggedInSecurity().getId(), now());
+        LogAction.addLogStrict(actor, "Mobile.enrol", "device", MobileProof.digest(key), null,
+                "approved login=" + login + " facility=" + facility);
+    }
+
+    @Transactional
+    public void revoke(LoggedInInfo actor, String kind, String ref) {
+        identity.admin(actor, "w");
+        Integer facility = null;
+        switch (kind) {
+            case "grant" -> {
+                var flow = dao.flow(ref);
+                if (flow == null || !dao.remove(ref)) throw new MobileError(404, "not_found");
+                facility = flow.device().facility();
+            }
+            case "device" -> {
+                var device = dao.lockDevice(ref);
+                if (device == null || !dao.withdraw(ref)) throw new MobileError(404, "not_found");
+                facility = device.facility();
+            }
+            case "client" -> {
+                dao.disable();
+                ref = MobileSettings.CLIENT;
+            }
+            default -> throw new MobileError(400, "invalid_request");
+        }
+        queue(actor.getLoggedInProviderNo(), kind, ref, facility);
+    }
+
+    void queue(String actor, String operation, String ref, Integer facility) {
+        dao.enqueue(new MobileDao.Event(MobileProof.random(), actor, operation, MobileProof.digest(ref), facility, now()));
+    }
+
+    public void withdrawLogin(int login) {
+        if (settings.enabled() && dao.withdrawLogin(login) > 0) queue("system", "login", Integer.toString(login), null);
+    }
+
+    public void withdrawProvider(String provider) {
+        if (settings.enabled() && dao.withdrawProvider(provider) > 0) queue("system", "provider", provider, null);
+    }
+
+    private static long now() {
+        return Instant.now().getEpochSecond();
+    }
+
+    /** The event stays queued on rollback. SELECT FOR UPDATE serializes concurrent delivery attempts. */
+    public void maintain() {
+        if (!settings.enabled()) return;
+        try {
+            transactions.executeWithoutResult(status -> {
+                for (var e : dao.deliveries()) {
+                    LogAction.addLogStrict(e.actor(), "Mobile.revoke", e.operation(), e.id(), null, null,
+                            "revoked=" + e.subject() + " facility=" + e.facility() + " at=" + e.time());
+                    dao.delivered(e.id());
+                }
+            });
+        } catch (RuntimeException failure) {
+            LogManager.getLogger(getClass()).error("Mobile revocation audit delivery failed, retry pending");
+        }
+        try {
+            transactions.executeWithoutResult(status -> dao.clean(now()));
+        } catch (RuntimeException failure) {
+            LogManager.getLogger(getClass()).error("Mobile cleanup failed, inspect mobile tables and expiry indexes");
+        }
+    }
+
+    @EventListener
+    public void onStart(ContextRefreshedEvent event) {
+        if (event.getApplicationContext().getParent() != null) return;
+        if (!settings.enabled()) {
+            try {
+                transactions.executeWithoutResult(status -> {
+                    if (dao.disable() > 0) queue("system", "disable", MobileSettings.CLIENT, null);
+                });
+            } catch (RuntimeException failure) {
+                LogManager.getLogger(getClass()).error("Mobile disabled. Verify invalidation before re-enabling");
+            }
+        } else {
+            try {
+                settings.read();
+            } catch (MobileError invalid) {
+                LogManager.getLogger(getClass()).error("Mobile unavailable. Correct configuration before use");
+            }
+        }
+    }
+}

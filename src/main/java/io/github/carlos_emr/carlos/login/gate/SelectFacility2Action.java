@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -165,6 +166,10 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         String heldOauthToken = OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session);
         if (heldOauthToken != null) {
             bindRequestToken(heldOauthToken, providerNo);
+        }
+        if (heldOauthToken == null && !MobileBrowser.pending(session).isEmpty()) {
+            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT));
+            return NONE;
         }
         if (Boolean.parseBoolean(request.getParameter("ajaxResponse"))) {
             writeAjaxResponse(session, response, providerNo);

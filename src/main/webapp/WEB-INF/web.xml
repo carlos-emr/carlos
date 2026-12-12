@@ -184,6 +184,19 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
+    <filter>
+        <filter-name>mobileProtocol</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>mobileProtocol</filter-name>
+        <url-pattern>/.well-known/oauth-authorization-server</url-pattern>
+        <url-pattern>/oauth2/authorize</url-pattern>
+        <url-pattern>/oauth2/token</url-pattern>
+        <url-pattern>/mobile/v1/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
     <!-- Forward bare context-root and /index requests directly to the internal login JSP.
          This replaces the old public index welcome files and must run before Struts so
          "/" never falls through to container welcome-file resolution. The same filter
@@ -321,7 +334,18 @@
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
-  <filter-mapping>
+  <filter>
+        <filter-name>mobileStaff</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>mobileStaff</filter-name>
+        <url-pattern>/oauth2/consent</url-pattern>
+        <url-pattern>/admin/mobile</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <filter-mapping>
     <filter-name>PMMFilter</filter-name>
     <url-pattern>/PMmodule/*</url-pattern>
   </filter-mapping>

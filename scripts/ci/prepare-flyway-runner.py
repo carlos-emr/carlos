@@ -20,7 +20,9 @@ ARTIFACTS = {
 def libraries(destination, repository):
     """Use the same dependency versions and integrity checks as the application."""
     dependencies = json.loads((ROOT / "dependencies-lock.json").read_text())["dependencies"]
-    jars = [row for row in dependencies if row["artifactId"] in ARTIFACTS]
+    # Flyway uses Jackson 2. Spring Security also ships Jackson 3 under the same artifact IDs.
+    jars = [row for row in dependencies if row["artifactId"] in ARTIFACTS
+            and (not row["artifactId"].startswith("jackson-") or row["groupId"] == "com.fasterxml.jackson.core")]
     if len(jars) != len(ARTIFACTS) or {row["artifactId"] for row in jars} != ARTIFACTS:
         raise ValueError("Flyway dependency missing or ambiguous in dependency lock")
     destination.mkdir()

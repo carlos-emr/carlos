@@ -1,0 +1,193 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+import javax.sql.DataSource;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Set;
+
+/** JdbcTemplate participates in the existing JpaTransactionManager via the same dataSource. */
+@Repository
+public class MobileDao {
+    private final JdbcTemplate db;
+
+    public MobileDao(@Qualifier("dataSource") DataSource source) {
+        db = new JdbcTemplate(source);
+    }
+
+    record Client(String issuer, String redirect, String audience, String scopes, boolean enabled) {}
+    record Device(String key, int login, String provider, int facility, long expiry, boolean active) {}
+    record Flow(String id, Device device, String state, String challenge, Set<String> scopes, long issued,
+                long expiry, boolean approved, boolean exchanged) {}
+    record Event(String id, String actor, String operation, String subject, Integer facility, long time) {}
+    record Listing(String key, int login, String provider, int facility, long expires, boolean active,
+                   String grant, Long grantExpiry) {}
+
+    private static final String JOIN = """
+            SELECT a.*, d.security_no, d.provider_no, d.facility_id, d.expires_at device_expiry, d.activated_at
+            FROM mobile_authorization a JOIN mobile_device d ON a.jkt=d.jkt
+            JOIN mobile_client c ON c.client_id=d.client_id
+            WHERE c.enabled=1 AND c.client_id='carlos-mobileapp' AND """;
+    private static final RowMapper<Flow> FLOW = (r, i) -> new Flow(r.getString("flow_id"), device(r),
+            r.getString("state_value"), r.getString("challenge"), Set.of(r.getString("scopes").split(" ")),
+            r.getLong("issued_at"), r.getLong("expires_at"), r.getObject("consent_at") != null,
+            r.getString("token_hash") != null);
+
+    private static Device device(ResultSet row) throws SQLException {
+        return new Device(row.getString("jkt"), row.getInt("security_no"), row.getString("provider_no"),
+                row.getInt("facility_id"), row.getLong("device_expiry"), row.getObject("activated_at") != null);
+    }
+
+    private <T> T one(String sql, RowMapper<T> mapper, Object... args) {
+        var rows = db.query(sql, mapper, args);
+        if (rows.size() > 1) throw new IllegalStateException("Ambiguous mobile assignment");
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    Client client() {
+        return one("SELECT * FROM mobile_client WHERE client_id=?", (r, i) ->
+                new Client(r.getString("issuer"), r.getString("redirect_uri"), r.getString("audience"),
+                        r.getString("scopes"), r.getBoolean("enabled")), MobileSettings.CLIENT);
+    }
+
+    void register(MobileSettings.Config config, String scopes) {
+        db.update("""
+                INSERT INTO mobile_client (client_id,issuer,redirect_uri,audience,scopes,enabled) VALUES (?,?,?,?,?,1)
+                ON DUPLICATE KEY UPDATE issuer=VALUES(issuer), redirect_uri=VALUES(redirect_uri),
+                  audience=VALUES(audience), scopes=VALUES(scopes), enabled=1
+                """, MobileSettings.CLIENT, config.issuer(), config.redirect(), config.audience(), scopes);
+    }
+
+    void enrol(Device d, int admin, long now) {
+        db.update("""
+                INSERT INTO mobile_device (jkt,client_id,security_no,provider_no,facility_id,approved_by,approved_at,expires_at)
+                VALUES (?,?,?,?,?,?,?,?)
+                """, d.key(), MobileSettings.CLIENT, d.login(), d.provider(), d.facility(), admin, now, d.expiry());
+    }
+
+    Device lockDevice(String key) {
+        return one("SELECT d.*, expires_at device_expiry FROM mobile_device d WHERE jkt=? AND client_id=? FOR UPDATE",
+                (r, i) -> device(r), key, MobileSettings.CLIENT);
+    }
+
+    void begin(String id, String key, String state, String challenge, String scopes, long now) {
+        db.update("""
+                INSERT INTO mobile_authorization (flow_id,jkt,state_value,challenge,scopes,issued_at,expires_at)
+                VALUES (?,?,?,?,?,?,?)
+                """, id, key, state, challenge, scopes, now, now + 300);
+    }
+
+    Flow flow(String id) {
+        return one(JOIN + " a.flow_id=? FOR UPDATE", FLOW, id);
+    }
+
+    Flow code(String hash) {
+        return one(JOIN + " a.code_hash=? FOR UPDATE", FLOW, hash);
+    }
+
+    Flow token(String hash) {
+        return one(JOIN + " a.token_hash=?", FLOW, hash);
+    }
+
+    void consent(String id, String scopes, long now) {
+        changed(db.update("""
+                UPDATE mobile_authorization SET scopes=?,consent_at=?
+                WHERE flow_id=? AND consent_at IS NULL AND expires_at>?
+                """, scopes, now, id, now));
+    }
+
+    void approve(String id, String hash, long now) {
+        changed(db.update("""
+                UPDATE mobile_authorization SET code_hash=?,state_value=NULL,issued_at=?,expires_at=?
+                WHERE flow_id=? AND consent_at IS NOT NULL AND code_hash IS NULL AND token_hash IS NULL AND expires_at>?
+                """, hash, now, now + 60, id, now));
+    }
+
+    void exchange(String id, String hash, long now, long expiry) {
+        changed(db.update("""
+                UPDATE mobile_authorization SET code_hash=NULL,challenge=NULL,token_hash=?,issued_at=?,expires_at=?
+                WHERE flow_id=? AND code_hash IS NOT NULL AND expires_at>?
+                """, hash, now, expiry, id, now));
+        db.update("""
+                UPDATE mobile_device SET activated_at=?
+                WHERE jkt=(SELECT jkt FROM mobile_authorization WHERE flow_id=?) AND activated_at IS NULL
+                """, now, id);
+    }
+
+    void reserve(MobileProof proof, long now, int failure) {
+        try {
+            db.update("INSERT INTO mobile_proof (proof_hash,expires_at) VALUES (?,?)", proof.replayKey(), now + 90);
+        } catch (DuplicateKeyException duplicate) {
+            throw new MobileError(failure, "invalid_dpop_proof");
+        }
+    }
+
+    private static void changed(int count) {
+        if (count != 1) throw new MobileError(400, "invalid_grant");
+    }
+
+    List<Listing> list(long now) {
+        return db.query("""
+                SELECT d.jkt,d.security_no,d.provider_no,d.facility_id,d.expires_at,d.activated_at,
+                       a.flow_id,a.expires_at grant_expiry
+                FROM mobile_device d LEFT JOIN mobile_authorization a
+                  ON d.jkt=a.jkt AND a.token_hash IS NOT NULL AND a.expires_at>?
+                ORDER BY d.approved_at DESC,d.jkt,a.flow_id
+                """, (r, i) -> new Listing(r.getString(1), r.getInt(2), r.getString(3), r.getInt(4),
+                r.getLong(5), r.getObject(6) != null, r.getString(7), r.getObject(8, Long.class)), now);
+    }
+
+    boolean remove(String id) {
+        return db.update("DELETE FROM mobile_authorization WHERE flow_id=?", id) == 1;
+    }
+
+    boolean withdraw(String key) {
+        return db.update("DELETE FROM mobile_device WHERE jkt=?", key) == 1;
+    }
+
+    public int withdrawLogin(int login) {
+        return db.update("DELETE FROM mobile_device WHERE security_no=?", login);
+    }
+
+    public int withdrawProvider(String provider) {
+        return db.update("DELETE FROM mobile_device WHERE provider_no=?", provider);
+    }
+
+    int disable() {
+        int count = db.update("UPDATE mobile_client SET enabled=0 WHERE client_id=? AND enabled=1", MobileSettings.CLIENT);
+        return count + db.update("DELETE FROM mobile_device WHERE client_id=?", MobileSettings.CLIENT);
+    }
+
+    void enqueue(Event event) {
+        db.update("""
+                INSERT INTO mobile_revocation (event_id,actor,operation,subject_ref,facility_id,occurred_at)
+                VALUES (?,?,?,?,?,?)
+                """, event.id(), event.actor(), event.operation(), event.subject(), event.facility(), event.time());
+    }
+
+    List<Event> deliveries() {
+        return db.query("SELECT * FROM mobile_revocation ORDER BY occurred_at,event_id LIMIT 50 FOR UPDATE",
+                (r, i) -> new Event(r.getString(1), r.getString(2), r.getString(3), r.getString(4),
+                        r.getObject(5, Integer.class), r.getLong(6)));
+    }
+
+    void delivered(String id) {
+        changed(db.update("DELETE FROM mobile_revocation WHERE event_id=?", id));
+    }
+
+    void clean(long now) {
+        db.update("DELETE FROM mobile_proof WHERE expires_at<=? LIMIT 5000", now);
+        db.update("DELETE FROM mobile_authorization WHERE expires_at<=? LIMIT 5000", now);
+        db.update("DELETE FROM mobile_device WHERE expires_at<=? LIMIT 500", now);
+    }
+}

@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.mobile.MobileAdministration;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -82,6 +84,9 @@ public class AccountAccessRevocationService {
     private final CasemgmtNoteLockDao noteLocks;
 
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
+    @Autowired
+    private MobileAdministration mobile;
+
     private final AtomicLong revocationSequence = new AtomicLong(0L);
     private final ConcurrentHashMap<Integer, Long> loginRevocationEpoch = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> providerRevocationEpoch = new ConcurrentHashMap<>();
@@ -353,6 +358,7 @@ public class AccountAccessRevocationService {
     }
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
+        if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
         int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
         int revokedOAuth = 0;
         if (providerNo != null && !providerNo.isBlank()) {
@@ -402,6 +408,7 @@ public class AccountAccessRevocationService {
         int revokedOAuth;
         List<Security> logins = null;
         try {
+            if (mobile != null) mobile.withdrawProvider(providerNo);
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
                 for (Security login : logins) {

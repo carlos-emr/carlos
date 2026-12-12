@@ -1,0 +1,180 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.LogManager;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.net.URI;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Terminal protocol endpoints run after canonicalization and JDBC cleanup setup, before website filters. */
+@Component("mobileProtocol")
+public class MobileProtocol extends OncePerRequestFilter {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> AUTH = Set.of("client_id", "redirect_uri", "state", "scope", "response_type",
+            "code_challenge", "code_challenge_method", "dpop_jkt");
+    private static final Set<String> TOKEN = Set.of("client_id", "redirect_uri", "code", "grant_type", "code_verifier");
+    private final MobileSettings settings;
+    private final MobileGrants grants;
+
+    public MobileProtocol(MobileSettings settings, MobileGrants grants) {
+        this.settings = settings;
+        this.grants = grants;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        String id = UUID.randomUUID().toString();
+        response.setHeader("X-Correlation-ID", id);
+        String path = ContainerRequestPath.of(request);
+        byte[] bytes;
+        try {
+            var config = settings.read();
+            if (!URI.create(config.issuer()).getPath().equals(request.getContextPath())) {
+                throw new MobileError(503, "issuer_context_mismatch");
+            }
+            if (!request.isSecure()) throw new MobileError(400, "https_required");
+            if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
+                    || request.getQueryString() != null && request.getQueryString().length() > 4096) {
+                throw new MobileError(400, "invalid_request");
+            }
+            Object result = dispatch(request, response, path, config);
+            if (result == null) return;
+            bytes = JSON.writeValueAsBytes(result);
+            if (bytes.length > 262144) throw new MobileError(503, "response_limit");
+        } catch (MobileError e) {
+            boolean exchange = "/oauth2/token".equals(path);
+            int status = exchange && e.status == 401 ? 400 : e.status;
+            String code = exchange && e.status == 401 ? "invalid_grant" : e.code;
+            if (status == 401) response.setHeader("WWW-Authenticate", "DPoP error=\"" + code + "\", algs=\"ES256\"");
+            if (status >= 500) LogManager.getLogger(MobileProtocol.class).error("Mobile {} ({})", code, id);
+            response.setStatus(status);
+            bytes = error(id, code);
+        } catch (Exception e) {
+            LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
+            boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
+            response.setStatus(unavailable ? 503 : 500);
+            bytes = error(id, unavailable ? "temporarily_unavailable" : "server_error");
+        }
+        response.setContentType("application/json");
+        response.getOutputStream().write(bytes);
+    }
+
+    private static byte[] error(String id, String code) throws IOException {
+        return JSON.writeValueAsBytes(Map.of("error", code, "correlationId", id));
+    }
+
+    private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
+        boolean get = "GET".equals(req.getMethod());
+        boolean post = "POST".equals(req.getMethod());
+        if (get && "/.well-known/oauth-authorization-server".equals(path)) return metadata(config);
+        if (get && "/mobile/v1/capabilities".equals(path)) {
+            params(req, Set.of());
+            return Map.of("issuer", config.issuer(), "protocol", "OAuth 2.0", "minimumBuild", 1,
+                    "features", List.of("profile.read"));
+        }
+        if (get && "/oauth2/authorize".equals(path)) {
+            var parameters = params(req, AUTH);
+            MobileGrants.checkClient(config, parameters);
+            String state = parameters.get("state");
+            if (!MobileRedirect.validState(state)) throw new MobileError(400, "invalid_request");
+            try {
+                String id = grants.start(config, parameters, req.getRemoteAddr());
+                String target = MobileBrowser.stage(req, id);
+                res.setStatus(303);
+                res.setHeader("Location", ContainerRequestPath.localPath(req, target));
+            } catch (MobileError error) {
+                if ("invalid_client".equals(error.code) || error.status >= 500) throw error;
+                MobileStaff.deny(req, res, config, state, error.status == 401 ? "access_denied" : error.code);
+            }
+            return null;
+        }
+        if (post && "/oauth2/token".equals(path)) {
+            if (req.getHeader("Authorization") != null || req.getQueryString() != null
+                    || req.getContentType() == null
+                    || !"application/x-www-form-urlencoded".equalsIgnoreCase(req.getContentType().split(";")[0])) {
+                throw new MobileError(400, "invalid_request");
+            }
+            var proof = MobileProof.verify(header(req, "DPoP"), "POST", config.issuer() + path, null, Instant.now());
+            return grants.exchange(config, params(req, TOKEN), proof, req.getRemoteAddr());
+        }
+        boolean logout = post && "/mobile/v1/logout".equals(path);
+        if (!path.startsWith("/mobile/v1/") || !get && !logout) throw new MobileError(404, "not_found");
+        String auth = header(req, "Authorization");
+        if (auth == null || !auth.matches("(?i:DPoP) [a-zA-Z0-9_-]{43}")) throw new MobileError(401, "invalid_token");
+        String token = auth.substring(5);
+        var proof = MobileProof.verify(header(req, "DPoP"), req.getMethod(), config.issuer() + path, token, Instant.now());
+        if (logout) params(req, Set.of());
+        var access = grants.authenticate(config, token, proof, req.getRemoteAddr(), logout);
+        if (logout) {
+            res.setStatus(204);
+            return null;
+        }
+        var actor = access.actor();
+        LoggedInInfo.setLoggedInInfoIntoRequest(req, actor);
+        if ("/mobile/v1/me".equals(path)) {
+            params(req, Set.of());
+            if (!access.scopes().contains("profile.read")) throw new MobileError(403, "insufficient_scope");
+            var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
+            var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
+                    "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
+                    "expiresAt", expiry.toString(), "features", List.of("profile.read"));
+            LogAction.addLogStrictInNewTransaction(actor, "Mobile.profile", "authorized",
+                    MobileProof.digest(access.grant().getId()), null, "facility=" + actor.getCurrentFacility().getId());
+            return result;
+        }
+        throw new MobileError(404, "not_found");
+    }
+
+    private static String header(HttpServletRequest req, String name) {
+        var headers = Collections.list(req.getHeaders(name));
+        return headers.size() == 1 ? headers.getFirst() : null;
+    }
+
+    static Map<String, String> params(HttpServletRequest req, Set<String> allowed) {
+        var result = new LinkedHashMap<String, String>();
+        req.getParameterMap().forEach((key, values) -> {
+            if (!allowed.contains(key) || values.length != 1 || values[0].length() > 1024) {
+                throw new MobileError(400, "invalid_request");
+            }
+            result.put(key, values[0]);
+        });
+        return result;
+    }
+
+    static Map<String, Object> metadata(MobileSettings.Config config) {
+        return Map.of("issuer", config.issuer(),
+                "authorization_endpoint", config.issuer() + "/oauth2/authorize",
+                "token_endpoint", config.issuer() + "/oauth2/token",
+                "response_types_supported", List.of("code"),
+                "grant_types_supported", List.of("authorization_code"),
+                "token_endpoint_auth_methods_supported", List.of("none"),
+                "scopes_supported", MobileSettings.SCOPES,
+                "code_challenge_methods_supported", List.of("S256"),
+                "dpop_signing_alg_values_supported", List.of("ES256"),
+                "authorization_response_iss_parameter_supported", true);
+    }
+}
