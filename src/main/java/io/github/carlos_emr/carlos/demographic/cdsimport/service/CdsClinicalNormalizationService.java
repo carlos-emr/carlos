@@ -871,13 +871,13 @@ public class CdsClinicalNormalizationService {
     private static final String STRENGTH_UNIT =
             "[A-Za-z%\u00b5\u03bc][A-Za-z0-9%\u00b5\u03bc]*";
 
-    // "/5 mL" or "/capsule": the optional per-quantity. Its amount owns the whitespace after it,
+    // "/5 mL", "/capsule" or " per hour". The amount owns the whitespace after it,
     // so no two whitespace runs are adjacent. Written as "(amount)?\\s*" after "\\s*", a run of n
     // spaces could be divided n ways before the unit failed, and a 32,768-character
     // Strength/UnitOfMeasure took seconds to refuse. Groups: per-quantity amount (optional),
     // per-quantity unit.
     private static final String STRENGTH_PER =
-            "(?:\\s*+/\\s*+(?:(" + STRENGTH_AMOUNT + ")\\s*+)?(" + STRENGTH_UNIT + "))?";
+            "(?:(?:\\s*+/\\s*+|\\s++(?i:per)\\s++)(?:(" + STRENGTH_AMOUNT + ")\\s*+)?(" + STRENGTH_UNIT + "))?";
 
     // A strength is an amount and a unit, optionally per a quantity: a measured quantity
     // ("250 mg/5 mL", a concentration) or one dosage unit ("500 mg/capsule"). Groups: amount,
