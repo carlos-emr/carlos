@@ -287,6 +287,8 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
                     .hasMessageContaining("complete envelope");
             assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", mock(EpsilonHandler.class), "", 1, null, "OTHER"))
                     .hasMessageContaining("complete envelope");
+            assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", mock(EpsilonHandler.class), "", 1, null, null))
+                    .hasMessageContaining("complete envelope");
             assertThatThrownBy(() -> MessageUploader.routeReport(null, "test", null, "", 1, null, "OTHER"))
                     .hasMessageContaining("No valid handler");
             for (var file : List.of(envelope("20240102120000", "R"), envelope("202401", ""))) {
