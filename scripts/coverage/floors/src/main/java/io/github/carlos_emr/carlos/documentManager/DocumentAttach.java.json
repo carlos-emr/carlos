@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttach.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.55357142857143,
+    "branches": 92.5,
+    "sourceBlob": "71934174180da10b990286abc480ce5d0cf12356"
+  },
+  "evidenceSha256": "d002ed7d159433dc624196d2af715a01fae3f6c1fe8b98125d483d6c58048066"
+}
