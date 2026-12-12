@@ -2,7 +2,7 @@
   "issue": 7217,
   "base": "734491c2023b2518c0716dde3c7465a0b0367571",
   "candidate": "fadf125dae122af1c54aa666551ee606eb24ddec",
-  "scope": "All data are synthetic. Initial observations apply only to the indicated builds. See releaseUpdate for #7199 and releaseComparison for #6337. The PR records subsequent installed runs and checks.",
+  "scope": "Synthetic data only. Each observation applies to its stated build. The current migration order is in chartSpaceUpdate. Later installed runs and CI results are recorded on PR #7219.",
   "warSha256": {
     "release": "5641124fe674e08b9655d2820d8cfe50fba27db5ec118cd2ce9675edfaf9ca31",
     "candidate": "14a375f465546de7be7fbcf57479dd19381622a14a1a656b9432b9206c9bff2d"
@@ -617,7 +617,131 @@
         "configuration": "JDK 25, integrated release sources recompiled against the package build",
         "expected": "All changed class files, web files and resources match. Keep the plan and physical contracts valid.",
         "observed": "261 jars, no container API duplicate. Contracts and migration checks passed. The plan validated 40 workstreams and 110 checks."
+      },
+      {
+        "test": "run-installed-mobile.py",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "Ubuntu 26.04.1, installed ON, scoped OAuth 1.0a, Chromium and nginx with ModSecurity",
+        "expected": "All nine checks pass including exactly one success in concurrent code exchange and an intact website session after logout.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "Facility and staff handoff",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "Same installed ON build, two facilities, additional synthetic login for the provider and forced password reset",
+        "expected": "Only the approved login and facility can continue. A reset must cancel the attempt.",
+        "observed": {
+          "approved-facility-selection": true,
+          "forced-reset-cancels-flow": true,
+          "metadata": true,
+          "same-provider-other-login-denied": true,
+          "unapproved-facility-denied": true,
+          "unassigned-at-login-no-consent": true
+        }
+      },
+      {
+        "test": "Interrupted reads and withdrawal",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "ON, packaged WAR at the root context, MariaDB. Temporary database errors on synthetic writes and a dropped HTTPS response.",
+        "expected": "No clinical response on audit or storage failure. A failed withdrawal transaction leaves the previous authorization intact. A committed withdrawal survives loss of its response and redelivers its event once.",
+        "observed": {
+          "audit-required": true,
+          "dropped-logout-and-redelivery": true,
+          "empty-day": true,
+          "exchange-and-proof": true,
+          "isolated-browser-and-mobile": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "rejected-read-audit": true,
+          "single-use-code": true,
+          "storage-failure": true,
+          "withdrawal-rollback": true
+        }
+      },
+      {
+        "test": "Ontario OAuth 1.0a clinical API Playwright",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "Installed scoped profile after #7218",
+        "expected": "Complete the clinical groups including measurement write and readback.",
+        "observed": "Incomplete. The eChart prevention and measurement panels exceeded the test timeout. See the PR for rerun results."
       }
-    ]
+    ],
+    "packages": {
+      "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
+      "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
+      "carlos-emr_2026.09.0~snapshot33_amd64.deb": "92d64f8fed8c5dda15c08c35fd46b5171e9e6c8bfccf17d81242061f0bc95dd8"
+    }
+  },
+  "chartSpaceUpdate": {
+    "base": "05274114a0ec614f8cde9874a92774f0082172ef",
+    "candidate": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+    "migration": "1.0.59.78",
+    "candidateWarSha256": "e300566ea84a7b1d96b4fddfaa1824b9efa677ae7385872f7f02d5414bab13ea",
+    "checks": [
+      {
+        "test": "Focused coverage rerun including mobile, account changes, maintenance and response filters, staff login, export classifications and scheduling",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "JDK 25, JaCoCo and Surefire. XML root totals exclude some nested cases. This focused run does not qualify the full release union.",
+        "expected": "All individual cases pass without skips.",
+        "observed": {
+          "runs": 945,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "suiteXmlTotal": 939
+        }
+      },
+      {
+        "test": "MobilePersistenceIntegrationTest",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Disposable MariaDB schema on 11.8.8, merged release with the .78 DDL",
+        "expected": "Issuance and withdrawal serialize. Delivery retries preserve the event.",
+        "observed": "Passed without skips."
+      },
+      {
+        "test": "Packaged WAR and release plan",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "JDK 25. Recompiled integrated sources, refreshed resources and rebuilt the WAR.",
+        "expected": "Both schema contracts match the WAR. No duplicate container APIs. Release verification includes installed ON and BC mobile runs.",
+        "observed": "Passed. Verified 261 jars and compared changed classes, web files and resources. Validated 40 workstreams and 110 checks."
+      },
+      {
+        "test": "OAuth clinical API, Playwright harness and suite manifest",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Node.js test runner",
+        "expected": "All cases pass without skips.",
+        "observed": {
+          "runs": 204,
+          "skipped": 0,
+          "failures": 0
+        }
+      },
+      {
+        "test": "Flyway order, version, upgrade and package home directory",
+        "build": "65d93fa3994e7bb5ed9235f62fac9be90cd31873",
+        "configuration": "Node.js test runner",
+        "expected": "All cases pass without skips.",
+        "observed": {
+          "runs": 18,
+          "skipped": 0,
+          "failures": 0
+        }
+      }
+    ],
+    "packages": {
+      "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
+      "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
+      "carlos-emr_2026.09.0~snapshot33_amd64.deb": "029de6336701fe53cd1d9990113897f5df5872a25c9687d6ff8b2d0e588040fd"
+    }
   }
 }
