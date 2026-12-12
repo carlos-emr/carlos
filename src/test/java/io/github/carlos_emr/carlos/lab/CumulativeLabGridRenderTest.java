@@ -54,6 +54,7 @@ class CumulativeLabGridRenderTest {
         var security = mock(SecurityInfoManager.class);
         var login = new LoggedInInfo();
         when(security.isAllowedAccessToPatientRecord(login, patient)).thenReturn(true);
+        when(security.hasPrivilege(login, "_lab", SecurityInfoManager.READ, Integer.toString(patient))).thenReturn(true);
         try (var server = JspRenderServer.builder(directory).jsp(grid)
                 .file("/WEB-INF/measurements.xml", "<measures><map loinc_code=\"14647-2\" name=\"CHOLESTEROL\"/></measures>")
                 .grantRole("doctor", "r", security).bean(MeasurementDao.class, measurements).start()) {
