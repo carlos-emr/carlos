@@ -149,7 +149,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             return addRecord(loggedInInfo, claim);
-        } catch (DemographicConsentInput.InvalidChoiceException invalid) {
+        } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return "validationError";

@@ -505,6 +505,15 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
                     .thenReturn(new ArrayList<>());
         }
 
+        @Test
+        void shouldOpenRecordUsingDefaultWindow_whenEncounterPreferenceIsUnavailable() throws Exception {
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("preference unavailable"));
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isFalse();
+        }
+
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {"YES", "no"})
         void shouldRenderTheCurrentEncounterPreference(String preference) throws Exception {

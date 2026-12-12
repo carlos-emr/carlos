@@ -1436,7 +1436,7 @@
                                                                                  style="width: 200px;" <%=getDisabled("countryOfOrigin")%>>
                                                             <option value="-1"><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
                                                             <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
-                                                            <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}" ${origin.countryId eq requestScope.demographic.countryOfOrigin ? 'selected' : ''}>${carlos:forHtml(origin.countryName)}</option></c:forEach>
+                                                            <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}" ${origin.countryId eq requestScope.selectedCountry.countryId ? 'selected' : ''}>${carlos:forHtml(origin.countryName)}</option></c:forEach>
                                                         </select></td>
                                                         <td><!-- padding --></td>
                                                         <td><!-- padding --></td>

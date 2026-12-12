@@ -119,10 +119,12 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
         int patient = createPatient("Valid");
         var report = new io.github.carlos_emr.carlos.report.data.DemographicSets();
         report.addDemographicSet("NoRows", List.of());
-        assertThatThrownBy(() -> report.addDemographicSet("NoRows", List.of("" + patient, "bad")))
+        var invalidReport = List.of(Integer.toString(patient), "bad");
+        assertThatThrownBy(() -> report.addDemographicSet("NoRows", invalidReport))
                 .isInstanceOf(NumberFormatException.class);
         assertThat(dao.findBySetName("NoRows")).isEmpty();
-        assertThatThrownBy(() -> dao.addActiveMembers("NoRows", List.of(patient, -1)))
+        var invalidMembers = List.of(patient, -1);
+        assertThatThrownBy(() -> dao.addActiveMembers("NoRows", invalidMembers))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

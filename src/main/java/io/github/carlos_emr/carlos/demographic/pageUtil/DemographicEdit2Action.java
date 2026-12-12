@@ -466,7 +466,12 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("waitingListLinkVisible", waitingListAvailability.hasCurrentLists());
         request.setAttribute("selectableWaitingLists", waitingListAvailability.findSelectableLists(
                 (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
-        UserProperty tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        UserProperty tab = null;
+        try {
+            tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            logger.warn("Encounter tab preference unavailable. Using the default window.", unavailable);
+        }
         request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps,
                 tab != null && "yes".equalsIgnoreCase(tab.getValue())));
         request.setAttribute("demographicDao", demographicDao);

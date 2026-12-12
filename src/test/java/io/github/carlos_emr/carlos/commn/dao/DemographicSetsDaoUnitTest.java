@@ -35,7 +35,8 @@ class DemographicSetsDaoUnitTest {
         try (var beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(DemographicSetsDao.class)).thenReturn(dao);
             var report = new DemographicSets();
-            assertThatThrownBy(() -> report.addDemographicSet("FollowUp", List.of("3", "bad")))
+            var invalidReport = List.of("3", "bad");
+            assertThatThrownBy(() -> report.addDemographicSet("FollowUp", invalidReport))
                     .isInstanceOf(NumberFormatException.class);
             verifyNoInteractions(dao);
             report.addDemographicSet("FollowUp", List.of("3", "5"));

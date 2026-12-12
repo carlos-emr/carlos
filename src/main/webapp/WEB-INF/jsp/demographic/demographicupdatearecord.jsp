@@ -119,7 +119,7 @@
     <% } else { %>
     <%-- The update committed, but the chart could not be resolved for automatic reopening. --%>
     <h1><fmt:message key="demographic.demographicupdatearecord.msgSuccessful"/></h1>
-    <p role="status"><fmt:message key="demographic.demographicupdatearecord.reopenUnavailable"/></p>
+    <p><output><fmt:message key="demographic.demographicupdatearecord.reopenUnavailable"/></output></p>
     <p>
         <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= demographicNo != null ? demographicNo : "" %>' context="uriComponent"/>">
             <carlos:encode value='<%= demographicNo != null ? demographicNo : "" %>' context="html"/></a>

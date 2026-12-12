@@ -41,6 +41,7 @@
  *                                     answers 500 on the demo dataset because its
  *                                     HRM rows point at report files that never
  *                                     shipped (alpha-11 observation 17).
+ *   MASTER_RECORD_WORKFLOW_ENHANCE=false  expect the legacy clinic without the upper PDF toolbar
  *   MASTER_RECORD_LIMIT=0             stop after N items
  *   MASTER_RECORD_TIMEOUT_MS=20000    per-item allowance
  *   MASTER_RECORD_SCREENSHOT_DIR=     capture a screenshot of each failing item
@@ -253,18 +254,24 @@ async function checkMasterRecordLayout(page, timeout) {
   await checkAvailableAppointments(page, timeout);
   const print = page.locator('.record-print');
   const summary = print.locator('summary');
-  const options = print.locator('input[data-popup-url]');
-  assert(await summary.isVisible() && !await print.evaluate(el => el.open), 'Print options should start collapsed');
-  assert(await summary.evaluate(el => el.textContent.trim().length > 0 && !el.textContent.includes('???')),
-    'The PDF disclosure has no localized label');
-  await summary.press('Enter', { timeout });
-  assert(await options.count() >= 6 && await options.first().isVisible(), 'PDF actions did not expand');
-  await page.keyboard.press('Tab');
-  assert(await options.first().evaluate(el => el === document.activeElement), 'Tab did not reach the first PDF action');
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Space');
-  assert(await options.first().isHidden() && await summary.evaluate(el => el === document.activeElement),
-    'Collapsing PDF actions lost keyboard focus');
+  const enhanced = process.env.MASTER_RECORD_WORKFLOW_ENHANCE !== 'false';
+  if (enhanced) {
+    const options = print.locator('input[data-popup-url]');
+    assert(await summary.isVisible() && !await print.evaluate(el => el.open), 'Print options should start collapsed');
+    assert(await summary.evaluate(el => el.textContent.trim().length > 0 && !el.textContent.includes('???')),
+      'The PDF disclosure has no localized label');
+    await summary.press('Enter', { timeout });
+    assert(await options.count() >= 6 && await options.first().isVisible(), 'PDF actions did not expand');
+    await page.keyboard.press('Tab');
+    assert(await options.first().evaluate(el => el === document.activeElement), 'Tab did not reach the first PDF action');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Space');
+    assert(await options.first().isHidden() && await summary.evaluate(el => el === document.activeElement),
+      'Collapsing PDF actions lost keyboard focus');
+  } else {
+    assert(await page.locator('.record-actions, .record-print, .record-appointment-day:visible').count() === 0,
+      'A clinic with workflow_enhance=false must not show enhanced Master Record actions');
+  }
   const toggle = page.locator('#toggleEmptyFields');
   const readView = page.locator('#viewDemographics2');
   await toggle.press('Enter', { timeout });
@@ -294,17 +301,19 @@ async function checkMasterRecordLayout(page, timeout) {
     });
     assert(fillsPage, 'The printed summary is constrained to the hidden shortcuts column');
     await page.emulateMedia({ media: null });
-    await summary.click({ timeout });
-    for (const width of [1280, 768, 390, 320]) {
-      await page.setViewportSize({ width, height: 860 });
-      const fits = await print.evaluate(el => el.open && [...el.querySelectorAll('summary, input')].every(item => {
-        const rect = item.getBoundingClientRect();
-        return rect.width > 0 && rect.left >= -1 && rect.right <= document.documentElement.clientWidth + 1
-          && item.scrollWidth <= item.clientWidth + 1;
-      }));
-      assert(fits, 'An expanded print action is clipped at ' + width + 'px');
+    if (enhanced) {
+      await summary.click({ timeout });
+      for (const width of [1280, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 860 });
+        const fits = await print.evaluate(el => el.open && [...el.querySelectorAll('summary, input')].every(item => {
+          const rect = item.getBoundingClientRect();
+          return rect.width > 0 && rect.left >= -1 && rect.right <= document.documentElement.clientWidth + 1
+            && item.scrollWidth <= item.clientWidth + 1;
+        }));
+        assert(fits, 'An expanded print action is clipped at ' + width + 'px');
+      }
+      await summary.click({ timeout });
     }
-    await summary.click({ timeout });
     for (const width of [1280, 768, 390]) {
       await page.setViewportSize({ width, height: 860 });
       if (width === 390) {

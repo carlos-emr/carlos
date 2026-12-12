@@ -57,7 +57,8 @@ public class MasterRecordAddress2Action extends ActionSupport {
         }
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        response.getWriter().write(JSON.writeValueAsString(results));
+        JSON.writer().without(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET)
+                .writeValue(response.getOutputStream(), results);
         return NONE;
     }
 }

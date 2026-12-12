@@ -197,7 +197,7 @@
     <%
         pageContext.setAttribute("demographic", demographic, PageContext.PAGE_SCOPE);
     %>
-    <main id="editDemographicWrapper">
+    <main id="editDemographicWrapper" class="${requestScope.patientPhoneEdit ? 'editing' : ''}">
         <table role="presentation" class="MainTable" id="scrollNumber1" name="encounterTable">
             <colgroup><col class="record-rail"><col></colgroup>
             <tr class="MainTableTopRow">
@@ -506,7 +506,7 @@
                         <ul class="wideList">
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="demographic"><fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></button></li>
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="contactInformation"><fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></button></li>
-                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="otherContacts"><fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/></button></li>
+                            <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="otherContacts,otherContacts2"><fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/></button></li>
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="healthInsurance"><fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></button></li>
                             <li>
                                 <button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="patientClinicStatus,clinicStatus"><fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/></button></li>

@@ -98,6 +98,7 @@ public class DemographicUpdate2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     /** The form's waiting-list note field. */
+    private static final String DEMO_NUMBER_ATTRIBUTE = "demographicNo";
     private static final String WAITING_LIST_NOTE = "waiting_list_note";
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -127,7 +128,7 @@ public class DemographicUpdate2Action extends ActionSupport {
     public String execute() throws IOException {
         try {
             return updateRecord();
-        } catch (DemographicConsentInput.InvalidChoiceException invalid) {
+        } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return "validationError";
@@ -421,7 +422,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                     waitingListId, demographicNo);
             if (waitingListList.isEmpty()) {
                 List<Appointment> apptList = appointmentDao.findNonCancelledFutureAppointments(demographicNo);
-                request.setAttribute("demographicNo", demoNo);
+                request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
                 request.setAttribute("wlDemoNo", demoNo);
                 request.setAttribute("wlListId", listId);
                 request.setAttribute("wlNote", StringUtils.noNull(request.getParameter(WAITING_LIST_NOTE)));
@@ -434,7 +435,7 @@ public class DemographicUpdate2Action extends ActionSupport {
         // The transaction has committed. A known chart conflict must not send the user
         // straight to a 409 with no indication of whether the update was saved.
         if (!canReopenAfterSave(demographicNo)) {
-            request.setAttribute("demographicNo", demoNo);
+            request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
             return SUCCESS;
         }
         response.sendRedirect(request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + demographicNo);
@@ -642,7 +643,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                 draft.add(new String[]{name, value});
             }
         }
-        request.setAttribute("demographicNo", demoNo);
+        request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
         request.setAttribute("conflictDifferences", outcome.differences());
         request.setAttribute("conflictVersion", outcome.currentVersion());
         request.setAttribute("conflictDraft", draft);

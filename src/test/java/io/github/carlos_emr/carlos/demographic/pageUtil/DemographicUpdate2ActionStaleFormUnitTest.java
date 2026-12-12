@@ -427,7 +427,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DemographicUpdate2Action().execute())
+            var update = new DemographicUpdate2Action();
+            org.assertj.core.api.Assertions.assertThatThrownBy(update::execute)
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
         }
         assertThat(transactions.commits).isZero();
