@@ -70,6 +70,7 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         doc.setRequestId(requestId);
         doc.setDocumentNo(documentNo);
         doc.setDocType(docType);
+        doc.setProviderNo(PROVIDER_NO);
         doc.setDeleted(deleted);
         // Read/filter fixtures include pre-migration bare lab rows. New lab writes are
         // validated separately by LabAttachmentSourceDaoIntegrationTest.

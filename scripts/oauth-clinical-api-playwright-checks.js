@@ -1876,11 +1876,35 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
         'Chart restore must reactivate only the deleted successor');
       recordEndpoint('WEB', '/eform/efmpatientformlistdeleted', response,
         'predecessor remains history and only the API-deleted successor can be restored');
-      const retireAgain = await signedRequest('DELETE', `/ws/services/eform/instance/${revisedFdid}`, fullToken);
-      await expectSuccessJson(retireAgain, 'Retire restored test instance');
-      assert(instanceRow(revisedFdid).status === '0', 'Restored test instance was not retired again');
-      recordEndpoint('DELETE', '/ws/services/eform/instance/{fdid}', retireAgain,
-        'restored instance can be retired again');
+    } finally {
+      await page.close();
+    }
+  }
+  {
+    const { page } = await openProviderPage('oauth-clinical-api-eform-restored', listPath);
+    try {
+      const current = await listedFdids(page);
+      assert(current.includes(revisedFdid) && !current.includes(firstFdid),
+        'Restore did not return only the successor to the active list');
+      const remove = page.locator('form[action$="/eform/removeEForm"]', {
+        has: page.locator(`input[name="fdid"][value="${revisedFdid}"]`),
+      }).locator('a[onclick]');
+      const dialogs = await withExpectedDialogs(page, async () => {
+        run.state.throwIfCancelled?.();
+        const [post] = await Promise.all([
+          page.waitForResponse((item) => item.request().method() === 'POST'
+              && new URL(item.url()).pathname.endsWith('/eform/removeEForm')),
+          remove.click(),
+        ]);
+        assert([302, 303].includes(post.status()), 'Delete did not redirect back to the chart');
+        const predecessor = instanceRow(firstFdid);
+        assert(predecessor.status === '0' && predecessor.replacedBy === revisedFdid
+          && instanceRow(revisedFdid).status === '0',
+        'Browser delete changed the predecessor or failed to retire the restored successor');
+        recordEndpoint('WEB', '/eform/removeEForm', post,
+          'browser delete retires only the restored successor and leaves the revision link intact');
+      });
+      assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Delete must ask for confirmation');
     } finally {
       await page.close();
     }

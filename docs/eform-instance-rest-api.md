@@ -69,8 +69,9 @@ If the saved group is unchecked or absent, echoing a historical value keeps the 
 even if a later template restores that choice as a default. When the only checked box disagrees
 with the stored value, the API refuses the echo with **409**.
 
-PUT returns **409** when the checked boxes can no longer be identified or when a removed dropdown
-option would make the browser display a different nonblank choice. This dropdown check applies even
+PUT returns **409** when the checked boxes can no longer be identified, when reordering them
+would change the first submitted answer, or when a removed dropdown option would make the
+browser display a different nonblank choice. This dropdown check applies even
 if the caller omits the stored value. The source stays current and no chart entry is written.
 Review the form in the chart or explicitly submit an available choice.
 
@@ -127,7 +128,8 @@ that rule:
 - **PUT stores a new revision and retires the old row** (`current=false`), in one transaction. The
   response's `fdid` is the new one; keep it. The old `fdid` stays readable as history; a second
   PUT or a DELETE on it answers **409**. The patient's deleted list keeps the predecessor
-  readable without offering Restore. A stale Restore request returns **409**. An ordinary DELETE
+  readable without offering Restore. A stale browser delete or Restore request returns **409**
+  and leaves the successor link intact. An ordinary DELETE
   remains reversible. Attachment edits on a retired parent and new links to retired instances are
   refused, so a stale picker cannot undo the handoff.
 - **`values` is required on PUT.** A body without it is refused, so a client cannot reset the form by

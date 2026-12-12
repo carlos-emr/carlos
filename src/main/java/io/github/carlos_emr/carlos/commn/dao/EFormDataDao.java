@@ -151,6 +151,11 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
 
     EFormData lockForAttachmentSync(Integer id);
 
+    /** Retires only the current row, leaving a concurrent revision and its predecessor intact.
+     * @param fdid instance shown in the browser
+     * @return false if the row is missing or already retired */
+    boolean retireCurrent(int fdid);
+
     /** Restores a soft deletion under the same row lock as revision and attachment changes.
      * @param fdid requested instance
      * @return false if absent, replaced or linked to an invalid eForm revision chain */

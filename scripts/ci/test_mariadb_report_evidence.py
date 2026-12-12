@@ -275,11 +275,15 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.seed()
         for family, count, method in (
                 ("MeasurementServiceWriteReadIntegrationTest", 4, "shouldStoreOneReading_whenDatedRequestsOverlap"),
-                ("EFormInstanceServiceIntegrationTest", 7,
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision"),
+                ("EFormInstanceServiceIntegrationTest", 8,
                  "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid"),
-                ("EFormInstanceServiceIntegrationTest", 7,
+                ("EFormInstanceServiceIntegrationTest", 8,
                  "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor"),
-                ("EFormInstanceServiceIntegrationTest", 7,
+                ("EFormInstanceServiceIntegrationTest", 8,
                  "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice")):
             with self.subTest(family=family):
                 self.assertIn(family, hosted)

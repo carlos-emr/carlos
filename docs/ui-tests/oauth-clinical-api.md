@@ -183,4 +183,5 @@ retires the old one, taking over its attachments and the consultation packets
 that carried it. Unlike a browser re-save, which leaves the old row current, the
 retired revision remains readable in the patient's deleted-eForms list without
 a Restore action. The test restores the API-deleted successor through the
-browser, checks both stored statuses, and deletes the successor again.
+browser and checks both stored statuses. It then deletes the restored form from
+the patient list and verifies that the predecessor still points to its successor.

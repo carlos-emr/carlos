@@ -908,6 +908,12 @@ public class EFormInstanceService {
                 throw new EFormInstanceException(EFormInstanceException.Reason.AMBIGUOUS_CHECKBOXES);
             } else if (matchCount > 1 || sharedValue || checked.size() > 1 || !checked.getFirst().id().isEmpty()) {
                 Set<Integer> previousChecked = resolveCheckedCheckboxIndices(previousBoxes, templateBoxes);
+                // The first checked box in the new document supplies the chart value.
+                // Mapping IDs can preserve the set while changing that first answer.
+                int first = java.util.Collections.min(previousChecked);
+                if (!value.equals(checkboxValue(templateBoxes.get(first)))) {
+                    throw new EFormInstanceException(EFormInstanceException.Reason.AMBIGUOUS_CHECKBOXES);
+                }
                 plan.checkboxIndexSelections().put(name, previousChecked);
             } else {
                 plan.checkboxSelections().put(name, value);

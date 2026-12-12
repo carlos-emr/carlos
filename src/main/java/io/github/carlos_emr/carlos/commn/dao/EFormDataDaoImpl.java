@@ -702,6 +702,15 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public boolean retireCurrent(int fdid) {
+        // A browser can post from a list rendered before PUT committed. Never merge
+        // that stale instance over the successor recorded by the revision.
+        return entityManager.createQuery("update EFormData x set x.current = false "
+                        + "where x.id = :fdid and x.current = true and x.replacedByFdid is null")
+                .setParameter("fdid", fdid).executeUpdate() == 1;
+    }
+
+    @Override
     public boolean restoreDeleted(int fdid) {
         // Match PUT's lock order. It deliberately leaves attachments on retired owners alone.
         lockPatientForRevision(fdid);

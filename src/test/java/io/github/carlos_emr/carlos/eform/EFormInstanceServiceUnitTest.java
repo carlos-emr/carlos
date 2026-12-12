@@ -1785,6 +1785,26 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseTheEcho_whenReorderingCheckedBoxesChangesTheFirstChartValue() {
+            String iv = "<input type=checkbox name=route id=iv value=IV checked>";
+            String po = "<input type=checkbox name=route id=po value=PO checked>";
+            EFormData source = storedChoice("route", "IV", "<form>" + iv + po + "</form>",
+                    "<form>" + po + iv + "</form><!-- <template><EncounterNote>$t{route}</EncounterNote></template> -->");
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+            assertThat(echo).containsEntry("route", "IV");
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, echo, CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.AMBIGUOUS_CHECKBOXES);
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString()), never());
+            }
+            assertThat(source.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @Test
         void shouldPreserveCheckedIdentity_whenTheTemplateReordersBoxes() {
             String first = "<input type='checkbox' name='consent' id='first'>";
             String second = "<input type='checkbox' name='consent' id='second'>";

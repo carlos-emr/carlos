@@ -405,6 +405,35 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision() {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            int[] ids = tx.execute(status -> new int[] {
+                    persistPatient("FAKE-StaleDelete", "FAKE-Patient"), persistTemplate("FAKE-StaleDelete", false)});
+            int patient = ids[0];
+            try {
+                LoggedInInfo caller = buildCaller();
+                EFormInstanceService service = buildTransactionalService(patient);
+                EFormData created = service.create(caller, ids[1], patient, "Initial", Map.of("bp", "122/78"), CONTEXT);
+                EFormData listed = eFormDataDao.find(created.getId());
+                assertThat(listed.isCurrent()).isTrue();
+                assertThat(listed.getReplacedByFdid()).isNull();
+
+                EFormData revision = service.revise(caller, listed.getId(), "Revised", Map.of("bp", "118/74"), CONTEXT);
+
+                assertThat(eFormDataDao.retireCurrent(listed.getId())).isFalse();
+                assertThat(eFormDataDao.find(listed.getId()).getReplacedByFdid()).isEqualTo(revision.getId());
+                assertThat(eFormDataDao.restoreDeleted(listed.getId())).isFalse();
+                assertThat(eFormDataDao.find(listed.getId()).isCurrent()).isFalse();
+                assertThat(eFormDataDao.find(revision.getId()).isCurrent()).isTrue();
+                assertThat(eFormDataDao.retireCurrent(revision.getId())).isTrue();
+                assertThat(eFormDataDao.retireCurrent(revision.getId())).isFalse();
+                assertThat(eFormDataDao.restoreDeleted(revision.getId())).isTrue();
+            } finally {
+                tx.executeWithoutResult(status -> removeCommittedForm(patient, ids[1]));
+            }
+        }
+
+        @Test
         @DisplayName("should persist, read back, revise with implicit select clear, and retire an instance")
         void shouldRoundTripLifecycle_againstDatabase() {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
