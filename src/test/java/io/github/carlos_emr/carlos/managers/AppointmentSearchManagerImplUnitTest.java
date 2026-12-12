@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import java.util.BitSet;
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -38,9 +40,11 @@ import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,6 +91,186 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         appointmentSearchManager = new AppointmentSearchManagerImpl();
         injectDependency(appointmentSearchManager, "scheduleManager", scheduleManager);
         injectDependency(appointmentSearchManager, "demographicManager", demographicManager);
+    }
+
+    @Test
+    void shouldExcludePartialConflictsAndDisallowedMinutes_evenWithoutOptionalFilters() {
+        registerMock(ScheduleManager.class, scheduleManager);
+        Calendar day = new GregorianCalendar(2026, Calendar.AUGUST, 12);
+        var schedule = new DayWorkSchedule();
+        schedule.setTimeSlotDurationMin(15);
+        // The template has a different appointment type at 09:45 and a break at 10:15.
+        for (int minute : List.of(0, 15, 30, 45, 60, 90, 105)) {
+            var start = new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, minute);
+            schedule.getTimeSlots().put(start, minute == 45 ? 'B' : 'A');
+        }
+        var occupied = new BitSet();
+        occupied.set(9 * 60 + 7, 9 * 60 + 11);
+        occupied.set(11 * 60); // An appointment ending at 11:00 still fits.
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(scheduleManager.getDayWorkSchedule("200", day)).thenReturn(schedule);
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenReturn(occupied);
+        var existing = new FilterDefinition();
+        existing.setFilterClassName("ExistingAppointment");
+        var contiguous = new FilterDefinition();
+        contiguous.setFilterClassName("SufficientContiguousTime");
+        when(provider.getFilter()).thenReturn(List.of()).thenReturn(List.of(existing, existing, contiguous));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day);
+            assertThat(offered).extracting(slot -> slot.getAvailableApptTime())
+                    .containsExactly(new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 15),
+                            new GregorianCalendar(2026, Calendar.AUGUST, 12, 10, 30));
+        }
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(2))
+                .getOccupiedMinutes("200", day.getTime());
+        // The first filter can eliminate every start on a fully occupied day.
+        occupied.set(9 * 60, 11 * 60);
+        assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day)).isEmpty();
+        org.mockito.Mockito.verify(scheduleManager, org.mockito.Mockito.times(3))
+                .getOccupiedMinutes("200", day.getTime());
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenThrow(new IllegalStateException("Unavailable"));
+        assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day))
+                .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldExcludeOnlyIntervalsCrossingTheGap_whenOfferingSpringAppointments() {
+        var original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+            when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+            when(demographic.getProviderNo()).thenReturn("111");
+            when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                    .thenReturn(Map.of(provider, new Character[]{'A'}));
+            when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+            when(provider.getProviderNo()).thenReturn("200");
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+            for (int day : List.of(7, 8)) {
+                var midnight = new java.util.GregorianCalendar(2026, Calendar.MARCH, day);
+                DayWorkSchedule schedule = new DayWorkSchedule();
+                var slots = new TreeMap<Calendar, Character>();
+                for (int minutes : List.of(90, 105, 120, 135)) {
+                    Calendar slot = (Calendar) midnight.clone();
+                    slot.add(Calendar.MINUTE, minutes);
+                    slots.put(slot, 'A');
+                }
+                schedule.setTimeSlotDurationMin(15);
+                schedule.setTimeSlots(slots);
+                when(scheduleManager.getOccupiedMinutes("200", midnight.getTime())).thenReturn(new BitSet());
+                when(scheduleManager.getDayWorkSchedule("200", midnight)).thenReturn(schedule);
+                var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, midnight);
+                org.assertj.core.api.Assertions.assertThat(offered)
+                        .extracting(slot -> slot.getAvailableApptTime().get(Calendar.MINUTE))
+                        .containsExactlyElementsOf(day == 7 ? List.of(30, 45, 0) : List.of(30, 0));
+            }
+
+            // One long grid slot can span the entire missing hour without a gap between starts.
+            var spring = new GregorianCalendar(2026, Calendar.MARCH, 8);
+            var longSlot = new DayWorkSchedule();
+            longSlot.setTimeSlotDurationMin(180);
+            longSlot.getTimeSlots().put(spring, 'A');
+            when(scheduleManager.getDayWorkSchedule("200", spring)).thenReturn(longSlot);
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(120, 121);
+            assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, spring)).hasSize(1);
+            assertThat(appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, spring)).isEmpty();
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    void shouldReportBadDurationsAndOmitCrossDayOffers_whenPreparingLateAppointments() {
+        var start = new java.util.GregorianCalendar(2026, Calendar.MARCH, 7, 23, 45);
+        var schedule = new DayWorkSchedule();
+        schedule.setTimeSlots(new TreeMap<>(Map.of(start, 'A')));
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(scheduleManager.getDayWorkSchedule("200", start)).thenReturn(schedule);
+        when(scheduleManager.getOccupiedMinutes("200", start.getTime())).thenReturn(new BitSet());
+        for (Integer grid : java.util.Arrays.asList(null, 0, 1441)) {
+            schedule.setTimeSlotDurationMin(grid);
+            assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, start))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                    .hasMessage("Invalid schedule grid");
+        }
+        schedule.setTimeSlotDurationMin(15);
+        for (Integer duration : java.util.Arrays.asList(null, 0, 1441)) {
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(duration);
+            assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, start))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                    .hasMessage("Invalid appointment duration");
+        }
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30, 15);
+        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, start)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, start)).hasSize(1);
+    }
+
+    @Test
+    void shouldSkipEmptySchedules_whenPreparingToInvokeFilters() {
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(3);
+        when(provider.getProviderNo()).thenReturn("200");
+        var holiday = new DayWorkSchedule();
+        holiday.setHoliday(true);
+        when(scheduleManager.getDayWorkSchedule(eq("200"), any(Calendar.class)))
+                .thenReturn(null, holiday, new DayWorkSchedule());
+
+        assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, Calendar.getInstance())).isEmpty();
+        org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).getFilter();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldAuditTheCallerAndOfferTheFreeHalfHour_whenSearchingATeamMembersSchedule() {
+        registerMock(ScheduleManager.class, scheduleManager);
+        Calendar day = new GregorianCalendar(2026, Calendar.AUGUST, 12);
+        Calendar start = new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 0);
+        DayWorkSchedule work = new DayWorkSchedule();
+        work.setTimeSlotDurationMin(15);
+        work.getTimeSlots().put(start, 'A');
+        work.getTimeSlots().put(new GregorianCalendar(2026, Calendar.AUGUST, 12, 9, 15), 'B');
+        var existing = new FilterDefinition();
+        existing.setFilterClassName("ExistingAppointment");
+        var contiguous = new FilterDefinition();
+        contiguous.setFilterClassName("SufficientContiguousTime");
+
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A', 'B'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'B')).thenReturn(30);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(provider.getFilter()).thenReturn(List.of(existing, contiguous));
+        when(scheduleManager.getDayWorkSchedule("200", day)).thenReturn(work);
+        when(scheduleManager.getOccupiedMinutes("200", day.getTime())).thenReturn(new BitSet());
+
+        var offers = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, day);
+
+        assertThat(offers).singleElement().satisfies(slot -> {
+            assertThat(slot.getAvailableApptTime()).isEqualTo(start);
+            assertThat(slot.getProviderNo()).isEqualTo("200");
+        });
+        logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo,
+                "AppointmentSearchManager.findAppointment", "providerNo=200, date=" + day.getTime()));
     }
 
     @Test
