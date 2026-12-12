@@ -72,12 +72,23 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
                 List.of(new FiledMeasurementDto(m, extensions)));
     }
 
+    /**
+     * Inspect the actual JDBC connection in a transaction before starting the upload workers.
+     *
+     * @return true when H2's snapshot semantics require a post-commit rendezvous
+     */
     protected boolean usesH2() {
         return new TransactionTemplate(transactions).execute(status -> entityManager
                 .unwrap(org.hibernate.Session.class).doReturningWork(connection ->
                         "H2".equals(connection.getMetaData().getDatabaseProductName())));
     }
 
+    /**
+     * Wait for an upload milestone, retaining the interrupt flag when interrupted.
+     *
+     * @param latch signalled by the other upload
+     * @throws AssertionError on interruption or a timeout after 30 seconds
+     */
     protected static void await(CountDownLatch latch) {
         try {
             assertThat(latch.await(30, TimeUnit.SECONDS)).as("upload rendezvous").isTrue();
@@ -87,6 +98,11 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
         }
     }
 
+    /**
+     * Register a synchronization inside the active upload transaction.
+     *
+     * @param action runs only on commit, before executeWithFiling dispatches the queued filing
+     */
     protected static void afterCommit(Runnable action) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -153,6 +169,14 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
         return assertCorrectionFiled(low, high);
     }
 
+    /**
+     * Read committed chart and queue state in a new transaction. Call outside a transaction
+     * once both uploads have returned.
+     *
+     * @param low original report that must have no active measurements
+     * @param high correction that must have exactly its own value
+     * @return the ordered report IDs after verifying neither report is queued
+     */
     protected List<Integer> assertCorrectionFiled(int low, int high) {
         List<Integer> reports = List.of(low, high);
         record FilingState(int earlierMeasurements, List<String> correctedValues, List<Integer> queuedReports) {}
