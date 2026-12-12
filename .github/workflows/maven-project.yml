@@ -389,9 +389,9 @@ jobs:
   mariadb-dao-tests:
     name: MariaDB DAO integration tests
     runs-on: ubuntu-24.04
-    # The generated, Ontario and BC Flyway suites run before the legacy JDBC URL lane.
-    # Keep time for that final physical database lane and its evidence on busy runners.
-    timeout-minutes: 60
+    # Rebuilding isolated Ontario and BC schemas with the phone conversion can take
+    # over an hour on hosted runners. Leave time for the legacy JDBC tests and evidence.
+    timeout-minutes: 100
     permissions:
       contents: read
       packages: read
