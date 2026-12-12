@@ -242,8 +242,12 @@ public class RxUtil {
     private static final String MEASUREMENT = "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
     // A measurement has its own schedule. A condition such as "if BP high" does not.
     private static final Pattern MEASUREMENT_SCHEDULE = Pattern.compile(
-            "(?i)\\b" + MEASUREMENT + "(?=\\h++(?:checks?|monitoring|testing|in\\h++[0-9]++|[0-9.]++[-–][0-9.]++)\\b|"
-            + EXPLICIT_FREQUENCY.pattern() + ")");
+            "(?i)\\b" + MEASUREMENT + "(?=\\h++(?:checks?|monitoring|testing|in\\h++[0-9]++)\\b|"
+            + "(?:\\h++[0-9.]++[-–][0-9.]++)?" + EXPLICIT_FREQUENCY.pattern() + ")");
+    private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
+    private static final Pattern MEASUREMENT_CONDITION = Pattern.compile(
+            "(?i)\\b(?:(?:if|when|unless)\\h++" + MEASUREMENT + "|" + MEASUREMENT
+            + "\\h*+(?:[<>=≤≥]|above\\b|below\\b|high\\b|low\\b))");
     private static final Pattern MEASUREMENT_INTERVAL = Pattern.compile(
             "(?i)(\\b" + MEASUREMENT + "\\h++in\\h++[0-9]++\\h++(?:hours?|days?|weeks?))\\h++then(?="
             + EXPLICIT_FREQUENCY.pattern() + ")");
@@ -255,18 +259,33 @@ public class RxUtil {
             + "(?:" + MEASUREMENT + "\\h++)?(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b");
     private static final Pattern LEADING_NOTE = Pattern.compile(
             "(?i)(?:^|[,;.])\\h*+(?:" + MEASUREMENT + "|" + FOLLOW_UP + "|" + SUPPLY + ")");
+    private static final String ADMINISTRATION_VERB = "(?:take|use|apply|instill|inhale|inject|insert|give)";
+    private static final String DOSE_AMOUNT = "(?:" + COUNT + "|[¼½¾]|\\.[0-9]++|half|quarter)"
+            + "(?![0-9.]|\\h*+(?:hours?|days?|weeks?|months?|minutes?)\\b)";
     private static final Pattern DOSE_AFTER_NOTE = Pattern.compile(
-            "(?i)(?:[,;\\r\\n]|\\.(?=\\s)|\\band\\b)\\s*+(?=(?:(?:take|use|apply|instill)\\h++)?"
-            + COUNT + "(?![0-9.]|\\h*+(?:hours?|days?|weeks?|months?|minutes?)\\b))");
+            "(?i)(?:[,;\\r\\n]|\\.(?=\\s)|\\band\\b)\\s*+(?=(?:" + ADMINISTRATION_VERB + "\\h++)?" + DOSE_AMOUNT + ")");
+    // "Take with food" and "take your blood pressure" do not introduce another dose.
+    private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
+            "(?i)\\b(?:" + ADMINISTRATION_VERB + "|(?:increase|decrease)\\h++to)\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
+            + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
+            + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
+            + "(?:/\\d++)?\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
+            + "|" + EXPLICIT_FREQUENCY.pattern() + "\\h++(?:instead|otherwise)\\b");
     // A dispensing cadence may share an explicit course with the administration.
+    private static final String COUNTED_UNIT = "(?:tab(?:let)?s?|caps?(?:ules?)?)";
+    private static final Pattern DISPENSING_UNIT = Pattern.compile(COUNTED_UNIT, Pattern.CASE_INSENSITIVE);
+    private static final String DISPENSE_COUNT = "([0-9]++)\\h++" + COUNTED_UNIT;
     private static final Pattern DISPENSING_SCHEDULE = Pattern.compile(
-            "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|[0-9]++\\h++(?:tab(?:let)?s?|caps?(?:ules?)?))"
+            "(?i)\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
             + "(?=\\h++for\\h++[0-9])");
+    private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
+            "(?i)\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$))");
+    private static final String CLARIFY_DISPENSING = "Check the written dispensing quantity against the dose and course duration.";
     // In "dispense 30 tabs PO TID" the count precedes the administration route and schedule.
     private static final String INLINE_SUPPLY = "\\h++[0-9]++\\h++[a-z]++\\h++(?:po|sl|by\\h++mouth|orally)\\b";
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
             "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
-            + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))|\\(\\h*+" + FOLLOW_UP);
+            + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))|" + MONITORING_ASIDE_START.pattern());
     private static final Pattern NOTE_TEXT = Pattern.compile("(?:" + NON_DOSING_CLAUSE.pattern() + ")[^.,;()\\r\\n]*+");
     private static final Pattern NOTE_BOUND = Pattern.compile(
             "(?i)\\bup\\h++to\\h++(?:once|twice|thrice|" + COUNT + "\\h*+(?:times?|hours?|days?|weeks?|months?))\\b");
@@ -1394,6 +1413,13 @@ public class RxUtil {
     /** Only the administered direction can supply a frequency, even for a route without an eye abbreviation. */
     private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
         String dosing = eyeContext ? eyeDoseClause(instructions).text() : dosingClause(instructions);
+        // A later dose in a monitoring clause cannot be silently omitted from the calculation.
+        Matcher condition = MEASUREMENT_CONDITION.matcher(dosing);
+        int afterDose = condition.find() && hasSchedule(dosing.substring(0, condition.start()))
+                ? condition.end() : dosing.length();
+        if (ADDITIONAL_DOSE.matcher(instructions).region(afterDose, instructions.length()).find()) {
+            return new DirectionSchedule("", null, eyeContext ? CLARIFY_FREQUENCY : null);
+        }
         Matcher days = DAYS_PER_WEEK.matcher(dosing);
         if (!days.find()) return readAdministration(instructions, dosing, eyeContext);
         // In "5 days every week", the weekly qualifier belongs to the day count.
@@ -1526,6 +1552,18 @@ public class RxUtil {
             }
             if (depth > 0) break;
             result.append(text, start, opening.start()).append(' ');
+            // Keep the join and all subsequent dosing steps for the ordinary taper parser.
+            // A second dose without a join must remain visible to the schedule check.
+            Matcher dose = ADDITIONAL_DOSE.matcher(text).region(opening.end(), end - 1);
+            if (dose.find()) {
+                Matcher join = TAPER_SEPARATOR.matcher(text).region(opening.end(), end - 1);
+                if (join.find() && join.start() <= dose.start()
+                        && !MEASUREMENT_CONDITION.matcher(text).region(opening.start(), join.start()).find()) {
+                    result.append(text, join.start(), end - 1).append(' ');
+                } else {
+                    result.append(text, opening.start(), end);
+                }
+            }
             start = end;
         }
         return start == 0 ? text : result.append(text, start, text.length()).toString();
@@ -1534,8 +1572,8 @@ public class RxUtil {
     /** Isolate a dose following a monitoring or supply note before locating amounts and frequencies. */
     private static String administrationText(String written) {
         String text = TEST_SUPPLY_USE.matcher(written).replaceAll("$1 ");
-        if (text.indexOf('(') >= 0) text = withoutMonitoringAsides(text);
         text = MEASUREMENT_INTERVAL.matcher(text).replaceAll("$1");
+        if (text.indexOf('(') >= 0) text = withoutMonitoringAsides(text);
         Matcher note = LEADING_NOTE.matcher(text);
         if (note.find() && !hasSchedule(text.substring(0, note.start()))) {
             Matcher dose = DOSE_AFTER_NOTE.matcher(text);
@@ -1548,6 +1586,21 @@ public class RxUtil {
             text = supply.replaceFirst(" ");
         }
         return text;
+    }
+
+    /** Compare the proposed number of tablets or capsules with the written dispensing count. */
+    static boolean conflictingDispenseCount(String written, String quantity, String unit) {
+        if (written == null) return false;
+        Matcher supply = WRITTEN_DISPENSE_COUNT.matcher(written);
+        if (!supply.find()) return false;
+        DispenseQuantity proposed = parseDispenseQuantity(quantity);
+        String recordedUnit = hasUnitName(unit) ? unit.strip() : proposed.unit();
+        // Package quantities cannot be compared to individual tablets or capsules.
+        if (proposed.amount() == null || recordedUnit != null && !DISPENSING_UNIT.matcher(recordedUnit).matches()) return false;
+        do {
+            if (proposed.amount().compareTo(new BigDecimal(supply.group(1))) != 0) return true;
+        } while (supply.find());
+        return false;
     }
 
     private static String dosingClause(String instructions, int start) {
@@ -1563,7 +1616,12 @@ public class RxUtil {
             Matcher od = OD_ABBREVIATION.matcher(instructions);
             int afterRate = Math.min(rate.find() ? rate.end() : instructions.length(),
                     od.find() ? od.end() : instructions.length());
-            if (measurement.find(Math.max(start, afterRate))) instructions = instructions.substring(0, measurement.start());
+            measurement.region(Math.max(start, afterRate), instructions.length());
+            while (measurement.find()) {
+                if (CONDITION_WORDS.contains(lowerCase(wordBefore(instructions, measurement.start())))) continue;
+                instructions = instructions.substring(0, measurement.start());
+                break;
+            }
         }
         Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
         return otherInstruction.find(start) ? instructions.substring(0, otherInstruction.start()) : instructions;
@@ -1700,7 +1758,7 @@ public class RxUtil {
         String written = trimSpecial(rx);
         String directions = administrationText(written);
         String dosing = dosingClause(directions);
-        if (hasMultipleDosingSteps(directions) || dailyLimits(written).find()
+        if (hasMultipleDosingSteps(directions) || dailyLimits(written).find() || WRITTEN_DISPENSE_COUNT.matcher(written).find()
                 || hasVariableSchedule(dosing) || DAYS_PER_WEEK.matcher(dosing).find() || ALTERNATE_DURATION.matcher(dosing).find()) {
             return 0;
         }
@@ -1709,7 +1767,8 @@ public class RxUtil {
             if (eyeDirectionClarification(directions, rx.getDrugForm()) != null) return 0;
         } else {
             DirectionSchedule schedule = readSchedule(directions, false);
-            if (schedule.clarification() != null || hasSeparateParenthesizedDose(directions, schedule)) return 0;
+            if (schedule.clarification() != null || (schedule.frequency() == null && hasSchedule(directions))
+                    || hasSeparateParenthesizedDose(directions, schedule)) return 0;
         }
         return dispensingSites(directions, eyeContext);
     }
@@ -1800,6 +1859,13 @@ public class RxUtil {
      */
     public static void instrucParser(RxPrescriptionData.Prescription rx) {
         parseDirections(rx, false);
+        // A count after the last step can refer to the entire taper. Check the final, rounded
+        // suggestion once, never the individual steps used to calculate it.
+        if (rx != null && !"0".equals(rx.getQuantity())
+                && conflictingDispenseCount(rx.getSpecial(), rx.getQuantity(), rx.getUnitName())) {
+            rx.setQuantity("0");
+            rx.getPolicyViolations().add(CLARIFY_DISPENSING);
+        }
     }
 
     /**
@@ -2186,7 +2252,8 @@ public class RxUtil {
         if (segmentCount > 1 && isTaperEndMarker(segments[segmentCount - 1])) {
             segmentCount--;
         }
-        if (segmentCount < 2) {
+        // A measurement-dependent alternative does not describe two consecutive courses.
+        if (segmentCount < 2 || MEASUREMENT_CONDITION.matcher(instructions).find()) {
             return false;
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
