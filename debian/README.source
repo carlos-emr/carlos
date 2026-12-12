@@ -102,6 +102,11 @@ The two published acquisition records below report the same digest.
   https://github.com/Mokto/opengeocoding/blob/7d70668d3feb139c2e9a95a85c4a9ef5ec68e23c/docs/evaluation/registry/ca.md
   https://github.com/adminatthebunker/CanadianPoliticalData/blob/c6223131c41a559eb2281402ae6296638840fad9/data/boundaries/_geocoding/PROVENANCE.md
 
+The June 2026 Ubuntu 26.04 build produced a 155,370,627-byte addresses.zip
+(148.2 MiB) with 10,906,974 distinct civic addresses. Only the index ships
+with the application. The original archive and sorting files stay on the
+build host. Compressed size can vary with the toolchain.
+
 The build reads only address CSV members. It checks the schema, row count,
 province coverage and number of usable rows, discards non-address fields,
 deduplicates civic addresses and indexes both postal and street lookups.
