@@ -1939,6 +1939,10 @@
               "container": ""
             },
             {
+              "name": "shouldFailWithoutRecordingPayment_whenValidatedLineIsRemoved",
+              "container": ""
+            },
+            {
               "name": "shouldArchiveEntireSourceAmount_withoutNumericCoercion(String)",
               "container": "",
               "destinations": [
@@ -5691,7 +5695,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 22,
+        "BcBillingNativeMariaDbIntegrationTest": 23,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
