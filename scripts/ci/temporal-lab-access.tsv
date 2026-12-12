@@ -6,7 +6,7 @@ src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java	26	5
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java	3	20f402e6f07068c9835a8a162495cb67aad81c092d34fdb00c2b66be2e913d29
 src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java	1	a1a930d7091c68f4d6618fa165742fd72f375957232542b539fb16c4545a5ba1
 src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java	1	3428389180c785c30bac74e968a71477ade0c82fd142a168bb39ee35637177ce
-src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java	45	910db019b336e99c94761d4193b82283f810a64d129f2ddb18626ae1714edceb
+src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java	46	501fb30d29d269e07c93d19db69d4fa2b99a65f434e1c70f72d6d5af3a225292
 src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java	2	03e3e0e695e9bb66edd359055e1cec4235d0bd5b9e11e1018140f0bcbe30085c
 src/main/java/io/github/carlos_emr/carlos/commn/dao/ValidationsDaoImpl.java	1	fd78c57a9e639ec7df37c332da3f2f8ff51c550fa5c3fc3202e2056a09fd97fd
 src/main/java/io/github/carlos_emr/carlos/commn/model/CdsLaboratoryResult.java	12	06d32fc57a83fd045ac0deef695f2ca8cb9613f9d1a5f13235994781ab6a03ef
@@ -37,7 +37,7 @@ src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java	
 src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java	6	6ed4c9d651b9ed44f05eeec6ed6f017d6e6c86bae47ff7c8bdc4f98ea3006b4a
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementTypesBeanHandler.java	1	b9daa5461ff7a1e3d736a72cb3d978894f5dce6461e3b2f543757d75cede17a6
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBean.java	10	45b87cfa5827b515a369b33f8314e3a7689791e3ed7a119c51332ca92beb8c67
-src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java	6	ce23c032da318c894333973bba726784fc87a97580ce737d84ea7981a0b868ec
+src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java	7	4000f2f0922d50e9a62276f806b8463af6840c7a541256300e93be20ba0c6bbe
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/ImportExportMeasurements.java	8	9d8b9b87951e95e2657e8c079c1827c57a1fe481817b3022a535021bcb3be37d
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/Measurements.java	5	d4669e140a557e945843e41c29c4d0e72d62e95b86583973d2f2aefb0f67b2e3
 src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerEntry.java	2	f5b73587dc230ca7ca6e9c31e0e9d48fc16dd408bc9b3e8378309490dbbb09e0

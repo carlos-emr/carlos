@@ -171,6 +171,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             var dao = createAndRegisterMock(MeasurementDao.class);
             var manager = new MeasurementManagerImpl();
             injectDependency(manager, "measurementDao", dao);
+            injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
             service.setMeasurementManager(manager);
             when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_measurement", "r", "42")).thenReturn(true);
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
