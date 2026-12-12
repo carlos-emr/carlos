@@ -182,7 +182,7 @@ class BillingOnHeaderCreationServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRefuseAPrefixOfAnOtherwiseBillableCode() throws Exception {
+    void shouldRefuseCode_whenOnlyAPrefixOfABillableCodeMatches() throws Exception {
         persistFees("2025-01-01");
         entityManager.flush();
         entityManager.clear();
