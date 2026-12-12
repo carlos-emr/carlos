@@ -193,6 +193,29 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireBillingRead_evenForABillingAdministratorPreviewingClaims() {
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), nullable(String.class))).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.addParameter("providers", PRACTITIONER);
+        assertThatThrownBy(() -> new SimulateTeleplanFile2Action().execute()).isInstanceOf(SecurityException.class);
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldWaitForAProviderAndAllowAnOpenEndDate_whenPreviewingFromTheForm() throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.setParameter("providers", " ");
+        request.setParameter("xml_vdate", "2026-11-01");
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertNothingRead();
+
+        request.setParameter("providers", PRACTITIONER);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(java.time.LocalDate.of(2026, 11, 1)), eq(null));
+        verify(submission, never()).commit(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void shouldKeepTheAdminGate_whenOpeningTheSimulationDirectly() {
         assertThatThrownBy(() -> new SimulateTeleplanFile2Action().execute()).isInstanceOf(SecurityException.class);
         assertNothingRead();

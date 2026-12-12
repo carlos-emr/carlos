@@ -3102,6 +3102,20 @@
               "container": ""
             },
             {
+              "name": "shouldRecoverPublishedFilesWithoutMaskingTheFailure_whenCommitFails(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldRecoverPublishedFilesWithoutMaskingTheFailure_whenCommitFails(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRecoverPublishedFilesWithoutMaskingTheFailure_whenCommitFails(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
               "name": "shouldRollBackActivityLogsAndStatuses_whenPublicationFails",
               "container": ""
             },
@@ -5961,7 +5975,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 41,
+        "TeleplanExportMariaDbIntegrationTest": 43,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,

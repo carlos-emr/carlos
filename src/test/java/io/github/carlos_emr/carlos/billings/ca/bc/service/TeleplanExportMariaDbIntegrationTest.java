@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
@@ -31,6 +33,8 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -270,6 +274,47 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("O");
         } finally {
             jdbc.update("UPDATE property SET name='teleplan_sequence' WHERE name='bc_test_previous_counter'");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldRecoverPublishedFilesWithoutMaskingTheFailure_whenCommitFails(boolean changed) {
+        var publisher = SpringUtils.getBean(TeleplanBatchPublisher.class);
+        Path claim = directory.resolve(FIRST);
+        Path report = directory.resolve(FIRST + ".html");
+        var failure = new IllegalStateException("Synthetic commit failure");
+        assertThatThrownBy(() -> publisher.publish(directory, FIRST, "C02", "report", () -> {
+            jdbc.update("INSERT INTO billactivity (creator, ohipfilename, htmlfilename) VALUES ('BC60', ?, ?)",
+                    FIRST, FIRST + ".html");
+            // Fail after both files are visible, while the activity is still uncommitted.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    assertThat(claim).isNotEmptyFile();
+                    assertThat(report).isNotEmptyFile();
+                    if (changed) {
+                        try {
+                            Files.writeString(claim, "changed after publication");
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    }
+                    throw failure;
+                }
+            });
+            return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
+        })).isSameAs(failure);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'", Integer.class)).isZero();
+        if (changed) {
+            assertThat(claim).hasContent("changed after publication");
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(IOException.class)
+                    .extracting(Throwable::getMessage).isEqualTo("Teleplan artifact changed; operator review is required");
+            assertThatThrownBy(() -> generate(CLINIC_WIDE)).hasMessage("Teleplan artifact changed; operator review is required");
+        } else {
+            assertThat(failure.getSuppressed()).isEmpty();
+            assertThat(claim).doesNotExist();
+            assertThat(report).doesNotExist();
         }
     }
 
