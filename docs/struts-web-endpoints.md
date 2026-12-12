@@ -41,7 +41,7 @@ Example:
 
 ### 3. Add the action class
 
-- Use the normal `*2Action` naming pattern.
+- Follow the module naming convention. Most existing modules use `*2Action`. [ChartSpace](chartspace/design.md) uses `*Action` with Spring bean-name mappings. See the [CARLOS MVC standard](architecture/mvc.md).
 - Default to `org.apache.struts2.ActionSupport`.
 - Enforce security in the action before forwarding to the view.
 - For pure page rendering, gate the request and then forward internally.
