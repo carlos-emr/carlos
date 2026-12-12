@@ -110,6 +110,17 @@ class MessageUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getValue().getSendingFacility()).isEqualTo("O'Brien");
     }
 
+    @Test
+    void shouldDiscardPreviousDelimiters_whenNextHeaderHasNoFields() {
+        createAndRegisterMock(Hl7MshDao.class);
+        MSH header = new MSH();
+        header.Parse("MSH|^~\\&|FAKE");
+        header.Parse("MSH");
+
+        assertThat(header.get("seperator", "missing")).isEqualTo("missing");
+        assertThat(header.get("encoding_characters", "missing")).isEqualTo("missing");
+    }
+
     private static Hl7Obr obr(String orderingProvider, String resultCopiesTo) {
         Hl7Obr obr = new Hl7Obr();
         obr.setOrderingProvider(orderingProvider);
