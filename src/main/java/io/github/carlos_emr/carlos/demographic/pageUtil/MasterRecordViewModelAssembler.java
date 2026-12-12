@@ -29,6 +29,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -37,7 +38,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-/** Assembles the patient banner and record navigation after the action authorizes the patient. */
+/**
+ * Assembles the patient banner and record navigation after the action authorizes the patient.
+ *
+ * @since 2026-12-12
+ */
 @Service
 public class MasterRecordViewModelAssembler {
     private final DemographicMergeResolver merges;
@@ -45,6 +50,14 @@ public class MasterRecordViewModelAssembler {
     private final AppointmentManager appointments;
     private final UserPropertyDAO preferences;
 
+    /**
+     * Creates a stateless reader for the Master Record.
+     *
+     * @param merges DemographicMergeResolver for active chart links
+     * @param access SecurityInfoManager for linked chart permission checks
+     * @param appointments AppointmentManager for the patient's next appointment
+     * @param preferences UserPropertyDAO for the logged-in provider's browser preference
+     */
     public MasterRecordViewModelAssembler(DemographicMergeResolver merges, SecurityInfoManager access,
                                           AppointmentManager appointments, UserPropertyDAO preferences) {
         this.merges = merges;
@@ -60,7 +73,18 @@ public class MasterRecordViewModelAssembler {
         }
     }
 
-    /** Never expose an inaccessible source ID or grant edit based on the filtered list. */
+    /**
+     * Projects one authorized patient. A failed linked-chart check hides that chart.
+     * Calendar failure marks the appointment unavailable and preference failure omits
+     * the optional document link. None of those failures changes the primary chart.
+     *
+     * @param login LoggedInInfo authenticated session identity
+     * @param patient Demographic already authorized by the action for this identity
+     * @param locale Locale for the age and sex labels
+     * @param birthDate String formatted date derived from the patient's stored date parts
+     * @return MasterRecordViewModel immutable banner and authorized navigation
+     * @throws UnresolvedChartException if no unique primary chart can be identified
+     */
     public MasterRecordViewModel assemble(LoggedInInfo login, Demographic patient, Locale locale, String birthDate) {
         int current = patient.getDemographicNo();
         Integer head = merges.findHead(current);
@@ -72,8 +96,7 @@ public class MasterRecordViewModelAssembler {
         numbers.add(0, head.toString());
         for (String value : numbers) {
             int number = Integer.parseInt(value);
-            if (number == current || (access.hasPrivilegeReadOnly(login, "_demographic", "r", value)
-                    && access.isAllowedAccessToPatientRecord(login, number))) {
+            if (number == current || canReadLinkedChart(login, number)) {
                 charts.add(new MasterRecordViewModel.Chart(number, number != current || current == head));
             }
         }
@@ -91,6 +114,20 @@ public class MasterRecordViewModelAssembler {
                 DemographicEditHelper.getGenderDisplayText(locale, patient.getSex()),
                 patient.getAgeAsOf(new Date(), locale), birthDate, patient.getHin(), patient.getVer(),
                 appointment, unavailable, current == head, showDocumentBrowser(login), charts);
+    }
+
+    private boolean canReadLinkedChart(LoggedInInfo login, int number) {
+        try {
+            return access.hasPrivilegeReadOnly(login, "_demographic", "r", Integer.toString(number))
+                    && access.isAllowedAccessToPatientRecord(login, number);
+        } catch (PatientDirectiveException directive) {
+            // Preserve the privilege manager's explicit patient directive handling.
+            throw directive;
+        } catch (RuntimeException failure) {
+            // The already-authorized patient remains available. Never include an unverified link.
+            MiscUtils.getLogger().warn("Master Record linked chart access check failed ({})", failure.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private boolean showDocumentBrowser(LoggedInInfo login) {

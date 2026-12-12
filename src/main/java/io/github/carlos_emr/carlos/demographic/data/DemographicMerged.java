@@ -203,7 +203,7 @@ public class DemographicMerged {
      * deliver data (an incoming lab) must leave it unresolved rather than attach it to an arbitrary member.
      */
     public Integer findHead(Integer demographic_no) {
-        return new DemographicMergeResolver(dao).findHead(demographic_no);
+        return new DemographicMergeResolver(dao).legacyHead(demographic_no);
     }
 
     public boolean hasMergedChildren(int patient) {

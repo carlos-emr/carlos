@@ -106,6 +106,12 @@ public class DemographicEdit2Action extends ActionSupport {
     private transient SecurityInfoManager securityInfoManager;
     private transient MasterRecordViewModelAssembler pages;
 
+    /**
+     * Creates a controller for one Struts request.
+     *
+     * @param securityInfoManager SecurityInfoManager for role and patient access checks
+     * @param pages MasterRecordViewModelAssembler for the authorized patient
+     */
     public DemographicEdit2Action(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages) {
         this.securityInfoManager = securityInfoManager;
         this.pages = pages;

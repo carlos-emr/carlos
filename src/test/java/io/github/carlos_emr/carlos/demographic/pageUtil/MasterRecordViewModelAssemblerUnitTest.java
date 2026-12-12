@@ -37,6 +37,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -133,6 +134,37 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         var page = render(1);
         assertThat(page.documentBrowser()).isFalse();
         assertThat(page.head()).isTrue();
+    }
+
+    @Test
+    void shouldOmitOnlyUnverifiedChart_whenLinkedRecordLookupFails() {
+        when(merges.findCurrentByDemographicNo(2)).thenReturn(List.of(source(2, 1), source(2, 1)));
+        when(merges.findCurrentByMergedTo(1)).thenReturn(List.of(source(2, 1), source(3, 1)));
+        when(security.hasPrivilegeReadOnly(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 1)).thenThrow(new DataAccessResourceFailureException("test"));
+        when(security.hasPrivilegeReadOnly(login, "_demographic", "r", "3")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 3)).thenReturn(true);
+
+        var page = render(2);
+        assertThat(page.head()).isFalse();
+        assertThat(page.charts()).containsExactly(new MasterRecordViewModel.Chart(2, false),
+                new MasterRecordViewModel.Chart(3, true));
+    }
+
+    @Test
+    void shouldPreservePatientDirectiveHandling_whenCheckingLinkedChart() {
+        when(merges.findCurrentByMergedTo(1)).thenReturn(List.of(source(2, 1)));
+        when(security.hasPrivilegeReadOnly(login, "_demographic", "r", "2")).thenThrow(new PatientDirectiveException());
+        assertThatThrownBy(() -> render(1)).isInstanceOf(PatientDirectiveException.class);
+    }
+
+    @Test
+    void shouldRejectAmbiguousOrInvalidMergeTargets_withoutChoosingAnArbitraryParent() {
+        when(merges.findCurrentByDemographicNo(1)).thenReturn(List.of(source(1, 2), source(1, 3)));
+        when(merges.findCurrentByDemographicNo(4)).thenReturn(List.of(source(4, 0)));
+        assertThatThrownBy(() -> render(1)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
+        assertThatThrownBy(() -> render(4)).isInstanceOf(MasterRecordViewModelAssembler.UnresolvedChartException.class);
+        verifyNoInteractions(appointments);
     }
 
     @Test

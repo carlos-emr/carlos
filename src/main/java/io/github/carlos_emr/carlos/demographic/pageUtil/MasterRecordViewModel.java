@@ -23,15 +23,38 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.util.List;
 
-/** Authorized display values only. Keep the form's original values and version separate. */
+/**
+ * Authorized display values only. Keep the form's original values and version separate.
+ *
+ * @param lastName String patient surname
+ * @param firstName String patient given name
+ * @param sexLabel String localized sex description
+ * @param age String localized age at the time of the request
+ * @param birthDate String formatted date of birth
+ * @param hin String health insurance number
+ * @param version String health insurance version code
+ * @param nextAppointment String next appointment date, empty for none and null on lookup failure
+ * @param appointmentUnavailable boolean indicating a failed appointment lookup
+ * @param head boolean indicating the actual primary chart, independent of link visibility
+ * @param documentBrowser boolean indicating whether to offer the optional browser link
+ * @param charts List of visible charts in navigation order
+ * @since 2026-12-12
+ */
 public record MasterRecordViewModel(String lastName, String firstName, String sexLabel, String age,
                                     String birthDate, String hin, String version, String nextAppointment,
                                     boolean appointmentUnavailable, boolean head, boolean documentBrowser, List<Chart> charts) {
+    /** Snapshots the authorized links so subsequent list changes cannot alter the page. */
     public MasterRecordViewModel {
         charts = List.copyOf(charts);
     }
 
-    /** A linked source is plain text when the user is already viewing it. */
+    /**
+     * A linked source is plain text when the user is already viewing it.
+     *
+     * @param number int demographic number of a visible chart
+     * @param link boolean indicating whether to offer a navigation link
+     * @since 2026-12-12
+     */
     public record Chart(int number, boolean link) {
     }
 }

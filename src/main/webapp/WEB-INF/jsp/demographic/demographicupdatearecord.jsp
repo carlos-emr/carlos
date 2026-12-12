@@ -123,8 +123,9 @@
     </form>
 
     <% } else { %>
-    <%-- Normal success display (non-WL path shouldn't reach here due to redirect, but kept for safety) --%>
-    <h2><fmt:message key="demographic.demographicupdatearecord.msgSuccessful"/></h2>
+    <%-- The update committed, but the chart could not be resolved for automatic reopening. --%>
+    <h1><fmt:message key="demographic.demographicupdatearecord.msgSuccessful"/></h1>
+    <p role="status"><fmt:message key="demographic.demographicupdatearecord.reopenUnavailable"/></p>
     <p>
         <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= demographicNo != null ? demographicNo : "" %>' context="uriComponent"/>">
             <carlos:encode value='<%= demographicNo != null ? demographicNo : "" %>' context="html"/></a>

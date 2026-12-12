@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion.Difference;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -85,6 +86,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT = 123;
 
+    private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographics = mock(DemographicDao.class);
     private final DemographicExtDao extensions = mock(DemographicExtDao.class);
@@ -122,6 +124,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicCustDao.class, customs);
         registerMock(DemographicArchiveDao.class, archives);
         registerMock(DemographicExtArchiveDao.class, extensionArchives);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
         registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
         registerMock(PatientConsentManager.class, consents);
@@ -276,6 +280,25 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
         verify(demographics).findForUpdate(PATIENT);
         assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldConfirmCommittedUpdateWithoutRedirect_whenChartCannotReopen(boolean unavailable) throws Exception {
+        databaseAfterAnotherSave();
+        if (unavailable) {
+            when(merges.findHead(PATIENT)).thenThrow(new IllegalStateException("lookup unavailable"));
+        } else {
+            when(merges.findHead(PATIENT)).thenReturn(null);
+        }
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
+        assertThat(transactions.commits).isEqualTo(1);
+        verify(demographics).save(any(Demographic.class));
     }
 
     @Test

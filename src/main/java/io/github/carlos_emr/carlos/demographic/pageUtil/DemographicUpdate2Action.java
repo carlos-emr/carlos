@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import io.github.carlos_emr.carlos.demographic.DemographicCustomFieldSelect;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -365,8 +366,23 @@ public class DemographicUpdate2Action extends ActionSupport {
                 return SUCCESS;
             }
         }
+        // The transaction has committed. A known chart conflict must not send the user
+        // straight to a 409 with no indication of whether the update was saved.
+        if (!canReopenAfterSave(demographicNo)) {
+            request.setAttribute("demographicNo", demoNo);
+            return SUCCESS;
+        }
         response.sendRedirect(request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + demographicNo);
         return null;
+    }
+
+    private static boolean canReopenAfterSave(int demographicNo) {
+        try {
+            return SpringUtils.getBean(DemographicMergeResolver.class).findHead(demographicNo) != null;
+        } catch (RuntimeException failure) {
+            logger.warn("Chart resolution unavailable after demographic save ({})", failure.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /**

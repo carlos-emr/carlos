@@ -31,23 +31,52 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-/** Read-only traversal shared by the Master Record and the legacy merge API. */
+/**
+ * Read-only traversal shared by the Master Record and the legacy merge API.
+ *
+ * @since 2026-12-12
+ */
 @Service
 public class DemographicMergeResolver {
     private final DemographicMergedDao dao;
 
+    /**
+     * Creates a merge graph reader.
+     *
+     * @param dao DemographicMergedDao supplying active merge links
+     */
     public DemographicMergeResolver(DemographicMergedDao dao) {
         this.dao = dao;
     }
 
-    /** A cycle has no head. Never promote one of its members to an editable chart. */
-    public Integer findHead(Integer demographicNo) {
+    /**
+     * Finds a unique, positive primary chart for display. A corrupt chain must not
+     * grant edit access based on whichever row the database happens to return last.
+     *
+     * @param demographicNo int authorized patient's demographic number
+     * @return Integer primary number or null for a cyclic, invalid or ambiguous chain
+     */
+    public Integer findHead(int demographicNo) {
+        return resolveHead(demographicNo, true);
+    }
+
+    // Preserve the original last-row behaviour for callers of DemographicMerged.
+    Integer legacyHead(Integer demographicNo) {
+        return resolveHead(demographicNo, false);
+    }
+
+    private Integer resolveHead(Integer demographicNo, boolean requireUnique) {
         Set<Integer> visited = new HashSet<>();
         Integer current = demographicNo;
         while (visited.add(current)) {
             Integer next = null;
             for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dao.findCurrentByDemographicNo(current)) {
-                next = dm.getMergedTo();
+                int parent = dm.getMergedTo();
+                if (requireUnique && (parent <= 0 || (next != null && next != parent))) {
+                    MiscUtils.getLogger().warn("Invalid or conflicting active chart merge links");
+                    return null;
+                }
+                next = parent;
             }
             if (next == null) {
                 return current;
@@ -58,7 +87,12 @@ public class DemographicMergeResolver {
         return null;
     }
 
-    /** Source charts in the original breadth-first order, excluding the head. */
+    /**
+     * Lists the source charts in the original breadth-first order.
+     *
+     * @param head int primary demographic number
+     * @return ArrayList of distinct source numbers as strings, excluding the head
+     */
     public ArrayList<String> getTail(int head) {
         var records = new ArrayList<String>();
         var remaining = new ArrayDeque<Integer>();
