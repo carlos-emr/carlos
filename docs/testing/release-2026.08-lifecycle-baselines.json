@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.5.0",
-    "version": "1.5.0",
-    "name": "carlos-ctl_1.5.0_all.deb",
-    "bytes": 438720,
-    "sha256": "4d061dd7778031c661e905674de2e99e2e95d6b34bf8e198f17f329d8172d001",
+    "tag": "1.5.1",
+    "version": "1.5.1",
+    "name": "carlos-ctl_1.5.1_all.deb",
+    "bytes": 440522,
+    "sha256": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "81998cd6234a80f2d8e46dca479c5eb5e4dddce9"
+    "sourceCommit": "be3ec79ce5399c962effb96b837fd51f978ed21e"
   },
   "candidateCliEvidence": {
-    "scope": "The two Ubuntu 26.04 builds recorded in docs/superpowers/handoff/2026-12-10-phone-number-normalization/progress.md for carlos-ctl 81998cd6234a80f2d8e46dca479c5eb5e4dddce9 produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Two Ubuntu 26.04 builds of carlos-ctl be3ec79ce5399c962effb96b837fd51f978ed21e produced identical Debian packages with phone conversion and format-5 OSCAR 19 import support. CARLOS verifies these bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

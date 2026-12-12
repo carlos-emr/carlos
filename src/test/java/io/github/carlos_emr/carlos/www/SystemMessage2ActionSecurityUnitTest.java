@@ -27,14 +27,6 @@ import static org.mockito.Mockito.when;
 /**
  * The #3728 banner contract for {@link SystemMessage2Action}; the cases live in
  * {@link MessageBannerAuthorizationUnitTestBase}.
- *
- * <p>Separate from {@code SystemMessage2ActionTest} on purpose. That class is listed in
- * {@code src/test/resources/surefire-unmatched-baseline.txt}, so the pom's Surefire
- * {@code <includes>} never select it and a plain {@code mvn test} in CI skips everything in
- * it — coverage added there would not actually run. It cannot simply be renamed either: two of
- * its pre-existing {@code edit()} cases error with {@code getContainer() is null} (reproducible
- * on an unmodified {@code release/2026.08}), so enabling it would turn CI red for an unrelated
- * defect.
  */
 @DisplayName("SystemMessage2Action Security Tests")
 @Tag("unit")

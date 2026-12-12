@@ -82,7 +82,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderLoginCreationService {
 
     /** Program that new case management files notes under (see providerRole.jsp). */
-    static final String CASE_MANAGEMENT_PROGRAM_NAME = "OSCAR";
+    static final String CASE_MANAGEMENT_PROGRAM_NAME = CarlosProperties.DEFAULT_PROGRAM_NAME;
 
     private final SecurityDao securityDao;
     private final SecuserroleDao secuserroleDao;
@@ -247,7 +247,7 @@ public class ProviderLoginCreationService {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private Long caseManagementProgramId() {
-        if (IsPropertiesOn.isCaisiEnable()
+        if (!CarlosProperties.getInstance().isProgramsEnabled() || IsPropertiesOn.isCaisiEnable()
                 || !"all".equalsIgnoreCase(CarlosProperties.getInstance().getProperty("CASEMANAGEMENT", ""))) {
             return null;
         }

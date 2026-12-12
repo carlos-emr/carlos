@@ -30,9 +30,12 @@
 
 package io.github.carlos_emr.carlos.prevention.reports;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -40,6 +43,8 @@ import java.util.stream.Stream;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -48,6 +53,37 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public final class PreventionReportUtil {
+    /** Both an administered dose and one documented as completed elsewhere are performed doses. */
+    static boolean isRecordedDose(Map<String, Object> row) {
+        Object status = row.get("refused");
+        return "0".equals(status) || "3".equals(status);
+    }
+
+    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows) {
+        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")));
+    }
+
+    /** Exact dates supplied by the report reader are ISO dates, optionally followed by a time. */
+    static String latestDoseDate(Stream<Map<String, Object>> rows) {
+        return rows.filter(PreventionReportUtil::isRecordedDose)
+                .map(row -> (String) row.get("prevention_date"))
+                .filter(Objects::nonNull).max(String::compareTo).orElse("------");
+    }
+
+    /** A refusal has its own clinical date and cannot supply the last vaccination date. */
+    static void showLastRecordedDose(PreventionReportDisplay row, Stream<Map<String, Object>> history, Date asOf) {
+        row.lastDate = latestDoseDate(history);
+        row.numMonths = "------";
+        if (!"------".equals(row.lastDate)) {
+            try {
+                Date lastDose = new SimpleDateFormat("yyyy-MM-dd").parse(row.lastDate);
+                row.numMonths = UtilDateUtilities.getNumMonths(lastDose, asOf) + " months";
+            } catch (ParseException invalid) {
+                logger.error("Cannot read recorded vaccination date", invalid);
+            }
+        }
+    }
+
     private static Logger logger = MiscUtils.getLogger();
 
     // Looked up on each use rather than kept in static fields: a bean cached when the class first

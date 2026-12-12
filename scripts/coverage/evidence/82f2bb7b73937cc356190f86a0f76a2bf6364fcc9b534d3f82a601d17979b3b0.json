@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ba6600893ca6b8f30effa05f3e0b687fec8c08d0",
+  "comparisonSha256": "80642bfbdaa5594b3f9d6c280f21233816d0a26cec590c81f1c28b4cf38080cd",
+  "baselineCommit": "0814c2581f7fc03fe67e82927cb9c5773a0261cc",
+  "baselineSourceTree": "ba6600893ca6b8f30effa05f3e0b687fec8c08d0",
+  "baselineTestSourceTree": "d6424ead7d0c48c5076cf8926c9d6136b9ad0c4f",
+  "baselineReportSha256": "94d47744ac21664d133cf916e93dbc8ac1181b4b6aa3ede84979ce5bb0c2e6f6",
+  "baselineLane": "Drug search, DrugRef client and Struts binding tests with Eclipse Temurin 25.0.5.1, Maven 3.9.11 and JaCoCo 0.8.16. Per-source freshness evidence only. Full release qualification remains separate.",
+  "baselineTestCounts": {
+    "tests": 71,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugSearchResponseUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInactiveDateUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefDinLookupUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefFailurePrivacyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefInteractionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefStatusStructUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClientTest"
+  ],
+  "baselineTestReportsSha256": "26f4793c3cd971e64aa964852a91d206006090af012c12e69ec264470e3d243a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineMavenLogSha256": "d329c52e15777c8ef5e7d930195e3d98f65504c91234e314d605da419740ee07",
+  "baselineTestCountMethod": "Individual Surefire testcase elements, checked against the successful Maven summary",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchDrug2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 35,
+      "sourceBlob": "bf8d294798077c62ee65ed4d4981bc88bc59a406"
+    }
+  }
+}

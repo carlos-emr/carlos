@@ -97,6 +97,16 @@ public class ConsultationRequestDaoIntegrationTest extends CarlosTestBase {
         return req;
     }
 
+    @Test
+    void editLockReloadsThePersistedStatusEvenWhenTheFirstLevelCacheContainsTheOldRequest() {
+        ConsultationRequest opened = createConsultRequest(DEMO_1, "1", null);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE consultationRequests SET status='4' WHERE requestId=:id")
+                .setParameter("id", opened.getId()).executeUpdate();
+        assertThat(opened.getStatus()).isEqualTo("1");
+        assertThat(consultationRequestDao.lockForEdit(opened.getId()).getStatus()).isEqualTo("4");
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

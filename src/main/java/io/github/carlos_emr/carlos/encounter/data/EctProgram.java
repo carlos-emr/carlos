@@ -31,6 +31,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.context.ApplicationContext;
@@ -47,11 +48,12 @@ public class EctProgram {
     }
 
     public String getProgram(String providerNo) {
-        return programFor(getEctProgramManager(), providerNo);
+        // In clinic mode there may be no session or program manager.
+        return CarlosProperties.getInstance().isProgramsEnabled() ? providerProgram(getEctProgramManager(), providerNo) : "0";
     }
 
     /**
-     * The program a provider's chart notes are filed under: the provider's default program when it
+     * Clinic mode always files under program 0. With Programs enabled, use the provider's default program when it
      * is one of their programs, otherwise their first program, or {@code "0"} when they have none.
      * Needs no session, so callers without one (such as the REST eForm instance API) file notes the
      * same way the encounter does.
@@ -61,6 +63,10 @@ public class EctProgram {
      * @return the program number, as a string
      */
     public static String programFor(EctProgramManager manager, String providerNo) {
+        return CarlosProperties.getInstance().isProgramsEnabled() ? providerProgram(manager, providerNo) : "0";
+    }
+
+    private static String providerProgram(EctProgramManager manager, String providerNo) {
         List<LabelValueBean> programBeans = manager.getProgramBeans(providerNo, null);
 
         // If no programs available, return 0

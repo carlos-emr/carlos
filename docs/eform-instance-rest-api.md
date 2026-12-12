@@ -108,7 +108,8 @@ A save through the API does what the browser save does, apart from the handoffs 
   `_casemgmt.issues` for the patient.
   A template may name another provider for a prevention or referral. Provider numbers
   derived from submitted fields must match the signed-in provider.
-  Notes use the provider's default program and link to the form at the application's base URL.
+  Notes use the same program as the chart editor. With Programs off, that is CARLOS (program 0).
+  Each note links to the form at the application's base URL.
   The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
   and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
   consultation directives also abort the save, as do messages with unresolved recipients.

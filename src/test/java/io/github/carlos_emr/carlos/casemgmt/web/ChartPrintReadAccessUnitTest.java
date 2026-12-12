@@ -816,7 +816,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             properties = mockStatic(CarlosProperties.class);
             CarlosProperties settings = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(false);
+            when(settings.isProgramsEnabled()).thenReturn(true);
             CaseManagementManagerImpl actual = new CaseManagementManagerImpl();
             ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
             RoleProgramAccessDAO defaults = mock(RoleProgramAccessDAO.class);
