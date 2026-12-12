@@ -4845,7 +4845,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false };
+    var operation = { cancelled: false, draft: pendingDraft && pendingDraft.noteId === String(nId) ? pendingDraft : null };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -5019,7 +5019,12 @@ function autoSave() {
         // the user never consented to (e.g., firing at T=4999ms then window.close()
         // at T=5000ms). See carlos-emr/carlos#1890.
         if (autoSaveXhr && typeof autoSaveXhr.abort === "function") {
-            if (autoSaveOperation) autoSaveOperation.cancelled = true;
+            if (autoSaveOperation) {
+                autoSaveOperation.cancelled = true;
+                // Aborting the browser request cannot undo a server commit. If this
+                // editor stays open, reconfirm its text even when it matches the last ACK.
+                if (autoSaveOperation.draft) autoSaveOperation.draft.needsRetry = true;
+            }
             try { autoSaveXhr.abort(); } catch (ignored) { /* already done */ }
             autoSaveXhr = null;
             autoSaveOperation = null;

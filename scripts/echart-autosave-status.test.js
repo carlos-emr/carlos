@@ -482,6 +482,20 @@ test('a failed initial request remains retryable after the clinician reverts its
   assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), '');
 });
 
+test('cancelling an in-flight draft retries the last acknowledged text if the editor stays open', () => {
+  const h = modern(); h.context.origCaseNote = '';
+  h.editor.value = 'Recovered'; h.context.backup();
+  h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  h.editor.value = 'Recovered'; h.context.backup();
+  assert.equal(h.requests.length, 3);
+  assert.equal(new URLSearchParams(h.requests[2].options.postBody).get('note'), 'Recovered');
+  h.requests[2].options.onSuccess(ack()); h.requests[2].options.onComplete();
+  h.context.backup();
+  assert.equal(h.requests.length, 3);
+});
+
 test('cancelled and replaced editor requests cannot create a draft baseline for a new pristine editor', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.context.backup(); const cancelled = h.requests[0]; h.context.clearAutoSaveTimer();
