@@ -79,7 +79,7 @@ class ChartSpaceHeaderViewModelAssemblerUnitTest {
 
     @Test
     @DisplayName("should preserve selected identifiers, demographics and contact details as text in the header DTO")
-    void shouldRoundTripSelectedFields() throws Exception {
+    void shouldPreserveSelectedFields_asHeaderText() throws Exception {
         patient.setSex("F");
         patient.setGender("FAKE-gender");
         patient.setPronoun("she");

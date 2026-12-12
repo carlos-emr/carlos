@@ -135,7 +135,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
 
     @Test
     @DisplayName("should evict only the patient, even when a different chart has that program number")
-    void shouldForgetOnlyMatchingPatient() {
+    void shouldEvictOnlyThatPatient_whenAnotherChartSharesProgram() {
         result.getNotes().add(note(8, "FAKE pulse", null));
         loader.search(info, 7, "doctor", "999998", "2", "pulse");
         loader.search(info, 2, "doctor", "999998", "7", "pulse");
@@ -149,7 +149,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
 
     @Test
     @DisplayName("should keep cached dates immutable and separate facility, group notes, program and provider")
-    void shouldSeparateClinicalViews() {
+    void shouldKeepDatesImmutable_perClinicalView() {
         Date observed = day(2025, 1, 1);
         result.getNotes().add(note(8, "FAKE pulse", observed));
         Facility facility = mock(Facility.class);
@@ -174,7 +174,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
 
     @Test
     @DisplayName("should re-read after the cache lifetime without waiting for an explicit refresh")
-    void shouldExpireSearches() {
+    void shouldReadAgain_afterCacheLifetime() {
         var immediate = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences, java.time.Duration.ZERO);
         result.getNotes().add(note(8, "FAKE pulse", null));
         assertThat(immediate.search(info, 2, "doctor", "999998", null, "pulse").total()).isOne();

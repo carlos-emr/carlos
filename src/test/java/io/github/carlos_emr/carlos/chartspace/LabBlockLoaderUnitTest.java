@@ -100,7 +100,7 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should cache only parsed service dates by HL7 version and retry a failed parse")
-    void shouldCacheOnlySuccessfulVersionDates() {
+    void shouldCacheParsedDatesOnly_byHl7Version() {
         var reads = new LabBlockLoader.LegacyLabReads(null);
         var lab = hl7("5", "", "CHEM", "2020-03-04 10:00:00");
         var corrected = hl7("6", "", "CHEM", "2020-03-05 10:00:00");

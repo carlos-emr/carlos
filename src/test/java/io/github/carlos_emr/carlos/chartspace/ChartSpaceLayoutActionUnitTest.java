@@ -378,7 +378,7 @@ class ChartSpaceLayoutActionUnitTest {
 
     @Test
     @DisplayName("should reject a preview with neither a layout nor a preset")
-    void shouldRefuseEmptyCheck() throws Exception {
+    void shouldRejectPreview_withoutLayoutOrPreset() throws Exception {
         grant("_pref");
         request.setParameter("method", "check");
         request.setParameter("scope", "provider");

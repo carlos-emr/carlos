@@ -62,7 +62,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
     @Test
     @DisplayName("should round-trip the provider guide's photo layout with its selected header and positions")
-    void shouldPreserveExampleLayout() {
+    void shouldRoundTripGuideLayout_withHeaderAndPositions() {
         var layouts = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(new PhotoWidgetType(
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))));
         String example = """
