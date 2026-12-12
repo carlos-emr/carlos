@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/FormBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.45454545454545,
-    "instructions": 90.07352941176471,
-    "branches": 66.66666666666667,
-    "sourceBlob": "6e86d4f384f03c42eabb76de298c30ba1c808139"
+    "lines": 89.04109589041096,
+    "instructions": 91.01123595505618,
+    "branches": 72.34042553191489,
+    "sourceBlob": "74040e7034f674a53bcaec4b081ae4ad482e534c"
   },
-  "evidenceSha256": "96bae6e6541348389c30d5f95ac0743be4dfdbe006b694d6fac6a094af09106b"
+  "evidenceSha256": "917baf54392b0a58307c9c28cbf2a9c382a2986a884667a17dee5fd0e445357e"
 }
