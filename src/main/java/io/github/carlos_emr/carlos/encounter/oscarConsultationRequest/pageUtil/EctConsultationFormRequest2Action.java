@@ -393,6 +393,12 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
         return new org.springframework.transaction.support.TransactionTemplate(
                 SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
+            // All attachment families join this transaction. Serialize with eForm revisions
+            // before the first consultation write or any DOC, LAB or FORM link lock.
+            Integer patient = consult.getDemographicId();
+            if (patient == null || SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) == null) {
+                throw new IllegalArgumentException("Missing consultation patient");
+            }
             ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
             ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
             if (create) requests.persist(consult);
@@ -404,7 +410,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 String name = names.nextElement();
                 if (name.startsWith("ext_")) extras.persist(createExtEntry(id, name.substring(4), request.getParameter(name)));
             }
-            int patient = consult.getDemographicId();
             String provider = consult.getProviderNo();
             documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
             documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
