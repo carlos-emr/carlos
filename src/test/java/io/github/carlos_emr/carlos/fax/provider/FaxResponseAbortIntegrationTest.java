@@ -112,6 +112,9 @@ class FaxResponseAbortIntegrationTest {
                 FaxProviderException failure = rejected.get(8, TimeUnit.SECONDS);
                 assertThat(failure).isNotNull();
                 assertThat(server.requests.get()).as("HTTP transport must not repeat the fax operation").isEqualTo(1);
+                if (transport == Transport.MIDDLEWARE_XML) {
+                    assertThat(failure.isOutcomeUnknown()).isEqualTo(reply != Reply.HTTP_ERROR);
+                }
                 if (reply == Reply.HTTP_ERROR) {
                     assertThat(failure).hasMessageContaining("503");
                 } else if (reply == Reply.MALFORMED) {

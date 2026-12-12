@@ -184,19 +184,28 @@ public class BillingHistoryDAO {
         }
     }
 
+    /** A line or its invoice disappeared before we could take the payment snapshot. */
+    public static final class MissingBillingLineException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public MissingBillingLineException() {
+            super("Archive Not Created for missing billing line");
+        }
+    }
+
     /**
-     * Creates a history archive initiialized with the supplied parameters
+     * Archives a payment or adjustment against the current billing line.
      *
-     * @param billingMasterNo int
-     * @param amount          double
-     * @param paymentType     int
+     * @throws IllegalStateException if the line disappeared before the archive write
      */
     public void createBillingHistoryArchive(String billingMasterNo, double amount, String paymentType) {
         BillHistory item = this.getCurrentBillItemState(billingMasterNo);
-        if (item != null) {
-            item.setAmountReceived(amount);
-            item.setPaymentTypeId(paymentType);
-            this.createBillingHistoryArchive(item);
+        if (item == null) {
+            // A normal return allows settlement and confirms the payment to the caller.
+            throw new MissingBillingLineException();
         }
+        item.setAmountReceived(amount);
+        item.setPaymentTypeId(paymentType);
+        createBillingHistoryArchive(item);
     }
 }

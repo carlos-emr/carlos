@@ -642,6 +642,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CaseManagementNote note = null;
         // The provider's unsaved text, when this chart opens on a restored draft.
         String restoredDraft = null;
+        String savedText = "";
 
         String nId = request.getParameter("noteId");
         int requestedNoteId = 0;
@@ -724,6 +725,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             if (original != null && !authorizeEditorNoteReference(loggedInInfo, demono, programIdString, original)) return NONE;
             note = restoreDraftNote(original, tmpsavenote.getNote(), providerNo, demono);
             restoredDraft = note.getNote();
+            if (original != null) savedText = StringUtils.defaultString(original.getNote());
             if (original == null) {
                 // Keep the draft text even if its original note no longer exists. Render it
                 // as a new note so the save and lock paths do not reuse the orphaned ID.
@@ -842,6 +844,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 // A blank note would have its first autosave replace that draft; carry the text into
                 // the new note, as is done for a draft whose note no longer exists.
                 note.setNote(restoredDraft);
+                savedText = "";
             }
             // Everything the form was given above described the note that is being edited
             // elsewhere. The new note is saved now, so it must not carry that note's ticked
@@ -855,6 +858,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note_id = 0L;
             casemgmtNoteLock = isNoteEdited(note_id, demographicNo, providerNo, ipAddress, session.getId());
             session.setAttribute(ChartSessionKeys.noteLockedElsewhere(demono), Boolean.TRUE); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a constant under a digits-only patient key
+        }
+        // The form crosses a request boundary before ChartNotesAjax renders this editor.
+        // Carry only the comparison, keeping the original chart text out of the page.
+        if (restoredDraft != null) {
+            cform.setRestoredDraftPending(!restoredDraft.replace("\r\n", "\n").equals(savedText.replace("\r\n", "\n")));
         }
         // A successful chart replacement may open a different editor. Retire only
         // the originating editor's lock, after acquiring its replacement, and bind

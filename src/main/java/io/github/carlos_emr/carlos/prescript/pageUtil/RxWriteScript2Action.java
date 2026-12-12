@@ -1959,9 +1959,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                         } else if (elem.equals("nosubs_" + num)) {
                             nosubs = "on".equals(val);
                         } else if (elem.equals("refillDuration_" + num)) {
-                            if (val != null && !val.isEmpty() && !val.equalsIgnoreCase("null")) rx.setRefillDuration(Integer.parseInt(val));
+                            // Only a posted empty field clears a limit. An omitted field retains the staged value.
+                            if (!val.equalsIgnoreCase("null")) rx.setRefillDuration(val.isEmpty() ? 0 : Integer.parseInt(val));
                         } else if (elem.equals("refillQuantity_" + num)) {
-                            if (!val.isEmpty()) rx.setRefillQuantity(Integer.parseInt(val));
+                            rx.setRefillQuantity(val.isEmpty() ? 0 : Integer.parseInt(val));
                         } else if (elem.equals("dispenseInterval_" + num)) {
                             rx.setDispenseInterval(val);
                         } else if (elem.equals("protocol_" + num)) {

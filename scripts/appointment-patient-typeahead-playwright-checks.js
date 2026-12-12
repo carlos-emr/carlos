@@ -185,7 +185,8 @@ async function highlightFirstResult(page, label) {
   const shown = await keyword.inputValue();
   assert(shown === first.formattedName,
     `${label}: arrowing onto the first result did not show that result's name in #keyword`);
-  return { value: String(first.value), provider: String(first.provider || ''), name: first.formattedName };
+  return { value: String(first.value), provider: String(first.provider || ''), name: first.formattedName,
+    chartNo: first.chartNo, phone: first.phone, roster: first.rosterStatus };
 }
 
 /**
@@ -223,7 +224,16 @@ async function arrowBlurSubmit(context, recorder, spec, baseUrl) {
     `${spec.label}: after arrow + blur #demographic_no is not the highlighted patient's (${describe(state.demographicNo)})`);
   assert(state.mrp === item.provider,
     `${spec.label}: after arrow + blur #mrp is not the highlighted patient's MRP (${describe(state.mrp)})`);
+  if (spec === PAGES.edit) {
+    assert(typeof item.chartNo === 'string', 'Edit search omitted the chart number');
+    assert(await page.locator('#chart_no').inputValue() === item.chartNo, 'Edit retained a stale chart number');
+    assert(await page.locator('#appointmentPatientPhone').textContent() === item.phone, 'Edit retained a stale phone');
+    assert(await page.locator('#appointmentPatientRoster').textContent() === item.roster, 'Edit retained a stale roster');
+  }
   const posted = await save(page, posts, spec);
+  if (spec === PAGES.edit) {
+    assert(posted.get('chart_no') === item.chartNo, 'Edit posted a different chart number from the selection');
+  }
   assert(posted.get('demographic_no') === item.value,
     `${spec.label}: the posted demographic_no is not the highlighted patient's (${describe(posted.get('demographic_no'))})`);
   assert(posted.get('keyword') === item.name, `${spec.label}: posted keyword does not match the highlighted patient`);
@@ -239,7 +249,14 @@ async function handEditSubmit(context, recorder, spec, baseUrl) {
   const { page, posts } = await openPage(context, recorder, spec, baseUrl);
   await linkBySelect(page, spec.label);
   await page.locator('#keyword').fill(HAND_EDITED);
+  if (spec === PAGES.edit) {
+    await blurKeyword(page);
+    assert(await page.locator('#chart_no').inputValue() === '', 'Unlink retained the chart number');
+    assert(await page.locator('#appointmentPatientPhone').textContent() === '', 'Unlink retained the phone');
+    assert(await page.locator('#appointmentPatientRoster').textContent() === '', 'Unlink retained the roster');
+  }
   const posted = await save(page, posts, spec);
+  if (spec === PAGES.edit) assert(posted.get('chart_no') === '', 'Unlink posted a stale chart number');
   assert(posted.get('demographic_no') === '',
     `${spec.label}: a hand-edited name posted a stale demographic_no (${describe(posted.get('demographic_no'))})`);
   assert(posted.get('keyword') === HAND_EDITED, `${spec.label}: the hand-edited name was not posted as typed`);

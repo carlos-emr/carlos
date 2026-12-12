@@ -1142,6 +1142,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedRepeat()).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource({"'',,0,7", ",'',14,0", "'','',0,0", ",,14,7", "0,0,0,0", "6,3,6,3"})
+    void shouldClearOnlySubmittedEmptyRefillLimits_whenSavingRenewedCard(
+            String quantity, String duration, int expectedQuantity, int expectedDuration) throws Exception {
+        card.setRefillQuantity(14);
+        card.setRefillDuration(7);
+        if (quantity != null) request.setParameter("refillQuantity_1", quantity);
+        if (duration != null) request.setParameter("refillDuration_1", duration);
+
+        saveStagedQuantity("30");
+
+        assertThat(card.getRefillQuantity()).isEqualTo(expectedQuantity);
+        assertThat(card.getRefillDuration()).isEqualTo(expectedDuration);
+        assertThat(card.getRepeat()).isEqualTo(2);
+        if (expectedQuantity == 0 && expectedDuration == 0) {
+            assertThat(card.getFullOutLine()).doesNotContain("Refill:");
+        } else {
+            assertThat(card.getFullOutLine()).contains("Refill: Qty:" + expectedQuantity + " Duration:" + expectedDuration + " Days");
+        }
+    }
+
     private void saveStagedQuantity(String submitted) throws Exception {
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());
@@ -2462,6 +2483,47 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             Drug saved = saveWithQuantity("10 tablets");
             assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\n" + directions + "\n" + codes.strip()
                     + "\nQty:10 tablets Repeats:" + saved.getRepeat());
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet QHS for 7 days. BP checks 4 times daily. | 7 | QHS | 7 | D | 2026-04-08",
+                "Take 1 tablet QHS for 7 days. Take your blood pressure twice daily. | 7 | QHS | 7 | D | 2026-04-08",
+                "Take 1 tablet BID x 7 days. Blood pressure checks twice weekly. | 14 | BID | 7 | D | 2026-04-08",
+                "Take 1 tablet BID x 7 days. INR twice weekly. | 14 | BID | 7 | D | 2026-04-08",
+                "1 strip to test blood sugar twice daily x 30 days | 60 | BID | 30 | D | 2026-05-01",
+                "1 strip to check glucose BID for 30 days | 60 | BID | 30 | D | 2026-05-01",
+                "Take 1 tablet twice  daily for 30 days | 60 | BID | 30 | D | 2026-05-01",
+                "Take 1 tablet twice daily for 1.5 weeks | 21 | BID | 1.5 | W | 2026-04-12",
+                "Take 1 tablet twice weekly for 4 weeks | 8 | 2 times weekly | 4 | W | 2026-04-29",
+                "Take 1 tablet 5 times daily for 10 days | 50 | 5 times daily | 10 | D | 2026-04-11"
+        })
+        void shouldCarryTheWholeWrittenScheduleThroughCalculationAndIssue(String directions, String units,
+                String frequency, String duration, String period, String end) throws Exception {
+            card.setRxDate(java.sql.Date.valueOf("2026-04-01"));
+            card.setRepeat(0);
+            request.setParameter("randomId", "1");
+            request.setParameter("action", "parseInstructions");
+            request.setParameter("instruction", directions);
+            request.setParameter("calculationSequence", "1");
+            assertThat(action.updateDrug()).isNull();
+            var result = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(result.path("calQuantity").asText()).isEqualTo(units);
+            assertThat(result.path("frequency").asText()).isEqualTo(frequency);
+            assertThat(result.path("duration").asText()).isEqualTo(duration);
+            assertThat(result.path("durationUnit").asText()).isEqualTo(period);
+            assertThat(card.getSpecial()).isEqualTo(directions);
+            assertThat(card.getQuantity()).isEqualTo(units);
+            assertThat(card.getFrequencyCode()).isEqualTo(frequency);
+
+            Drug saved = saveWithQuantity(card.getQuantity());
+
+            assertThat(saved.getQuantity()).isEqualTo(units);
+            assertThat(saved.getFreqCode()).isEqualTo(frequency);
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(period);
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(end));
+            assertThat(saved.getSpecial()).contains(directions, "Qty:" + units + " Repeats:0");
         }
 
         private Drug saveWithQuantity(String quantity) throws Exception {

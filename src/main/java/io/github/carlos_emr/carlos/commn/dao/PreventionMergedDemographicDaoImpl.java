@@ -32,6 +32,8 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
@@ -42,18 +44,43 @@ import org.springframework.stereotype.Repository;
 @Repository("preventionDaoImpl")
 public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implements PreventionMergedDemographicDao {
 
+    /**
+     * Decision support reads the same merged history as the chart. Order the combined rows
+     * together because the last item of each type supplies its next date and reminder flags.
+     */
+    @Override
+    public List<Prevention> findActiveByDemoId(Integer demoId) {
+        if (demoId == null) return List.of();
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.deleted <> '1' and p.demographicId in :charts
+                order by p.preventionType, p.preventionDate, p.id
+                """, Prevention.class)
+                .setParameter("charts", activeCharts(demoId))
+                .getResultList();
+    }
+
+    // Read one level at a time. The usual merged demographic template only reads
+    // immediate children. Historical duplicate links and cycles must terminate.
+    private Set<Integer> activeCharts(Integer head) {
+        Set<Integer> charts = new HashSet<>();
+        charts.add(head);
+        List<Integer> parents = List.of(head);
+        while (!parents.isEmpty()) {
+            parents = entityManager.createQuery("""
+                    select distinct m.demographicNo from DemographicMerged m
+                    where m.deleted = 0 and m.mergedTo in :parents and m.demographicNo > 0
+                    """, Integer.class)
+                    .setParameter("parents", parents)
+                    .getResultList().stream().filter(charts::add).toList();
+        }
+        return charts;
+    }
+
     @Override
     public boolean hasUncertainPreventionDates(Integer demographicId) {
-        if (demographicId == null) return super.hasUncertainPreventionDates(null);
-        if (super.hasUncertainPreventionDates(demographicId)) return true;
-        MergedDemographicTemplate<Boolean> template = new MergedDemographicTemplate<Boolean>() {
-            @Override
-            protected List<Boolean> findById(Integer id) {
-                return PreventionMergedDemographicDaoImpl.super.hasUncertainPreventionDates(id)
-                        ? List.of(Boolean.TRUE) : List.of();
-            }
-        };
-        return !template.findMerged(demographicId, new java.util.ArrayList<>()).isEmpty();
+        return demographicId != null && activeCharts(demographicId).stream()
+                .anyMatch(super::hasUncertainPreventionDates);
     }
 
     @Override

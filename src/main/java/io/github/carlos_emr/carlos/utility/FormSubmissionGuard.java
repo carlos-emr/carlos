@@ -116,6 +116,8 @@ public final class FormSubmissionGuard {
          * bound to the bill's {@code BcBillStaging} key.
          */
         BILLING_BC_SAVE,
+        /** One BC private payment or refund per rendering, bound to the invoice and billing line. */
+        BILLING_BC_PAYMENT,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */

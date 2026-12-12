@@ -24,8 +24,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
+import io.github.carlos_emr.carlos.drools.DroolsHelper;
+import io.github.carlos_emr.carlos.prevention.PreventionItem;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -60,6 +66,9 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("prevention")
 @Transactional
 public class PreventionDaoIntegrationTest extends CarlosTestBase {
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Autowired
     private PreventionDao preventionDao;
@@ -88,6 +97,7 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
         p.setPreventionDate(preventionDate);
         p.setDeleted(deleted);
         p.setRefused(refused);
+        p.setProviderNo("999998");
         p.setCreatorProviderNo("999998");
         p.setLastUpdateDate(new Date());
         preventionDao.persist(p);
@@ -259,6 +269,81 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     @Nested
     @DisplayName("findActiveByDemoId")
     class FindActiveByDemoId {
+
+        @Test
+        void shouldFollowOnlyActiveLinksOnce_whenMergedChartsAreNested() {
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            mergedDao.entityManager = entityManager;
+            MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+            int grandchild = 20003;
+            int excluded = 20004;
+            MergedClinicHistoryFixture.link(entityManager, grandchild, excluded);
+            var link = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            link.setDemographicNo(grandchild);
+            link.setMergedTo(DEMO_2);
+            entityManager.persist(link);
+            entityManager.createQuery("update DemographicMerged m set m.deleted = 1 where m.demographicNo = :child")
+                    .setParameter("child", excluded).executeUpdate();
+            var cycle = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            cycle.setDemographicNo(DEMO_1);
+            cycle.setMergedTo(grandchild);
+            entityManager.persist(cycle);
+            var newest = createPrevention(grandchild, "MAM", java.sql.Date.valueOf("2026-03-01"), false, false);
+            var older = createPrevention(DEMO_1, "MAM", java.sql.Date.valueOf("2025-01-01"), false, false);
+            createPrevention(excluded, "MAM", java.sql.Date.valueOf("2026-04-01"), false, false);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
+                    .containsExactly(older.getId(), newest.getId());
+            assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isFalse();
+            markImported(newest);
+            partialDateDao.persist(new PartialDate(4, newest.getId(), 7, "YYYY"));
+            assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isTrue();
+        }
+
+        @Test
+        @Tag("query")
+        void shouldOrderTheWholeActiveHistory_whenAReminderBelongsToAMergedChart() throws DroolsCompilationException {
+            // The test context wires the plain DAO. Exercise the production merged reader.
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            mergedDao.entityManager = entityManager;
+            MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+
+            var today = LocalDate.now();
+            var head = createPrevention(DEMO_1, "MAM", java.sql.Date.valueOf(today.minusMonths(16)), false, false);
+            var older = createPrevention(DEMO_2, "MAM", java.sql.Date.valueOf(today.minusYears(3)), false, false);
+            var newer = createPrevention(DEMO_2, "MAM", java.sql.Date.valueOf(today.minusMonths(6)), false, false);
+            var followUp = java.sql.Date.valueOf(today.minusMonths(1));
+            newer.setNextDate(followUp);
+            createPrevention(DEMO_2, "MAM", java.sql.Date.valueOf(today), true, false);
+            entityManager.flush();
+            entityManager.clear();
+
+            var history = mergedDao.findActiveByDemoId(DEMO_1);
+            assertThat(history).extracting(Prevention::getId)
+                    .containsExactly(older.getId(), head.getId(), newer.getId());
+            assertThat(history.getLast().getNextDate().getTime()).isEqualTo(followUp.getTime());
+            var patient = new io.github.carlos_emr.carlos.prevention.Prevention(
+                    "F", java.sql.Date.valueOf(today.minusYears(60)));
+            for (var record : history) {
+                patient.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+            }
+            var session = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl")).newKieSession();
+            try {
+                session.insert(patient);
+                session.fireAllRules();
+            } finally {
+                session.dispose();
+            }
+            assertThat(patient.getWarningMsgs().get("MAM")).isEqualTo("MAM is overdue for this patient");
+
+            entityManager.createQuery("update DemographicMerged m set m.deleted = 1 "
+                    + "where m.mergedTo = :head and m.demographicNo = :child")
+                    .setParameter("head", DEMO_1).setParameter("child", DEMO_2).executeUpdate();
+            assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
+                    .containsExactly(head.getId());
+        }
 
         @Test
         @Tag("query")

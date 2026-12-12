@@ -133,6 +133,7 @@ if(!authed) {
 			<td class="small">
 <div class="btn-group">
 				<button class="btn btn-link btn-view" title="Open a preview image of this fax" onclick="view(<%=faxJob.getId()%>)">view</button>
+				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="false">
 <%
 			if( ! FaxJob.STATUS.RECEIVED.equals(faxJob.getStatus()) ) {
 
@@ -147,29 +148,33 @@ if(!authed) {
 					*/
 					if(FaxManager.isEnabled() && faxJob.getDirection() != FaxJob.Direction.IN) {
 %>
-						<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
 							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" onclick="resend(<%=faxJob.getId()%>,'<carlos:encode value='<%= faxJob.getDestination() %>' context="javascriptAttribute"/>','status<%=count%>')">resend</button>
-						</security:oscarSec>
 <%
 					}
 					if( faxJob.getStatus().equals(FaxJob.STATUS.ERROR) ) {
 %>
-							<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
 								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" onclick="complete(<%=faxJob.getId()%>,'status<%=count%>')">resolve</button>
-							</security:oscarSec>
 <%
 					}
 				}
+                else if (faxJob.getStatus() == FaxJob.STATUS.UNKNOWN && faxJob.getJobId() == null
+                        && faxJob.getDirection() != FaxJob.Direction.IN && faxJob.getFax_line() != null) {
+%>
+                        <button type="button" class="btn btn-link" data-job-id="<carlos:encode value='<%= String.valueOf(faxJob.getId()) %>' context="htmlAttribute"/>"
+                            onclick="verifyDelivery(this.dataset.jobId, 'delivered')">verify delivered</button>
+                        <button type="button" class="btn btn-link" data-job-id="<carlos:encode value='<%= String.valueOf(faxJob.getId()) %>' context="htmlAttribute"/>"
+                            onclick="verifyDelivery(this.dataset.jobId, 'notDelivered')">verify not delivered</button>
+<%
+                }
 				else if( FaxJob.STATUS.SENT.equals(faxJob.getStatus())  || FaxJob.STATUS.WAITING.equals(faxJob.getStatus())) {
 %>
-				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
 					<button class="btn btn-link btn-cancel" title="Cancel this fax before it is sent to the destination by the fax gateway service" id="cancel_<%=faxJob.getId()%>" onclick="cancel(<%=faxJob.getId()%>,'status<%=count%>')">cancel</button>
-				</security:oscarSec>
 
 <%
 				}
 			}
 %>
+				</security:oscarSec>
 </div>
 			</td>
 		</tr>

@@ -221,6 +221,10 @@ public class Hl7textResultsData {
      */
     static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
         if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
+        return Collections.max(firstOntarioDeliveries(chain).values()).toString();
+    }
+
+    private static java.util.Map<String, Integer> firstOntarioDeliveries(String[] chain) {
         var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
         var reports = currentMessageDao().findByIds(ids);
         if (reports.size() != ids.size()) throw new IllegalStateException("Missing Ontario report in version history");
@@ -232,7 +236,7 @@ public class Hl7textResultsData {
             }
             firstDeliveries.merge(ontarioReportIdentity(body), report.getId(), Math::min);
         }
-        return Collections.max(firstDeliveries.values()).toString();
+        return firstDeliveries;
     }
 
     /**
@@ -627,6 +631,81 @@ public class Hl7textResultsData {
 
     public static String getMatchingLabs(String lab_no) {
         return getMatchingLabs(lab_no, ignored -> true);
+    }
+
+    /**
+     * Resolve the review history independently of display order. A generic correction replaces
+     * a final observation with a corrected one, so its count of final observations may go down.
+     * Like measurement filing, use the delivery order unless the source supplies revision evidence.
+     * The caller must still check the chart assignments under the routing locks before filing.
+     *
+     * @param labNo the report that was opened
+     * @return a chain up to the reviewed report, or the CML revision chain in its original order
+     */
+    public static String getMatchingLabsForReview(String labNo) {
+        int reviewed = Integer.parseInt(labNo);
+        var messages = currentMessageDao();
+        var selected = messages.find(reviewed);
+        if (selected == null || StringUtils.isBlank(selected.getType())) return labNo;
+        boolean cml = "CML".equals(selected.getType());
+        String chain = getMatchingLabs(labNo, ignored -> true, (candidate, source) -> {
+            int id = candidate.getLabNumber();
+            if (id == reviewed) return true;
+            if (!Objects.equals(candidate.getSendingFacility(), source.getSendingFacility())) return false;
+            String health = LabRoutingLookupDao.hl7HealthNumber(source.getHealthNumber());
+            String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
+            if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other) && !health.equals(other)) return false;
+            if (cml) return true; // The CML reader checks each message and requires complete revision evidence.
+            if (id > reviewed) return false;
+            var message = messages.find(id);
+            return message != null && selected.getType().equals(message.getType());
+        });
+        if (cml || !chain.contains(",")) return chain;
+        String[] deliveries = Arrays.stream(chain.split(",")).map(Integer::valueOf).distinct().sorted()
+                .map(String::valueOf).toArray(String[]::new);
+        // A retransmitted original may be the last delivery but still older than a correction.
+        // Reviewing it must not file that correction, even on feeds that resend whole panels.
+        if ("ExcellerisON".equals(selected.getType())) {
+            var first = firstOntarioDeliveries(deliveries);
+            String reviewedReport = ontarioReportIdentity(selected.getBase64EncodedeMessage());
+            return Collections.max(first.values()).equals(first.get(reviewedReport)) ? String.join(",", deliveries) : labNo;
+        }
+        return labNo.equals(currentMeasurementVersion(deliveries)) ? String.join(",", deliveries) : labNo;
+    }
+
+    /**
+     * Narrow the proposed filing set after taking all report locks. A reused accession or a
+     * changed patient match cannot confirm a review of a report in another chart. For two
+     * unmatched reports require the same nonblank source health number.
+     *
+     * @param reviewed the selected lab number, always retained
+     * @param versions proposed report ids, in lock order, narrowed in place
+     * @param routes current chart assignment reader
+     * @return all positive patient IDs on the locked reviewed report. Every other retained
+     *         report has the same single assignment or belongs to the same unmatched chain.
+     */
+    public static List<Integer> retainReviewedPatient(int reviewed, java.util.SortedSet<Integer> versions,
+                                                      PatientLabRoutingDao routes) {
+        var assignments = new java.util.HashMap<Integer, List<Integer>>();
+        for (int version : versions) {
+            var assigned = routes.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7)
+                    .stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
+            assignments.put(version, assigned.isEmpty() ? List.of(PatientLabRoutingDao.UNMATCHED) : assigned);
+        }
+        List<Integer> reviewedPatients = assignments.get(reviewed);
+        Integer patient = reviewedPatients.size() == 1 ? reviewedPatients.getFirst() : null;
+        versions.removeIf(id -> id != reviewed && (patient == null || patient < 0
+                || !reviewedPatients.equals(assignments.get(id))));
+        if (versions.size() > 1 && PatientLabRoutingDao.UNMATCHED.equals(patient)) {
+            String health = reviewHealthNumber(reviewed);
+            versions.removeIf(id -> id != reviewed && (StringUtils.isBlank(health) || !health.equals(reviewHealthNumber(id))));
+        }
+        return reviewedPatients.stream().filter(id -> id != null && id > 0).toList();
+    }
+
+    private static String reviewHealthNumber(int labNo) {
+        var info = currentInfoDao().findLabId(labNo);
+        return info == null ? null : LabRoutingLookupDao.hl7HealthNumber(info.getHealthNumber());
     }
 
     /** A manual patient match may move sibling reports only when their source identifies the same patient. */

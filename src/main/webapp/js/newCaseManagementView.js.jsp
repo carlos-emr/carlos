@@ -4845,7 +4845,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false };
+    var operation = { cancelled: false, editor: editor, noteId: String(nId) };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -4995,9 +4995,11 @@ function autoSave() {
         var form = document.forms["caseManagementEntryForm"];
         var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
         var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
         var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            && (acknowledged.needsRetry || acknowledged.text !== editor.value);
-        if (draftChanged || origCaseNote != editor.value || origObservationDate != $("observationDate").value) {
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+        if (draftChanged || origObservationDate != $("observationDate").value) {
             autoSave();
         }
 
@@ -5017,7 +5019,17 @@ function autoSave() {
         // the user never consented to (e.g., firing at T=4999ms then window.close()
         // at T=5000ms). See carlos-emr/carlos#1890.
         if (autoSaveXhr && typeof autoSaveXhr.abort === "function") {
-            if (autoSaveOperation) autoSaveOperation.cancelled = true;
+            if (autoSaveOperation) {
+                autoSaveOperation.cancelled = true;
+                // Aborting the browser request cannot undo a server commit. If this
+                // editor stays open, reconfirm its text even when it matches the last ACK.
+                var draft = acknowledgedDrafts.get(autoSaveOperation.editor);
+                if (!draft || draft.noteId !== autoSaveOperation.noteId) {
+                    draft = { noteId: autoSaveOperation.noteId };
+                }
+                draft.needsRetry = true;
+                acknowledgedDrafts.set(autoSaveOperation.editor, draft);
+            }
             try { autoSaveXhr.abort(); } catch (ignored) { /* already done */ }
             autoSaveXhr = null;
             autoSaveOperation = null;

@@ -131,7 +131,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            routing.when(() -> CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(123, "999998", 'A', expectedComment, "HL7", false, null))
+            routing.when(() -> CommonLabResultData.updateReviewedReportStatus(123, info, 'A', expectedComment, "HL7", false, null))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(3, java.util.List.of(121,122,123)));
             logActionMock.when(() -> LogAction.addLogSynchronous(anyString(), anyString(), anyString(), anyString(), anyString()))
                     .thenThrow(new IllegalStateException("PRIVATE_AUDIT_MESSAGE", new IllegalArgumentException("PRIVATE_AUDIT_CAUSE")));
@@ -220,7 +220,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             assertThat(outcome.acknowledged()).isFalse();
             // The attachment is validated before the acknowledgement touches the routing rows.
             routing.verify(() -> CommonLabResultData.acknowledgeReport(anyInt(), anyString(), any(), any(), anyBoolean(), any()), never());
-            routing.verify(() -> CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(anyInt(), anyString(), org.mockito.ArgumentMatchers.anyChar(), any(), any(), anyBoolean(), any()), never());
+            routing.verify(() -> CommonLabResultData.updateReviewedReportStatus(anyInt(), any(), org.mockito.ArgumentMatchers.anyChar(), any(), any(), anyBoolean(), any()), never());
             verify(ticklers, never()).persist(any(Tickler.class));
             verify(links, never()).syncAttachments(any(), any(), any());
             assertThat(logs.messages()).anyMatch(message -> message.contains("lab attachment refused"));
@@ -258,7 +258,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var routing = mockStatic(CommonLabResultData.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            routing.when(() -> CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(456, "999998", 'A', "reviewed", "DOC", false, null))
+            routing.when(() -> CommonLabResultData.updateReviewedReportStatus(456, info, 'A', "reviewed", "DOC", false, null))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(456)));
             var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isTrue();
@@ -303,7 +303,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.acknowledged()).isFalse();
             routing.verify(() -> CommonLabResultData.acknowledgeReport(anyInt(), anyString(), any(), any(), anyBoolean(), any()), never());
-            routing.verify(() -> CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(anyInt(), anyString(), org.mockito.ArgumentMatchers.anyChar(), any(), any(), anyBoolean(), any()), never());
+            routing.verify(() -> CommonLabResultData.updateReviewedReportStatus(anyInt(), any(), org.mockito.ArgumentMatchers.anyChar(), any(), any(), anyBoolean(), any()), never());
             verify(ticklers, never()).persist(any(Tickler.class));
             verify(links, never()).syncAttachments(any(), any(), any());
         }

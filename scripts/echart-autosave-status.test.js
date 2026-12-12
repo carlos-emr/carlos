@@ -191,14 +191,17 @@ test('a native timeout releases serialization even if updating the failure statu
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
-test('explicit native XHR cancellation stays silent and a stale timeout does not establish a retry baseline', () => {
+test('a cancelled first native autosave retries reverted text once without reporting a stale timeout', () => {
   const h = modernNativeAjax(); h.context.origCaseNote = '';
   h.context.backup(); const first = h.nativeRequests[0]; h.context.clearAutoSaveTimer();
   assert.equal(first.aborted, true); first.ontimeout();
   assert.notEqual(h.status.attributes['data-autosave-state'], 'failed');
-  assert.equal(h.context.acknowledgedDrafts.get(h.editor), undefined);
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).needsRetry, true);
   h.editor.value = ''; h.context.backup();
-  assert.equal(h.nativeRequests.length, 1); assert.equal(h.diagnostics.length, 0);
+  assert.equal(h.nativeRequests.length, 2);
+  assert.equal(new URLSearchParams(h.nativeRequests[1].body).get('note'), '');
+  h.nativeRequests[1].finish(); h.context.backup();
+  assert.equal(h.nativeRequests.length, 2); assert.equal(h.diagnostics.length, 0);
 });
 
 for (const code of [0, 400, 403, 500]) {
@@ -398,6 +401,46 @@ test('modern cleared text is submitted and saved is announced only after acknowl
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
+for (const noteId of ['0', '501']) {
+  test(`opening a recovered draft for note ${noteId} requires an explicit save before switching`, () => {
+    const h = modern();
+    const events = [];
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
+    const initial = jsp.slice(jsp.indexOf('    caseNote = "caseNote_note"'), jsp.indexOf('    if (<%= noteLocked %>)'));
+    assert.match(initial, /<c:if test="\$\{pageScope\.restoredDraftPending\}">/);
+    const render = pending => initial.replaceAll('<%=savedId%>', noteId)
+      .replace(/<c:if [^>]*>([\s\S]*?)<\/c:if>/, pending ? '$1' : '');
+    h.editor.parentNode = {id: 'n' + noteId};
+    h.elements['caseNote_note' + noteId] = h.editor;
+    h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
+    let confirmSave = false;
+    let saved;
+    Object.assign(h.context, {
+      noteIssuesChanged: false, unsavedNoteWarning: 'Save?', deferNoteSaveUntilIssues: () => false,
+      confirm: message => { events.push(message); return confirmSave; },
+      ajaxSaveNote: (_sig, id, text, done) => { events.push([id, text]); saved = done; return true; },
+      finishChangeToView: (_id, saving) => events.push(saving ? 'saved' : 'discarded'),
+    });
+    vm.runInContext(modernSource.slice(modernSource.indexOf('    function changeToView('),
+      modernSource.indexOf('    function notePrintButton(')), h.context);
+    vm.runInContext(render(true), h.context);
+    h.context.backup();
+    assert.equal(h.requests.length, 0, 'a recovered draft already has a backup');
+    const leave = () => h.context.changeToView(h.context.caseNote, () => events.push('switched'));
+    assert.equal(leave(), false);
+    assert.deepEqual(events, ['Save?'], 'declining keeps the draft');
+    confirmSave = true;
+    assert.equal(leave(), false);
+    saved(false);
+    assert.deepEqual(events, ['Save?', 'Save?', [noteId, h.editor.value]], 'a failed save keeps the draft');
+    assert.equal(leave(), false);
+    saved(true);
+    assert.deepEqual(events.slice(-2), ['saved', 'switched']);
+    vm.runInContext(render(false), h.context);
+    assert.equal(leave(), true, 'ordinary unchanged text needs no prompt');
+  });
+}
+
 test('periodic backup replaces an acknowledged nonempty draft when the clinician reverts a new note to empty', () => {
   const h = modern(); h.context.origCaseNote = ''; h.editor.value = '';
   h.context.backup();
@@ -442,13 +485,43 @@ test('a failed initial request remains retryable after the clinician reverts its
   assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), '');
 });
 
+test('cancelling an in-flight draft retries the last acknowledged text if the editor stays open', () => {
+  const h = modern(); h.context.origCaseNote = '';
+  h.editor.value = 'Recovered'; h.context.backup();
+  h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  h.editor.value = 'Recovered'; h.context.backup();
+  assert.equal(h.requests.length, 3);
+  assert.equal(new URLSearchParams(h.requests[2].options.postBody).get('note'), 'Recovered');
+  h.requests[2].options.onSuccess(ack()); h.requests[2].options.onComplete();
+  h.context.backup();
+  assert.equal(h.requests.length, 3);
+});
+
+test('first autosave cancelled by a failed explicit save retries only for its original note', () => {
+  const h = modern(); h.context.origCaseNote = 'Original';
+  const note = h.context.document.forms.caseManagementEntryForm.noteId;
+  const originalId = note.value;
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  note.value = '502'; h.editor.value = 'Original'; h.context.backup();
+  assert.equal(h.requests.length, 1, 'the retry must not follow the textarea to a different note');
+  note.value = originalId; h.context.backup();
+  assert.equal(h.requests.length, 2);
+  assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), 'Original');
+  h.requests[1].options.onSuccess(ack()); h.requests[1].options.onComplete(); h.context.backup();
+  assert.equal(h.requests.length, 2);
+});
+
 test('cancelled and replaced editor requests cannot create a draft baseline for a new pristine editor', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.context.backup(); const cancelled = h.requests[0]; h.context.clearAutoSaveTimer();
-  h.editor.value = ''; cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
+  h.elements.editor = { value: '' };
+  cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
   h.context.backup();
   assert.equal(h.requests.length, 1, 'an explicitly cancelled response is not an acknowledgment');
-  h.editor.value = 'Previous editor text'; h.context.backup();
+  h.elements.editor.value = 'Previous editor text'; h.context.backup();
   const previous = h.requests[1];
   h.elements.editor = { value: '' };
   previous.options.onSuccess(ack()); previous.options.onComplete(); h.context.backup();

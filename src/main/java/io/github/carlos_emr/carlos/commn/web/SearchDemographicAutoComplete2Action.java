@@ -228,6 +228,8 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
             nextAppointments = AppointmentUtil.getNextAppointments(demographicNos);
         }
 
+        // Edit Appointment displays the chart number alongside the selected patient's name.
+        boolean includeChartNo = jqueryJSON && "true".equals(request.getParameter("includeChartNo"));
         List<HashMap<String, String>> secondList = new ArrayList<HashMap<String, String>>();
         for (Demographic demo : list) {
             HashMap<String, String> h = new HashMap<String, String>();
@@ -237,6 +239,7 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
             h.put("demographicNo", String.valueOf(demo.getDemographicNo()));
             h.put("status", demo.getPatientStatus() != null ? demo.getPatientStatus() : "");
             h.put("rosterStatus", demo.getRosterStatus() != null ? demo.getRosterStatus() : "");
+            if (includeChartNo) h.put("chartNo", StringUtils.trimToEmpty(demo.getChartNo()));
             h.put("cellPhone", demo.getCellPhone() != null ? demo.getCellPhone() : "");
             h.put("phone", demo.getPhone() != null ? demo.getPhone() : "");
             h.put("email", demo.getEmail() != null ? demo.getEmail() : "");

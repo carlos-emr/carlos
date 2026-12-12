@@ -506,7 +506,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            STORED_UPLOAD_FAMILY: 1,
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
-                           "BcBillingNativeMariaDbIntegrationTest": 22,
+                           "BcBillingNativeMariaDbIntegrationTest": 23,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                            "ScheduleDateOverrideServiceIntegrationTest": 19,
                            "FormXmlImportServiceIntegrationTest": 7,
@@ -548,7 +548,8 @@ BC_PHYSICAL_CASES = {
         'shouldAcknowledgeOnlyRenderedVersions_whenRowsAreBookedOrEditedAfterPreview',),
     'io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest': (
         'shouldRetainNumericTimeRules_fromPhysicalTinyintFlags',
-        'shouldPreserveCharacterStatusAndCallerWrites_whenReadingCurrentBillState'),
+        'shouldPreserveCharacterStatusAndCallerWrites_whenReadingCurrentBillState',
+        'shouldFailWithoutRecordingPayment_whenValidatedLineIsRemoved'),
     'io.github.carlos_emr.carlos.commn.dao.AntenatalReportDaoIntegrationTest': (
         'shouldRetainPhysicalPlannerTextAndTinyintFlags_whenPatientOwnsTheForm',),
 }

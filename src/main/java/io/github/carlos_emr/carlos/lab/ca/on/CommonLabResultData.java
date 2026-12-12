@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.ArchiveDeletedRecords;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetResultsData;
@@ -506,8 +507,23 @@ public class CommonLabResultData {
         }
     }
 
+    /** Both interactive acknowledgement paths must carry the authenticated actor into the transaction. */
+    public static ReportChainUpdate updateReviewedReportStatus(int labNo, LoggedInInfo actor, char status,
+            String comment, String labType, boolean skipCommentOnUpdate, String multiId) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) {
+            throw new SecurityException("Missing authenticated provider");
+        }
+        return updateReportChain(labNo, actor.getLoggedInProviderNo(), status, comment,
+                labType, skipCommentOnUpdate, multiId, actor);
+    }
+
     public static ReportChainUpdate updateReportStatusWithOlderVersionsDetailed(int labNo, String providerNo,
             char status, String comment, String labType, boolean skipCommentOnUpdate, String multiId) {
+        return updateReportChain(labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId, null);
+    }
+
+    private static ReportChainUpdate updateReportChain(int labNo, String providerNo, char status, String comment,
+            String labType, boolean skipCommentOnUpdate, String multiId, LoggedInInfo actor) {
         // Static legacy callers cannot receive a Spring @Transactional proxy. Start an outer
         // REQUIRED transaction explicitly so all routing/archive DAO calls join one unit.
         TransactionTemplate transaction =
@@ -518,12 +534,12 @@ public class CommonLabResultData {
         // Report locks serialize writers; each subsequent read must see their committed rows.
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         return transaction.execute(transactionStatus -> updateReportChainInTransaction(
-                labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId));
+                labNo, providerNo, status, comment, labType, skipCommentOnUpdate, multiId, actor));
     }
 
     private static ReportChainUpdate updateReportChainInTransaction(int labNo, String providerNo, char status,
                                                        String comment, String labType,
-                                                       boolean skipCommentOnUpdate, String multiId) {
+                                                       boolean skipCommentOnUpdate, String multiId, LoggedInInfo actor) {
         // Resolve the chain BEFORE the first write. Resolving it queries the database, and if
         // that fails after the reviewed row is already stamped, the caller reports a failure
         // while the acknowledgement is half-applied: the lab is acknowledged, its older
@@ -544,6 +560,11 @@ public class CommonLabResultData {
         versions.add(labNo);
         for (Integer version : versions) {
             providerLabRoutingDao.lockRoutingReport(version);
+        }
+        if (LabResultData.HL7TEXT.equals(labType)) {
+            var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions,
+                    SpringUtils.getBean(PatientLabRoutingDao.class));
+            if (actor != null) LabFilingService.requirePatientAccess(securityInfoManager, actor, patients);
         }
         int clearedFromNew = 0;
         for (Integer version : versions) {
@@ -569,9 +590,8 @@ public class CommonLabResultData {
      * Resolves the versions of {@code labNo} that are OLDER than it, oldest first.
      *
      * <p>For labs the chain is ALWAYS derived server side from the accession number and the
-     * posted {@code multiID} is ignored. That is the same source the view used to build
-     * {@code multiID}, so the result is identical for an honest client — but a forged or stale
-     * chain can no longer name unrelated labs and have them filed. A chain is not a hint here;
+     * posted {@code multiID} is ignored. The display can sort generic HL7 reports by final
+     * result count, whereas review requires the source's clinical ordering. A chain is not a hint here;
      * every id in it becomes a write to another lab's routing row.
      *
      * <p>The shared lookup also supports MDS, CML and BC PathNet. Documents and HRM reports
@@ -583,6 +603,9 @@ public class CommonLabResultData {
      * same lab_type string, so accepting a spelling the lookup would miss buys nothing.
      */
     static List<Integer> olderVersionsOf(int labNo, String labType, String multiId) {
+        if (LabResultData.HL7TEXT.equals(labType)) {
+            return LabVersionChain.olderThan(labNo, Hl7textResultsData.getMatchingLabsForReview(String.valueOf(labNo)));
+        }
         String chain = labType == null ? null
                 : new CommonLabResultData().getMatchingLabsForWrite(String.valueOf(labNo), labType);
         return LabVersionChain.olderThan(labNo, chain);

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionMergedDemographicDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6e22fb1fb4b073f9c801ec963cc3b4bf7a1a70dd"
+  },
+  "evidenceSha256": "200f264306a1ec40b615222b6e6de987274175205620cb1e2340ea739164fe44"
+}

@@ -214,6 +214,31 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRecordVerificationOnlyOnce_withoutQueuingAnotherFax(boolean delivered) {
+        seedFailedInternationalFax();
+        transactionTemplate.executeWithoutResult(status ->
+                faxJobDao.findForUpdate(seededFaxId).setStatus(FaxJob.STATUS.UNKNOWN));
+        var actor = loggedInProvider();
+        String id = seededFaxId.toString();
+        assertThat(faxManager.resendFax(actor, id, null)).isFalse();
+        assertThat(faxManager.verifyOutboundFax(actor, seededFaxId, delivered)).isTrue();
+        assertThat(faxManager.verifyOutboundFax(actor, seededFaxId, !delivered)).isFalse();
+        assertThat(faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE)).isEmpty();
+        FaxJob verified = faxJobDao.find(seededFaxId);
+        assertThat(verified.getStatus()).isEqualTo(delivered ? FaxJob.STATUS.COMPLETE : FaxJob.STATUS.ERROR);
+        assertThat(verified.getStatusString()).contains("999998");
+        if (!delivered) {
+            assertThat(faxManager.resendFax(actor, id, null)).isTrue();
+            assertThat(faxManager.resendFax(actor, id, null)).isFalse();
+            var copy = faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE);
+            assertThat(copy).hasSize(1);
+            assertThat(faxJobDao.find(seededFaxId).getStatusString()).contains(copy.getFirst().getId().toString());
+        }
+    }
+
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldQueueEachBaseOnce_forTypedPrimaryAndCopies() throws IOException {

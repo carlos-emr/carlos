@@ -1314,6 +1314,102 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @DisplayName("frequency phrases")
     class FrequencyPhrases {
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
+            "Take 1 tab twice a week for 4 weeks | 2 times weekly | 8",
+            "Monitor glucose twice weekly; take 1 tablet BID for 7 days | BID | 14",
+            "Check pressure twice weekly for 4 weeks, take 1 tablet BID for 7 days | BID | 14",
+            "500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days | TID | 21",
+            "Dispense twice weekly; take 1 tablet BID for 4 weeks | BID | 56",
+            "Take 1 tablet BID x 7 days and check pressure twice weekly | BID | 14",
+            "Take 1 tablet BID and dispense twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID, dispense twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID; dispense weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID and dispense 28 tablets for 2 weeks | BID | 28",
+            "Take 1 tablet twice weekly for 4 weeks | 2 times weekly | 8",
+            "Take 1 tab twice daily for 3 days; monitor glucose 4 times daily | BID | 6",
+            "Take 1 tab BID and check pressure twice weekly for 4 weeks | BID | 0",
+            "Take 1 tablet QHS. BP checks 4 times daily for 7 days. | QHS | 0",
+            "Take 1 tablet QHS. Take your blood pressure twice daily. | QHS | 0",
+            "Take 1 tablet BID, for 7 days. BP checks 4 times daily | BID | 14",
+            "Take 1 tablet if BP high BID for 7 days. INR twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days INR twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days (INR twice weekly) | BID | 14",
+            "Take 1 tablet QHS for 7 days BP checks 4 times daily | QHS | 7",
+            "BP checks 4 times daily. Take 1 tablet QHS for 7 days | QHS | 7",
+            "INR twice weekly. 1 tablet BID x 7 days | BID | 14",
+            "INR twice weekly. 1 tablet BID x 1.5 weeks. Weigh yourself daily. | BID | 21",
+            "Monitor glucose weekly, 2 hours after meals. 1 tablet BID x 7 days | BID | 14",
+            "Take 1 tablet QHS for 7 days. Check BP 2 hours after dose twice daily | QHS | 7",
+            "1 strip to measure INR twice weekly for 4 weeks | 2 times weekly | 8",
+            "1 test strip to check glucose twice daily x 30 days. Monitor results weekly | BID | 60",
+            "Monitor BP weekly; 1 strip to test glucose BID for 30 days | BID | 60",
+            "1 drop OD, use twice daily x 7 days | BID | 14",
+            "1 drop OD, twice daily x 7 days | BID | 14",
+            "Take 1 tab BID x1.5w | BID | 21",
+            "Take 1 tab 3x day x 2 days | TID | 6",
+            "Take 1 tab 4x day for .5 weeks | QID | 14",
+            "Take 1 tab BID for .5 days | BID | 1",
+            "Take 1 tab five times a day x 2 days | 5 times daily | 10",
+            "Take 1 tab 2x weekly x 14 days | 2 times weekly | 4",
+            "Take 1/3 tab three times weekly x 7 days | 3 times weekly | 1",
+            "Take 1 tab 2 times per month x 3 months | 2 times monthly | 6",
+            "Take 2 weekly x 4 weeks | Q1Week | 8",
+            "Take 1 tab Q2Week x 4 weeks | Q2Week | 2",
+            "Take 1 tab BID x 1.2.5 days | BID | 0"
+        })
+        void shouldReadCountedPeriodsAndDecimalCourses(String directions, String frequency, String amount) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getQuantity()).isEqualTo(amount);
+        }
+
+        @Test
+        void shouldKeepTheSevenDayCourse_whenMonitoringIsParenthesized() {
+            String directions = "Take 1 tablet BID x 7 days (check pressure twice weekly)";
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"3x day,TID", "4x day,QID", "2x week,2 times weekly", "5 times daily,5 times daily"})
+        void shouldLeaveCourseUnspecified_whenOnlyAFrequencyIsWritten(String schedule, String code) {
+            var rx = prescriptionWithSpecial("Take 1 tablet " + schedule);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEqualTo(code);
+            assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @Test
+        void shouldKeepExplicitDecimalCourse_whenDispenseIsTimeBased() {
+            var rx = stagedDispense("30 days");
+            rx.setDuration("1.5");
+            rx.setDurationUnit("W");
+            rx.setDurationSpecifiedByUser(true);
+            assertThat(RxUtil.applyMitteDuration(rx)).isTrue();
+            assertThat(rx.getDuration()).isEqualTo("1.5");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+        }
+
+        @Test
+        void shouldUseTheSameRate_whenCalculatingDurationFromQuantity() {
+            var rx = prescriptionWithSpecial("Take 1 tablet twice weekly");
+            rx.setQuantity("8");
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("4");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(RxUtil.wholeDurationUnits("8", 1f, rx.getFrequencyCode(), "D")).isEqualTo("28");
+            assertThat(RxUtil.findNPerDay(rx.getFrequencyCode())).isEqualTo(2d / 7d);
+        }
+
         @ParameterizedTest(name = "{0} is {1}")
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab 3 times daily x 7 days | TID | 21",
@@ -1352,6 +1448,33 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getTakeMin()).isEqualTo(1f);
             assertThat(rx.getTakeMax()).isEqualTo(1f);
             assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days. Take with food. | 1 | 14",
+            "1 BID x 7 days. Dispense twice weekly. Take with food. | 1 | 14",
+            "1 BID, dispense twice weekly for 7 days. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly; 1 BID x 7 days and check pressure daily | 1 | 14",
+            "Dispense twice weekly; 1 tablet BID x 7 days | 1 | 14",
+            "Monitor glucose 2 times weekly for 4 weeks, 1.5 tablets twice daily x 7 days | 1.5 | 21",
+            "Check pressure weekly and 1/2 tablet BID x 7 days | 0.5 | 7"
+        })
+        void shouldPreserveShorthandDose_whenOtherInstructionsHaveTheirOwnSchedule(
+                String directions, float dose, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getMethod()).isEmpty();
+            assertThat(rx.getTakeMin()).isEqualTo(dose);
+            assertThat(rx.getTakeMax()).isEqualTo(dose);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
         @Test
@@ -1485,6 +1608,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
+            "Take 2 tabs daily x 1.5 days then 1 tab daily x 1.5 days | 2 | 2 | OD | 3 | 5",
             "Take 3 tabs po daily x 3 days, then 2 tabs daily x 3 days, then 1 tab daily x 3 days | 3 | 3 | OD | 9 | 18",
             "Take 2 tabs BID x 5 days then 1 tab BID x 5 days | 2 | 2 | BID | 10 | 30",
             "Take 1 tab daily x 1 week then 1/2 tab daily x 1 week | 1 | 1 | OD | 14 | 11",

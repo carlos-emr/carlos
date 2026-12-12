@@ -85,8 +85,6 @@
 // KNOWN QUIRKS:
 //   - Inf 1: Hardcoded 2005-2006 flu season date range (historical, not updated)
 //   - "Rota 1"/"Rota 2" use System.out.println() instead of prev.log()
-//   - DTaP-IPV 4.1: Conditions duplicate DTaP-IPV 3.1 (checks count==2, not count==3)
-//   - DTaP-IPV 5/6: Warning says "Needs Third" but these are 5th/6th dose rules
 //   - Men-C-C 1: Log message says "Pneu-C 4" (copy-paste artifact)
 //   - HPV-CERVIX 3: Typo in message "Neighter" should be "Neither"
 //   - "FOBT Inelligible": Misspelling of "Ineligible" in rule name and message
@@ -101,14 +99,14 @@ package prevention.rules;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 
 // --------------------------------------------------------------------------
-// DTaP-IPV: Diphtheria-Tetanus-Pertussis-Polio (6 age-window rules + 3 next-date overrides)
+// DTaP-IPV: Diphtheria-Tetanus-Pertussis-Polio (6 age-window rules + 2 next-date overrides)
 // NACI Schedule: 2mo, 4mo, 6mo, 18mo booster, 4-6yr booster
 // Age range: 2-72 months (6 years) for primary series
-// Also checks DTaP-IPV-Hib combination vaccine count (rules 1, 4)
+// Also checks DTaP-IPV-Hib combination vaccine count for the first dose
 // Minimum intervals: 2 months between doses 1-3, 12 months before dose 4
 // Rules 5-6: Catch-up logic for 4-6yr and 14-16yr if last dose was before 48 months
-// QUIRK: Rules 4.1 duplicates 3.1 conditions (count==2); rules 5-6 say "Needs Third"
-//   but are actually for 5th/6th doses (copy-paste artifacts from original XML)
+// A recorded future next date defers reminders. Date overrides for doses 2 and 3
+// require an explicit date because isPassedNextDate also returns true for a missing date.
 // --------------------------------------------------------------------------
 rule "DTaP-IPV 1"
     when
@@ -118,6 +116,7 @@ rule "DTaP-IPV 1"
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 0 )
         eval( prev.getNumberOfPreventionType("DTaP-IPV-Hib") == 0 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") || prev.isPassedNextDate("DTaP-IPV") )
     then
         prev.log("DTaP-IPV 1");
         prev.addWarning("DTaP-IPV", "Needs First DTaP-IPV /HIB");
@@ -131,7 +130,7 @@ rule "DTaP-IPV 2"
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 1 )
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 2 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
-        eval( prev.isNextDateSet("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") )
     then
         prev.log("DTaP-IPV 2");
         prev.addWarning("DTaP-IPV", "Needs Second DTaP-IPV /HIB");
@@ -140,12 +139,12 @@ end
 rule "DTaP-IPV 2.1"
     when
         prev : Prevention()
-        eval( prev.isPassedNextDate("DTaP-IPV") )
+        eval( prev.isNextDateSet("DTaP-IPV") && prev.isPassedNextDate("DTaP-IPV") )
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 1 )
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 2 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
     then
-        prev.log("DTaP-IPV 2");
+        prev.log("DTaP-IPV 2.1");
         prev.addWarning("DTaP-IPV", "Needs Second DTaP-IPV /HIB");
 end
 
@@ -157,6 +156,7 @@ rule "DTaP-IPV 3"
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 2 )
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 2 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") )
     then
         prev.log("DTaP-IPV 3");
         prev.addWarning("DTaP-IPV", "Needs Third DTaP-IPV /HIB");
@@ -165,12 +165,12 @@ end
 rule "DTaP-IPV 3.1"
     when
         prev : Prevention()
-        eval( prev.isPassedNextDate("DTaP-IPV") )
+        eval( prev.isNextDateSet("DTaP-IPV") && prev.isPassedNextDate("DTaP-IPV") )
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 2 )
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 2 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
     then
-        prev.log("DTaP-IPV 2.1");
+        prev.log("DTaP-IPV 3.1");
         prev.addWarning("DTaP-IPV", "Needs Third DTaP-IPV /HIB");
 end
 
@@ -182,21 +182,10 @@ rule "DTaP-IPV 4"
         eval( prev.getNumberOfPreventionType("DTaP-IPV") == 3 )
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 12 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") || prev.isPassedNextDate("DTaP-IPV") )
     then
         prev.log("DTaP-IPV 4");
         prev.addWarning("DTaP-IPV", "Needs Fourth DTaP-IPV /HIB");
-end
-
-rule "DTaP-IPV 4.1"
-    when
-        prev : Prevention()
-        eval( prev.isPassedNextDate("DTaP-IPV") )
-        eval( prev.getNumberOfPreventionType("DTaP-IPV") == 2 )
-        eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 2 )
-        eval( !prev.isPreventionNever("DTaP-IPV") )
-    then
-        prev.log("DTaP-IPV 2.1");
-        prev.addWarning("DTaP-IPV", "Needs Third DTaP-IPV /HIB");
 end
 
 rule "DTaP-IPV 5"
@@ -208,9 +197,10 @@ rule "DTaP-IPV 5"
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 1 )
         eval( prev.getAgeInMonthsLastPreventionTypeGiven("DTaP-IPV") <= 48 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") || prev.isPassedNextDate("DTaP-IPV") )
     then
-        prev.log("DTaP-IPV 3");
-        prev.addWarning("DTaP-IPV", "Needs Third DTaP-IPV /HIB");
+        prev.log("DTaP-IPV 5");
+        prev.addWarning("DTaP-IPV", "Needs Fifth DTaP-IPV /HIB");
 end
 
 rule "DTaP-IPV 6"
@@ -222,9 +212,10 @@ rule "DTaP-IPV 6"
         eval( prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 1 )
         eval( prev.getAgeInMonthsLastPreventionTypeGiven("DTaP-IPV") <= 48 )
         eval( !prev.isPreventionNever("DTaP-IPV") )
+        eval( !prev.isNextDateSet("DTaP-IPV") || prev.isPassedNextDate("DTaP-IPV") )
     then
-        prev.log("DTaP-IPV 3");
-        prev.addWarning("DTaP-IPV", "Needs Third DTaP-IPV /HIB");
+        prev.log("DTaP-IPV 6");
+        prev.addWarning("DTaP-IPV", "Needs Fifth DTaP-IPV /HIB");
 end
 
 // --------------------------------------------------------------------------

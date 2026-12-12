@@ -212,6 +212,20 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 .doesNotContainKey("999999");
     }
 
+    @Test
+    void shouldFailWithoutRecordingPayment_whenValidatedLineIsRemoved() {
+        jdbc.update("UPDATE billing SET billingtype='Pri' WHERE billing_no=?", BILL);
+        String line = String.valueOf(MASTER);
+        assertThat(dao.findCurrentBillState(line)).isNotNull();
+        jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no=?", MASTER);
+        BillingHistoryDAO archive = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> archive.createBillingHistoryArchive(line, 12.50, "3"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER))
+                .isZero();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {"123456.78", "-12345.67", "badvalue9", " ", "12.34 "})

@@ -34,6 +34,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -117,7 +118,10 @@
 
                 var str = document.forms[form].elements[field].value;
 
-                var url = "support/billingfeeitem.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
+                var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/BillingFeeItem" context="javaScriptBlock"/>'
+                    + '?form=' + encodeURIComponent(form)
+                    + '&field=' + encodeURIComponent(field)
+                    + '&searchStr=' + encodeURIComponent(str);
 
                 var windowName = field;
 
@@ -134,7 +138,10 @@
 
                 var str = document.forms[form].elements[field].value;
 
-                var url = "support/icd9.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
+                var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/Icd9" context="javaScriptBlock"/>'
+                    + '?form=' + encodeURIComponent(form)
+                    + '&field=' + encodeURIComponent(field)
+                    + '&searchStr=' + encodeURIComponent(str);
 
                 var windowName = field;
 
@@ -151,7 +158,10 @@
 
                 var str = document.forms[form].elements[field].value;
 
-                var url = "support/bodypart.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
+                var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/BodyPart" context="javaScriptBlock"/>'
+                    + '?form=' + encodeURIComponent(form)
+                    + '&field=' + encodeURIComponent(field)
+                    + '&searchStr=' + encodeURIComponent(str);
 
                 var windowName = field;
 
@@ -168,7 +178,10 @@
 
                 var str = document.forms[form].elements[field].value;
 
-                var url = "support/natureinjury.jsp?form=" + form + "&field=" + field + "&searchStr=" + str;
+                var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/NatureInjury" context="javaScriptBlock"/>'
+                    + '?form=' + encodeURIComponent(form)
+                    + '&field=' + encodeURIComponent(field)
+                    + '&searchStr=' + encodeURIComponent(str);
 
                 var windowName = field;
 
@@ -180,7 +193,7 @@
         </script>
     </head>
     <body>
-    <form action="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCB" method="post">
+    <form name="TeleplanCorrectionFormWCB" action="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCB" method="post">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr bgcolor="#000000">
                 <td height="40" width="10%"></td>
@@ -237,8 +250,8 @@
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">HIN (PHN):</td>
-                            <td><input type="checkbox" name="hin" value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
+                            <td class="FormLabel"><label for="hin">HIN (PHN):</label></td>
+                            <td><input type="text" name="hin" id="hin" readonly="readonly" value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
                         </tr>
                         <tr>
                             <td class="FormLabel">Gender:</td>
@@ -250,8 +263,8 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td width="100" class="FormLabel">Are:</td>
-                            <td><input type="checkbox" name="w_area" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_area">Area:</label></td>
+                            <td><input type="text" name="w_area" id="w_area" readonly="readonly" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -265,8 +278,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">City:</td>
-                            <td><input type="checkbox" name="city" value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="city">City:</label></td>
+                            <td><input type="text" name="city" id="city" readonly="readonly" value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
@@ -275,8 +288,8 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Postal:</td>
-                            <td><input type="checkbox" name="postal" value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="postal">Postal:</label></td>
+                            <td><input type="text" name="postal" id="postal" readonly="readonly" value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                     </table>
@@ -300,7 +313,7 @@
                                                        value="<carlos:encode value='<%= StringUtils.noNull(form.getW_empname()) %>' context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
-                                        <td class="FormLabel">Are:</td>
+                                        <td class="FormLabel">Area:</td>
                                         <td><input type="text" name="w_emparea"
                                                        value="<carlos:encode value='<%= StringUtils.noNull(form.getW_emparea()) %>' context="htmlAttribute"/>"/></td>
                                     </tr>
@@ -459,14 +472,14 @@
                                     type="checkbox" name="adjType" value="1"/> debit </label></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">ICD 9:</td>
-                            <td><input type="checkbox" name="w_icd9" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_icd9">ICD 9:</label></td>
+                            <td><input type="text" name="w_icd9" id="w_icd9" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_icd9()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popICD9List('TeleplanCorrectionFormWCB','w_icd9');">Codes</a>
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Body Part:</td>
-                            <td><input type="checkbox" name="w_bp" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_bp">Body Part:</label></td>
+                            <td><input type="text" name="w_bp" id="w_bp" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_bp()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popBodyPartList('TeleplanCorrectionFormWCB','w_bp');">Codes</a>
                             </td>
                         </tr>
@@ -480,8 +493,8 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Nature Of Injury:</td>
-                            <td><input type="checkbox" name="w_noi" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
+                            <td class="FormLabel"><label for="w_noi">Nature Of Injury:</label></td>
+                            <td><input type="text" name="w_noi" id="w_noi" maxlength="5" value="<carlos:encode value='<%= StringUtils.noNull(form.getW_noi()) %>' context="htmlAttribute"/>" />
                                 <a onClick="popNOIList('TeleplanCorrectionFormWCB','w_noi');">Codes</a>
                             </td>
                         </tr>
@@ -513,8 +526,8 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Report Type:</td>
-                            <td><input type="text" name="w_reporttype"
+                            <td class="FormLabel"><label for="w_reporttype">Report Type:</label></td>
+                            <td><input type="text" name="w_reporttype" id="w_reporttype" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_reporttype()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>

@@ -7,8 +7,7 @@
  * Nothing else drives this page.
  *
  * User path: Schedule ▸ Administration ▸ Billing ▸ Settle Paid Claims (billing/CA/BC/ViewSettleBG, in the
- * #dynamic-content iframe) ▸ Submit (POST settled=false to the same route) ▸ "All claims with an explanation of type
- * 'BG' have been adjusted and settled".
+ * #dynamic-content iframe) ▸ Submit (POST settled=false to the same route) ▸ "BG claim adjustment completed".
  * Asserted: the menu item opens the settle form; the same request as a GET or HEAD is refused with 405 and settles
  * nothing; Submit says the claims were settled, writes one internal adjustment
  * (payment type 10) for exactly the FAKE claim's underpayment and marks its bill line settled (S); a second Submit
@@ -125,12 +124,14 @@ async function workflow(s) {
     const link = admin.locator(`a.xlink[rel$="${MENU_ROUTE}"]`).first();
     await link.waitFor({ state: 'attached', timeout: TIMEOUT });
     await revealAuditLink(admin, link, 20000);
-    const loaded = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(MENU_ROUTE), { timeout: TIMEOUT });
-    await link.click();
-    const response = await loaded;
+    // Administration creates a lazy iframe on click. Bring it into view before waiting
+    // for its response, including when the navigation panel scrolled to the Billing link.
+    const iframe = admin.locator(`#dynamic-content iframe#myFrame[src$="${MENU_ROUTE}"]`);
+    const [response] = await Promise.all([
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith(MENU_ROUTE), { timeout: TIMEOUT }),
+      link.click().then(() => iframe.scrollIntoViewIfNeeded({ timeout: TIMEOUT })),
+    ]);
     h.assert(response.status() === 200, `Settle Paid Claims answered HTTP ${response.status()}`);
-    const iframe = admin.locator('#dynamic-content iframe#myFrame');
-    await iframe.waitFor({ timeout: TIMEOUT });
     const frame = await (await iframe.elementHandle()).contentFrame();
     h.assert(frame, 'Settle Paid Claims did not load into the Administration panel');
     await frame.locator('form input[type="submit"][name="Continue"]').waitFor({ timeout: TIMEOUT });
@@ -143,7 +144,11 @@ async function workflow(s) {
       frame.locator('form input[type="submit"][name="Continue"]').click(),
     ]);
     h.assert(response.status() === 200, `Submit answered HTTP ${response.status()}`);
-    await frame.locator('h4', { hasText: "have been adjusted and settled" }).waitFor({ timeout: TIMEOUT });
+    const completed = frame.getByRole('heading', { name: 'BG claim adjustment completed', exact: true });
+    const skipped = frame.getByRole('alert').filter({ hasText: 'Some BG claims could not be adjusted' });
+    await completed.or(skipped).first().waitFor({ timeout: TIMEOUT });
+    h.assert(await completed.count() === 1 && await skipped.count() === 0,
+      'Settle Paid Claims reported a skipped claim instead of successful completion');
   };
 
   let frame;

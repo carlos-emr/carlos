@@ -5,6 +5,9 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -41,11 +44,15 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler;
@@ -69,13 +76,14 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 @Tag("lab")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Isolated("Binds legacy HL7 static DAOs to the real test context")
-@DisplayName("Generic HL7 report versions filed as measurements")
+@DisplayName("Generic HL7 report versions in measurement filing and review")
 class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     /** No handler is configured for this type, so the factory reads it with the generic handler. */
     private static final String TYPE = "SYNTHETIC-GENERIC";
 
     @Autowired PlatformTransactionManager transactions;
     @Autowired PatientLabRoutingDao patients;
+    @Autowired ProviderLabRoutingDao providers;
     @Autowired MrpRoutingService matching;
     @Autowired MeasurementDao measurements;
     @Autowired Hl7TextMessageDao messages;
@@ -109,9 +117,13 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         patientRouting.setAccessible(true);
         saved.put(patientRouting, patientRouting.get(null));
         patientRouting.set(null, patients);
+        var providerRouting = CommonLabResultData.class.getDeclaredField("providerLabRoutingDao");
+        providerRouting.setAccessible(true);
+        saved.put(providerRouting, providerRouting.get(null));
+        providerRouting.set(null, providers);
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
-        accession = "GEN-FILING-" + UUID.randomUUID();
+        accession = "GEN-FILING-" + UUID.randomUUID().toString().substring(0, 16);
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();
@@ -123,6 +135,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         var demo = new Demographic();
         demo.setFirstName(firstName);
         demo.setLastName(accession);
+        demo.setPrefName("");
         demo.setYearOfBirth("1980");
         demo.setMonthOfBirth("01");
         demo.setDateOfBirth("02");
@@ -145,6 +158,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                     em.createQuery("delete from MeasurementsDeleted d where d.originalId in ?1").setParameter(1, ids).executeUpdate();
                 }
                 if (!reports.isEmpty()) {
+                    em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1").setParameter(1, reports).executeUpdate();
                     em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
                             .setParameter("reports", reports).executeUpdate();
@@ -194,6 +209,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     private int store(String type, String body, MessageHandler handler, String reportAccession) {
         Hl7TextMessage message = new Hl7TextMessage();
         message.setType(type);
+        message.setServiceName("Synthetic");
         message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(body.getBytes(StandardCharsets.UTF_8)));
         messages.persist(message);
         int report = message.getId();
@@ -242,6 +258,108 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     private int finalResults(int report) {
         return tx.execute(status -> infos.findLabId(report).getFinalResultCount());
+    }
+
+    private int routeForReview(String report, int patientNo) {
+        int id = store(report);
+        patients.persist(new PatientLabRouting(id, "HL7", patientNo));
+        var route = new ProviderLabRoutingModel();
+        route.setLabNo(id);
+        route.setLabType("HL7");
+        route.setProviderNo("999998");
+        route.setStatus("N");
+        route.setTimestamp(new java.util.Date());
+        providers.persist(route);
+        return id;
+    }
+
+    private String reviewStatus(int id) {
+        return tx.execute(status -> providers.findByLabNoAndLabTypeAndProviderNo(id, "HL7", "999998")
+                .getFirst().getStatus());
+    }
+
+    private CommonLabResultData.ReportChainUpdate review(int id) {
+        return CommonLabResultData.updateReportStatusWithOlderVersionsDetailed(
+                id, "999998", 'A', "Reviewed", "HL7", false, null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false", "true,true"})
+    void shouldAuthorizeTheLockedChartBeforeAcknowledgingEitherVersion(boolean labWrite, boolean chartAccess)
+            throws Exception {
+        int[] pair = tx.execute(status -> new int[] {
+                routeForReview(body("7010=5.1:F"), patient),
+                routeForReview(body("7010=9.7:F"), patient)
+        });
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_lab", "w", Integer.toString(patient))).thenReturn(labWrite);
+        when(security.isAllowedAccessToPatientRecord(actor, patient)).thenReturn(chartAccess);
+        var field = CommonLabResultData.class.getDeclaredField("securityInfoManager");
+        field.setAccessible(true);
+        saved.put(field, field.get(null));
+        field.set(null, security);
+
+        if (labWrite && chartAccess) {
+            assertThat(CommonLabResultData.updateReviewedReportStatus(pair[1], actor, 'A', "Reviewed",
+                    "HL7", false, null).clearedCount()).isEqualTo(2);
+            assertThat(reviewStatus(pair[0])).isEqualTo("F");
+            assertThat(reviewStatus(pair[1])).isEqualTo("A");
+        } else {
+            assertThatThrownBy(() -> CommonLabResultData.updateReviewedReportStatus(
+                    pair[1], actor, 'A', "Reviewed", "HL7", false, null)).isInstanceOf(SecurityException.class);
+            assertThat(reviewStatus(pair[0])).isEqualTo("N");
+            assertThat(reviewStatus(pair[1])).isEqualTo("N");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,9123456782", "true,9123456781", "true,''", "false,9123456782"})
+    void shouldLeaveUnrelatedReportNew_whenAccessionReused(boolean differentChart, String secondHin) {
+        int[] pair = tx.execute(status -> {
+            if (differentChart) secondPatient = createPatient("Second");
+            int first = routeForReview(body("7010=5.1:F").replace("9999999999", "9123456781"), patient);
+            int second = routeForReview(body("7010=9.7:F").replace("9999999999", secondHin),
+                    differentChart ? secondPatient : patient);
+            return new int[] {first, second};
+        });
+
+        assertThat(review(pair[1])).isEqualTo(new CommonLabResultData.ReportChainUpdate(1, List.of(pair[1])));
+        assertThat(reviewStatus(pair[0])).isEqualTo("N");
+        assertThat(reviewStatus(pair[1])).isEqualTo("A");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"9123456781,9123456781,F", "9123456781,'',N", "'','',N"})
+    void shouldRequireTheSameSourceHealthNumber_whenBothReportsAreUnmatched(
+            String firstHin, String secondHin, String expectedStatus) {
+        int[] pair = tx.execute(status -> new int[] {
+                routeForReview(body("7010=5.1:F").replace("9999999999", firstHin), PatientLabRoutingDao.UNMATCHED),
+                routeForReview(body("7010=9.7:F").replace("9999999999", secondHin), PatientLabRoutingDao.UNMATCHED)
+        });
+
+        review(pair[1]);
+        assertThat(reviewStatus(pair[0])).isEqualTo(expectedStatus);
+        assertThat(reviewStatus(pair[1])).isEqualTo("A");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldFileOnlyEarlierDeliveries_whenCorrectionSortsFirstForDisplay(boolean reviewCorrection) {
+        int[] pair = tx.execute(status -> new int[] {
+                routeForReview(body("7010=5.1:F", "7020=6.2:F"), patient),
+                routeForReview(body("7010=5.1:F", "7020=12.7:C"), patient)
+        });
+        int original = pair[0];
+        int correction = pair[1];
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(original))).isEqualTo(correction + "," + original);
+
+        var result = review(reviewCorrection ? correction : original);
+        assertThat(result.clearedCount()).isEqualTo(reviewCorrection ? 2 : 1);
+        assertThat(result.affectedVersionIds()).isEqualTo(reviewCorrection ? List.of(original, correction) : List.of(original));
+        assertThat(reviewStatus(original)).isEqualTo(reviewCorrection ? "F" : "A");
+        assertThat(reviewStatus(correction)).isEqualTo(reviewCorrection ? "A" : "N");
     }
 
     @Test

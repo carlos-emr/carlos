@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -117,6 +118,8 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), any(), isNull()))
                 .thenReturn(true);
         givenBill(77, 55, "Pri");
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, "55:77"));
         when(mockPaymentTypeDao.findAll()).thenReturn(List.of(
                 paymentType(1, "CASH"), paymentType(2, "ELECTRONIC"), paymentType(3, "CHEQUE"),
                 paymentType(4, "ELECTRONIC")));
@@ -190,6 +193,106 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("receivePaymentActionForm")).isSameAs(action);
     }
 
+    private void openPaymentForm() {
+        request.setMethod("GET");
+        request.setParameter("lineNo", "77");
+        request.setParameter("billNo", "55");
+        new ViewReceivePayment2Action().execute();
+        String token = (String) request.getAttribute("formSubmissionToken");
+        assertThat(token).isNotBlank();
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+    }
+
+    @Test
+    void shouldRecordOnePaymentPerForm_whenConfirmationReloadsAndAnotherInstalmentFollows() throws Exception {
+        openPaymentForm();
+        RecordingAction first = postAction("77", "55", "25.50", "3");
+        assertThat(first.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(first.saves).isOne();
+        RecordingAction reload = postAction("77", "55", "25.50", "3");
+        assertThat(reload.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(reload.saves).isZero();
+        assertThat(reload.isPaymentReceived()).isTrue();
+        assertThat(reload.getAmountReceived()).isEqualTo(first.getAmountReceived());
+
+        openPaymentForm();
+        RecordingAction instalment = postAction("77", "55", "25.50", "3");
+        assertThat(instalment.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(instalment.saves).isOne();
+    }
+
+    @Test
+    void shouldReturnOriginalReceipt_whenUsedFormReplaysWithChangedOrInvalidFields() throws Exception {
+        RecordingAction original = postAction("77", "55", "25.50", "3");
+        original.setIsRefund("true");
+        original.execute();
+        when(mockBillingDao.findByBillingMasterNo(77)).thenThrow(new IllegalStateException("must not validate again"));
+        for (RecordingAction replay : List.of(postAction("77", "55", "26", "3"),
+                postAction("77", "55", "25.50", "1"), postAction("77", "55", "", "3"),
+                postAction("77", "55", "25.50", "bad"))) {
+            assertThat(replay.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(replay.saves).isZero();
+            assertThat(replay.isPaymentReceived()).isTrue();
+            assertThat(replay.getAmountReceived()).isEqualTo("-25.5");
+            assertThat(replay.getPaymentMethod()).isEqualTo("3");
+            assertThat(replay.getIsRefund()).isEqualTo("true");
+            assertThat(replay.hasActionErrors()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRefuseAnotherLine_whenFormWasAlreadyUsed() throws Exception {
+        postAction("77", "55", "25.50", "3").execute();
+        givenBill(78, 55, "Pri");
+        RecordingAction changed = postAction("78", "55", "25.50", "3");
+        assertThat(changed.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(changed.saves).isZero();
+        assertThat(changed.isPaymentReceived()).isFalse();
+    }
+
+    @Test
+    void shouldAcceptCorrectionOnSameForm_whenValidationFailed() throws Exception {
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        RecordingAction invalid = postAction("77", "55", "", "3");
+        invalid.execute();
+        assertThat(invalid.saves).isZero();
+        assertThat(request.getAttribute("formSubmissionToken")).isEqualTo(token);
+        RecordingAction valid = postAction("77", "55", "25.50", "3");
+        valid.execute();
+        assertThat(valid.saves).isOne();
+    }
+
+    @Test
+    void shouldRequireReopeningPaymentWindow_whenSubmissionIsMissing() throws Exception {
+        request.removeParameter(FormSubmissionGuard.PARAMETER);
+        RecordingAction action = postAction("77", "55", "25.50", "3");
+        assertThat(action.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(action.saves).isZero();
+    }
+
+    @Test
+    void shouldNotRepeatArchive_whenSettlementFailsAfterStorageStarted() throws Exception {
+        RecordingAction first = new RecordingAction() {
+            @Override
+            public void receivePayment(String line, double amount, String method) {
+                super.receivePayment(line, amount, method);
+                throw new IllegalStateException("Settlement failed");
+            }
+        };
+        request.setMethod("POST");
+        first.setBillingmasterNo("77");
+        first.setBillNo("55");
+        first.setAmountReceived("25.50");
+        first.setPaymentMethod("3");
+        assertThatThrownBy(first::execute).isInstanceOf(IllegalStateException.class);
+        assertThat(first.saves).isOne();
+        RecordingAction retry = postAction("77", "55", "25.50", "3");
+        assertThat(retry.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+        assertThat(retry.saves).isZero();
+    }
+
     @Test
     @DisplayName("should record a negative amount when the refund flag is set")
     void shouldRecordNegativeAmount_whenRefund() throws Exception {
@@ -220,6 +323,8 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should save nothing when the invoice does not own the billing line")
     void shouldNotSave_whenInvoiceDoesNotOwnLine() throws Exception {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, "56:77"));
         RecordingAction action = postAction("77", "56", "10", "3");
 
         action.execute();
@@ -231,6 +336,8 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should save nothing when the billing line does not exist")
     void shouldNotSave_whenLineMissing() throws Exception {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, "55:78"));
         RecordingAction action = postAction("78", "55", "10", "3");
 
         action.execute();

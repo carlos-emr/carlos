@@ -122,11 +122,7 @@ public class MiddlewareFaxProviderClient implements FaxProviderClient {
                 if (response.getCode() != HttpStatus.SC_OK) {
                     throw new FaxProviderException("WEB SERVICE RESPONDED WITH " + response.getCode());
                 }
-                HttpEntity entity = response.getEntity();
-                if (entity == null) {
-                    throw new FaxProviderException("Middleware returned an empty fax response");
-                }
-                return FaxXmlResponseParser.read(entity);
+                return readSendResponse(response.getEntity());
             }
         } catch (FaxProviderException e) {
             throw e;
@@ -137,6 +133,17 @@ public class MiddlewareFaxProviderClient implements FaxProviderClient {
             throw new FaxProviderException("Middleware fax XML could not be processed", e);
         } finally {
             faxJob.setDocument(null);
+        }
+    }
+
+    static FaxJob readSendResponse(HttpEntity entity) throws FaxProviderException {
+        if (entity == null) {
+            throw FaxProviderException.unconfirmedSend("Middleware returned an empty fax response", null);
+        }
+        try {
+            return FaxXmlResponseParser.read(entity);
+        } catch (IOException | JAXBException e) {
+            throw FaxProviderException.unconfirmedSend("Middleware returned an unreadable fax response", e);
         }
     }
 

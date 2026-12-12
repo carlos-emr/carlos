@@ -132,14 +132,30 @@ async function workflow(s) {
     ['1000 mg = 2 tabs po bid x 7 days', 2, 2, '28', 'BID'],
     ['Take 1 tab po if SBP >= 140 BID x 30 days', 1, 1, '60', 'BID', '30'],
     ['Take 1 tab po if SBP greater than 140 bid x 30 days', 1, 1, '60', 'BID', '30'],
-    ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '0'],
+    // No course was written. The card keeps 60 tablets and estimates 60 days
+    // at one per day. The date must not produce an 11-month course.
+    ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '60'],
+    ['Monitor glucose twice weekly; take 1 tablet BID for 7 days', 1, 1, '14', 'BID'],
+    ['500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days', 1, 1, '21'],
+    ['Take 1 tablet BID, dispense twice weekly for 4 weeks', 1, 1, '56', 'BID', '4', 'W'],
+    ['1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food.', 1, 1, '14', 'BID', '7'],
+    ['Monitor glucose twice weekly. 1 BID x 7 days', 1, 1, '14', 'BID', '7'],
+    ['Take 1 tablet BID x 7 days (check pressure twice weekly)', 1, 1, '14', 'BID', '7'],
+    ['Take 1 tablet BID x 7 days and check pressure twice weekly', 1, 1, '14', 'BID', '7'],
+    ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
+    // Keep those 12 tablets. Only their estimated duration changes with frequency.
+    ['Take 1 tab 3x day', 1, 1, '0', 'TID', '4'],
+    ['Take 1 tab 4x day', 1, 1, '0', 'QID', '3'],
+    ['Take 1 tab BID x 1.5 days', 1, 1, '3', 'BID', '1.5'],
+    ['Take 1 tab 2x weekly x 14 days', 1, 1, '4', '2 TIMES WEEKLY', '14'],
+    ['Take 1 tab five times a day x 2 days', 1, 1, '10', '5 TIMES DAILY', '2'],
     ['Take 1 1/2 hr before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Take 30 min before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks', 2, 2, '84', 'BID', '28'],
     ['1000 mg po tid x 7 days', 1, 1, '21'],
   ];
   let displayed = null;
-  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7'] of cases) {
+  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7', durationUnit = 'D'] of cases) {
     const expected = quantity === '0' ? displayed : quantity;
     const label = quantity === '0'
       ? `parsing ${instruction} calculates nothing and keeps quantity ${displayed}`
@@ -154,7 +170,7 @@ async function workflow(s) {
       const parsed = await response.json();
       h.assert(sameDose(parsed.takeMin, minimum) && sameDose(parsed.takeMax, maximum)
         && String(parsed.frequency).toUpperCase() === frequency && String(parsed.duration) === duration
-        && parsed.durationUnit === 'D' && String(parsed.calQuantity) === quantity,
+        && parsed.durationUnit === durationUnit && String(parsed.calQuantity) === quantity,
       `Incorrect parsed dose/quantity: ${JSON.stringify(parsed)}`);
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity

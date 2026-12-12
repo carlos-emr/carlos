@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.5,
-    "instructions": 52.63157894736842,
+    "lines": 70.83333333333333,
+    "instructions": 79.03225806451613,
     "branches": 100.0,
-    "sourceBlob": "18c7185caa65c48732cd5d6a6f9840cc748da9cc"
+    "sourceBlob": "b708db9db4bc28a11f3893d035e150bc052e74af"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "be9065e78359932c415f05d6e5e86010d45d6f161930d24d98dc315cb9dcb9d5"
 }
