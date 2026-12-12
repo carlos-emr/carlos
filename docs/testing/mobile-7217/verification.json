@@ -334,7 +334,7 @@
   },
   "releaseComparison": {
     "base": "d9095af7e9d87722dd3e8c3f376c5d14139be974",
-    "candidate": "eb9589635baece678b09cc29df5bba7355f6a728",
+    "candidate": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
     "configuration": "JDK 25, MariaDB 11.8.8 with 32 KiB pages. Isolated loopback clinics. No changes to provincial migrations between the two release tips.",
     "checks": [
       {
@@ -399,8 +399,225 @@
             "MeasurementTo1.createDate"
           ]
         }
+      },
+      {
+        "test": "Mobile, login, scheduling and account tests",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "JDK 25 and JaCoCo. Suites overlap across runs. Console totals match the individual XML testcase counts. XML root totals exclude some nested cases.",
+        "expected": "All cases pass without skips.",
+        "observed": {
+          "runs": 634,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "suiteXmlTotal": 629
+        }
+      },
+      {
+        "test": "Additional DAO, note lock, OAuth, login, scheduling and service tests",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "JDK 25 and JaCoCo. Suites overlap across runs. Console totals match the individual XML testcase counts. XML root totals exclude some nested cases.",
+        "expected": "All cases pass without skips.",
+        "observed": {
+          "runs": 1113,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "suiteXmlTotal": 1107
+        }
+      },
+      {
+        "test": "OAuth clinical API, Playwright harness and suite manifest checks",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "Node 24, lockfile version of acorn",
+        "expected": "Harness and manifest assertions pass.",
+        "observed": "204 passed with no skips"
+      },
+      {
+        "test": "run-installed-mobile.py",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "ON, root context through a local HTTPS proxy",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "run-installed-mobile.py",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "BC, /carlos, legacy REST module, local HTTPS proxy",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "run-installed-mobile.py",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "ON, installed Ubuntu 26.04.1 packages, nginx and ModSecurity",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "run-installed-mobile.py --test-facility-selection",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "ON, packaged clinic with two synthetic facility memberships. Only the first is approved for this device.",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "authorized-clinical-pages": true,
+          "denial-and-issuer": true,
+          "exchange-and-proof": true,
+          "logout-and-session": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "scope-narrowing": true,
+          "single-use-code": true,
+          "withdrawal": true
+        }
+      },
+      {
+        "test": "Additional Playwright login transitions",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "ON, installed package, distinct synthetic logins on one provider, two facilities, forced password reset and removed membership",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "approved-facility-selection": true,
+          "forced-reset-cancels-flow": true,
+          "metadata": true,
+          "same-provider-other-login-denied": true,
+          "unapproved-facility-denied": true,
+          "unassigned-at-login-no-consent": true
+        }
+      },
+      {
+        "test": "Additional Playwright clinical and consent boundaries",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "BC, synthetic scheduling and history changes, parallel consent attempts, expired request",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "different-key-and-url": true,
+          "exchange-and-proof": true,
+          "expired-attempt": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "parallel-consent": true,
+          "single-use-code": true,
+          "stale-pages-and-links": true
+        }
+      },
+      {
+        "test": "Additional Playwright failure and recovery checks",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "ON at the root context. Test-only MariaDB write failures on log, proof and revocation inserts. Test disconnected before consuming logout response.",
+        "expected": "Every named check passes. Failure cases must withhold protected data.",
+        "observed": {
+          "audit-required": true,
+          "dropped-logout-and-redelivery": true,
+          "empty-day": true,
+          "exchange-and-proof": true,
+          "isolated-browser-and-mobile": true,
+          "metadata": true,
+          "mfa-and-consent": true,
+          "single-use-code": true,
+          "storage-failure": true,
+          "withdrawal-rollback": true
+        }
+      },
+      {
+        "test": "Release HTTP and OAuth 1.0a comparison",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "Baseline ON, BC candidate with mobile on and off, ON installed nginx for signed calls",
+        "expected": "Compare response status, redirect path, cookie attributes, cache headers, normalized WSDL, SOAP isAlive and REST date representation.",
+        "observed": "Standalone Tomcat results matched. The disabled mobile routes returned 404. All three epoch checks matched the baseline. The packaged nginx front door intentionally returns 404 for SystemInfoService."
+      },
+      {
+        "test": "Installed package validation",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "Ubuntu 26.04.1, manually started packaged Tomcat, carlos-ctl 1.5.1, both 2026.09.0~snapshot33 packages",
+        "expected": "Install the WAR from the comparison. Validate the migrated ON schema and repeat migration. Check report timeout.",
+        "observed": "Installed application matched 60 compiled, web and migration files. Flyway applied one migration and zero on repeat. The launcher selected the managed 360-second timeout and the Java report lease check passed. The systemd service wrapper remains unverified."
+      },
+      {
+        "test": "Ontario scoped OAuth clinical API before #7218",
+        "build": "8a2bf61f4718936723b2c3e100e3b9f7efad5357",
+        "configuration": "Ubuntu 26.04.1, scoped mode, installed Chromium and DrugRef",
+        "expected": "Create a synthetic demographic and exercise the scoped endpoints.",
+        "observed": "Incomplete. The earlier test requested a retired admission and received HTTP 410. The release corrected the fixture in #7218. See the PR for the rerun."
       }
     ],
-    "releaseWarSha256": "3547390d7ed2b43e2d6294a72546d8707fb222fb3ad3349156d5f8bec7a098ca"
+    "releaseWarSha256": "3547390d7ed2b43e2d6294a72546d8707fb222fb3ad3349156d5f8bec7a098ca",
+    "candidateWarSha256": "56d5cc1eea72a20db3424a645531ec7d52c66f3617f8b85c88b5490ac6a0f2e9",
+    "packages": {
+      "carlos-ctl_1.5.1_all.deb": "223f47ac4f033a1a0e7f722752654b95a70478517bba474e708e520cf62b3395",
+      "carlos-emr-drugref_2026.09.0~snapshot33_all.deb": "2c04fd85b0089b9bab53d93a54cfe9941ddbd18bdc7c3c43db63996bbc11e806",
+      "carlos-emr_2026.09.0~snapshot33_amd64.deb": "b4ebad27fa8ad47d3661cb4a5c6983ddcdefda92c02aaf5b71af16a4c33dacf8"
+    }
+  },
+  "afterSecondReview": {
+    "base": "db99af9ab8d999aebeeae995b4c2499c4ef8f67a",
+    "candidate": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+    "candidateWarSha256": "ec6220496fe86ad61707abfb8188244066de7f0caecc65ee08d9c5c4e68ea3fc",
+    "checks": [
+      {
+        "test": "Focused mobile, scheduling, measurement, DAO, OAuth, login, release filter and account tests",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "JDK 25 and JaCoCo. Suites overlap across runs. Console totals match the individual XML testcase counts. XML root totals exclude some nested cases.",
+        "expected": "All cases pass without skips.",
+        "observed": {
+          "runs": 937,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "suiteXmlTotal": 931
+        }
+      },
+      {
+        "test": "MobilePersistenceIntegrationTest",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "MariaDB, separate synthetic schema, repeated DDL",
+        "expected": "Atomic exchange, withdrawal across two live logins and durable redelivery.",
+        "observed": "Passed with no skips"
+      },
+      {
+        "test": "MariaDB client SOURCE repeat",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "MariaDB 11.8.8, previously loaded isolated ON fixture",
+        "expected": "Reject repeated setup before any writes.",
+        "observed": "SQLSTATE 45000. Appointment, demographic, status and facility totals remained 86, 2, 114 and 2."
+      },
+      {
+        "test": "WAR and release plan",
+        "build": "d83ba69388f625cb97dc502af5223c41aa31d8df",
+        "configuration": "JDK 25, integrated release sources recompiled against the package build",
+        "expected": "All changed class files, web files and resources match. Keep the plan and physical contracts valid.",
+        "observed": "261 jars, no container API duplicate. Contracts and migration checks passed. The plan validated 40 workstreams and 110 checks."
+      }
+    ]
   }
 }
