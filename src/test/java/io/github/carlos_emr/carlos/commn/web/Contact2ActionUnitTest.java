@@ -71,6 +71,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
@@ -995,7 +996,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     private void registerContactActionBeans() {
         mockRequest.setMethod("POST");
         org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
-                any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+                any(LoggedInInfo.class), anyInt())).thenReturn(true);
         replaceSpringUtilsBean(PlatformTransactionManager.class, new RecordingTransactionManager());
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(ContactDao.class, mockContactDao);
@@ -1545,6 +1546,31 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter(prefix + ".contactId", contactId);
         addRequestParameter(prefix + ".type", type);
         addRequestParameter(prefix + ".role", "Parent");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,067890,200", "3,067890,200", "3,067891,409", "0,067890,409", "0,67890,200"})
+    void shouldOnlyReconcilePaddedDirectoryIds_whenRefreshingTeam(int type, String storedId, int status) {
+        prepareSave("0", "1");
+        addRequestParameter("postMethod", "ajax");
+        addSaveRow("procontact_1", "41", "67890", Integer.toString(type));
+        var member = existingAssociation(type);
+        member.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        member.setContactId(storedId);
+        withContactDao(() -> {
+            String result = new Contact2Action().saveManage();
+            assertThat(mockResponse.getStatus()).isEqualTo(status);
+            if (status == 200) {
+                assertThat(result).isEqualTo("ajax");
+                assertThat(member.getContactId()).isEqualTo("67890");
+                verify(mockDemographicContactDao).updateTeamRole(41, DEMOGRAPHIC_NUMBER, storedId, type, "Parent");
+            } else {
+                assertThat(result).isEqualTo(Contact2Action.NONE);
+                assertThat(member.getContactId()).isEqualTo(storedId);
+                verify(mockDemographicContactDao, never()).updateTeamRole(anyInt(), anyInt(), any(), anyInt(), any());
+            }
+            verify(mockDemographicContactDao, never()).merge(any());
+        });
     }
 
     @ParameterizedTest

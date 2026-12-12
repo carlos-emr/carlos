@@ -109,7 +109,8 @@ public class Contact2Action extends ActionSupport {
         }
     }
 
-    private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole) {}
+    private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole,
+                                 DemographicContact lockedAssociation) {}
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -347,6 +348,20 @@ public class Contact2Action extends ActionSupport {
         return ContactConsentParser.parse(value);
     }
 
+    /** Both the editor and its AJAX callback operate on the association locked during preflight. */
+    private static void updateTeamRole(DemographicContact member, int patient, String contactId, String role) {
+        String storedId = member.getContactId();
+        int type = member.getType();
+        boolean directory = type == DemographicContact.TYPE_CONTACT || type == DemographicContact.TYPE_PROFESSIONALSPECIALIST;
+        // A provider number is an opaque string. Only directory IDs can lose leading zeroes.
+        if (!contactId.equals(storedId) && (!directory || positiveContactId(contactId) != positiveContactId(storedId))) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("Professional association changed");
+        }
+        demographicContactDao.updateTeamRole(member.getId(), patient, storedId, type, role);
+        // Match the locked row by its stored spelling first, then keep the editor and team list in sync.
+        member.setContactId(contactId);
+    }
+
     private void saveContactRows(List<ContactUpdate> updates, String category, int demographicNo, LoggedInInfo loggedInInfo) {
         for (ContactUpdate update : updates) {
             ContactFields fields = update.fields();
@@ -354,8 +369,7 @@ public class Contact2Action extends ActionSupport {
             // The team popup only edits the role. Preserve every field it does not present.
             if (DemographicContact.CATEGORY_PROFESSIONAL.equals(category) && update.associationId() > 0
                     && "ajax".equals(request.getParameter("postMethod"))) {
-                demographicContactDao.updateTeamRole(update.associationId(), demographicNo, contactId,
-                        update.type(), fields.role());
+                updateTeamRole(update.lockedAssociation(), demographicNo, contactId, fields.role());
                 continue;
             }
             linkContactToDemographic(contactId, update.associationId(), demographicNo, fields.role(),
@@ -516,7 +530,7 @@ public class Contact2Action extends ActionSupport {
             } else if (type != DemographicContact.TYPE_PROVIDER) {
                 positiveContactId(contactId);
             }
-            updates.add(new ContactUpdate(associationId, type, fields, reverseRole));
+            updates.add(new ContactUpdate(associationId, type, fields, reverseRole, existing));
         }
         return updates;
     }
@@ -994,11 +1008,7 @@ public class Contact2Action extends ActionSupport {
         if ((!demographic_no.isEmpty()) && (contactId > 0) && (!demographicContactId.isEmpty())) {
 
             if (demographicContact != null) {
-                demographicContactDao.updateTeamRole(demographicContact.getId(), Integer.parseInt(demographic_no),
-                        demographicContact.getContactId(), contactType, contactRole);
-                // Match the locked row by its stored spelling first. The editor and refreshed
-                // team list must then agree on the numeric ID, including legacy padded IDs.
-                demographicContact.setContactId(contactId.toString());
+                updateTeamRole(demographicContact, Integer.parseInt(demographic_no), contactId.toString(), contactRole);
             } else {
                 demographicContact = linkContactToDemographic(contactId.toString(), 0, Integer.parseInt(demographic_no),
                         contactRole, Integer.toString(contactType), contact.getNote(), DemographicContact.CATEGORY_PROFESSIONAL,
