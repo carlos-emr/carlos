@@ -1,0 +1,59 @@
+# BC Teleplan submission tests
+
+The Check CARLOS EMR workflow runs a 20-claim H2 test with the regular Java
+suite. After the Ontario file check, it runs the BC test again with 10,000
+fictional claims and checks the saved files in Python. The reference is the
+[BC Ministry of Health Teleplan 4.8 specification](https://www2.gov.bc.ca/assets/gov/health/practitioner-pro/medical-services-plan/teleplan_specifications_version_48_-_full_manual.pdf),
+sections 2.2.4–2.2.5 and 2.4–2.6.
+
+## What the fixture tests
+
+The Java test inserts mapped invoices, detail rows and notes into H2, then
+flushes and clears the persistence context. It uses the production invoice
+selection and detail queries, TeleplanFileWriter and TeleplanSubmission.
+The detail DAO normally opens a new transaction. The test invokes its target
+in the existing transaction so the rows are visible and roll back together.
+It writes files locally without committing a submission or contacting MSP.
+
+| Large run | Expected |
+|---|---:|
+| Invoices, including 1,000 with two eligible lines | 13,000 |
+| Detail rows | 16,000 |
+| Excluded lines on billed, deleted, private or other-provider invoices | 4,000 |
+| Billed or deleted lines on otherwise eligible invoices | 2,000 |
+| VS1 headers | 10 |
+| C02 claims, including 2,000 reciprocal and 1,000 ICBC | 10,000 |
+| N01 notes | 2,000 |
+| Total billed cents | 613,325,000 |
+
+Each practitioner has one batch of 1,201 records, below the 9,000-record
+transmission limit. The series starts at 9999998 and wraps to 0000001.
+The Java test matches every P54 folio to an eligible stored line exactly once.
+It checks complete records, validation messages and submission totals.
+The Python check independently parses each file by byte position, checks
+CRLF endings, sequences across files, unique folios, amounts and note
+pairing, and rejects 18 deliberate mutations made only in memory.
+
+The PHN and ICBC number are worked examples from sections 1.14.2 and 1.14.5.
+The fee combinations and amounts are artificial, including a 999-unit
+boundary case. These tests exercise selection and formatting. They cannot
+establish fee eligibility or MSP acceptance. Never submit these files.
+
+## Reproduce the large run
+
+Use JDK 25, Maven, Python 3 and the standard H2 test configuration. From the
+repository root with a fresh build directory, run the following commands.
+
+```sh
+BC_TELEPLAN_SYNTHETIC_LARGE=true mvn -B -ntp test \
+  -Dtest=BcTeleplanOutgoingSyntheticIntegrationTest -Dtest.forkCount=1 \
+  -Dmaven.test.redirectTestOutputToFile=true -Dtest.reportsDirectory=target/bc-teleplan-reports
+python3 scripts/check_bc_teleplan_synthetic.py
+```
+
+CI reuses compiled classes with `surefire:test`. Large runs require a fresh
+`target/bc-teleplan-synthetic` directory so stale files cannot pass the check.
+The Python checker accepts only the ten expected fixture files there.
+Keep these files and the separate SQL logs under `target/bc-teleplan-reports`
+out of version control, caches and uploaded artifacts. The smoke test uses
+a temporary directory.
