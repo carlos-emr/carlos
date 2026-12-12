@@ -377,7 +377,11 @@ test('the clinical fixture creates a patient without a retired admission or a pr
         assert.match(query, /INSERT INTO measurements/);
         assert.equal(args[0], '72');
       },
-      value(query) {
+      value(query, args) {
+        if (query.includes('FROM admission WHERE client_id=?')) {
+          assert.deepEqual(args, ['72']);
+          return '0';
+        }
         assert.match(query, /SELECT id FROM measurements/);
         return '43';
       },
@@ -386,10 +390,47 @@ test('the clinical fixture creates a patient without a retired admission or a pr
   await createPatientFixture(ctx);
   assert.equal(ctx.state.patientNo, '72');
   assert.equal(ctx.measurementId, '43');
+  ctx.sql.value = () => '1';
+  ctx.sql.execute = () => assert.fail('A rejected patient must not receive a measurement');
+  await assert.rejects(createPatientFixture(ctx), /unexpectedly created a retired CAISI admission/);
 });
 
-test('PATHL7 batches preserve XML metacharacters and carriage returns in the required envelope', () => {
-  const { pathL7Envelope } = require('./oauth-clinical-api-playwright-checks');
-  assert.equal(pathL7Envelope(['MSH|^~\\&', 'OBX|<5 & >1']),
-    '<HL7Messages><Message>MSH|^~\\&amp;&#13;OBX|&lt;5 &amp; &gt;1</Message></HL7Messages>');
+test('PATHL7 batches preserve XML metacharacters and carriage returns in the required envelope', async (t) => {
+  const { checkLabs } = require('./oauth-clinical-api-playwright-checks');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-pathl7-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const properties = path.join(dir, 'carlos.properties');
+  fs.writeFileSync(properties, `DOCUMENT_DIR=${dir}\n`);
+  for (const [key, value] of Object.entries({ LAB_UPLOAD_DOCUMENT_STORE: dir, CARLOS_PROPERTIES_FILE: properties })) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+    process.env[key] = value;
+  }
+  const state = {};
+  let uploaded = false;
+  await checkLabs({
+    state, patientNo: '72', runMarker: 'abcd', marker: 'FAKE-PWabcd', patientFirstName: 'A&B<C>',
+    sql: { rows: () => [], value: query => query.includes('SELECT lab_no') ? '17' : '0' },
+    recordEndpoint() {},
+    async signedRequest(method, url, token, body) {
+      if (method === 'GET') {
+        assert.match(url, /demographicNo=72&/);
+        return { status: () => 200, json: async () => ({ messages: uploaded ? [{ id: 17 }] : [] }) };
+      }
+      if (!body.base64EncodedeMessage) return { status: () => 400 };
+      assert.equal(body.type, 'PATHL7');
+      const xml = Buffer.from(body.base64EncodedeMessage, 'base64').toString('utf8');
+      assert.ok(xml.startsWith('<HL7Messages><Message>MSH|^~\\&amp;'));
+      assert.ok(xml.includes('&#13;PID|1||||FAKE-PWabcd^A&amp;B&lt;C&gt;|'));
+      assert.ok(xml.endsWith('</Message></HL7Messages>'));
+      const fileName = `LabUpload.${body.fileName}.1`;
+      fs.writeFileSync(path.join(dir, fileName), xml);
+      uploaded = true;
+      return { status: () => 200, json: async () => ({ fileName }) };
+    },
+  });
+  assert.equal(state.verifiedLabUpload, true);
 });

@@ -779,8 +779,10 @@ async function createPatientFixture(ctx) {
   assert(createdDemographic.firstName === 'FAKE-OAuth' && createdDemographic.lastName === marker,
     'Demographic create did not return the uniquely owned synthetic record');
   state.patientNo = patientNo;
+  assert(sql.value('SELECT COUNT(*) FROM admission WHERE client_id=?', [patientNo]) === '0',
+    'Synthetic demographic creation unexpectedly created a retired CAISI admission');
   recordEndpoint('POST', '/ws/services/demographics/', createDemographicResponse,
-    'temporary patient created as selected-workflow setup');
+    'temporary patient created without a legacy admission');
 
   const measurementComment = `OAuth clinical API measurement ${runMarker}`;
   sql.execute(`INSERT INTO measurements
@@ -1299,13 +1301,6 @@ async function checkFreeTextMeasurement({
     'full 4,000-character original and replacement preserved in archive and current table');
 }
 
-// PATHL7 accepts the case-sensitive Excelleris envelope. A character reference preserves
-// the HL7 segment separator through XML newline normalization.
-function pathL7Envelope(segments) {
-  const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<HL7Messages><Message>${segments.map(escapeXml).join('&#13;')}</Message></HL7Messages>`;
-}
-
 async function checkLabs(ctx) {
   const {
     state, sql, signedRequest, fullToken, recordEndpoint, endpointResults, runMarker, marker, patientNo,
@@ -1370,13 +1365,15 @@ async function checkLabs(ctx) {
       `OBR|1|${state.labAccession}||ML70^SYNTHETIC PANEL||${hl7Timestamp}|${hl7Timestamp}|||||||||999998^DR. PROBE|||||||||F`,
       'OBX|1|ST|7010^SYNTHETIC RESULT|^^CHEMISTRY|NORMAL|||N|||F||765^1007010||70',
     ];
+    const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const hl7Xml = `<HL7Messages><Message>${hl7Segments.map(escapeXml).join('&#13;')}</Message></HL7Messages>`;
     const labFileName = `oauth-clinical-${runMarker}.xml`;
     const uploadLabResponse = await signedRequest(
       'POST', '/ws/services/labs/hl7LabUpload', fullToken,
       {
         fileName: labFileName,
         type: 'PATHL7',
-        base64EncodedeMessage: Buffer.from(pathL7Envelope(hl7Segments), 'utf8').toString('base64'),
+        base64EncodedeMessage: Buffer.from(hl7Xml, 'utf8').toString('base64'),
       },
     );
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
@@ -2436,5 +2433,5 @@ if (require.main === module) {
 module.exports = {
   main, cleanup, finishRun, checkRxReads, createAuthorizer, createEndpointRecorder, createInstanceProbes,
   createProviderPageOpener, createSignedRequest, handshakeStep, removeNewRoutingLocks, removeOwnedLabFile,
-  requestFailure, requireAvailability, createPatientFixture, pathL7Envelope,
+  requestFailure, requireAvailability, createPatientFixture, checkLabs,
 };
