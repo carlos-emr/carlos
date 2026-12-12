@@ -33,6 +33,7 @@
 
   // Waits for typing to pause before asking the server; the boxes are searched at once.
   var DELAY_MS = 300;
+  var SEARCH_TIMEOUT_MS = 30000;
   // How long to wait for the frame to load every note when a chosen note is not on the page.
   var FIND_TRIES = 50;
   var FIND_EVERY_MS = 300;
@@ -174,8 +175,12 @@
     }
 
     function render(result, q) {
-      var hits = Array.isArray(result && result.hits) ? result.hits : [];
-      var total = typeof result.total === 'number' ? result.total : hits.length;
+      if (!result || !Array.isArray(result.hits) || !Number.isSafeInteger(result.total)
+          || result.total < result.hits.length || (result.total > 0 && !result.hits.length)) {
+        throw new Error('incomplete note search');
+      }
+      var hits = result.hits;
+      var total = result.total;
       onResult(total);
       if (!total) {
         show([el(doc, 'p', 'cs-note-hits-head', i18n.notesNone || '')]);
@@ -297,15 +302,23 @@
       timer = root.setTimeout(function () {
         var reload = fresh;
         fresh = false;
-        request(q, reload).then(function (result) {
+        // Include token acquisition and JSON parsing. A late result cannot win this race.
+        var timeout;
+        var expiry = new Promise(function (_, reject) {
+          timeout = root.setTimeout(function () { reject(new Error('note search timeout')); }, SEARCH_TIMEOUT_MS);
+        });
+        Promise.race([request(q, reload), expiry]).then(function (result) {
           if (mine === seq) {
             render(result, q);
           }
         }).catch(function () {
           if (mine === seq) {
+            fresh = true;
             onResult('failed');
             show([el(doc, 'p', 'cs-note-hits-msg', i18n.notesFailed || '')]);
           }
+        }).finally(function () {
+          root.clearTimeout(timeout);
         });
       }, DELAY_MS);
     }

@@ -1004,7 +1004,7 @@ test('"Edit layout" on a chart opens the template editor in its window, and load
     { sessionStorage: fakeStorage(), open: (url, name) => { opened.push([url, name]); return null; } },
     (doc) => { make(doc, doc.body, 'button', { id: 'cs-layout-edit' }); });
   shell.$('cs-layout-edit').dispatch('click');
-  assert.deepEqual(opened, [['/carlos/encounter/chartspace/template?from=echart', 'chartspaceTemplate']]);
+  assert.deepEqual(opened, [['/carlos/encounter/chartspace/template?from=echart', '_blank']]);
   assert.equal(shell.window.ChartSpace.editor, undefined, 'the in-place editor is not loaded on a chart');
 });
 
@@ -1168,4 +1168,25 @@ test('a notes search whose request is refused settles the summary on the failure
   await settleAll();
   assert.equal($('cs-search-sum').textContent, 'The notes could not be searched.');
   assert.equal($('cs-note-hits').textContent, 'The notes could not be searched.');
+});
+
+test('reopening a chart editor focuses it without navigating away from an edit in progress', async () => {
+  const opened = [];
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, templateUrl: '/carlos/encounter/chartspace/template?from=echart' },
+    { sessionStorage: fakeStorage(), open(url, target) {
+      const win = { target, closed: false, focuses: 0, focus() { this.focuses++; } };
+      opened.push(win);
+      return win;
+    } },
+    doc => make(doc, doc.body, 'button', { id: 'cs-layout-edit' }));
+  const click = () => shell.$('cs-layout-edit').dispatch('click');
+  click();
+  click();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].target, '_blank');
+  assert.equal(opened[0].focuses, 2);
+  opened[0].closed = true;
+  click();
+  assert.equal(opened.length, 2);
 });

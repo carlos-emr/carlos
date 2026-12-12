@@ -493,3 +493,76 @@ test('clinic reset then save: the save goes after the reset, with the layout sho
   await settle();
   assert.deepEqual(page.closed, [true]);
 });
+
+test('a refused Reset or preset leaves the editor open when Done was pressed during the request', async () => {
+  for (const operation of ['reset', 'preset']) {
+    const opener = { closed: false };
+    let select;
+    const page = attach({
+      template: { sample: 'some', from: '' }, buttons: ['cs-layout-reset', 'cs-layout-done'], opener,
+      extra: doc => {
+        select = make(doc, doc.body, 'select', { id: 'cs-layout-preset' });
+        select.value = 'classic';
+        select.options = [{ textContent: 'FAKE wide' }];
+        select.selectedIndex = 0;
+      }
+    });
+    if (operation === 'preset') {
+      select.value = 'wide';
+      select.dispatch('change');
+    } else {
+      page.$('cs-layout-reset').dispatch('click');
+    }
+    page.$('cs-layout-done').dispatch('click');
+    await settle();
+    assert.equal(page.sent(0).method, operation);
+    page.requests[0].resolve(REFUSED);
+    await settle();
+    assert.deepEqual(page.closed, [], operation);
+    assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+    assert.equal(page.$('cs-layout-done').disabled, false);
+    page.change();
+    page.$('cs-layout-done').dispatch('click');
+    await settle();
+    assert.equal(page.sent(1).method, 'save');
+    page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
+    await settle();
+    assert.deepEqual(page.closed, [true]);
+  }
+});
+
+test('a checked layout cannot be reported as applied after the opener left the chart', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener,
+    buttons: ['cs-layout-keep', 'cs-layout-done'] });
+  page.change();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  delete opener.ChartSpace;
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.deepEqual(page.closed, []);
+  assert.deepEqual(page.told, []);
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+  // Saving for every chart remains possible without an opener.
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [true]);
+});
+
+test('a successful HTTP response missing the saved layout cannot close the editor', async () => {
+  const page = chartEditor();
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  page.requests[0].resolve({ ...OK(START), json: async () => ({ status: 'ERROR' }) });
+  await settle();
+  assert.deepEqual(page.closed, []);
+  assert.deepEqual(page.told, []);
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+});

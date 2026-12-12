@@ -105,6 +105,8 @@
     // An automatic chart-only check cannot retry an explicit persistent write.
     var writeFailed = { provider: false, clinic: false };
     var keeping = 0;
+    // A failed Reset, preset, import or addition belongs only to that layout revision.
+    var failedReplacement = -1;
     // Moved on by every change and by every action that replaces the layout (Save, Discard, Reset,
     // the layout text). A save's answer is shown, and passed to the chart, only while its revision
     // is still the latest: an older answer would bring back a layout the provider has moved past.
@@ -124,9 +126,14 @@
      */
     function queue(send, scope) {
       queued++;
+      var mine = revision;
       var result = inflight.then(send);
       function done(failed) {
-        if (scope) {
+        if (scope === 'replacement') {
+          if (failed) {
+            failedReplacement = mine;
+          }
+        } else if (scope) {
           writeFailed[scope] = failed;
         }
         queued--;
@@ -191,12 +198,17 @@
           throw new Error('layout request failed');
         }
         return response.json();
+      }).then(function (answer) {
+        if (!answer || !answer.layout || !Number.isInteger(answer.layout.version)) {
+          throw new Error('missing layout in response');
+        }
+        return answer;
       });
     }
 
     /**
-     * The chart that opened the template editor, told of a layout: for it alone, or saved. Nothing
-     * when that chart has closed (or this editor was opened from Preferences). A layout for that
+     * A chart-only change needs a live recipient. A saved change stands even if the chart
+     * closed before the answer arrived. A layout for that
      * chart alone goes with the keys the server issued for its widgets when it checked it, which
      * that chart's widget boxes read by (ChartSpaceIssuedWidgets).
      */
@@ -205,9 +217,14 @@
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
         if (forChart && chart && typeof chart.applyLayout === 'function') {
           chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined);
+          return;
         }
       } catch (e) {
-        // The chart has gone: the change stays in this editor until it is saved.
+        // The opening window may have navigated away.
+      }
+      if (forChart && !saved) {
+        // method=check stores nothing. Keep the edit available for Save or Discard.
+        throw new Error('chart could not receive the layout');
       }
     }
 
@@ -322,7 +339,7 @@
         save();
       }
       return idle().then(function () {
-        if (dirty || saveFailed || writeFailed.provider || writeFailed.clinic) {
+        if (dirty || saveFailed || failedReplacement === revision || writeFailed.provider || writeFailed.clinic) {
           throw new Error('layout not saved');
         }
       });
@@ -415,7 +432,7 @@
         say(t.saving);
         queue(function () {
           return post({ method: 'reset', scope: 'provider' });
-        }).then(function (answer) {
+        }, 'replacement').then(function (answer) {
           if (mine !== revision) {
             return;
           }
@@ -487,7 +504,7 @@
               }
             })
             : post({ method: 'preset', scope: 'provider', preset: next });
-        });
+        }, 'replacement');
         asked.then(function () {
           if (mine !== revision) {
             // Save, Discard or another change came first: it has the last word, and the page stays.
@@ -1201,7 +1218,7 @@
         // save in flight (the server would otherwise be left with that older layout).
         queue(function () {
           return store(added.layout, mine);
-        }).then(function () {
+        }, 'replacement').then(function () {
           if (mine !== revision) {
             // The dialog was closed and the layout changed, saved or discarded while this was
             // sent: that has the last word, and a reload now could cut off its save.
@@ -1628,7 +1645,7 @@
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
         queue(function () {
           return store(parsed, mine);
-        }).then(function (answer) {
+        }, 'replacement').then(function (answer) {
           if (mine !== revision) {
             use.disabled = false;
             return; // edited since: the page keeps the newer layout
@@ -1928,7 +1945,7 @@
           message.textContent = t.saving || '';
           queue(function () {
             return store(next, mine);
-          }).then(function () {
+          }, 'replacement').then(function () {
             if (mine !== revision) {
               // Closed, then changed, saved or discarded while this was sent: as for a new widget.
               addButton2.disabled = false;

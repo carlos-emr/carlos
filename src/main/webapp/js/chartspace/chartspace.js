@@ -157,8 +157,6 @@
   // ({demographicNo, layout}), kept in the chart window's own storage: it lasts while that window
   // shows that patient, and goes when it opens another (or closes).
   var TEMPORARY_KEY = 'chartspace.layout.temporary';
-  // The template editor's window: one at a time, the chart that opened it last is its chart.
-  var TEMPLATE_WINDOW = 'chartspaceTemplate';
   var TEMPLATE_FEATURES = 'width=1400,height=900,resizable=yes,scrollbars=yes';
   // The first load: these blocks take longest on the server (they read and parse the most), so each
   // is asked for alone; the others are asked for in groups of BATCH_SIZE (loadAll).
@@ -1390,8 +1388,13 @@
       if (!button || !options.templateUrl) {
         return;
       }
+      // A named target can be reused by another chart or Preferences, replacing work in progress.
+      // Keep one handle per chart and refocus it without navigating it.
+      var opened = null;
       button.addEventListener('click', function () {
-        var opened = root.open(options.templateUrl, TEMPLATE_WINDOW, TEMPLATE_FEATURES);
+        if (!opened || opened.closed) {
+          opened = root.open(options.templateUrl, '_blank', TEMPLATE_FEATURES);
+        }
         if (opened && typeof opened.focus === 'function') {
           opened.focus();
         }

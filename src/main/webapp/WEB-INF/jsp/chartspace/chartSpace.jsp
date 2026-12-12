@@ -157,6 +157,7 @@
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
 <fmt:message key="chartspace.chartSpace.msgError" var="csMsgError"/>
+<fmt:message key="chartspace.chartSpace.msgIncomplete" var="csMsgIncomplete"/>
 <fmt:message key="chartspace.chartSpace.msgChanged" var="csMsgChanged"/>
 <fmt:message key="chartspace.chartSpace.labelSeveritySevere" var="csSevSevere"/>
 <fmt:message key="chartspace.chartSpace.labelSeverityModerate" var="csSevModerate"/>
@@ -673,6 +674,7 @@
                 msgEmpty: '${carlos:forJavaScript(csMsgEmpty)}',
                 msgNoAccess: '${carlos:forJavaScript(csMsgNoAccess)}',
                 msgError: '${carlos:forJavaScript(csMsgError)}',
+                msgIncomplete: '${carlos:forJavaScript(csMsgIncomplete)}',
                 msgChanged: '${carlos:forJavaScript(csMsgChanged)}',
                 oceanOff: '${carlos:forJavaScript(csOceanOff)}',
                 photo: {

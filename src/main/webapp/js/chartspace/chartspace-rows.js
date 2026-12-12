@@ -132,6 +132,7 @@
     }
     return {
       state: 'OK',
+      incomplete: json.incomplete === true,
       items: json.items.map(function (row) {
         var r = row && typeof row === 'object' ? row : {};
         return {
@@ -177,6 +178,11 @@
       return;
     }
 
+    if (viewModel.incomplete) {
+      var warning = element('p', 'cs-state cs-state-error', text(labels.msgIncomplete || labels.msgError));
+      warning.setAttribute('role', 'status');
+      bodyEl.appendChild(warning);
+    }
     var flagLabels = labels.flags || {};
     var contextPath = text((options || {}).contextPath);
     var list = element('ul', 'cs-row-list');

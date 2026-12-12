@@ -191,3 +191,16 @@ test('a detail that only repeats the row text is left out', () => {
     assert.equal(byTag(body, 'li')[0].getAttribute('data-tip'), 'URINALYSIS');
   });
 });
+
+test('a partial decision support response warns without hiding the alerts that did load', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    const labels = { ...I18N, msgIncomplete: 'Some guidelines could not be evaluated.' };
+    const json = { status: 'OK', items: [{ title: 'FAKE warning' }] };
+    block.render(body, block.toViewModel({ ...json, incomplete: true }), labels);
+    assert.equal(byClass(body, 'cs-state-error')[0].textContent, labels.msgIncomplete);
+    assert.equal(byTag(body, 'li')[0].textContent, 'FAKE warning');
+    block.render(body, block.toViewModel(json), labels);
+    assert.equal(byClass(body, 'cs-state-error').length, 0);
+  });
+});

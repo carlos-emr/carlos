@@ -238,3 +238,31 @@ test('note matches use original offsets after an expanding lowercase conversion'
   assert.equal(byClass(span, 'cs-hit')[0].textContent, '10');
   assert.equal(span.textContent, 'İ 10 mg');
 });
+
+test('missing result fields are a failed search, never zero matches', async () => {
+  const page = setUp();
+  page.search.search('pain');
+  page.flush();
+  await settle();
+  page.requests[0].resolve(answer({ status: 'ERROR' }));
+  await settle();
+  assert.deepEqual(page.results, [null, 'failed']);
+  assert.equal(page.host.textContent, I18N.notesFailed);
+});
+
+test('a stalled JSON body ends the search and a late match cannot undo the failure', async () => {
+  const page = setUp();
+  page.search.search('pain');
+  page.flush();
+  await settle();
+  let finish;
+  page.requests[0].resolve({ ...answer({}), json: () => new Promise(resolve => { finish = resolve; }) });
+  await settle();
+  page.flush();
+  await settle();
+  assert.deepEqual(page.results, [null, 'failed']);
+  finish({ total: 1, hits: [{ anchor: '11', snippet: 'FAKE pain' }] });
+  await settle();
+  assert.equal(page.host.textContent, I18N.notesFailed);
+  assert.equal(byClass(page.host, 'cs-note-hit').length, 0);
+});
