@@ -1,4 +1,5 @@
 <%-- Shared, localized qualifiers for controls that share a single visible field label. --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js"></script>
 <div hidden>
