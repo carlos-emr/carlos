@@ -646,6 +646,16 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
     // -----------------------------------------------------------------------
 
     @Test
+    void shouldRefuseAppointmentReadBeforeLookup_whenIdentityOrReadAccessIsMissing() {
+        assertThatThrownBy(() -> scheduleManager.getAppointmentUpdatedPage(null, new Date(0), 0, 1))
+                .isInstanceOf(SecurityException.class);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "r", null)).thenReturn(false);
+        assertThatThrownBy(() -> scheduleManager.getAppointmentUpdatedPage(mockLoggedInInfo, new Date(0), 0, 1))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockOscarAppointmentDao, mockPatientConsentManager);
+    }
+
+    @Test
     void shouldAvoidQueriesAndAudits_whenALegacySyncRequestsZeroRows() {
         assertThat(scheduleManager.getAppointmentUpdatedAfterDate(mockLoggedInInfo, null, 0)).isEmpty();
         assertThat(scheduleManager.getAppointmentArchiveUpdatedAfterDate(mockLoggedInInfo, null, 0)).isEmpty();
