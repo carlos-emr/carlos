@@ -87,9 +87,9 @@ class RxPharmacyDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return null when the id exceeds the nine-digit cap")
-    void shouldReturnNull_whenIdExceedsDigitCap() {
-        assertThat(rxPharmacyData.getPharmacy("1234567890")).isNull();
+    @DisplayName("should return null when the id exceeds the signed INT range")
+    void shouldReturnNull_whenIdExceedsIntRange() {
+        assertThat(rxPharmacyData.getPharmacy("2147483648")).isNull();
         verifyNoInteractions(pharmacyInfoDao);
     }
 
@@ -101,4 +101,13 @@ class RxPharmacyDataUnitTest extends CarlosUnitTestBase {
         assertThat(rxPharmacyData.getPharmacy("١٢٣")).isNull();
         verifyNoInteractions(pharmacyInfoDao);
     }
+    @Test
+    void shouldAcceptAllPositiveIntIds_withoutAcceptingAnOverflow() {
+        assertThat(RxPharmacyData.parsePharmacyId("1000000000")).isEqualTo(1_000_000_000);
+        assertThat(RxPharmacyData.parsePharmacyId("2147483647")).isEqualTo(Integer.MAX_VALUE);
+        for (String invalid : java.util.List.of("2147483648", "0", "-1", "+1", "１２")) {
+            assertThat(RxPharmacyData.parsePharmacyId(invalid)).isNull();
+        }
+    }
+
 }

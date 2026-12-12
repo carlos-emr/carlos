@@ -909,6 +909,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
@@ -1328,6 +1329,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",

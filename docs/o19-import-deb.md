@@ -9,6 +9,22 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Phone and fax numbers
+
+Use the matching `carlos-ctl` 1.5.0 or later and verify the backup before copying data.
+During the dry run, review the counts by field, fix and outcome. The report also
+shows how many numbers have seven digits and the clinic's configured prefix.
+Only add `--local-area-code NNN` to the import command if the clinic confirms that
+one area code applies to those local numbers. The prefix is informational. Without
+an explicit area code the importer moves those values out of the dialable fields.
+Keep the same option on resume.
+
+The importer runs the conversion after copying the clinic and before verifying
+the result. Its verification compares original and converted values with the
+archive. If interrupted, use the same import command with `--resume`. Check
+**Administration → Phone numbers to review** before cutover. Restrict access to
+the archive and its backups as you would to the charts themselves.
+
 ## Technician handoff checklist
 
 Use the detailed steps below with a senior technician responsible for the
@@ -1153,7 +1169,7 @@ the additive billing audit migration does not permit a partial-copy bypass.
   Populated fields still require review of the retired workflow and
   `--accept dropped-columns`. The importer archives the original values.
 - *Values exceed the target limit* (Beta 10 reported *longer than the target
-  column*) blocks the copy. Beta 11 and carlos-ctl 1.3.9 show the column,
+  column*) blocks the copy. Beta 11 and carlos-ctl 1.5.0 show the column,
   affected count, longest value length and target capacity in the terminal and
   in `preflight.txt`. An ID range identifies the first affected scan window.
   Counts cover the full table. The four Ontario billing fields

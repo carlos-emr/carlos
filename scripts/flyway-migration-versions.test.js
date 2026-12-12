@@ -3,22 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const {readMigrations, versionOf} = require('./lib/flyway-ledger');
 const root = path.join(__dirname, '..', 'database/mysql/migration');
 
 for (const province of ['bc', 'on']) {
   test(`Flyway common + ${province} migrations have unique normalized versions`, () => {
     const versions = new Map();
-    for (const directory of ['common', province]) {
-      for (const name of fs.readdirSync(path.join(root, directory))) {
-        const match = /^V([0-9._]+)__.*\.sql$/.exec(name);
-        if (!match) continue;
-        const parts = match[1].split(/[._]/).map(Number);
-        while (parts.length > 1 && parts.at(-1) === 0) parts.pop();
-        const version = parts.join('.');
-        assert.equal(versions.has(version), false,
-          `duplicate Flyway version ${version}: ${versions.get(version)} and ${directory}/${name}`);
-        versions.set(version, `${directory}/${name}`);
-      }
+    const migrations = readMigrations();
+    assert.ok(migrations['common/V1_0_59_72__Convert_phone_numbers.java']);
+    for (const name of Object.keys(migrations)) {
+      if (!['common', province].includes(name.split('/')[0])) continue;
+      const version = versionOf(name).join('.');
+      assert.equal(versions.has(version), false,
+        `duplicate Flyway version ${version}: ${versions.get(version)} and ${name}`);
+      versions.set(version, name);
     }
     assert.ok(versions.size > 10, 'must inspect the full combined migration set');
   });

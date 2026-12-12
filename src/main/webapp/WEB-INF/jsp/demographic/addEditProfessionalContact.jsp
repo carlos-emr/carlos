@@ -159,7 +159,7 @@
 
             function onSave() {
 
-                if (checkAllFields()) {
+                if ((!window.carlosPhoneInput || window.carlosPhoneInput.check(document.contactForm)) && checkAllFields()) {
                     document.contactForm.submit();
                 }
 
@@ -231,6 +231,7 @@
         </script>
     </head>
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
         <tr>
             <td align="left">&nbsp;</td>
@@ -263,7 +264,8 @@
         <input type="hidden" name="demographicContactId" value="${ demographicContactId }"/>
         <input type="hidden" name="keywordFirstName" id="keywordFirstName" value=""/>
         <input type="hidden" name="keywordLastName" id="keywordLastName" value=""/>
-        <input type="hidden" name="contactType" id="contactType" value="${carlos:forHtmlAttribute(not empty requestScope.contactType ? requestScope.contactType : param.contactType)}"/>
+        <c:set var="phoneContactType" value="${not empty requestScope.contactType ? requestScope.contactType : param.contactType}"/>
+        <input type="hidden" name="contactType" id="contactType" value="${carlos:forHtmlAttribute(phoneContactType)}"/>
         <input type="hidden" name="parentForm" value="${carlos:forHtmlAttribute(param.parentForm)}"/>
         <input type="hidden" name="parentElementId" value="${carlos:forHtmlAttribute(param.parentElementId)}"/>
         <input type="hidden" name="parentElementName" value="${carlos:forHtmlAttribute(param.parentElementName)}"/>
@@ -350,32 +352,33 @@
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.resPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.residencePhone"><fmt:message key="demographic.contactForm.resPhone"/></label></b></td>
                 <td>
-                    <input type="text" name="pcontact.residencePhone" id="pcontact.residencePhone"
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.residencePhone" id="pcontact.residencePhone"
                            value="${carlos:forHtmlAttribute(pcontact.residencePhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.cellPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.cellPhone"><fmt:message key="demographic.contactForm.cellPhone"/></label></b></td>
                 <td>
-                    <input type="text" name="pcontact.cellPhone" id="pcontact.cellPhone"
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.cellPhone" id="pcontact.cellPhone"
                            value="${carlos:forHtmlAttribute(pcontact.cellPhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.workPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.workPhone"><fmt:message key="demographic.contactForm.workPhone"/></label></b></td>
                 <td>
-                    <input type="text" name="pcontact.workPhone" id="pcontact.workPhone"
+                    <input data-carlos-phone="phone" data-carlos-phone-ext="pcontact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhone" id="pcontact.workPhone"
                            value="${carlos:forHtmlAttribute(pcontact.workPhone)}" size="15"/>
-                    <fmt:message key="demographic.contactForm.ext"/> <input type="text" name="pcontact.workPhoneExtension"
+                    <label for="pcontact.workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension" id="pcontact.workPhoneExtension"
+                                data-carlos-phone-joined-base="${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}"
                                 value="${carlos:forHtmlAttribute(pcontact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.fax"/></b></td>
+                <td align="right"><b><label for="pcontact.fax"><fmt:message key="demographic.contactForm.fax"/></label></b></td>
                 <td>
-                    <input type="text" name="pcontact.fax" id="pcontact.fax" value="${carlos:forHtmlAttribute(pcontact.fax)}"
+                    <input data-carlos-phone="fax" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.fax" id="pcontact.fax" value="${carlos:forHtmlAttribute(pcontact.fax)}"
                            size="30">
                 </td>
             </tr>
@@ -434,7 +437,9 @@
             </tr>
             <tr>
                 <td align="center" bgcolor="#CCCCFF" colspan="2">
+                    <%-- Check before blur adds a message that can move this button out from under the pointer. --%>
                     <input type="button" name="submitbtn" value="<fmt:message key="admin.resourcebaseurl.btnSave"/>"
+                           onpointerdown="return event.button !== 0 || !window.carlosPhoneInput || window.carlosPhoneInput.check(this.form)"
                            onclick="javascript: onSave();">
                     <input type="button" name="cancelbtn" value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
                            onClick="window.close()">

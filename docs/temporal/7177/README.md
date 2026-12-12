@@ -8,14 +8,14 @@
 | --- | --- |
 | [Approved design and seven stages](plan.md) | Storage, DAO queries and value objects, filing, reader compatibility, rollout and recovery |
 | [Pilot roles and consumer matrix](pilot.md) | Links to the field registry, current writers, readers, tests and remaining evidence |
-| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,579 provincial candidates, including 2,100 typed columns across the ON and BC contracts |
+| [Field inventory](CARLOS-2026.08-temporal-fields.csv) | 2,581 provincial candidates, including 2,102 typed columns across the ON and BC contracts |
 | [Reader inventory](CARLOS-2026.08-reader-candidates.csv) | 1,718 path and rule pairs across 1,133 paths. These are search results for review, not confirmed clinical classifications. |
 | [Independent storage experiment](storage-probe.md) | Why the SQL value must be checked even when the ORM read appears correct |
 | [Synthetic inputs](cases.tsv) and [Java checker](TemporalReview.java) | Proposed precision, offset and uncertainty contract |
 | [MariaDB snapshot check](verify_temporal_snapshots.py) | Keyed comparisons in two disposable database versions |
 | [Release checklist](release-checklist.csv) | 29 evidence requirements. All remain blocked for the application until demonstrated. |
 
-The [initial review snapshot](https://github.com/carlos-emr/carlos/blob/4705a41edb858ca6b10aaedfc2d9775f7e59dfb1/docs/temporal/7177/plan.md) preserves the original proposal. The current plan groups all seven stages in one CARLOS PR, with one companion CLI PR. The activation criteria still apply. The inventories refer to the pinned release commit. Track implementation progress and evidence on the issue and work PR. All files are provided as reviewable source. From this directory, run `sha256sum -c SHA256SUMS` to check the kit.
+The [initial review snapshot](https://github.com/carlos-emr/carlos/blob/4705a41edb858ca6b10aaedfc2d9775f7e59dfb1/docs/temporal/7177/plan.md) preserves the original proposal. The current plan groups all seven stages in one CARLOS PR, with one companion CLI PR. The activation criteria still apply. The reader links use the original release snapshot. The field inventory also includes the two provincial phone archive timestamps introduced by #7174 at `07fca47e`. Track implementation progress and evidence on the issue and work PR. All files are provided as reviewable source. From this directory, run `sha256sum -c SHA256SUMS` to check the kit.
 
 ## Check the release contract
 

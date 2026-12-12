@@ -29,6 +29,7 @@ const newFormMarkup = {
 };
 const fixture = (owned = false, withList = false, newFormVariant = '', subjectVariant = '') => `<!doctype html><html><head>
 <script src="/library/jquery/jquery-3.7.1.min.js"></script>
+<script src="/share/javascript/carlosPhoneInput.js"></script>
 <script>jQuery(function(){ document.getElementById('otherFaxInput').value='416-555-0123'; });</script>
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/library/eforms/faxControl.js"></script>
@@ -334,6 +335,28 @@ const server = http.createServer((req, res) => {
     // An absolutely positioned page can grow without resizing its containing form.
     await page.evaluate(() => { document.getElementById('lastPage').style.height = '800px'; });
     await page.waitForFunction(() => document.getElementById('toolbarWrapper').getBoundingClientRect().top >= document.getElementById('lastPage').getBoundingClientRect().bottom);
+    // The production toolbar is outside the form. A refused fax must not reserve the
+    // form's submission token or leave workflow inputs on a later, corrected plain Save.
+    await open();
+    await page.evaluate(() => {
+      const token = document.createElement('input');
+      token.name = 'carlosEformSubmission';
+      document.forms[0].append(token);
+    });
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.locator('#remoteFaxNumber').fill('555-0101');
+    await page.locator('#remoteFaxButton').click();
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('[data-carlos-workflow-flag]').count(), 0);
+    assert.equal(await page.evaluate(() => window.__carlosEformSubmissionGuard.isSubmitting(document.forms[0])), false);
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('#remoteSubmitButton').isEnabled(), true);
+    await page.locator('#remoteFaxNumber').fill('(604) 555-0101 x22');
+    await page.locator('#remoteSubmitButton').click();
+    await page.waitForURL('**/eform/addEForm');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].has('faxEForm'), false);
     // A typed number still wins if a customized toolbar has no recipient name field.
     await open();
     await page.locator('#remoteFaxOptions summary').click();

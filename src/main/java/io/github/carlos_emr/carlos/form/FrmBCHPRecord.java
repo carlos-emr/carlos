@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.login.DBHelp;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -63,7 +64,7 @@ public class FrmBCHPRecord extends FrmRecord {
                     // UtilDateUtilities.DateToString(new Date(),_dateFormat));
                     props.setProperty("pg1_patientName", rs.getString("last_name") + ", " + rs.getString("first_name"));
                     props.setProperty("pg1_phn", StringUtils.defaultString(rs.getString("hin")));
-                    props.setProperty("pg1_phone", StringUtils.defaultString(rs.getString("phone")) + "  " + StringUtils.defaultString(rs.getString("phone2")));
+                    props.setProperty("pg1_phone", chartPhones(rs));
                     props.setProperty("pg1_formDate", UtilDateUtilities
                             .DateToString(new Date(), _dateFormat));
                     providerNo = rs.getString("provider_no");
@@ -89,10 +90,15 @@ public class FrmBCHPRecord extends FrmRecord {
             if (rs.next()) {
                 props.setProperty("pg1_patientName_cur", rs.getString("last_name") + ", " + rs.getString("first_name"));
                 props.setProperty("pg1_phn_cur", StringUtils.defaultString(rs.getString("hin")));
-                props.setProperty("pg1_phone_cur", StringUtils.defaultString(rs.getString("phone")) + "  " + StringUtils.defaultString(rs.getString("phone2")));
+                props.setProperty("pg1_phone_cur", chartPhones(rs));
             }
         }
         return props;
+    }
+
+    private static String chartPhones(ResultSet row) throws SQLException {
+        return StringUtils.defaultString(PhoneColumn.shown(row.getString("phone"))) + "  "
+                + StringUtils.defaultString(PhoneColumn.shown(row.getString("phone2")));
     }
 
     public int saveFormRecord(Properties props) throws SQLException {

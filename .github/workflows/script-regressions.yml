@@ -188,3 +188,5 @@ jobs:
         run: node scripts/job-types-datatable-browser-check.js
       - name: Check job and schedule save acknowledgements in Chromium
         run: node --test scripts/admin-jobs-save-browser-checks.js
+      - name: Check shared phone entry and submission in Chromium
+        run: node scripts/phone-input-browser-check.js

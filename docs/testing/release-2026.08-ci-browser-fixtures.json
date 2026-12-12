@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "85a7d84d9b9c1f2ef0a7ac447a2c821336161a5065b96cc1592245266f2e5890",
-      "minimumAssertions": 1383
+      "sourceSha256": "1551624cfc4b9d739937e603f363dfa6cdda294809981b4dd38588352d238ce8",
+      "minimumAssertions": 1398
     },
     {
       "id": "eform-select-prefill-fixture-check",
@@ -245,7 +245,17 @@
         "shouldReleaseTheDialog_andKeepTheDraft_whenAnAcceptedPostTimesOut",
         "shouldRetryTheSavedRow_whenNewJobActivationFails"
       ]
+    },
+    {
+      "id": "phone-input-browser-check",
+      "command": [
+        "node",
+        "scripts/phone-input-browser-check.js"
+      ],
+      "source": "scripts/phone-input-browser-check.js",
+      "sourceSha256": "c32b10f8fbc1e2e4522d7c24cd62be2ed27c113cb8a1b1dde2a231dda0ff617a",
+      "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "58344eb80f9a3b90d6f60e4d68580362aba79ad50da9a732847da57698bfb2ca"
+  "workflowSha256": "1755693e72b3a964cc3cd0bbe5060297963a3d8dee9b1d4073d2ed94dbc27fbb"
 }

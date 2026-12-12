@@ -93,7 +93,7 @@ function ownedSites(s) {
     ['SC', '33 Charlie Road', true], ['SD', '44 Delta Road', false]]) {
     const name = `${marker} ${label}`;
     const id = key(h.insertId(sql, `INSERT INTO site (name, short_name, phone, fax, bg_color, address, city, province, postal, status)
-      VALUES (${q(name)}, ${q(`${hex}${label}`)}, '555-0100', '555-0101', '#FFFFFF', ${q(street)}, 'Testville', 'ON', 'A1A1A1', 1)`,
+      VALUES (${q(name)}, ${q(`${hex}${label}`)}, '+16135550100', '+16135550101', '#FFFFFF', ${q(street)}, 'Testville', 'ON', 'A1A1A1', 1)`,
     `site ${label}`), `site ${label}`);
     sites[label] = { id, name, street };
     if (linked) sql.execute(`INSERT INTO providersite (provider_no, site_id) VALUES (${q(provider)}, ${id})`);

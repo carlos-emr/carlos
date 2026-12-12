@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 CARLOS Contributors. -->
+<html lang="en"><meta charset="utf-8"><title>CARLOS phone entry fixture</title>
+<div hidden id="carlosPhoneMessages" data-extension-needs-number="Enter a phone number for this extension, or clear the Ext box."
+     data-extension-conflict="Extensions do not match." data-digit-count="Ten digits needed. Got {0}."
+     data-changed-from="Changed from {0}" data-area-code-needed="Area code needed."></div>
+<form target="saved" action="/save">
+  <input name="method"><input name="action"><input name="submit">
+  <input name="home" data-carlos-phone="patient" data-carlos-phone-preferred="homePreferred" data-carlos-phone-ext="ext">
+  <input name="ext" data-carlos-phone="ext">
+  <input name="cell" data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred">
+  <input name="work" data-carlos-phone="patient" data-carlos-phone-preferred="workPreferred">
+  <input type="checkbox" name="homePreferred"><input type="checkbox" checked name="workPreferred"><input type="checkbox" checked name="cellPreferred">
+  <input name="legacy" value="old text" data-carlos-phone="phone">
+  <button id="save">Save</button><button id="cancel" formnovalidate>Cancel</button><button id="search" data-carlos-phone-skip>Search</button>
+</form><iframe name="saved" title="Result"></iframe></html>

@@ -64,7 +64,7 @@ public class IndicatorTemplateXML {
 
     private enum ParameterAttribute {id, name, value}
 
-    private enum ColumnAttribute {id, name, title, primary}
+    private enum ColumnAttribute {id, name, title, primary, phone}
 
     private enum RangeAttribute {id, label, name, value}
 
@@ -494,6 +494,8 @@ public class IndicatorTemplateXML {
                 column.setPrimary(Boolean.parseBoolean(primary));
             }
 
+            Node phone = columnAttributes.getNamedItem(ColumnAttribute.phone.name());
+            column.setPhone(phone != null && Boolean.parseBoolean(phone.getTextContent()));
             column.setId(id);
             column.setName(name);
             column.setTitle(title);

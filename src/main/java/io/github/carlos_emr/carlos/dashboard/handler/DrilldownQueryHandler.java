@@ -86,18 +86,26 @@ public class DrilldownQueryHandler extends AbstractQueryHandler {
         String[] heading = tableHeading(results, columns);
         List<String[]> table = new ArrayList<String[]>();
 
+        // Keep the raw query result and primary identifiers for the access checks.
+        Set<String> phones = new java.util.HashSet<>();
+        if (columns != null) {
+            for (Column column : columns) {
+                if (column.isPhone() && !column.isPrimary()) phones.add(column.getTitle());
+            }
+        }
+
         // first row - table heading.
         table.add(heading);
 
         for (Object row : results) {
-            String[] tableRow = tableRow((Map<String, ?>) row, heading);
+            String[] tableRow = tableRow((Map<String, ?>) row, heading, phones);
             table.add(tableRow);
         }
 
         this.table = table;
     }
 
-    private static String[] tableRow(Map<String, ?> row, String[] heading) {
+    static String[] tableRow(Map<String, ?> row, String[] heading, Set<String> phones) {
 
         String[] tableRow = new String[heading.length];
 
@@ -105,7 +113,7 @@ public class DrilldownQueryHandler extends AbstractQueryHandler {
             String key = heading[i];
             String value = row.get(key) + "";
 
-            tableRow[i] = value;
+            tableRow[i] = phones.contains(key) ? io.github.carlos_emr.carlos.phone.PhoneColumn.shown(value) : value;
         }
 
         return tableRow;

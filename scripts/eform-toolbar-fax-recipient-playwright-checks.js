@@ -27,7 +27,7 @@
  * Fixtures: the owned FAKE- patient and one owned eForm template (eform row named with the run marker) in the clinic-wide eForm
  * library while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup
  * removes the template, its instances and their eform_values, and asserts them gone. Needs pdftotext. The recipient number
- * is 555-0177, which is never assigned.
+ * is 416-555-0177, which is never assigned.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -38,7 +38,7 @@ const { stageRxFaxAccount, cleanupRxFaxAccount } = require('./rx-fax-account-fix
 const NAME = 'eform-toolbar-fax-recipient';
 const TIMEOUT = 90000;
 const q = h.sqlString;
-const RECIPIENT = { name: 'FAKE-PW Fax Recipient', fax: '555-0177' };
+const RECIPIENT = { name: 'FAKE-PW Fax Recipient', fax: '416-555-0177' };
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;
@@ -107,7 +107,7 @@ async function workflow(s) {
     const posted = new URLSearchParams(save.request().postData() || '');
     h.assert(posted.get('faxEForm') === 'true' && posted.get('recipient') === RECIPIENT.name
       && posted.get('recipientFaxNumber') === RECIPIENT.fax,
-    `Fax posted recipient "${posted.get('recipient')}" / "${posted.get('recipientFaxNumber')}", not the typed one`);
+    'Fax did not post the selected recipient');
     h.assert(instances().length === 1, `Fax saved ${instances().length} instances of the eForm, not one`);
     [fdid] = instances();
     h.assert(faxJobs() === '0', 'Saving the eForm for fax queued a fax job');
@@ -133,7 +133,7 @@ async function workflow(s) {
     h.assert(await fax.locator('#searchProfessionalSpecialist_name').inputValue() === RECIPIENT.name,
       'The cover page is not addressed to the typed recipient name');
     const number = (await fax.locator('#searchProfessionalSpecialist_fax').inputValue()).replace(/\D/g, '');
-    h.assert(number === RECIPIENT.fax.replace(/\D/g, ''), `The cover page fax number is "${number}", not the typed one`);
+    h.assert(number === RECIPIENT.fax.replace(/\D/g, ''), 'The cover page destination differs from the typed number');
     const preview = await s.context.request.get(await fax.locator('#previewPdfLink').evaluate((a) => a.href));
     const bytes = await preview.body();
     h.assert(preview.status() === 200 && bytes.subarray(0, 4).toString('latin1') === '%PDF', 'The cover page\'s staged PDF is not a PDF');

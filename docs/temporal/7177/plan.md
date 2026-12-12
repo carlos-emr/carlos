@@ -24,16 +24,16 @@
 
 ## The release baseline
 
-The [Ontario](https://github.com/carlos-emr/carlos/blob/489299ebf2ff31208d093583673bc5fb3b12df7f/database/mysql/schema-contract/on.json) and [BC](https://github.com/carlos-emr/carlos/blob/489299ebf2ff31208d093583673bc5fb3b12df7f/database/mysql/schema-contract/bc.json) physical contracts include forms and history. Counts below include fractional variants. The same column can occur in both provinces. These totals count fields regardless of row population.
+The [Ontario](https://github.com/carlos-emr/carlos/blob/07fca47e14af22397df4fcd44dcc8ceaaea16fde/database/mysql/schema-contract/on.json) and [BC](https://github.com/carlos-emr/carlos/blob/07fca47e14af22397df4fcd44dcc8ceaaea16fde/database/mysql/schema-contract/bc.json) physical contracts include forms and history. Counts below include fractional variants. The same column can occur in both provinces. These totals count fields regardless of row population.
 
 | Contract | Ontario | BC |
 | --- | ---: | ---: |
-| Tables with typed dates or times | 274 | 285 |
+| Tables with typed dates or times | 275 | 286 |
 | DATE | 530 | 900 |
-| DATETIME | 188 | 207 |
+| DATETIME | 189 | 208 |
 | TIMESTAMP | 115 | 118 |
 | TIME | 19 | 23 |
-| Total typed fields | 852 | 1,248 |
+| Total typed fields | 853 | 1,249 |
 | Automatic ON UPDATE timestamps | 87 | 86 |
 | Year-one defaults | 18 | 18 |
 | Zero-date defaults | 6 | 20 |
@@ -44,7 +44,7 @@ The import counts match physical table and column names to each shipped profileâ
 
 ### How to use the field and reader inventories
 
-The field inventory has 2,579 provincial entries. Filter `discovery` to `typed` for all 2,100 physical date and time columns across the two contracts, or 1,284 distinct table and column pairs after deduplication. The remaining entries are 471 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
+The field inventory has 2,581 provincial entries. Filter `discovery` to `typed` for all 2,102 physical date and time columns across the two contracts, or 1,285 distinct table and column pairs after deduplication. The remaining entries are 471 name matches and eight precision or key/value checks. The SQL types, keys, indexes and default values come from the contracts. The proposed handling is a review starting point. A field name alone cannot establish clinical meaning.
 
 The code search covers 1,133 distinct paths under `src/main` and 1,718 path and rule combinations. Each entry links to the first match and lists line numbers from up to 20 matches. Start with the lab rules and trace actual call sites. The scan includes comments, generated code and vendor files, can miss indirect access, and does not cover SQL written at clinics.
 
@@ -52,7 +52,7 @@ The code search covers 1,133 distinct paths under `src/main` and 1,718 path and 
 
 Follow [#7173](https://github.com/carlos-emr/carlos/issues/7173) and [PR #7174](https://github.com/carlos-emr/carlos/pull/7174) for the [field registry](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java), [schema coverage test](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java), [raw reader inventory](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/src/test/resources/policy/phone-raw-readers.txt), shared test cases, transaction-bound originals and review workflow. Each temporal field also needs a clinical role, precision, zone source, ambiguity policy and consumer contract. Follow [phoneAsNumber()](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java#L570-L578) for explicit object access and [PhoneOriginalDao](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalDao.java#L21-L58) for required transaction participation. A date can depend on several columns and source records. A universal single-column converter would discard that context.
 
-Treat the open PR as a design reference. The [release ledger](https://github.com/carlos-emr/carlos/blob/489299ebf2ff31208d093583673bc5fb3b12df7f/scripts/flyway-merge-order.txt) ends at `1.0.59.70`. The inspected phone snapshot `500fd3e2` contains SQL `.71`. The [phone handoff](https://github.com/carlos-emr/carlos/blob/500fd3e2297e5d8f36d06c08195672eb86664aba/docs/superpowers/handoff/2026-12-10-phone-number-normalization/README.md#L98-L102) also proposes Java `.72`. Check both histories again before assigning a globally free `V1.0.59.x` below `V1.0.60`. Leave published migrations and the baseline untouched.
+Phone normalization merged in [#7174](https://github.com/carlos-emr/carlos/pull/7174). The [release ledger](https://github.com/carlos-emr/carlos/blob/07fca47e14af22397df4fcd44dcc8ceaaea16fde/scripts/flyway-merge-order.txt) includes SQL `.71` and `.71.1` and Java `.72`. The updated totals include `phone_number_original.created_at` in both provinces. The reader search remains pinned to the original snapshot. Check both histories again before assigning a globally free `V1.0.59.x` below `V1.0.60`. Leave published migrations and the baseline untouched.
 
 ## Storage and application contract
 

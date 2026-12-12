@@ -48,126 +48,8 @@
     String user_no = (String) session.getAttribute("user");
 
 %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.util.*" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<% //
-    int serviceCodeLen = 5;
-    String msg = "Type in a name and search first to see if it is available.";
-    String action = "search"; // add/edit
-    Properties prop = new Properties();
-    BillingThirdPartyService dbObj = SpringUtils.getBean(BillingThirdPartyService.class);
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save")) {
-        if (request.getParameter("action").startsWith("edit")) {
-            // update the service code
-            String company_name = request.getParameter("company_name");
-            if (company_name.equals(request.getParameter("action").substring("edit".length()))) {
-                String list = "";
-                Properties val = new Properties();
-                val.setProperty("id", request.getParameter("id"));
-                val.setProperty("attention", request.getParameter("attention"));
-                val.setProperty("company_name", request.getParameter("company_name"));
-                val.setProperty("address", request.getParameter("address"));
-                val.setProperty("city", request.getParameter("city"));
-                val.setProperty("province", request.getParameter("province"));
-                val.setProperty("postcode", request.getParameter("postcode"));
-                val.setProperty("telephone", request.getParameter("telephone"));
-                val.setProperty("fax", request.getParameter("fax"));
-
-                boolean ni = dbObj.update3rdAddr(request.getParameter("id"), val);
-                if (ni) {
-                    msg = SafeEncode.forHtml(company_name) + " is updated.<br>"
-                            + "Type in a name and search first to see if it is available.";
-                    action = "search";
-                    prop.setProperty("company_name", company_name);
-                } else {
-                    msg = SafeEncode.forHtml(company_name) + " is <font color='red'>NOT</font> updated. Action failed! Try edit it again.";
-                    action = "edit" + company_name;
-                    prop.setProperty("company_name", company_name);
-                    prop.setProperty("id", request.getParameter("id"));
-                    prop.setProperty("attention", request.getParameter("attention"));
-                    prop.setProperty("company_name", request.getParameter("company_name"));
-                    prop.setProperty("address", request.getParameter("address"));
-                    prop.setProperty("city", request.getParameter("city"));
-                    prop.setProperty("province", request.getParameter("province"));
-                    prop.setProperty("postcode", request.getParameter("postcode"));
-                    prop.setProperty("telephone", request.getParameter("telephone"));
-                    prop.setProperty("fax", request.getParameter("fax"));
-                }
-            } else {
-                msg = "You can <font color='red'>NOT</font> save the name - " + SafeEncode.forHtml(company_name)
-                        + ". Please search the name first.";
-                action = "search";
-                prop.setProperty("company_name", company_name);
-            }
-
-        } else if (request.getParameter("action").startsWith("add")) {
-            String company_name = request.getParameter("company_name");
-            if (company_name.equals(request.getParameter("action").substring("add".length()))) {
-                Properties val = new Properties();
-                val.setProperty("attention", request.getParameter("attention"));
-                val.setProperty("company_name", request.getParameter("company_name"));
-                val.setProperty("address", request.getParameter("address"));
-                val.setProperty("city", request.getParameter("city"));
-                val.setProperty("province", request.getParameter("province"));
-                val.setProperty("postcode", request.getParameter("postcode"));
-                val.setProperty("telephone", request.getParameter("telephone"));
-                val.setProperty("fax", request.getParameter("fax"));
-                int ni = dbObj.addOne3rdAddrRecord(val);
-                if (ni > 0) {
-                    msg = SafeEncode.forHtml(company_name) + " is added.<br>"
-                            + "Type in a name and search first to see if it is available.";
-                    action = "search";
-                    prop.setProperty("company_name", company_name);
-                } else {
-                    msg = SafeEncode.forHtml(company_name) + " is <font color='red'>NOT</font> added. Action failed! Try edit it again.";
-                    action = "add" + company_name;
-                    prop.setProperty("company_name", company_name);
-                    prop.setProperty("attention", request.getParameter("attention"));
-                    prop.setProperty("company_name", request.getParameter("company_name"));
-                    prop.setProperty("address", request.getParameter("address"));
-                    prop.setProperty("city", request.getParameter("city"));
-                    prop.setProperty("province", request.getParameter("province"));
-                    prop.setProperty("postcode", request.getParameter("postcode"));
-                    prop.setProperty("telephone", request.getParameter("telephone"));
-                    prop.setProperty("fax", request.getParameter("fax"));
-                }
-            } else {
-                msg = "You can <font color='red'>NOT</font> save the name - " + SafeEncode.forHtml(company_name)
-                        + ". Please search the name first.";
-                action = "search";
-                prop.setProperty("company_name", company_name);
-            }
-        } else {
-            msg = "You can <font color='red'>NOT</font> save the name. Please search the name first.";
-        }
-    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals("Search")) {
-        // check the input data
-        if (request.getParameter("company_name") == null) {
-            msg = "Please type in a right name.";
-        } else {
-            String company_name = request.getParameter("company_name");
-            Properties ni = dbObj.get3rdAddrProp(company_name);
-            if (!ni.getProperty("company_name", "").equals("")) {
-                prop = ni; //.setProperty("company_name", company_name);
-                int n = 0;
-                msg = "You can edit the name.";
-                action = "edit" + company_name;
-
-            } else {
-                prop.setProperty("company_name", company_name);
-                msg = "It is a NEW name. You can add it.";
-                action = "add" + company_name;
-            }
-        }
-    }
-
-
-%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -227,12 +109,11 @@
     </head>
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
           rightmargin="0">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <center>
         <table BORDER="1" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
             <tr class="myDarkGreen">
-                <%-- msg contains safe static HTML markup (<br>, <font>) with user values pre-encoded via Encode.forHtml() at assembly --%>
-                <th><font color="white"><%=msg%>
-                </font></th>
+                <th style="color:white"><carlos:encode value="${addrModel.message}" context="html"/></th>
             </tr>
         </table>
     </center>
@@ -245,17 +126,9 @@
                 <td align="right" width="50%"><select name="company_name"
                                                       id="company_name">
                     <option selected="selected" value="">- choose one -</option>
-                    <%
-                        //
-                        List sL = dbObj.get3rdAddrNameList();
-                        for (int i = 0; i < sL.size(); i++) {
-                            Properties propT = (Properties) sL.get(i);
-                    %>
-                    <option value="<carlos:encode value='<%= propT.getProperty("company_name", "") %>' context="htmlAttribute"/>"><carlos:encode value='<%= propT.getProperty("company_name", "") %>' context="html"/>
-                    </option>
-                    <%
-                        }
-                    %>
+                    <c:forEach var="propT" items="${addrModel.companyOptions}">
+                        <option value="<carlos:encode value='${propT["company_name"]}' context='htmlAttribute'/>"><carlos:encode value='${propT["company_name"]}' context='html'/></option>
+                    </c:forEach>
                 </select></td>
                 <td><input type="hidden" name="submit" value="Search"> <input
                         type="submit" name="action" value=" Edit "></td>
@@ -267,55 +140,55 @@
             <tr class="myGreen">
                 <td align="right"><b>Company Name</b></td>
                 <td><input type="text" name="company_name"
-                           value="<carlos:encode value='<%= prop.getProperty("company_name", "") %>' context="htmlAttribute"/>" size='40'
-                           maxlength='50'/> <input type="submit" name="submit" value="Search"
+                           value="<carlos:encode value='${addrModel.companyName}' context='htmlAttribute'/>" size='40'
+                           maxlength='50'/> <input type="submit" data-carlos-phone-skip name="submit" value="Search"
                                                    onclick="javascript:return onSearch();"></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>Attention</b></td>
                 <td><input type="text" name="attention"
-                           value="<carlos:encode value='<%= prop.getProperty("attention", "") %>' context="htmlAttribute"/>" size='40'
+                           value="<carlos:encode value='${addrModel.attention}' context='htmlAttribute'/>" size='40'
                            maxlength='50'/></td>
             </tr>
             <tr class="myGreen">
                 <td align="right"><b>Address</b></td>
                 <td><input type="text" name="address"
-                           value="<carlos:encode value='<%= prop.getProperty("address", "") %>' context="htmlAttribute"/>" size='40' maxlength='50'/>
+                           value="<carlos:encode value='${addrModel.address}' context='htmlAttribute'/>" size='40' maxlength='50'/>
                 </td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>City</b></td>
                 <td><input type="text" name="city"
-                           value="<carlos:encode value='<%= prop.getProperty("city", "") %>' context="htmlAttribute"/>" size='40' maxlength='50'/>
+                           value="<carlos:encode value='${addrModel.city}' context='htmlAttribute'/>" size='40' maxlength='50'/>
                 </td>
             </tr>
             <tr class="myGreen">
                 <td align="right"><b>Province</b></td>
                 <td><input type="text" name="province"
-                           value="<carlos:encode value='<%= prop.getProperty("province", "") %>' context="htmlAttribute"/>" size='20'
+                           value="<carlos:encode value='${addrModel.province}' context='htmlAttribute'/>" size='20'
                            maxlength='20'/></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>postcode</b></td>
                 <td><input type="text" name="postcode"
-                           value="<carlos:encode value='<%= prop.getProperty("postcode", "") %>' context="htmlAttribute"/>" size='10'
+                           value="<carlos:encode value='${addrModel.postcode}' context='htmlAttribute'/>" size='10'
                            maxlength='10'/></td>
             </tr>
             <tr class="myGreen">
-                <td align="right"><b>Tel.</b></td>
-                <td><input type="text" name="telephone"
-                           value="<carlos:encode value='<%= prop.getProperty("telephone", "") %>' context="htmlAttribute"/>" size='40'
-                           maxlength='50'/></td>
+                <td align="right"><b><label for="telephone">Tel.</label></b></td>
+                <td><input data-carlos-phone="phone" type="text" name="telephone" id="telephone"
+                           value="<carlos:encode value='${addrModel.telephone}' context='htmlAttribute'/>" size='40'
+                           maxlength='50'/><c:if test="${not empty phoneMessagesByInput.telephone}"><span role="alert"><c:out value="${phoneMessagesByInput.telephone}"/></span></c:if></td>
             </tr>
             <tr class="myIvory">
-                <td align="right"><b>Fax</b></td>
-                <td><input type="text" name="fax"
-                           value="<carlos:encode value='<%= prop.getProperty("fax", "") %>' context="htmlAttribute"/>" size='40' maxlength='50'/>
-                </td>
+                <td align="right"><b><label for="fax">Fax</label></b></td>
+                <td><input data-carlos-phone="fax" type="text" name="fax" id="fax"
+                           value="<carlos:encode value='${addrModel.fax}' context='htmlAttribute'/>" size='40' maxlength='50'/>
+                <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><c:out value="${phoneMessagesByInput.fax}"/></span></c:if></td>
             </tr>
             <tr>
                 <td align="center" class="myGreen" colspan="2"><input
-                        type="hidden" name="action" value='<carlos:encode value='<%= action %>' context="htmlAttribute"/>'> <%-- The action saves when "submit" is "Save": the button always sends that value, and only its label is
+                        type="hidden" name="action" value="<carlos:encode value='${addrModel.action}' context='htmlAttribute'/>"> <%-- The action saves when "submit" is "Save": the button always sends that value, and only its label is
                      translated (#4962). --%><button
                         type="submit" name="submit" value="Save"
                         onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <input type="button"
@@ -323,7 +196,7 @@
                                                                       value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
                                                                       onClick="window.close()"> <input type="hidden"
                                                                                                        name="id"
-                                                                                                       value="<carlos:encode value='<%= prop.getProperty("id", "") %>' context="htmlAttribute"/>"/>
+                                                                                                       value="<carlos:encode value='${addrModel.id}' context='htmlAttribute'/>"/>
                 </td>
             </tr>
         </form>

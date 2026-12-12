@@ -20,6 +20,7 @@ FIELDS = KIT / 'CARLOS-2026.08-temporal-fields.csv'
 READERS = KIT / 'CARLOS-2026.08-reader-candidates.csv'
 CHECKLIST = KIT / 'release-checklist.csv'
 RELEASE = '489299ebf2ff31208d093583673bc5fb3b12df7f'
+PHONE_RELEASE = '07fca47e14af22397df4fcd44dcc8ceaaea16fde'
 READER_HEADER = ('release_path', 'lexical_rule', 'matches', 'lines_in_first_20_matches',
                  'first_match', 'status')
 # The lexical search is a frozen snapshot. Pin its verified locations independently
@@ -237,7 +238,8 @@ def field_errors(rows, expected):
             yield f'{label} pilot scope mismatch'
         if not row['review_topic'].strip() or not row['proposed_handling'].strip():
             yield f'{label} requires a review topic and handling rule'
-        if row['release_commit'] != RELEASE:
+        revision = PHONE_RELEASE if key[1:] == ('phone_number_original', 'created_at') else RELEASE
+        if row['release_commit'] != revision:
             yield f'{label} requires the pinned release commit'
     for key in sorted(expected.keys() - seen):
         yield f'{".".join(key)} missing inventory row'
