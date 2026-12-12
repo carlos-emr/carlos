@@ -28,9 +28,9 @@ public sealed interface ClinicalDate {
 
     default Precision precision() {
         return switch (this) {
-            case YearOnly ignored -> Precision.YEAR;
-            case MonthOnly ignored -> Precision.MONTH;
-            case Day ignored -> Precision.DAY;
+            case YearOnly _ -> Precision.YEAR;
+            case MonthOnly _ -> Precision.MONTH;
+            case Day _ -> Precision.DAY;
         };
     }
 

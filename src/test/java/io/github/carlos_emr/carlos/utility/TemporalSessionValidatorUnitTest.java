@@ -116,8 +116,9 @@ class TemporalSessionValidatorUnitTest {
 
     private void assertSiteRefused(Properties settings, String reason) throws SQLException {
         when(row.next()).thenReturn(true, false);
+        String name = clinic.zone().getId();
         var failure = assertThrows(SQLException.class, () -> TemporalSessionValidator.verifySite(
-                connection, clinic, 2, clinic.zone().getId(), settings));
+                connection, clinic, 2, name, settings));
         assertEquals(reason, failure.getMessage());
     }
 
@@ -128,10 +129,10 @@ class TemporalSessionValidatorUnitTest {
             TemporalSessionValidator.verifyRules(id, ZoneId.of(id).getRules());
         }
         // Los Angeles still falls back in November 2026. Older Vancouver rules did too.
-        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules(
-                "America/Vancouver", ZoneId.of("America/Los_Angeles").getRules()));
-        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules(
-                "America/Toronto", ZoneOffset.ofHours(-5).getRules()));
+        var seasonal = ZoneId.of("America/Los_Angeles").getRules();
+        var fixed = ZoneOffset.ofHours(-5).getRules();
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules("America/Vancouver", seasonal));
+        assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyRules("America/Toronto", fixed));
         var unknown = new ClinicZone(ZoneId.of("America/Halifax"));
         assertThrows(SQLException.class, () -> TemporalSessionValidator.verifyClinical(connection, unknown));
         verify(statement, never()).executeQuery();

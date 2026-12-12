@@ -9,6 +9,7 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -23,7 +24,7 @@ class ScheduledTimeUnitTest {
 
     @Test
     void shouldKeepTheWallClock_whenRepeatedAcrossAnOffsetChange() {
-        LocalDate date = LocalDate.of(2025, 3, 8);
+        LocalDate date = LocalDate.of(2025, Month.MARCH, 8);
         LocalTime time = LocalTime.of(9, 30);
         var before = new ScheduledTime(date, time, TORONTO);
         var after = new ScheduledTime(date.plusDays(1), time, TORONTO);
@@ -35,7 +36,7 @@ class ScheduledTimeUnitTest {
 
     @Test
     void shouldRetainTheClockAndRefuseAnInstant_inAGap() {
-        LocalDate day = LocalDate.of(2025, 3, 9);
+        LocalDate day = LocalDate.of(2025, Month.MARCH, 9);
         LocalTime clock = LocalTime.of(2, 30);
         var gap = new ScheduledTime(day, clock, TORONTO);
         assertTrue(gap.validOffsets().isEmpty());
@@ -51,9 +52,10 @@ class ScheduledTimeUnitTest {
 
     @Test
     void shouldRequireAnExplicitValidChoice_duringAnOverlap() {
-        var booking = new ScheduledTime(LocalDate.of(2025, 11, 2), LocalTime.of(1, 30), TORONTO);
-        assertEquals(List.of(EDT, EST), booking.validOffsets());
-        assertThrows(UnsupportedOperationException.class, () -> booking.validOffsets().clear());
+        var booking = new ScheduledTime(LocalDate.of(2025, Month.NOVEMBER, 2), LocalTime.of(1, 30), TORONTO);
+        var choices = booking.validOffsets();
+        assertEquals(List.of(EDT, EST), choices);
+        assertThrows(UnsupportedOperationException.class, choices::clear);
         assertThrows(DateTimeException.class, booking::resolve);
         assertThrows(DateTimeException.class, () -> booking.resolve(ZoneOffset.UTC));
         assertEquals(Instant.parse("2025-11-02T05:30:00Z"), booking.resolve(EDT).toInstant());
@@ -63,7 +65,7 @@ class ScheduledTimeUnitTest {
 
     @Test
     void shouldRequireANamedZone_evenWhenItsCurrentOffsetIsFixed() {
-        LocalDate date = LocalDate.of(2025, 7, 1);
+        LocalDate date = LocalDate.of(2025, Month.JULY, 1);
         assertThrows(IllegalArgumentException.class, () -> new ScheduledTime(date, LocalTime.NOON, EDT));
         var regina = new ScheduledTime(date, LocalTime.NOON, ZoneId.of("America/Regina"));
         assertEquals(Instant.parse("2025-07-01T18:00:00Z"), regina.resolve().toInstant());

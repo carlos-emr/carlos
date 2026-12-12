@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.time.Year;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -105,7 +106,7 @@ class EpsilonTimestampParserUnitTest {
         var month = EpsilonTimestampParser.parse("202402", SENDER);
         assertUnresolved(month, Status.PARTIAL);
         assertEquals(Precision.MONTH, month.precision());
-        assertEquals(LocalDate.of(2024, 2, 29), month.sourceDate().orElseThrow().possibleDays().latest());
+        assertEquals(LocalDate.of(2024, Month.FEBRUARY, 29), month.sourceDate().orElseThrow().possibleDays().latest());
         var day = EpsilonTimestampParser.parse("20240229", UNKNOWN);
         assertEquals(Precision.DAY, day.precision());
         assertUnresolved(day, Status.PARTIAL);
@@ -158,8 +159,8 @@ class EpsilonTimestampParserUnitTest {
 
     @Test
     void shouldRequireAUniqueInterpretation_inTheTrustedZone() {
-        assertThrows(IllegalArgumentException.class,
-                () -> EpsilonTimestampParser.parse("20251102013000", Optional.of(ZoneOffset.ofHours(-4))));
+        Optional<ZoneId> fixed = Optional.of(ZoneOffset.ofHours(-4));
+        assertThrows(IllegalArgumentException.class, () -> EpsilonTimestampParser.parse("20251102013000", fixed));
         assertEquals(Status.RESOLVED, EpsilonTimestampParser.parse("20250701120000+1400", UNKNOWN).status());
         assertUnresolved(EpsilonTimestampParser.parse("20251102013000", SENDER), Status.AMBIGUOUS);
         assertUnresolved(EpsilonTimestampParser.parse("20250309023000", SENDER), Status.GAP);
@@ -189,8 +190,8 @@ class EpsilonTimestampParserUnitTest {
             assertEquals(ZoneOffset.UTC, moment.suppliedOffset().orElseThrow());
             assertEquals(Instant.parse("2025-01-02T01:00:00.100Z"), moment.resolvedInstant().orElseThrow());
             assertEquals(100_000_000, moment.local().getNano());
-            assertEquals(LocalDate.of(2025, 1, 2), moment.sourceDate().orElseThrow().exactDate().orElseThrow());
-            assertEquals(LocalDate.of(2025, 1, 1), moment.calendarDateIn(TORONTO).orElseThrow());
+            assertEquals(LocalDate.of(2025, Month.JANUARY, 2), moment.sourceDate().orElseThrow().exactDate().orElseThrow());
+            assertEquals(LocalDate.of(2025, Month.JANUARY, 1), moment.calendarDateIn(TORONTO).orElseThrow());
         }
     }
 
@@ -204,14 +205,15 @@ class EpsilonTimestampParserUnitTest {
         var one = OptionalInt.of(1);
         assertThrows(IllegalArgumentException.class, () -> new ClinicalMoment.Partial(year, one, none, Optional.empty()));
         assertThrows(IllegalArgumentException.class, () -> new ClinicalMoment.Partial(year, none, one, Optional.empty()));
-        var clock = LocalDateTime.of(2025, 1, 1, 1, 1, 1, 1);
+        var clock = LocalDateTime.of(2025, Month.JANUARY, 1, 1, 1, 1, 1);
         for (int digits : new int[]{0, 4, 5}) {
             assertThrows(IllegalArgumentException.class,
                     () -> new ClinicalMoment.Timed(clock, digits, Optional.empty(), UNKNOWN));
         }
         for (int badYear : new int[]{0, 10000}) {
+            var invalidYear = clock.withNano(0).withYear(badYear);
             assertThrows(IllegalArgumentException.class,
-                    () -> new ClinicalMoment.Timed(clock.withNano(0).withYear(badYear), 0, Optional.empty(), UNKNOWN));
+                    () -> new ClinicalMoment.Timed(invalidYear, 0, Optional.empty(), UNKNOWN));
         }
     }
 

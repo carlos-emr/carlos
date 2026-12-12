@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  */
 public final class EpsilonTimestampParser {
     private static final Pattern TOKEN = Pattern.compile(
-            "([0-9]{4}(?:[0-9]{2}){0,5})(?:\\.([0-9]{1,4}))?([+-][0-9]{4})?");
+            "(\\d{4}(?:\\d{2}){0,5})(?:\\.(\\d{1,4}))?([+-]\\d{4})?");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuuMMdd", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
     private static final DateTimeFormatter CLOCK = new DateTimeFormatterBuilder()
@@ -71,7 +71,7 @@ public final class EpsilonTimestampParser {
                 return new ClinicalMoment.Partial(date, component(digits, 8), component(digits, 10), offset, senderZone);
             }
             clock = LocalDateTime.parse(fraction == null ? digits : digits + "." + fraction, CLOCK);
-        } catch (DateTimeException invalidComponent) {
+        } catch (DateTimeException _) {
             return ClinicalMoment.Unavailable.INVALID;
         }
         // Keep rule lookup and technical failures out of the invalid-input path.

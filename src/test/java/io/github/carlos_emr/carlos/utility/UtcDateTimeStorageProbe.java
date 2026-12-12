@@ -222,10 +222,9 @@ final class UtcDateTimeStorageProbe {
             try (var session = factory.withOptions().connection(connection).openSession()) {
                 var tx = session.beginTransaction();
                 try {
-                    var failure = assertThrows(PersistenceException.class, () -> {
-                        session.persist(new Row(-1, Instant.parse(rejected)));
-                        session.flush();
-                    });
+                    var rejectedRow = new Row(-1, Instant.parse(rejected));
+                    session.persist(rejectedRow);
+                    var failure = assertThrows(PersistenceException.class, session::flush);
                     // The converter must refuse precision or range loss before SQL coercion.
                     assertInstanceOf(IllegalArgumentException.class, failure.getCause());
                 } finally {

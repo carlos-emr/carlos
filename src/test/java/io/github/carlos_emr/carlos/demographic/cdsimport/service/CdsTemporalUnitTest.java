@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto.Prec
 import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsTemporal;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.ZoneId;
 import java.util.TimeZone;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
@@ -53,8 +54,8 @@ class CdsTemporalUnitTest {
         var month = CdsTemporal.parse(null, "0996-02+14:00", null, null, "Date");
         assertThat(month.precision()).isEqualTo(Precision.MONTH);
         assertThat(month.original()).isEqualTo("0996-02+14:00");
-        assertThat(month.earliest()).isEqualTo(LocalDate.of(996, 2, 1));
-        assertThat(month.latest()).isEqualTo(LocalDate.of(996, 2, 29));
+        assertThat(month.earliest()).isEqualTo(LocalDate.of(996, Month.FEBRUARY, 1));
+        assertThat(month.latest()).isEqualTo(LocalDate.of(996, Month.FEBRUARY, 29));
         assertThat(month.exactCalendarDate()).isFalse();
         assertThat(month.localDateTime()).isNull();
         assertThat(month.offsetDateTime()).isNull();
@@ -68,7 +69,7 @@ class CdsTemporalUnitTest {
         assertThat(anchor.toInstant()).isEqualTo(java.time.Instant.parse("2024-03-01T04:59:59.999Z"));
         assertThat(value.precision()).isEqualTo(Precision.OFFSET_DATE_TIME);
         assertThat(value.original()).isEqualTo(source);
-        assertThat(value.earliest()).isEqualTo(LocalDate.of(2024, 2, 29));
+        assertThat(value.earliest()).isEqualTo(LocalDate.of(2024, Month.FEBRUARY, 29));
         assertThat(value.offsetDateTime().toInstant())
                 .isEqualTo(java.time.Instant.parse("2024-03-01T04:59:59.999900Z"));
     }
@@ -79,7 +80,8 @@ class CdsTemporalUnitTest {
         var value = CdsTemporal.parse(null, null, null, clock, "Date");
         assertThat(value.precision()).isEqualTo(Precision.LOCAL_DATE_TIME);
         assertThat(value.offsetDateTime()).isNull();
-        assertThatThrownBy(() -> value.timestampStorageAnchor(ZoneId.of("America/Toronto")))
+        var toronto = ZoneId.of("America/Toronto");
+        assertThatThrownBy(() -> value.timestampStorageAnchor(toronto))
                 .isInstanceOf(CdsClinicalException.class)
                 .hasMessageContaining("CDS_LOCAL_TIME_REQUIRES_REVIEW");
         assertThat(value.timestampStorageAnchor(ZoneId.of("UTC")).toInstant())
@@ -115,7 +117,8 @@ class CdsTemporalUnitTest {
     @Test
     void shouldRefuseDstAmbiguity_whenLocalTimeHasNoOffset() {
         var value = CdsTemporal.parse(null, null, null, "2020-11-01T01:30:00", "Date");
-        assertThatThrownBy(() -> value.timestampStorageAnchor(ZoneId.of("America/Toronto")))
+        var toronto = ZoneId.of("America/Toronto");
+        assertThatThrownBy(() -> value.timestampStorageAnchor(toronto))
                 .isInstanceOf(CdsClinicalException.class)
                 .hasMessageContaining("CDS_LOCAL_TIME_REQUIRES_REVIEW");
     }

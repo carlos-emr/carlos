@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class UtcDateTimeUnitTest {
         }
         assertThrows(IllegalArgumentException.class, () -> UtcDateTime.decode(LocalDateTime.MIN));
         assertThrows(IllegalArgumentException.class, () -> UtcDateTime.decode(LocalDateTime.MAX));
-        assertThrows(IllegalArgumentException.class, () -> UtcDateTime.decode(LocalDateTime.of(2025, 1, 1, 0, 0, 0, 1)));
+        var subMicrosecond = LocalDateTime.of(2025, Month.JANUARY, 1, 0, 0, 0, 1);
+        assertThrows(IllegalArgumentException.class, () -> UtcDateTime.decode(subMicrosecond));
         assertThrows(NullPointerException.class, () -> UtcDateTime.encode(null));
         assertThrows(NullPointerException.class, () -> UtcDateTime.decode(null));
     }

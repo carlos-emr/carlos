@@ -16,9 +16,11 @@ class ClinicZoneUnitTest {
         var jvm = ZoneId.of(name);
         var site = new ClinicZone(jvm);
         site.verifySettings(name, jvm, name, name);
-        assertThrows(IllegalArgumentException.class, () -> new ClinicZone(ZoneOffset.ofHours(-5)));
+        var winterOffset = ZoneOffset.ofHours(-5);
+        var otherJvm = ZoneId.of("UTC");
+        assertThrows(IllegalArgumentException.class, () -> new ClinicZone(winterOffset));
         assertThrows(IllegalStateException.class, () -> site.verifySettings(null, jvm, name, name));
-        assertThrows(IllegalStateException.class, () -> site.verifySettings(name, ZoneId.of("UTC"), name, name));
+        assertThrows(IllegalStateException.class, () -> site.verifySettings(name, otherJvm, name, name));
         assertThrows(IllegalStateException.class, () -> site.verifySettings(name, jvm, "", name));
         assertThrows(IllegalStateException.class, () -> site.verifySettings(name, jvm, name, "America/New_York"));
     }
