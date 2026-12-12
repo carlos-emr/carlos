@@ -8,7 +8,7 @@ const { openChart, waitForNavbars } = require('../echart-navbar-modules-playwrig
 
 // Each scenario owns its patient and child rows. No reset of a shared demo chart.
 // REST workflows may retain the patient fixture without opening its master record.
-async function runWorkflow(name, workflow, { openPatient = true, openMaster = true, preflightConfig, preflight, patientFixtureFactory, contextOptions = {}, cancellationGraceMs } = {}) {
+async function runWorkflow(name, workflow, { openPatient = true, openMaster = true, preflightConfig, preflight, patientFixtureFactory, contextOptions = {}, cancellationGraceMs, diagnostic } = {}) {
   let browser;
   let sql;
   let patient;
@@ -47,6 +47,7 @@ async function runWorkflow(name, workflow, { openPatient = true, openMaster = tr
       }
       browser = await h.launchBrowser(config);
       const context = await h.newContext(browser, config, contextOptions);
+      diagnostic?.attach(context, new URL(config.baseUrl).origin);
       context.setDefaultTimeout(20000);
       // Install synchronously on the event, before a popup's first script runs.
       context.on('page', page => h.wireStrictPage(page, name, recorder));
@@ -62,13 +63,20 @@ async function runWorkflow(name, workflow, { openPatient = true, openMaster = tr
       }
       let chart;
       const session = {
-        config, sql, patient, provider, marker, context, recorder, master, schedule, scheduleUrl, search,
+        config, sql, patient, provider, marker, context, recorder, master, schedule, scheduleUrl, search, diagnostic,
         cleanup(fn) { cleanups.push(fn); },
         async chart({navbarTimeout = 20000} = {}) {
           h.assert(master, 'This workflow did not request a patient fixture');
           if (!chart || chart.isClosed()) {
             chart = await openChart(context, master, recorder, 20000);
-            await waitForNavbars(chart, navbarTimeout);
+            diagnostic?.phase('chart-opened', chart);
+            try {
+              await waitForNavbars(chart, navbarTimeout);
+            } catch (error) {
+              if (diagnostic) await diagnostic.snapshot('navbar-failed', chart, patient);
+              throw error;
+            }
+            diagnostic?.phase('navbar-ready', chart);
           }
           return chart;
         },
@@ -82,6 +90,7 @@ async function runWorkflow(name, workflow, { openPatient = true, openMaster = tr
           // manifest's expectedFailure.step (and tell a known failure from a new one).
           try {
             await cancellation.run(body);
+            diagnostic?.phase('strict-recorder-assertion');
             h.assertStrictPage(recorder);
           } catch (error) {
             throw h.markFailedStep(error, label);

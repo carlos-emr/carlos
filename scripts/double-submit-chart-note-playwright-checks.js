@@ -99,6 +99,7 @@ async function workflow(s) {
   ]) {
     for (const mode of modes) {
       await s.step(`${verb} via ${mode.label} writes one note`, async () => {
+        s.diagnostic?.variant(verb === 'Sign & Save');
         wipe();
         const chart = await s.chart();
         const note = chart.locator(NOTE).first();
@@ -116,6 +117,7 @@ async function workflow(s) {
         try {
         const {savingMessage,lockLost,saveError}=await chart.evaluate(()=>({savingMessage:window.noteSavingMessage,lockLost:window.noteLockLostError,saveError:window.savingNoteError}));
         h.assert(typeof savingMessage==='string'&&savingMessage.length>0,'Native saving-state message is unavailable');
+        s.diagnostic?.phase('save-start', chart);
         const dialogs=await h.withExpectedDialogs(chart,()=>rapid(mode.key,chart.locator(button).first()));
         const like = h.sqlString(`%${lookup}%`);
         const count = await settledCount(sql,
@@ -124,6 +126,8 @@ async function workflow(s) {
         posts.stop();
         const rows = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like}`);
         const signed = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like} AND signed=1`);
+        s.diagnostic?.phase('save-counted', chart, { posts: posts.seen.length, rows: Number(rows),
+          signedRows: Number(signed), logicalNotes: count });
         console.log(`    (${posts.seen.length} CaseManagementEntry POST(s); ${rows} row(s); ${signed} signed)`);
         v.record(`${verb} ${mode.label}`, count, { exactly: 1 });
         // Sign & Save must leave its one logical note signed (distinct UUIDs, so revisions of one note are not duplicates).
@@ -136,11 +140,20 @@ async function workflow(s) {
         if (!chart.isClosed()) {
           if (verb === 'Save') await chart.waitForFunction(() => !window.noteSwitchSavePending);
           await chart.waitForLoadState('networkidle');
+          s.diagnostic?.phase('old-close-begin', chart);
           await chart.close();
         }
+        s.diagnostic?.phase('reopen-begin');
         const reopened=await s.chart(),id=sql.value(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like} ORDER BY note_id DESC LIMIT 1`);
         h.assert(/^[1-9]\d*$/.test(id),'Saved rapid note has no identity');
-        const card=reopened.locator(`#encMainDiv #n${id}`);await card.waitFor({state:'visible'});
+        const card=reopened.locator(`#encMainDiv #n${id}`);
+        try {
+          await card.waitFor({state:'visible'});
+        } catch (error) {
+          if (s.diagnostic) await s.diagnostic.snapshot('card-not-visible', reopened, patient, id);
+          throw error;
+        }
+        if (s.diagnostic) await s.diagnostic.snapshot('card-visible', reopened, patient, id);
         const editor=card.locator(NOTE);
         if(!(await editor.isVisible())){
           const [edit]=await Promise.all([reopened.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&new URLSearchParams(response.request().postData()||'').get('method')==='edit'),card.locator('a[id^="edit"]').first().click()]);
@@ -190,6 +203,7 @@ async function workflow(s) {
           return true;
         });
         await reopened.waitForLoadState('networkidle');
+        s.diagnostic?.phase('reopened-close-begin', reopened);
         await reopened.close();await sleep(500);
         }finally{chart.off('response',observed);posts.stop();if(disarm)await disarm();}
       });
@@ -200,6 +214,10 @@ async function workflow(s) {
 }
 
 module.exports = { workflow,consumeOwnedConflict, assertSavedNoteText };
-if (require.main === module) runWorkflow('double-submit-chart-note', workflow, {
-  openPatient: true, contextOptions: { locale: 'en-US' },
-});
+if (require.main === module) {
+  const output = process.env.CARLOS_CHART_TRACE_FILE;
+  const diagnostic = output ? require('./lib/chart-lifecycle-trace').createChartLifecycleTrace(output) : undefined;
+  runWorkflow('double-submit-chart-note', workflow, {
+    openPatient: true, contextOptions: { locale: 'en-US' }, diagnostic,
+  });
+}
