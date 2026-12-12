@@ -42,6 +42,22 @@ import org.springframework.stereotype.Repository;
 @Repository("preventionDaoImpl")
 public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implements PreventionMergedDemographicDao {
 
+    /**
+     * Decision support reads the same merged history as the chart. Order the combined rows
+     * together because the last item of each type supplies its next date and reminder flags.
+     */
+    @Override
+    public List<Prevention> findActiveByDemoId(Integer demoId) {
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.deleted <> '1' and (p.demographicId = :head or p.demographicId in
+                    (select m.demographicNo from DemographicMerged m where m.mergedTo = :head and m.deleted = 0))
+                order by p.preventionType, p.preventionDate, p.id
+                """, Prevention.class)
+                .setParameter("head", demoId)
+                .getResultList();
+    }
+
     @Override
     public boolean hasUncertainPreventionDates(Integer demographicId) {
         if (demographicId == null) return super.hasUncertainPreventionDates(null);
