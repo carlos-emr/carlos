@@ -10,12 +10,14 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -44,8 +46,12 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         var bean = mock(EctSessionBean.class);
         bean.demographicNo = "42";
         var panel = new NavBarDisplayDAO();
-        var action = new EctDisplayContacts2Action();
-        assertThat(action.getInfo(bean, new MockHttpServletRequest(), panel)).isTrue();
+        var request = new MockHttpServletRequest();
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            var action = new EctDisplayContacts2Action();
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
         assertThat(panel.getItem(0).getTitle()).endsWith(display);
         assertThat(panel.getItem(0).getLinkTitle()).contains(display + " Ok to contact");
     }
