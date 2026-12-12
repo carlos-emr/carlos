@@ -56,9 +56,8 @@ public interface EFormDocsDao extends AbstractDao<EFormDocs> {
     List<EFormDocs> findByFdidIdDocTypeForUpdate(Integer id, String docType);
 
     /**
-     * Active attachments of other current eForms that point at this document, locked for update.
-     * Used when an eForm instance is replaced by a revision, so current eForms that attached it
-     * follow the revision while retired eForms keep their historical links unchanged.
+     * Lock active attachments by document number across all patients. For eForm
+     * revisions use {@link #findActiveEFormLinksForUpdate(Integer, int)}.
      *
      * @param docType String the attached document's type, such as {@link io.github.carlos_emr.carlos.commn.model.EFormDocs#DOCTYPE_EFORM}
      * @param documentNo Integer the attached document's id
@@ -66,4 +65,8 @@ public interface EFormDocsDao extends AbstractDao<EFormDocs> {
      */
     List<EFormDocs> findActiveByAttachedDocumentForUpdate(String docType, Integer documentNo);
 
+    /** Lock active links owned by this patient in ID order before moving them to a revision. */
+    default List<EFormDocs> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        throw new UnsupportedOperationException("This DAO cannot lock patient eForm attachments");
+    }
 }
