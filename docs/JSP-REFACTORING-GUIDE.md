@@ -4,6 +4,8 @@ This document provides a step-by-step process for refactoring legacy JSP files i
 
 ## Goals
 
+For new and migrated pages follow the [MVC standard for linked scripts, integrity hashes and CSP](architecture/mvc.md#linked-scripts-and-content-security-policy). Legacy examples below are intermediate steps.
+
 1. **Separation of Concerns**: Move all scriptlet code to a single block at the top of the file
 2. **Modern View Layer**: Use JSTL and EL exclusively in the HTML view section
 3. **Semantic HTML5**: Replace table-based layouts with semantic HTML and CSS Grid/Flexbox

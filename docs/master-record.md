@@ -25,6 +25,8 @@ The examples show a fictional patient in a synthetic Ontario fixture. Chromium r
 
 ## Implementation and migration plan
 
+Follow the [CARLOS MVC script contract](architecture/mvc.md#linked-scripts-and-content-security-policy) across the record, registration, edit and their shared fragments.
+
 Use [Ontario billing](billing-ontario-module.md), [layer names](architecture/layer-names.md), [JSP guidance](JSP-REFACTORING-GUIDE.md) and the [proposed ChartSpace MVC guidance](https://github.com/carlos-emr/carlos/blob/d8792191f5a5747f453214086eeec45c68da2faa/docs/architecture/mvc.md). This page does not require the ChartSpace branch. Keep Struts as the HTTP entry point, Spring as the application and transaction boundary, and JSP as the view.
 
 ### 1. Patient context and navigation, delivered here
