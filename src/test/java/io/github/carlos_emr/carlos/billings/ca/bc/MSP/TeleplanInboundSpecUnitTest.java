@@ -658,6 +658,14 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheStandardServiceLocations_whenTheClinicHasNoVisitTypeOverrides() {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of());
+        var validator = new CheckBillingData();
+        assertThat(validator.checkSrvLocation("E")).isEmpty();
+        assertThat(validator.checkSrvLocation("X")).contains("P40");
+    }
+
+    @Test
     void shouldFilterOnlySimulations_whenTheBillingDateRangeIsInclusive() throws Exception {
         var date = java.time.LocalDate.of(2026, 11, 1);
         Billing invoice = mock(Billing.class);
@@ -680,6 +688,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         writer.setBillingmasterDAO(masters);
         assertThat(writer.preview(null, selection, "A1234", date, date).getNumClaims()).isOne();
         assertThat(TeleplanFileWriter.inPeriod(invoice.getBillingDate(), null, date.minusDays(1))).isFalse();
+        assertThat(TeleplanFileWriter.inPeriod(invoice.getBillingDate(), date, null)).isTrue();
         assertThat(TeleplanFileWriter.inPeriod(null, date, null)).isFalse();
         assertThat(TeleplanFileWriter.inPeriod(null, null, null)).isTrue();
     }

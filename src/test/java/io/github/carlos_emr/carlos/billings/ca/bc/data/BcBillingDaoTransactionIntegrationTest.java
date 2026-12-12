@@ -86,13 +86,19 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
     @Test
     void shouldLoadClaimComment_forTheTeleplanWriter() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-                entityManager.createQuery("update Billingmaster b set b.claimComment = :comment, b.correspondenceCode = '0' "
+                entityManager.createQuery("update Billingmaster b set b.claimComment = :comment, b.correspondenceCode = '0', "
+                        + "b.demographicNo = 985560, b.dxCode1 = '250', b.serviceDate = '20261101' "
                         + "where b.billingmasterNo = :id").setParameter("comment", "FAKE CLAIM COMMENT").setParameter("id", masterId)
                         .executeUpdate());
         assertThat(masters.getBillingMasterByBillingNo(String.valueOf(billId))).singleElement().satisfies(row -> {
             assertThat(row.getBillingmasterNo()).isEqualTo(masterId);
             assertThat(row.getCorrespondenceCode()).isEqualTo("0");
             assertThat(row.getClaimComment()).isEqualTo("FAKE CLAIM COMMENT");
+            assertThat(row.getDxCode1()).isEqualTo("250");
+        });
+        assertThat(masters.findRecentDiagnosisRows("985560")).anySatisfy(diagnosis -> {
+            assertThat(diagnosis.firstCode()).isEqualTo("250");
+            assertThat(diagnosis.serviceDate()).isEqualTo("20261101");
         });
     }
 

@@ -86,6 +86,18 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(providerDao.getBillableProvidersByOHIPNo("22222")).thenReturn(List.of(billableProvider("200002", "22222")));
     }
 
+    @Test
+    void shouldRequireBillingWriteAndAnIdentifiedProvider_whenGeneratingFromTheArchive() {
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao))
+                .isInstanceOf(SecurityException.class);
+        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"_report", "_admin.reporting", "_admin"})
     @DisplayName("should refuse ViewBillingTeleplanGroupReport when caller only has reporting or generic admin read")

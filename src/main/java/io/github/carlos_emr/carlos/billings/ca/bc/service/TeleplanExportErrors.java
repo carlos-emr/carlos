@@ -31,7 +31,6 @@ public final class TeleplanExportErrors {
             entry("Use either a Teleplan short comment or a note", 400),
             entry("A WCB invoice must have one open form and one eligible claim", 400),
             entry("WCB form and claim fee codes do not match", 400),
-            entry("WCB form and billing amounts differ", 400),
             entry("Another Teleplan export is running; retry when it finishes", 409),
             entry("Claim changed during Teleplan generation", 409),
             entry("Invoice changed during Teleplan generation", 409),
@@ -69,7 +68,6 @@ public final class TeleplanExportErrors {
     }
 
     private static Throwable diagnostic(Throwable failure, IdentityHashMap<Throwable, Throwable> seen) {
-        if (seen.containsKey(failure)) return seen.get(failure);
         String message = failure.getMessage();
         var safe = new IllegalStateException(failure.getClass().getName() + ": "
                 + (message != null && MESSAGES.containsKey(message) ? MESSAGES.get(message).message() : GENERIC));
