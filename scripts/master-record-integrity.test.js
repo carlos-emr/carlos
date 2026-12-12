@@ -15,7 +15,11 @@ test('Master Record views reject executable markup, unknown scripts and stale in
     assert.throws(() => checkView('sample', markup));
   }
   const link = '<script src="js/demographic/record-actions.js" integrity="sha384-stale"></script>';
+  assert.throws(() => checkView('sample', link.replace('</script>', '')), /unclosed/);
+  assert.throws(() => checkView('sample', link.replace('</script>', 'start()</script>')), /inline/);
+  assert.throws(() => checkView('sample', link.replace('</script>', '</script other>')), /unclosed/);
+  assert.throws(() => checkView('sample', '<script src="<%='), /incomplete/);
   const fixed = checkView('sample', link);
-  assert.notEqual(fixed, link);
+  assert.match(fixed, /integrity="sha384-[A-Za-z0-9+/]{64}"/);
   assert.equal(checkView('sample', fixed), fixed);
 });

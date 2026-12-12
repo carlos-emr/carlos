@@ -24,22 +24,52 @@ function digest(asset) {
   return 'sha384-' + createHash('sha384').update(readFileSync(join(web, asset))).digest('base64');
 }
 
+// This build check only accepts empty, explicitly closed script elements in the checked-in JSPs.
+// Skip embedded JSP expressions and output tags before looking for the end of the start tag.
+function startTagEnd(file, source, offset) {
+  const boundary = /<%|<carlos:encode\b|>/gi;
+  boundary.lastIndex = offset;
+  for (let match; (match = boundary.exec(source));) {
+    if (match[0] === '>') return match.index;
+    const end = source.indexOf(match[0] === '<%' ? '%>' : '/>', boundary.lastIndex);
+    if (end < 0) break;
+    boundary.lastIndex = end + 2;
+  }
+  throw new Error(file + ' contains an incomplete script tag');
+}
+
+function pinScript(file, tag, attributes) {
+  const src = attributes.match(/\ssrc="([^"]+)"/)?.[1];
+  if (!src) throw new Error(file + ' contains an inline script');
+  const asset = src.replace(/^(?:\$\{[^}]+\}|<%=.*?%>)\//, '');
+  if (asset === 'csrfguard') return tag; // Session-dependent servlet.
+  if (asset === 'demographic/ViewDemographicEditDemographicJs?asset=extension'
+      && attributes.includes('integrity="${carlos:forHtmlAttribute(recordScripts.extensionIntegrity)}"')) return tag;
+  if (!/^[\w./-]+\.js$/.test(asset) || asset.includes('..')) throw new Error(file + ' has unknown asset ' + asset);
+  return tag.replace(/\s+integrity="[^"]*"/, '')
+    .replace('src="' + src + '"', 'src="' + src + '" integrity="' + digest(asset) + '"');
+}
+
 function checkView(file, source) {
   if (/\s+on(?:click|load|error|change|input|submit|blur|focus|key\w+|mouse\w+|pointer\w+)\s*=|(?:href|src)\s*=\s*["']?\s*javascript:/i.test(source)) {
     throw new Error(file + ' contains inline event code');
   }
-  return source.replace(/<script\b((?:<%[\s\S]*?%>|<carlos:encode[\s\S]*?\/>|[^>])*)>([\s\S]*?)<\/script\s*>/gi,
-    (tag, attributes, body) => {
-      const src = attributes.match(/\bsrc="([^"]+)"/)?.[1];
-      if (!src || body.trim()) throw new Error(file + ' contains an inline script');
-      const asset = src.replace(/^(?:\$\{[^}]+\}|<%=.*?%>)\//, '');
-      if (asset === 'csrfguard') return tag; // Session-dependent servlet.
-      if (asset === 'demographic/ViewDemographicEditDemographicJs?asset=extension'
-          && attributes.includes('integrity="${carlos:forHtmlAttribute(recordScripts.extensionIntegrity)}"')) return tag;
-      if (!/^[\w./-]+\.js$/.test(asset) || asset.includes('..')) throw new Error(file + ' has unknown asset ' + asset);
-      return tag.replace(/\s+integrity="[^"]*"/, '')
-        .replace('src="' + src + '"', 'src="' + src + '" integrity="' + digest(asset) + '"');
-    });
+  const start = /<script(?=[\s/>])/gi;
+  const parts = [];
+  let offset = 0;
+  for (let match; (match = start.exec(source));) {
+    const end = startTagEnd(file, source, start.lastIndex);
+    const close = source.indexOf('>', end + 1);
+    if (close < 0 || source.slice(end + 1, close).trim().toLowerCase() !== '</script') {
+      throw new Error(file + ' contains an inline or unclosed script');
+    }
+    const tag = source.slice(match.index, end + 1);
+    parts.push(source.slice(offset, match.index), pinScript(file, tag, source.slice(start.lastIndex, end)));
+    offset = end + 1;
+    start.lastIndex = close + 1;
+  }
+  parts.push(source.slice(offset));
+  return parts.join('');
 }
 
 function synchronize(write = false) {
