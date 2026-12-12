@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsPhoneChangeDto;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -86,7 +85,6 @@ public class CdsDemographicPersister {
     private final DemographicDao demographics;
     private final DemographicCustDao custom;
     private final DemographicExtDao extensions;
-    private final AdmissionDao admissions;
 
     public CdsDemographicPersister(
             CdsFieldParser fields,
@@ -108,7 +106,6 @@ public class CdsDemographicPersister {
         this.demographics = Objects.requireNonNull(demographics);
         this.custom = Objects.requireNonNull(custom);
         this.extensions = Objects.requireNonNull(extensions);
-        this.admissions = Objects.requireNonNull(admissions);
     }
 
     public void validate(CdsRecordDto record, CdsImportCommand command) throws IOException {
@@ -580,17 +577,6 @@ public class CdsDemographicPersister {
             propertyIds.put(row.getKey(), Integer.toString(nativeId));
         }
         CdsPhoneProjection.archive(originals, dto.phoneChanges(), "demographic", result.get("demographic"), propertyIds);
-        if (command.programId() != null) {
-            Admission admission = new Admission();
-            admission.setClientId(patient.getDemographicNo());
-            admission.setProgramId(command.programId());
-            admission.setProviderNo(command.providerNo());
-            admission.setAdmissionStatus(Admission.STATUS_CURRENT);
-            admission.setAdmissionDate(new Date());
-            admissions.persist(admission);
-            admissions.flush();
-            result.put("admission", admission.getId().toString());
-        }
         return result;
     }
 

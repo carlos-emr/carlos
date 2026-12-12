@@ -106,7 +106,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"twice weekly,2 times weekly", "5 times daily,5 times daily"})
+    @org.junit.jupiter.params.provider.CsvSource({"2 times weekly,twice weekly", "5 times daily,5 times daily"})
     void shouldRoundTripTheCountedSchedule_whenPersistingDirections(String schedule, String expected) {
         var rx = new RxPrescriptionData.Prescription(0, "000000", DEMO_NO);
         rx.setSpecial("Take 1 tablet " + schedule + " for 2 weeks");

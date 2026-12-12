@@ -26,10 +26,12 @@ import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
 import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,13 +54,18 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
+import java.util.UUID;
+
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,7 +93,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private RelationshipsDao relationshipsDao;
     @Mock private CtlRelationshipsDao ctlRelationshipsDao;
-    @Mock private DemographicManager demographicManager;
+    @Mock private DemographicDao demographicDao;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest request;
@@ -110,11 +117,21 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(RelationshipsDao.class, relationshipsDao);
         registerMock(CtlRelationshipsDao.class, ctlRelationshipsDao);
-        registerMock(DemographicManager.class, demographicManager);
+        registerMock(DemographicDao.class, demographicDao);
+        when(demographicDao.lockForMerge(1373)).thenReturn(true);
+        when(demographicDao.lockForMerge(1374)).thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt()))
+                .thenReturn(true);
 
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_demographic"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
+    }
+
+    private AddDemographicRelationship2Action action() {
+        return new AddDemographicRelationship2Action(securityInfoManager,
+                new DemographicRelationshipService(securityInfoManager, demographicDao, relationshipsDao, ctlRelationshipsDao));
     }
 
     @AfterEach
@@ -131,12 +148,9 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demo", "1373");
         request.setParameter("origDemo", "1373");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        // The "demo" request attribute must populate on every render path (not just after a
-        // save) since AddAlternateContact.jsp falls back to it for creatorDemo when the demo/
-        // remarks query params are absent, e.g. the intermediate "select a contact" step.
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -149,9 +163,43 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("demo", "1373");
 
-        assertThat(new AddDemographicRelationship2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicManager);
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @Test
+    void shouldLeaveTheFormUnbound_whenOpenedWithoutAChart() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("demo")).isNull();
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @Test
+    void shouldBindTheOriginalChart_whenAContactIsSelectedFromSearch() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("remarks", "1373");
+        request.setParameter("demographic_no", "1374");
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 1373);
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"demo", "remarks", "origDemo"})
+    void shouldRefuseTheContactForm_whenTheSelectedChartIsRestricted(String parameter) {
+        request.setMethod("GET");
+        request.setParameter(parameter, "1373");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1373)).thenReturn(false);
+
+        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("demo")).isNull();
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
     }
 
     @Test
@@ -163,7 +211,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("linkingDemo", "1374");
         request.setParameter("relation", "Spouse");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         // Rejected with 405 before any persist — the method gate runs ahead of the DAO calls.
         assertThat(result).isEqualTo(ActionSupport.NONE);
@@ -185,7 +233,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("linkingDemo", linkingDemo);
         request.setParameter("relation", relation);
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         verifyNoInteractions(relationshipsDao);
@@ -208,7 +256,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -226,7 +274,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -245,7 +293,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -264,7 +312,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -279,7 +327,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("origDemo", "1373");
         request.setParameter("pmmClient", "Finished");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo("pmmClient");
         verifyNoInteractions(relationshipsDao);
@@ -297,7 +345,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Spouse");
         request.setParameter("pmmClient", "Finished");
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -311,16 +359,134 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPersistRelationship_whenPostCarriesLinkingDemoAndRelation() throws Exception {
         request.setMethod("POST");
         request.setParameter("origDemo", "1373");
+        request.setParameter("demo", "1375");
+        request.setParameter("remarks", "1376");
         request.setParameter("linkingDemo", "1374");
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
+        request.setParameter("sdm", "yes");
+        request.setParameter("emergContact", "yes");
         // No configured inverse relation: the inverse-linking branch is skipped cleanly.
         when(ctlRelationshipsDao.findByValue("Spouse")).thenReturn(null);
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        verify(relationshipsDao).persist(any());
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
+        var saved = ArgumentCaptor.forClass(Relationships.class);
+        verify(relationshipsDao).persist(saved.capture());
+        assertThat(saved.getValue().getSubDecisionMaker()).isEqualTo("1");
+        assertThat(saved.getValue().getEmergencyContact()).isEqualTo("1");
+        assertThat(saved.getValue().getReciprocalToken()).isEqualTo(Relationships.UNPAIRED_TOKEN);
+    }
+
+    @Test
+    void shouldReportTheMissingChart_whenTheSelectedContactNoLongerExists() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Partner");
+        when(demographicDao.lockForMerge(1374)).thenReturn(false);
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute("demo")).isNull();
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
+    }
+
+    @Test
+    void shouldReturnTheExistingRelationship_whenTheSameContactIsSubmittedAgain() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Partner");
+        request.setParameter("sdm", "yes");
+        var existing = new Relationships();
+        existing.setId(27);
+        existing.setDemographicNo(1373);
+        existing.setRelationDemographicNo(1374);
+        existing.setRelation("Partner");
+        existing.setSubDecisionMaker("1");
+        when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        request.removeParameter("sdm");
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
+        verify(relationshipsDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldReportAnIncompletePair_whenAnExactRetryFindsOnlyTheForwardRelationship() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Parent");
+        var parent = new CtlRelationships();
+        parent.setMaleInverse("Son");
+        when(ctlRelationshipsDao.findByValue("Parent")).thenReturn(parent);
+        var patient = new Demographic();
+        patient.setSex("M");
+        when(demographicDao.getDemographicById(1373)).thenReturn(patient);
+        var existing = new Relationships();
+        existing.setId(27);
+        existing.setDemographicNo(1373);
+        existing.setRelationDemographicNo(1374);
+        existing.setRelation("Parent");
+        when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
+        verify(relationshipsDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldAcknowledgeTheExistingPair_whenTheConfiguredInverseChangedAfterASexCorrection() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Parent");
+        var parent = new CtlRelationships();
+        parent.setMaleInverse("Son");
+        parent.setFemaleInverse("Daughter");
+        when(ctlRelationshipsDao.findByValue("Parent")).thenReturn(parent);
+        var correctedPatient = new Demographic();
+        correctedPatient.setSex("F");
+        when(demographicDao.getDemographicById(1373)).thenReturn(correctedPatient);
+        var existing = new Relationships();
+        existing.setId(27);
+        existing.setDemographicNo(1373);
+        existing.setRelationDemographicNo(1374);
+        existing.setRelation("Parent");
+        existing.setReciprocalToken(UUID.randomUUID().toString());
+        var inverse = new Relationships();
+        inverse.setId(28);
+        inverse.setDemographicNo(1374);
+        inverse.setRelationDemographicNo(1373);
+        inverse.setRelation("Son");
+        inverse.setReciprocalToken(existing.getReciprocalToken());
+        when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
+        when(relationshipsDao.findByDemographicNumber(1374)).thenReturn(List.of(inverse));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(relationshipsDao, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1373, 1374})
+    void shouldRefuseEmergencyAndDecisionMakerChanges_whenEitherPatientIsRestricted(int restricted) {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Spouse");
+        request.setParameter("sdm", "yes");
+        request.setParameter("emergContact", "yes");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, restricted)).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action().execute())
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
     }
 
     @Test
@@ -340,9 +506,9 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         Demographic origDemographic = new Demographic();
         origDemographic.setSex("M");
-        when(demographicManager.getDemographic(eq(mockLoggedInInfo), eq("1373"))).thenReturn(origDemographic);
+        when(demographicDao.getDemographicById(1373)).thenReturn(origDemographic);
 
-        String result = new AddDemographicRelationship2Action().execute();
+        String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
 
@@ -356,10 +522,12 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(persisted.get(0).getRelation()).isEqualTo("Parent");
 
         // Inverse row: flipped linkingDemo -> origDemo, using the male inverse since origDemo's
-        // sex is "M" (computeInverseRelation resolves the inverse relative to the ORIGINAL
+        // sex is "M" (inverseRelation resolves the inverse relative to the ORIGINAL
         // demographic's sex before flipping which side each demographic is on).
         assertThat(persisted.get(1).getDemographicNo()).isEqualTo(1374);
         assertThat(persisted.get(1).getRelationDemographicNo()).isEqualTo(1373);
         assertThat(persisted.get(1).getRelation()).isEqualTo("Son");
+        assertThat(persisted.get(0).getReciprocalToken()).matches("[0-9a-f-]{36}")
+                .isEqualTo(persisted.get(1).getReciprocalToken());
     }
 }

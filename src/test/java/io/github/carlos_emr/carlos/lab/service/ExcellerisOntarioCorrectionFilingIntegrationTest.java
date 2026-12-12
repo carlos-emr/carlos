@@ -236,6 +236,22 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFileTheCriticalFlagAndItsSource_whenANormalFlagComesFirst() throws Exception {
+        int report = upload(original().replace("|7.4|mmol/L|||||F", "|7.4|mmol/L||N~AA|||F"));
+        assertThat(activeLabNumbers()).containsExactly(Integer.toString(report));
+        tx.executeWithoutResult(status -> {
+            var flags = em.createQuery("""
+                    select e.val from MeasurementsExt e join Measurement m on m.id=e.measurementId
+                    where m.demographicId=:patient and m.type=:type and e.keyVal in ('abnormal', 'abnormal_source')
+                    """, String.class).setParameter("patient", patient).setParameter("type", target).getResultList();
+            assertThat(flags).containsExactlyInAnyOrder("A", "N~AA");
+            var rows = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues
+                    .findValuesByLoinc(Integer.toString(patient), loinc);
+            assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("abn", "A"));
+        });
+    }
+
+    @Test
     void shouldKeepOnlyTheCorrection_whenTheOriginalIsReEnvelopedAfterIt() throws Exception {
         String original = original();
         int first = upload(original);

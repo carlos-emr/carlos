@@ -22,12 +22,16 @@
 package io.github.carlos_emr.carlos.prevention.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -37,6 +41,7 @@ import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,10 +50,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
@@ -57,6 +69,10 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchConfigTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
@@ -100,7 +116,10 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         when(demographicManager.getDemographic(eq(user), any(Integer.class))).thenReturn(senior);
 
         demographicData = mockConstruction(DemographicData.class,
-                (data, context) -> when(data.getDemographic(eq(user), anyString())).thenReturn(senior));
+                (data, context) -> {
+                    when(data.getDemographic(eq(user), anyString())).thenReturn(senior);
+                    when(data.getDemographicDOB(eq(user), anyString())).thenAnswer(call -> senior.getBirthDay().getTime());
+                });
         followUps = mockConstruction(EctMeasurementsDataBeanHandler.class,
                 (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(List.of()));
     }
@@ -207,6 +226,360 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(row(rows, NO_HISTORY).state).isEqualTo("No Info");
             assertThat(report.get(PreventionReport.UNREADABLE_COUNT)).isEqualTo("1");
         }
+    }
+
+    @Test
+    void shouldWithholdFluEligibilityAndKeepConfirmedDoses_whenAHistoryContainsAnIneligibleEvent() throws Exception {
+        Prevention administered = fluShot(9001, "2026-10-10");
+        Prevention ineligible = fluShot(9002, "2026-10-22");
+        when(ineligible.isIneligible()).thenReturn(true);
+        Prevention refused = fluShot(9003, "2026-10-23");
+        when(refused.isRefused()).thenReturn(true);
+        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(administered));
+        when(preventionDao.findByTypeAndDemoNo("Flu", UNREADABLE)).thenReturn(List.of(administered, ineligible, refused));
+        when(preventionDao.findByTypeAndDemoNo("Flu", NO_HISTORY)).thenReturn(List.of(ineligible));
+
+        var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+
+        assertThat(report).containsEntry("up2date", "1").containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "2")
+                .doesNotContainKey("percent");
+        var unaffected = row(rows(report), UP_TO_DATE);
+        assertThat(unaffected.state).isEqualTo("Up to date");
+        assertThat(unaffected.billStatus).isEqualTo("Y");
+        var mixed = row(rows(report), UNREADABLE);
+        assertThat(mixed.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+        assertThat(mixed.lastDate).startsWith("2026-10-10");
+        assertThat(mixed.numShots).isEqualTo("1");
+        var alone = row(rows(report), NO_HISTORY);
+        assertThat(alone.numShots).isEqualTo("0");
+        assertThat(alone.lastDate).isEqualTo("------");
+        for (var review : List.of(mixed, alone)) {
+            assertThat(review.billStatus).isEqualTo("N");
+            assertThat(review.bonusStatus).isEqualTo("N");
+            assertThat(review.nextSuggestedProcedure).isEqualTo("----");
+        }
+    }
+
+    @Test
+    void shouldKeepKnownDosesForAnAgeExcludedFluPatientWithoutBillingForThem() throws Exception {
+        senior.setYearOfBirth("2000");
+        Prevention given = fluShot(9001, "2026-09-10");
+        Prevention ineligible = fluShot(9002, "2026-10-10");
+        when(ineligible.isIneligible()).thenReturn(true);
+        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(given, ineligible));
+
+        var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+        var excluded = row(rows(report), UP_TO_DATE);
+        assertThat(excluded.state).isEqualTo("Ineligible");
+        assertThat(excluded.numShots).isEqualTo("1");
+        assertThat(excluded.lastDate).startsWith("2026-09-10");
+        assertThat(excluded.billStatus).isEqualTo("N");
+        assertThat(excluded.bonusStatus).isEqualTo("N");
+        assertThat(report).containsEntry("inEligible", "3").containsEntry("up2date", "0");
+    }
+
+    @Test
+    void shouldShowOnlyTheLastDocumentedFluDoseDateWhenThePatientLaterRefuses() throws Exception {
+        Prevention external = fluShot(9001, "2026-09-10");
+        when(external.isCompletedExternally()).thenReturn(true);
+        Prevention refused = fluShot(9002, "2026-10-23");
+        when(refused.isRefused()).thenReturn(true);
+        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(external, refused));
+        when(preventionDao.findByTypeAndDemoNo("Flu", NO_HISTORY)).thenReturn(List.of(refused));
+
+        var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+        var knownDose = row(rows(report), UP_TO_DATE);
+        assertThat(knownDose.state).isEqualTo("Refused");
+        assertThat(knownDose.lastDate).startsWith("2026-09-10");
+        assertThat(knownDose.numMonths).isEqualTo("1 months");
+        var onlyRefused = row(rows(report), NO_HISTORY);
+        assertThat(onlyRefused.state).isEqualTo("Refused");
+        assertThat(onlyRefused.lastDate).isEqualTo("------");
+        assertThat(onlyRefused.numMonths).isEqualTo("------");
+        assertThat(report).containsKey("percent");
+    }
+
+    @Test
+    void shouldCountOnlyRecordedChildhoodDoses_andWithholdUnconfirmedEligibility() throws Exception {
+        // A refused primary-product row must not hide an actual combination dose on the same day.
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(call -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-09-01", "1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV-Hib", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-09-01", "0"), event("2026-09-21", "2"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "MMR-Var", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-10-10", "3"), event("2026-12-01", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "MMR", NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-09-01", "2"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "MMR", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-08-08", "3"), event("2026-09-01", "1"))));
+
+            var report = new ChildImmunizationReport().runReport(user, patients(), day("2026-11-01"));
+            var mixed = row(rows(report), UNREADABLE);
+            assertThat(mixed.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            assertThat(mixed.numShots).isEqualTo("2");
+            assertThat(mixed.lastDate).isEqualTo("2026-10-10");
+            assertThat(mixed.bonusStatus).isEqualTo("N");
+            assertThat(mixed.billStatus).isEqualTo("N");
+            assertThat(row(rows(report), NO_HISTORY).numShots).isEqualTo("0");
+            var declined = row(rows(report), UP_TO_DATE);
+            assertThat(declined.state).isEqualTo("Refused");
+            assertThat(declined.numShots).isEqualTo("1");
+            assertThat(declined.lastDate).isEqualTo("2026-08-08");
+            assertThat(report).containsEntry("up2date", "0").containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "2")
+                    .doesNotContainKey("percent");
+        }
+    }
+
+    @Test
+    void shouldCheckChartReadAccessBeforeRosterHistory_andPropagateFailuresForPermittedCharts() throws Exception {
+        var forms = mock(FormsDao.class);
+        registerMock(FormsDao.class, forms);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        registerMock(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class));
+        var permissions = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, permissions);
+        when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
+                .thenReturn(List.of(new Object[]{UNREADABLE}, new Object[]{UP_TO_DATE}));
+        when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE));
+        when(permissions.hasPrivilegeReadOnly(user, "_prevention", "r", String.valueOf(UP_TO_DATE))).thenReturn(true);
+        when(permissions.isAllowedAccessToPatientRecord(user, UP_TO_DATE)).thenReturn(true);
+        when(demographicManager.getDemographic(user, UNREADABLE)).thenThrow(new SecurityException("chart denied"));
+        senior.setRosterDate(day("2026-01-01"));
+        senior.setRosterEnrolledTo("1001");
+        var search = new PreventionSearchTo1();
+        search.setRosterStat("RO");
+        search.setRosterAsOf(day("2026-11-01"));
+
+        var previousManager = ReportBuilder.demographicManager;
+        try {
+            ReportBuilder.demographicManager = demographicManager;
+            var builder = new ReportBuilder();
+            var report = builder.runReport(user, "1001", search);
+            assertThat(report.getItems()).extracting(i -> i.getDemographicNo()).containsExactly(UP_TO_DATE);
+            assertThat(report.getTotalPatients()).isEqualTo(1);
+            verify(demographicManager, never()).getDemographic(user, UNREADABLE);
+
+            var unavailable = new DataAccessResourceFailureException("permitted roster unavailable");
+            when(demographicManager.getDemographic(user, UP_TO_DATE)).thenThrow(unavailable);
+            assertThatThrownBy(() -> builder.runReport(user, "1001", search)).isSameAs(unavailable);
+        } finally {
+            ReportBuilder.demographicManager = previousManager;
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {PreventionSearchConfigTo1.ASOFDATE, PreventionSearchConfigTo1.BYAGE})
+    void shouldKeepIneligibleRowsOutOfTheRestReportNumerator_andKeepTheirLastConfirmedDose(int dateRule) throws Exception {
+        var forms = mock(FormsDao.class);
+        registerMock(FormsDao.class, forms);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        var billing = mock(BillingONCHeader1Dao.class);
+        registerMock(BillingONCHeader1Dao.class, billing);
+        when(billing.billedBetweenTheseDays("TRACK", NO_HISTORY, null, null)).thenReturn(true);
+        var permissions = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, permissions);
+        when(forms.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(List.of(
+                new Object[] {UP_TO_DATE}, new Object[] {UNREADABLE}, new Object[] {NO_HISTORY}));
+        when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE, UNREADABLE, NO_HISTORY));
+        when(permissions.isAllowedAccessToPatientRecord(eq(user), any(Integer.class))).thenReturn(true);
+        when(permissions.hasPrivilegeReadOnly(eq(user), eq("_prevention"), eq("r"), anyString())).thenReturn(true);
+        Prevention performed = new Prevention();
+        performed.setPreventionType("Inf");
+        performed.setPreventionDate(day("2026-10-10"));
+        Prevention ineligible = new Prevention();
+        ineligible.setPreventionType("Inf");
+        ineligible.setIneligible(true);
+        ineligible.setPreventionDate(day("2026-10-21"));
+        Prevention refused = new Prevention();
+        refused.setPreventionType("Inf");
+        refused.setRefused(true);
+        refused.setPreventionDate(day("2026-10-24"));
+        Prevention future = new Prevention();
+        future.setPreventionType("Inf");
+        future.setIneligible(true);
+        future.setPreventionDate(day("2026-11-02"));
+        var search = new PreventionSearchTo1();
+        search.setTrackingCodes(List.of("TRACK"));
+        search.setAgeAsOf(day("2026-11-01"));
+        search.setRosterAsOf(day("2026-11-01"));
+        var rule = new PreventionSearchConfigTo1();
+        rule.setName("Inf");
+        rule.setDateCalcType(dateRule);
+        if (dateRule == PreventionSearchConfigTo1.ASOFDATE) {
+            rule.setAsOfDate(day("2026-11-01"));
+        } else {
+            rule.setByAge(2400);
+        }
+        rule.setCutoffTimefromAsOfDate(12);
+        search.setPreventions(List.of(rule));
+        var previousManager = ReportBuilder.demographicManager;
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            ReportBuilder.demographicManager = demographicManager;
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UP_TO_DATE)).thenReturn(List.of(performed, future));
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(performed, ineligible, refused));
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", NO_HISTORY)).thenReturn(List.of(ineligible));
+            var report = new ReportBuilder().runReport(user, "-1", search);
+            var mapper = new ObjectMapper();
+            var serialized = mapper.readTree(mapper.writeValueAsBytes(report));
+            assertThat(serialized.has("ineligiblePatients")).isFalse();
+            assertThat(serialized.get("eligibilityReviewPatients").intValue()).isEqualTo(2);
+            assertThat(report.getTotalPatients()).isEqualTo(3);
+            assertThat(report.getEligibilityReviewPatients()).isEqualTo(2);
+            assertThat(report.getUp2date()).isEqualTo(1);
+            assertThat(report.getItems()).filteredOn(i -> i.getDemographicNo() == UP_TO_DATE).singleElement()
+                    .satisfies(i -> assertThat(i.getState()).isEqualTo("Up to date"));
+            assertThat(report.getItems()).filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
+                    .satisfies(i -> {
+                        assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+                        assertThat(i.getLastDate()).isEqualTo(performed.getPreventionDate());
+                        assertThat(i.getBonusStatus()).isEqualTo("N");
+                    });
+            assertThat(report.getItems()).filteredOn(i -> i.getDemographicNo() == NO_HISTORY).singleElement()
+                    .satisfies(i -> {
+                        assertThat(i.getLastDate()).isNull();
+                        assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+                    });
+
+            search.setPreventions(List.of());
+            var billingOnly = new ReportBuilder().runReport(user, "-1", search);
+            assertThat(billingOnly.getUp2date()).isEqualTo(1);
+            var serializedBilling = mapper.readTree(mapper.writeValueAsBytes(billingOnly));
+            assertThat(serializedBilling.get("ineligiblePatients").intValue()).isZero();
+
+            when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
+                    .thenThrow(new DataAccessResourceFailureException("synthetic unavailable cohort"));
+            var unavailableReport = new ReportBuilder();
+            assertThatThrownBy(() -> unavailableReport.runReport(user, "-1", search))
+                    .isInstanceOf(DataAccessResourceFailureException.class)
+                    .hasMessage("synthetic unavailable cohort");
+        } finally {
+            ReportBuilder.demographicManager = previousManager;
+        }
+        ineligible.setPreventionType("Smoking");
+        assertThat(ineligible.requiresEligibilityReview()).isFalse();
+        assertThat(ineligible.isComplete()).isTrue();
+    }
+
+    @Test
+    void shouldRequireEachVaccineAndCountOnlyDosesByTheAgeDeadline() throws Exception {
+        senior.setYearOfBirth("2024");
+        var forms = mock(FormsDao.class);
+        registerMock(FormsDao.class, forms);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        registerMock(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class));
+        var permissions = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, permissions);
+        when(forms.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(List.<Object[]>of(new Object[]{UP_TO_DATE}));
+        when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE));
+        when(permissions.isAllowedAccessToPatientRecord(user, UP_TO_DATE)).thenReturn(true);
+        when(permissions.hasPrivilegeReadOnly(user, "_prevention", "r", String.valueOf(UP_TO_DATE))).thenReturn(true);
+        var search = new PreventionSearchTo1();
+        search.setAgeAsOf(day("2026-08-01"));
+        var mmr = new PreventionSearchConfigTo1();
+        mmr.setName("MMR");
+        mmr.setDateCalcType(PreventionSearchConfigTo1.BYAGE);
+        mmr.setByAge(30);
+        mmr.setHowManyPreventions(2);
+        var dtap = new PreventionSearchConfigTo1();
+        dtap.setName("DTaP-IPV");
+        search.setPreventions(List.of(mmr, dtap));
+        Prevention early = new Prevention(); early.setPreventionDate(day("2025-01-01"));
+        Prevention beforeCutoff = new Prevention(); beforeCutoff.setPreventionDate(day("2026-06-30"));
+        Prevention afterCutoff = new Prevention(); afterCutoff.setPreventionDate(day("2026-07-02"));
+        Prevention future = new Prevention(); future.setPreventionDate(day("2026-08-02"));
+        var previousManager = ReportBuilder.demographicManager;
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            ReportBuilder.demographicManager = demographicManager;
+            var builder = new ReportBuilder();
+            data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of());
+            data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of());
+            assertThat(builder.runReport(user, "-1", search).getItems().getFirst().getState()).isEqualTo("No Info");
+            data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of(early, beforeCutoff));
+            assertThat(builder.runReport(user, "-1", search).getUp2date()).isZero();
+            data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of(future));
+            assertThat(builder.runReport(user, "-1", search).getUp2date()).isZero();
+            data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of(early));
+            assertThat(builder.runReport(user, "-1", search).getUp2date()).isOne();
+            data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of(early, afterCutoff));
+            assertThat(builder.runReport(user, "-1", search).getUp2date()).isZero();
+
+            senior.setMonthOfBirth(null);
+            var missingBirthDate = builder.runReport(user, "-1", search);
+            assertThat(missingBirthDate.getEligibilityReviewPatients()).isOne();
+            var item = missingBirthDate.getItems().getFirst();
+            assertThat(item.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            assertThat(item.getDob()).isNull();
+            assertThat(item.getAge()).isNull();
+        } finally {
+            ReportBuilder.demographicManager = previousManager;
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldResolveOverlappingDtapProductsAndEvaluateTheFifthDoseAtTheCutoff(boolean primaryWasGiven) throws Exception {
+        senior.setYearOfBirth("2024");
+        String received = primaryWasGiven ? "0" : "1";
+        String combined = primaryWasGiven ? "1" : "0";
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(call -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event("2024-02-01", "0"), event("2024-04-01", "0"),
+                            event("2024-06-01", received))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV-Hib", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event("2024-06-01", combined))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "MMR-Var", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event("2025-01-01", "0"))));
+            for (String fifth : List.of("2026-06-30", "2026-07-02")) {
+                data.when(() -> PreventionData.getExactPreventionData(user, "MMR", UP_TO_DATE))
+                        .thenAnswer(call -> new ArrayList<>(List.of(event(fifth, "0"))));
+                var result = row(rows(new ChildImmunizationReport().runReport(user, patients(), day("2026-08-01"))), UP_TO_DATE);
+                String expected = "2026-06-30".equals(fifth) ? "Y" : "N";
+                assertThat(result.state).isEqualTo("Up to date");
+                assertThat(result.numShots).isEqualTo("5");
+                assertThat(result.bonusStatus).isEqualTo(expected);
+                assertThat(result.billStatus).isEqualTo(expected);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreferRecordedDoseOnlyWhenMmrProductsTie(boolean mmrGiven) throws Exception {
+        senior.setYearOfBirth("2024");
+        String givenAt = "2025-09-01 10:00:00";
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(call -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "DTaP-IPV", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event("2024-03-01", "0"), event("2024-05-01", "0"),
+                            event("2024-07-01", "0"), event("2025-07-01", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, mmrGiven ? "MMR" : "MMR-Var", UP_TO_DATE))
+                    .thenAnswer(call -> new ArrayList<>(List.of(event(givenAt, "0"))));
+            for (String refusedAt : List.of(givenAt, "2025-09-01 11:00:00")) {
+                data.when(() -> PreventionData.getExactPreventionData(user, mmrGiven ? "MMR-Var" : "MMR", UP_TO_DATE))
+                        .thenAnswer(call -> new ArrayList<>(List.of(event(refusedAt, "1"))));
+                var report = new ChildImmunizationReport().runReport(user, patients(), day("2026-01-01"));
+                var result = row(rows(report), UP_TO_DATE);
+                boolean tied = givenAt.equals(refusedAt);
+                assertThat(result.state).isEqualTo(tied ? "Up to date" : "Refused");
+                assertThat(result.numShots).isEqualTo("5");
+                assertThat(result.bonusStatus).isEqualTo(tied ? "Y" : "N");
+                assertThat(result.billStatus).isEqualTo(tied ? "Y" : "N");
+                assertThat(report.get("up2date")).isEqualTo(tied ? "1" : "0");
+            }
+        }
+    }
+
+    private static Map<String, Object> event(String date, String outcome) {
+        return Map.of("prevention_date", date, "refused", outcome);
     }
 
     private static ArrayList<ArrayList<String>> patients() {

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityRespo
 
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -67,9 +66,6 @@ public class DocumentWs extends AbstractWs {
 
     @Autowired
     private DocumentManager documentManager;
-
-    @Autowired
-    private ProgramManager programManager;
 
     public DocumentTransfer getDocument(Integer documentId) {
         requirePrivilege(EDOC_OBJECT, "r");

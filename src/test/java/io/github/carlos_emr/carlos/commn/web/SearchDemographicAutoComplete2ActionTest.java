@@ -328,7 +328,7 @@ class SearchDemographicAutoComplete2ActionTest extends CarlosWebTestBase {
 
             assertThat(results).hasSize(1);
             verify(mockDemographicDao).searchDemographicByNameAndNotStatus(
-                    eq("Smith"), anyList(), anyInt(), anyInt(), anyString(), anyBoolean());
+                    eq("Smith"), anyList(), anyInt(), anyInt(), anyString(), eq(true));
         }
     }
 

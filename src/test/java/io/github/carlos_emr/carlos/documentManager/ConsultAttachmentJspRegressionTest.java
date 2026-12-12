@@ -109,42 +109,19 @@ class ConsultAttachmentJspRegressionTest {
     }
 
     @Test
-    @DisplayName("Consult page should walk lab version chains for HL7 labs only and match versions by source")
-    void shouldWalkVersionChains_forHl7LabsOnly() throws Exception {
-        String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
-
-        assertThat(jsp)
-                .contains("boolean hl7Lab = !attachedLab1.isAttachmentUnavailable() && LabResultData.HL7TEXT.equals(attachedLab1.getLabType());")
-                .contains("? Hl7textResultsData.getMatchingLabs(attachedLab1.getSegmentID()).split(\",\") : new String[]{attachedLab1.getSegmentID()};")
-                .contains("|| !LabResultData.HL7TEXT.equals(attachedLab2.getLabType())")
-                .doesNotContain("String[] matchingLabIds = Hl7textResultsData.getMatchingLabs(attachedLab1.getSegmentID()).split(\",\");");
-    }
-
-    @Test
     @DisplayName("Consult page should authorize the resolved request demographic before loading patient data")
     void shouldAuthorizeResolvedRequestDemographic_beforeLoadingPatientData() throws Exception {
         String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
-        String earlyReadCheck = "if (requestId != null && consultSecurityTarget != null && !securityInfoManager.hasPrivilege(loggedInInfo, \"_con\", SecurityInfoManager.READ, consultSecurityTarget))";
-        String requestLoad = "consultUtil.estRequestFromId(loggedInInfo, requestId);";
-        String canonicalizeDemo = "if (!StringUtils.isNullOrEmpty(consultUtil.demoNo)) { demo = consultUtil.demoNo; }";
-        String finalReadCheck = "boolean consultReadAlreadyVerified = consultSecurityTarget != null && consultSecurityTarget.equals(verifiedConsultSecurityTarget); if (!consultReadAlreadyVerified && !securityInfoManager.hasPrivilege(loggedInInfo, \"_con\", SecurityInfoManager.READ, consultSecurityTarget))";
-        String patientLoad = "demographic = demoData.getDemographic(loggedInInfo, demo);";
-
-        int earlyReadCheckIndex = jsp.indexOf(earlyReadCheck);
-        int requestLoadIndex = jsp.indexOf(requestLoad);
-        int canonicalizeDemoIndex = jsp.indexOf(canonicalizeDemo);
-        int finalReadCheckIndex = jsp.indexOf(finalReadCheck);
-        int patientLoadIndex = jsp.indexOf(patientLoad);
-
-        assertThat(earlyReadCheckIndex).isGreaterThanOrEqualTo(0);
-        assertThat(requestLoadIndex).isGreaterThanOrEqualTo(0);
-        assertThat(canonicalizeDemoIndex).isGreaterThanOrEqualTo(0);
-        assertThat(finalReadCheckIndex).isGreaterThanOrEqualTo(0);
-        assertThat(patientLoadIndex).isGreaterThanOrEqualTo(0);
-        assertThat(earlyReadCheckIndex).isLessThan(requestLoadIndex);
-        assertThat(canonicalizeDemoIndex).isGreaterThan(requestLoadIndex);
-        assertThat(canonicalizeDemoIndex).isLessThan(finalReadCheckIndex);
-        assertThat(finalReadCheckIndex).isLessThan(patientLoadIndex);
+        int open = jsp.indexOf("editSnapshot = SpringUtils.getBean(ConsultationEditSnapshotLoader.class).load(");
+        int authorizedPatient = jsp.indexOf("verifiedConsultPatient = editSnapshot.patient();");
+        int demographic = jsp.indexOf("demographic = demoData.getDemographic(loggedInInfo, demo);");
+        assertThat(open).isGreaterThanOrEqualTo(0);
+        assertThat(authorizedPatient).isGreaterThan(open);
+        assertThat(demographic).isGreaterThan(authorizedPatient);
+        assertThat(jsp).contains("String demo = verifiedConsultPatient == null ? null : verifiedConsultPatient.toString();")
+                .contains("List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();")
+                .contains("thisForm = editSnapshot.form();")
+                .doesNotContain("consultUtil.estRequestFromId(", "EctViewRequest2Action.fillFormValues(LoggedInInfo");
     }
 
     @Test

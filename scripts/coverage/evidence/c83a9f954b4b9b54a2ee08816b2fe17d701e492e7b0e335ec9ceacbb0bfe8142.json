@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e04144c9ba26af18a7115c3c2cda9b8a16d7f4c5",
+  "comparisonSha256": "010e8973da8cd7bcce3c6613969473faccee8788bd832c4648998683cc4c31ba",
+  "baselineCommit": "b72bdadc87c8d3f43eed4588afc1e20f735e3054",
+  "baselineSourceTree": "e04144c9ba26af18a7115c3c2cda9b8a16d7f4c5",
+  "baselineTestSourceTree": "71d796aa7508df6363c4a9cfd133340a78ee7bff",
+  "baselineReportSha256": "18e63a9f6f4576d0499ceacc9b3c13a4029657f1df4a90065a663543ba6dcd71",
+  "baselineLane": "Focused lab upload, PathNet parser, patient linking and persistence tests with Eclipse Temurin 25.0.5.1, Maven 3.9.11 and JaCoCo 0.8.16. Per-source freshness evidence only. Full release qualification remains separate.",
+  "baselineTestCounts": {
+    "tests": 158,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.MessageUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.PathnetImportIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkServiceUnitTest"
+  ],
+  "baselineTestReportsSha256": "c79dab35171d49cda54e179fc1e5a03dcc2cab9657d00666a55ab2e51372995d",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineMavenLogSha256": "1900dce12b7e89451fb196ac3b33f2876850ec68ff53928b06e35313215df1e0",
+  "baselineTestCountMethod": "Individual Surefire testcase elements, checked against the successful Maven summary",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/Node.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "37f1b65673de4b13b53c942fc6b76d9476388b03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/MSH.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 4,
+      "sourceBlob": "cad1d0e2013ca9c52d06995965db7fbc50e46ae9"
+    }
+  }
+}
