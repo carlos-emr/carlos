@@ -358,7 +358,6 @@
 59	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/exportMeasurement.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/newHistoryIndex.jsp
-1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp
 12	0	src/main/webapp/WEB-INF/jsp/episode/episodeForm.jsp

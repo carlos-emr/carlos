@@ -30,6 +30,8 @@ const views = [
     'chartspace/chartSpace.jsp',
     'encounter/Index2.jsp',
     'encounter/close.jsp',
+    'encounter/oscarMeasurements/newMeasurementMap.jsp',
+    'encounter/oscarMeasurements/remapMeasurementMap.jsp',
     'includes/global-head.jspf',
     'includes/spinner.jspf',
     'provider/cpp_preferences.jsp',
