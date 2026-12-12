@@ -586,7 +586,7 @@ public class ExtractBean extends Object implements Serializable {
             return " ".repeat(160);
         }
         return Misc.backwardSpace(bm.getOinInsurerCode(), 2)    //p100  2
-                + Misc.forwardZero(bm.getOinRegistrationNo(), 12)  //p102 12
+                + registrationNumber(bm)                            //p102 12
                 + Misc.backwardSpace(bm.getOinBirthdate(), 8)       //p104  8
                 + Misc.backwardSpace(bm.getOinFirstName(), 12)     //p106 12
                 + Misc.backwardSpace(bm.getOinSecondName(), 1)     //p108  1
@@ -597,6 +597,32 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.backwardSpace(bm.getOinAddress3(), 25)       //p118 25
                 + Misc.backwardSpace(bm.getOinAddress4(), 25)       //p120 25
                 + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
+    }
+
+    /** §2.4.1 P102. Only a Pay Patient newborn can use the mother's PHN with suffix 66. */
+    private static String registrationNumber(Billingmaster bill) {
+        String insurer = bill.getOinInsurerCode().trim();
+        String registration = bill.getOinRegistrationNo().trim();
+        if (!"PP".equals(insurer) && !"WC".equals(insurer)) {
+            return Misc.forwardZero(bill.getOinRegistrationNo(), 12);
+        }
+
+        // The BC reprocessing form keeps the PHN in P14's source and clears the registration.
+        String identity = registration.isEmpty() ? bill.getPhn().trim() : registration;
+        if (!identity.matches("9[0-9]{9}(00|66)?") || !new CheckBillingData().checkPHN(identity.substring(0, 10))) {
+            throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
+        }
+        String suffix = bill.getDependentNum().trim();
+        if (suffix.isEmpty()) {
+            suffix = identity.length() == 12 ? identity.substring(10) : "00";
+        }
+        if (!"00".equals(suffix) && !("PP".equals(insurer) && "66".equals(suffix))) {
+            throw new IllegalArgumentException("Teleplan P102 has an invalid dependent code");
+        }
+        if (identity.length() == 12 && !identity.endsWith(suffix)) {
+            throw new IllegalArgumentException("Teleplan P102 conflicts with the dependent code");
+        }
+        return identity.substring(0, 10) + suffix;
     }
 
     public boolean hasNoteRecord(Billingmaster bm) {
