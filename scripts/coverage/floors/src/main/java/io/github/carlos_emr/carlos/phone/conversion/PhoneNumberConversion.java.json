@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.11917098445596,
+    "instructions": 90.28087382969238,
+    "branches": 71.84210526315789,
+    "sourceBlob": "052bb1bb9fd4482cb6a76e9690fa9e6fbff9fadd"
+  },
+  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.83050847457628,
+    "instructions": 83.95773294908741,
+    "branches": 66.66666666666667,
+    "sourceBlob": "3c255b57a1819f1db44f76789ec7c617c677601a"
+  },
+  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+}

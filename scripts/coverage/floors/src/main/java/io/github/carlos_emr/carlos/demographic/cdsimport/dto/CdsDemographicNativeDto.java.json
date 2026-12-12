@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicNativeDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.9090909090909,
-    "instructions": 89.76377952755905,
+    "lines": 92.3076923076923,
+    "instructions": 91.77215189873418,
     "branches": 58.333333333333336,
-    "sourceBlob": "c7b6052224fb38cf23a4118e7017a1fe9e0790d8"
+    "sourceBlob": "4ab3e8d7041ae988a3638aaa80806279b6e3996e"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ClinicSqlScan.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 67.74193548387096,
+    "instructions": 67.2,
+    "branches": 50.0,
+    "sourceBlob": "504279d822a6964a548d8d32a5b232ae7ff6ab1c"
+  },
+  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+}

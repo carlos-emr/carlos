@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java",
   "kind": "floor",
   "floor": {
-    "lines": 78.04878048780488,
-    "instructions": 70.2439024390244,
-    "branches": 63.63636363636363,
-    "sourceBlob": "0aac6a2d3d7aef9fb541ad97288fd867bf345d6e"
+    "lines": 78.57142857142857,
+    "instructions": 71.22641509433963,
+    "branches": 68.18181818181819,
+    "sourceBlob": "43fe6488a0167ca829af3ec2f4a4d63bed96a178"
   },
-  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
 }
