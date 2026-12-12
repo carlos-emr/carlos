@@ -221,6 +221,10 @@ public class Hl7textResultsData {
      */
     static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
         if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
+        return Collections.max(firstOntarioDeliveries(chain).values()).toString();
+    }
+
+    private static java.util.Map<String, Integer> firstOntarioDeliveries(String[] chain) {
         var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
         var reports = currentMessageDao().findByIds(ids);
         if (reports.size() != ids.size()) throw new IllegalStateException("Missing Ontario report in version history");
@@ -232,7 +236,7 @@ public class Hl7textResultsData {
             }
             firstDeliveries.merge(ontarioReportIdentity(body), report.getId(), Math::min);
         }
-        return Collections.max(firstDeliveries.values()).toString();
+        return firstDeliveries;
     }
 
     /**
@@ -661,6 +665,11 @@ public class Hl7textResultsData {
                 .map(String::valueOf).toArray(String[]::new);
         // A retransmitted original may be the last delivery but still older than a correction.
         // Reviewing it must not file that correction, even on feeds that resend whole panels.
+        if ("ExcellerisON".equals(selected.getType())) {
+            var first = firstOntarioDeliveries(deliveries);
+            String reviewedReport = ontarioReportIdentity(selected.getBase64EncodedeMessage());
+            return Collections.max(first.values()).equals(first.get(reviewedReport)) ? String.join(",", deliveries) : labNo;
+        }
         return labNo.equals(currentMeasurementVersion(deliveries)) ? String.join(",", deliveries) : labNo;
     }
 
