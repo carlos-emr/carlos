@@ -386,11 +386,12 @@ public class Fax2Action extends ActionSupport {
         // Check provider compatibility while the issued preview can still be corrected.
         if (StringUtils.isNotBlank(senderFaxNumber)) {
             FaxConfig account = SpringUtils.getBean(FaxConfigDao.class).getActiveConfigByNumber(senderFaxNumber);
-            if (account != null) {
-                FaxDestination.forQueue(destination, account.getProviderType());
-                for (FaxRecipient copy : copies) {
-                    FaxDestination.forQueue(copy.getTypedNumber(), account.getProviderType());
-                }
+            if (account == null) {
+                throw new FaxProviderException("Selected fax account is unavailable.");
+            }
+            FaxDestination.forQueue(destination, account.getProviderType());
+            for (FaxRecipient copy : copies) {
+                FaxDestination.forQueue(copy.getTypedNumber(), account.getProviderType());
             }
         }
         return FaxJobParams.builder().recipientFaxNumber(destination).copyToRecipients(copies);

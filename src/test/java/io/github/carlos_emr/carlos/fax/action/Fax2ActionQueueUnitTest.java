@@ -320,7 +320,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepClaimAndSender_whenProviderCannotDialInternationalDestination() {
+    void shouldKeepClaimAndSender_whenSelectedAccountIsRetired() {
         setUpCommonMocks();
         String path = APP_TEMP_ROOT + "/fax.pdf";
         var claims = boundClaims(path);
@@ -334,7 +334,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         config.setFaxNumber("6045550104");
         config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.MIDDLEWARE);
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.FaxConfigDao.class);
-        when(dao.getActiveConfigByNumber(config.getFaxNumber())).thenReturn(config);
+        when(dao.getActiveConfigByNumber(config.getFaxNumber())).thenReturn(null, config);
         when(faxManager.getFaxGatewayAccounts(any())).thenReturn(java.util.List.of(config));
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -353,6 +353,10 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             assertThat(claims).containsKey(path);
             verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
             action.setRecipientFaxNumber("604-555-0101");
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(claims).containsKey(path);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+            config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
             assertThat(action.queue()).isEqualTo("preview");
             assertThat(claims).isEmpty();
             verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());

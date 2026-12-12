@@ -26,10 +26,8 @@
  * Owned fax sender accounts and the fax jobs a consultation Send queues, for consultation-fax-account and
  * consultation-fax-account-transport (issue #5278).
  *
- * The accounts are MIDDLEWARE accounts (the relay provider type the admin UI hides but the transport keeps) with no
- * inbound polling, pointed at a relay the check controls: an unroutable loopback port, or a local stub. Nothing can
- * leave the host through them. Each has its own fax number (drawn until no account or job uses it), fax user and site
- * credentials, so a job or a relay call names exactly one of them. cleanup() removes the accounts by id and name.
+ * All senders have empty credentials and inbound polling off. SRFax rejects a missing
+ * password before opening a connection. Retired accounts are never eligible for transport.
  *
  * The jobs are found by the owned patients. cleanup() removes each job's FaxClientLog row and the PDF it names in the
  * document store (a regular file directly inside it, never a link), then the job, and asserts none remains.
@@ -44,27 +42,19 @@ const q = h.sqlString;
 /** The server's document directory, where a queued consultation fax's PDF is written. */
 const DOCUMENT_STORE = process.env.CONSULT_FAX_DOCUMENT_STORE || '/var/lib/carlos-emr/CarlosDocument/carlos/document';
 
-/** An address nothing listens on, which the middleware client also refuses unless an operator allowlists loopback. */
-const UNROUTABLE_RELAY = 'http://127.0.0.1:9/';
-
-/**
- * A random value for an owned account's relay credentials. It authenticates nothing real: the accounts point at an
- * unroutable port or the check's own loopback stub, which only compares it with what it was given.
- */
-const throwawayCredential = () => crypto.randomBytes(8).toString('hex');
-
 /**
  * Owned sender accounts.
  *
  * @param s the runWorkflow session
  * @param {object} options
- * @param {string} options.url the relay every account points at
+ * @param {boolean} [options.retired] seed retired account records for the migration check
  * @param {Array<[string, number]>} options.labels each account's label and active flag
- * @returns {Object<string, {id, number, name, faxUser, siteUser, passwd, faxPasswd}>} by label
+ * @returns {Object<string, {id, number, name, faxUser}>} by label
  */
-function ownedSenders(s, { url, labels }) {
+function ownedSenders(s, { labels, retired = false }) {
+  const provider = retired ? 'MIDDLEWARE' : 'SRFAX';
   const { sql, marker } = s;
-  const prefix = `${marker.slice(-10)} Sender`;
+  const prefix = `${marker.slice(-10)} ${retired ? 'Retired' : 'Sender'}`;
   const senders = {};
   s.cleanup(() => {
     for (const sender of Object.values(senders)) sql.execute(`DELETE FROM fax_config WHERE id=${sender.id} AND accountName=${q(sender.name)}`);
@@ -74,19 +64,17 @@ function ownedSenders(s, { url, labels }) {
   for (const [label, active] of labels) {
     let number;
     for (let attempt = 0; attempt < 20 && !number; attempt++) {
-      const candidate = `90555${String(crypto.randomInt(0, 100000)).padStart(5, '0')}`;
+      const candidate = `90555501${String(crypto.randomInt(0, 100)).padStart(2, '0')}`;
       if (sql.value(`SELECT (SELECT COUNT(*) FROM fax_config WHERE faxNumber=${q(candidate)})
         + (SELECT COUNT(*) FROM faxes WHERE faxline=${q(candidate)})`) === '0') number = candidate;
     }
     h.assert(number, 'No unused sender fax number was found');
     const sender = {
-      number, name: `${prefix} ${label}`, faxUser: `user${label}${number.slice(-4)}`, siteUser: `site${label}${number.slice(-4)}`,
-      passwd: throwawayCredential(), faxPasswd: throwawayCredential(),
+      number, name: `${prefix} ${label}`, faxUser: `user${label}${number.slice(-4)}`,
     };
     sender.id = h.insertId(sql, `INSERT INTO fax_config
-      (providerType,active,faxNumber,faxReply,accountName,senderEmail,faxUser,siteUser,passwd,faxPasswd,gatewayName,queue,url,download)
-      VALUES ('MIDDLEWARE',${active},${q(number)},${q(number)},${q(sender.name)},'fax@example.invalid',${q(sender.faxUser)},
-        ${q(sender.siteUser)},${q(sender.passwd)},${q(sender.faxPasswd)},'relay','0',${q(url)},0)`, `sender ${label}`);
+      (providerType,active,faxNumber,faxReply,accountName,senderEmail,faxUser,faxPasswd,queue,download)
+      VALUES (${q(provider)},${active},${q(number)},${q(number)},${q(sender.name)},'fax@example.invalid',${q(sender.faxUser)},'','0',0)`, `sender ${label}`);
     senders[label] = sender;
   }
   return senders;
@@ -135,4 +123,4 @@ function ownedJobs(s, patients) {
   };
 }
 
-module.exports = { DOCUMENT_STORE, UNROUTABLE_RELAY, ownedJobs, ownedSenders };
+module.exports = { DOCUMENT_STORE, ownedJobs, ownedSenders };

@@ -194,6 +194,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
                 .thenReturn(Collections.singletonList(faxWithInactiveAccount));
 
         FaxConfig inactiveConfig = new FaxConfig();
+        inactiveConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
         inactiveConfig.setId(3);
         inactiveConfig.setFaxNumber(FAX_LINE_C);
         inactiveConfig.setActive(false);
@@ -461,9 +462,25 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
     private FaxConfig createActiveFaxConfig(Integer id, String faxNumber) {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setId(id);
         config.setFaxNumber(faxNumber);
         config.setActive(true);
         return config;
+    }
+
+    @Test
+    void shouldLeaveDeliveryUnconfirmed_whenProviderIsRetired() {
+        var job = createFaxJob(41, "4165550100", FaxJob.STATUS.SENT, 62L);
+        var account = createActiveFaxConfig(2, "4165550100");
+        account.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(account);
+
+        faxStatusUpdater.updateStatus();
+
+        org.mockito.Mockito.verifyNoInteractions(faxProviderClientFactory);
+        org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
+        org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 }

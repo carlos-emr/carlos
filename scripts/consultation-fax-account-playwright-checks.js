@@ -42,13 +42,11 @@
  *      cover page offers no account selected, and Send is refused with an alert and queues nothing;
  *   7. two referral windows open at once, for two patients (the first from its patient's E-Chart, the second from the
  *      clinic list), keep their own senders on their own cover pages.
- * The accounts are MIDDLEWARE accounts whose relay URL is an unroutable loopback port with no inbound polling, so
- * nothing ever leaves the host: if the fax scheduler is running, a queued job fails at the provider boundary
- * (status ERROR) instead of being sent. The transport call itself is driven by consultation-fax-account-transport.
+ * The synthetic SRFax senders have no credentials. The scheduler must be idle.
  * Skips when consultation fax is disabled or the login lacks _fax, and when any fax sender account other than the
  * owned ones is active (a fallback could then send from a real account).
  * Fixtures: lib/consultation-referral-fixture.js (FAKE patients, service, consultant with a fax number, a referral for
- * the second patient); three owned fax_config rows. The accounts are clinic-wide while the run lasts, so the check
+ * the second patient); four owned fax_config rows. The accounts are clinic-wide while the run lasts, so the check
  * must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup removes the owned fax jobs, their
  * FaxClientLog rows and PDF files, the accounts and every owned referral row, and asserts them gone.
  * Environment: CONSULT_FAX_DOCUMENT_STORE, the server's document directory the queued PDFs are written to (default
@@ -61,7 +59,7 @@ const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const {
   expand, newFromChart, openConsultationsList, openFromChart, openFromList, ownedReferrals, pickOwnedServiceAndConsultant, refreshList,
 } = require('./lib/consultation-referral-fixture');
-const { UNROUTABLE_RELAY, ownedJobs, ownedSenders } = require('./lib/consultation-fax-fixture');
+const { ownedJobs, ownedSenders } = require('./lib/consultation-fax-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const q = h.sqlString;
@@ -84,7 +82,8 @@ async function workflow(s) {
   if (others !== '0') throw new h.SkipCheck('A fax sender account is active on this install; the check runs only where its own are the only ones');
   const referrals = ownedReferrals(s, { consultantFax: CONSULTANT_FAX });
   const second = referrals.extraPatient('FaxSecond');
-  const senders = ownedSenders(s, { url: UNROUTABLE_RELAY, labels: [['A', 1], ['B', 1], ['C', 0]] });
+  const senders = ownedSenders(s, { labels: [['A', 1], ['B', 1], ['C', 0]] });
+  const retired = ownedSenders(s, { labels: [['Older', 1]], retired: true }).Older;
   const jobs = ownedJobs(s, [patient, second.demographicNo]);
   const reason = `${marker} fax account referral`;
   const secondReason = `${marker} second patient fax referral`;
@@ -124,10 +123,10 @@ async function workflow(s) {
     const [job] = queued;
     h.assert(job.faxline === sender.number && job.user === sender.faxUser,
       `The job goes out from ${job.faxline}/${job.user}, not the chosen sender ${sender.number}/${sender.faxUser}`);
-    h.assert(job.destination === CONSULTANT_FAX.replace(/\D/g, ''), `The job is addressed to ${job.destination}, not the consultant`);
+    h.assert(job.destination === '1' + CONSULTANT_FAX.replace(/\D/g, ''), `The job is addressed to ${job.destination}, not the consultant`);
     h.assert(job.demographicNo === String(expectedPatient) && job.requestId === String(expectedRequest),
       'The job is not filed for the referral\'s patient and request');
-    h.assert(['WAITING', 'ERROR'].includes(job.status), `The job is ${job.status}: nothing may be sent from an owned account`);
+    h.assert(job.status === 'WAITING' && !job.jobId, `The job is ${job.status}: nothing may be sent from an owned account`);
     const text = pdfTextBuffer(jobs.pdf(job)).replace(/\s+/g, ' ');
     h.assert(text.includes(why), 'The queued PDF is not this referral');
   }
@@ -144,6 +143,7 @@ async function workflow(s) {
       h.assert(options.some(o => o.value === senders[label].number && o.text === senders[label].name),
         `The Fax Account selector does not offer sender ${label} by its number and name`);
     }
+    h.assert(!options.some(o => o.value === retired.number), 'The Fax Account selector offers a retired account');
     h.assert(!options.some(o => o.value === senders.C.number), 'The Fax Account selector offers an inactive sender');
   });
 

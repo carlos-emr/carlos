@@ -1,22 +1,32 @@
 # Fax Provider Configuration & UX Notes
 
-For beta 11 first-time middleware relay setup (no pre-existing CARLOS fax deployments require migration), configure TLS on any remote relay before entering its HTTPS URL with the site and fax passwords. Changing the relay URL, provider type, relay username, or fax account requires fresh credentials; an unchanged account can retain its masked password. Remote relays require HTTPS, while the disposable loopback package test uses an explicit HTTP opt-in that applies only when every pinned address is loopback.
+## Before upgrading a clinic that used middleware
 
+**SRFax is the only supported transport.** Upgrading stops all middleware submissions,
+retries, delivery checks, remote cancellations, downloads and imports. No queued fax
+is transferred to SRFax. Existing accounts, credentials, files and job history remain
+in place. There is no relay setting or opt-in.
 
-## Purpose
-This document captures the operational and developer context for the fax provider abstraction
-in CARLOS, with emphasis on SRFax behavior and admin configuration UX.
+1. Before cutover, stop new submissions and reconcile the old queue and inbox with
+   the external service. Record confirmed deliveries and cancellations. Arrange
+   continued receipt of incoming faxes and check the remote inbox for late arrivals.
+2. Open **Administration > Faxes > Configure Fax**. The manual migration table
+   identifies blocked account IDs and shows queued work, unconfirmed deliveries,
+   failed jobs and pending local PDFs. Check **Manage Faxes** and the original
+   service before resending anything. A missing status is never proof of non-delivery.
+3. Reconcile local PDFs and remote messages through the clinic's normal document
+   review workflow. An unavailable count requires checking storage access. Zero
+   local files says nothing about the remote inbox, which CARLOS no longer polls.
+4. Configure and test a separate SRFax account on an available line. Never change
+   the provider on an old record to release its jobs. Old jobs identify the account
+   by line, so an SRFax account sharing a retired line is also blocked, even when
+   the old row is inactive. Counts for a shared line repeat for each account and
+   must not be added together. Resolve line reuse with the migration administrator
+   after all jobs and files are accounted for.
 
-## Provider Routing Model
-- Fax transport is selected per `FaxConfig` via `providerType`.
-- Supported values:
-  - `SRFAX` (direct SRFax API) — **the supported provider, and the only one shown/used in the admin UI**.
-  - `MIDDLEWARE` (legacy relay) — hidden from the admin UI. Its transport code and enum are
-    retained and remain selectable only via direct configuration/DB for legacy relay deployments.
-    A stored MIDDLEWARE row shows SRFAX in the UI and migrates to SRFAX on the next save.
-- Routing is resolved by `FaxProviderClientFactory`; every core service
-  (`FaxImporter`, `FaxSender`, `FaxStatusUpdater`, and the Manage Faxes cancel path) resolves the
-  client per config and never branches on provider type itself.
+`MIDDLEWARE` remains a database marker for retired accounts. Only explicit
+`SRFAX` accounts are eligible. `FaxRouting` checks line ownership and
+`FaxProviderClientFactory` refuses unsupported accounts.
 
 ## Admin UX Entry Points
 - Navigation: **Administration > Faxes > Configure Fax** and **Administration > Faxes > Manage Faxes**
@@ -150,22 +160,17 @@ that is intentional, and pre-import error rows do not suppress the retry.
   on the next poll; it is not a persistent outage history or an outbound fax status.
 
 ## Configuration Expectations
-When provider type is `SRFAX`:
-- `faxUrl` is ignored; the fixed API endpoint is used automatically (see `srfax.api.url` above).
+- The form rejects relay settings and the fixed API endpoint is used automatically (see `srfax.api.url` above).
 - `faxUser`/`faxPassword` are the SRFax `access_id`/`access_pwd` — the UI labels them
   "SRFax Account Number" / "SRFax Password"; `senderEmail` is the notification address only.
 - "Poll incoming faxes" maps to `FaxConfig.download`; the Inbox Queue selects the document
   review queue incoming faxes are filed into.
 
-When provider type is `MIDDLEWARE` (configured only outside the admin UI):
-- existing relay behavior and URL conventions remain unchanged, including cancel via HTTP PUT
-  through the endpoint allow-list (`carlos.fax.middleware.allowedHosts`).
-
 ## Files to Know
 - Provider API contract: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClient.java`
 - Provider resolver: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactory.java`
 - SRFax implementation: `src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java`
-- Middleware implementation: `src/main/java/io/github/carlos_emr/carlos/fax/provider/MiddlewareFaxProviderClient.java`
+- Account eligibility: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java`
 - Core pipeline: `src/main/java/io/github/carlos_emr/carlos/fax/core/{FaxSchedulerJob,FaxImporter,FaxSender,FaxStatusUpdater}.java`
 - Admin actions: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFax2Action,ManageFaxes2Action}.java`
 - Clinician action: `src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java`
@@ -174,7 +179,7 @@ When provider type is `MIDDLEWARE` (configured only outside the admin UI):
 
 ## Document streaming and limits
 
-SRFax and middleware downloads decode the JSON base64 field directly into a private
+SRFax downloads decode the JSON base64 field directly into a private
 spool file. `FaxJob.documentPath` is transient and excluded from JSON/XML; the
 importer consumes it, validates the PDF with file-backed partial reads, and moves
 it into quarantine before acknowledging the provider. Failed downloads and rejected
@@ -183,8 +188,7 @@ The database `document` column remains compatible with existing metadata and old
 base64 backups; new transfers do not put payloads in it.
 
 Outbound requests stream base64 from the prepared document file, including SRFax's
-form escaping and the middleware XML envelope. Middleware responses discard any
-echoed document while reading the returned job metadata. Metadata is limited to
+form escaping. Metadata is limited to
 1 MiB separately from the document. `fax.max_response_mb` continues to bound total
 response bytes (default 512 MiB), including chunked responses, as a disk/network
 safety limit; increasing it no longer requires a proportional document buffer.
@@ -192,15 +196,14 @@ safety limit; increasing it no longer requires a proportional document buffer.
 Provider calls discard their HTTP connection before closing response streams,
 including gzip decoder wrappers, so rejected or over-limit bodies are not drained
 outside those limits. Implicit HTTP-client retries are disabled; the fax workflow
-owns retry decisions. `FaxResponseAbortIntegrationTest` checks both providers with
+owns retry decisions. `FaxResponseAbortIntegrationTest` checks SRFax with
 declared, chunked, compressed, malformed, and HTTP 503 replies whose final bytes
 remain withheld until the caller returns.
 
-`FaxStreamingMemoryIntegrationTest` runs both transports against a local synthetic
+`FaxStreamingMemoryIntegrationTest` runs SRFax against a local synthetic
 provider in a separate JVM with `-Xmx48m -XX:+ExitOnOutOfMemoryError`. It transfers
 8 MiB and 256 MiB PDFs in both directions, validates/quarantines inbound files,
-checks SHA-256 digests, and prints sampled peak heap use. The middleware mock also
-echoes the whole outbound document in its XML reply. Run it with:
+checks SHA-256 digests, and prints sampled peak heap use. Run it with the following command.
 
 ```sh
 mvn -Dtest=FaxStreamingMemoryIntegrationTest test
