@@ -191,14 +191,17 @@ test('a native timeout releases serialization even if updating the failure statu
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
-test('explicit native XHR cancellation stays silent and a stale timeout does not establish a retry baseline', () => {
+test('a cancelled first native autosave retries reverted text once without reporting a stale timeout', () => {
   const h = modernNativeAjax(); h.context.origCaseNote = '';
   h.context.backup(); const first = h.nativeRequests[0]; h.context.clearAutoSaveTimer();
   assert.equal(first.aborted, true); first.ontimeout();
   assert.notEqual(h.status.attributes['data-autosave-state'], 'failed');
-  assert.equal(h.context.acknowledgedDrafts.get(h.editor), undefined);
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).needsRetry, true);
   h.editor.value = ''; h.context.backup();
-  assert.equal(h.nativeRequests.length, 1); assert.equal(h.diagnostics.length, 0);
+  assert.equal(h.nativeRequests.length, 2);
+  assert.equal(new URLSearchParams(h.nativeRequests[1].body).get('note'), '');
+  h.nativeRequests[1].finish(); h.context.backup();
+  assert.equal(h.nativeRequests.length, 2); assert.equal(h.diagnostics.length, 0);
 });
 
 for (const code of [0, 400, 403, 500]) {
@@ -496,13 +499,29 @@ test('cancelling an in-flight draft retries the last acknowledged text if the ed
   assert.equal(h.requests.length, 3);
 });
 
+test('first autosave cancelled by a failed explicit save retries only for its original note', () => {
+  const h = modern(); h.context.origCaseNote = 'Original';
+  const note = h.context.document.forms.caseManagementEntryForm.noteId;
+  const originalId = note.value;
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  note.value = '502'; h.editor.value = 'Original'; h.context.backup();
+  assert.equal(h.requests.length, 1, 'the retry must not follow the textarea to a different note');
+  note.value = originalId; h.context.backup();
+  assert.equal(h.requests.length, 2);
+  assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), 'Original');
+  h.requests[1].options.onSuccess(ack()); h.requests[1].options.onComplete(); h.context.backup();
+  assert.equal(h.requests.length, 2);
+});
+
 test('cancelled and replaced editor requests cannot create a draft baseline for a new pristine editor', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.context.backup(); const cancelled = h.requests[0]; h.context.clearAutoSaveTimer();
-  h.editor.value = ''; cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
+  h.elements.editor = { value: '' };
+  cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
   h.context.backup();
   assert.equal(h.requests.length, 1, 'an explicitly cancelled response is not an acknowledgment');
-  h.editor.value = 'Previous editor text'; h.context.backup();
+  h.elements.editor.value = 'Previous editor text'; h.context.backup();
   const previous = h.requests[1];
   h.elements.editor = { value: '' };
   previous.options.onSuccess(ack()); previous.options.onComplete(); h.context.backup();

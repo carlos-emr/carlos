@@ -4845,7 +4845,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false, draft: pendingDraft && pendingDraft.noteId === String(nId) ? pendingDraft : null };
+    var operation = { cancelled: false, editor: editor, noteId: String(nId) };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -5023,7 +5023,12 @@ function autoSave() {
                 autoSaveOperation.cancelled = true;
                 // Aborting the browser request cannot undo a server commit. If this
                 // editor stays open, reconfirm its text even when it matches the last ACK.
-                if (autoSaveOperation.draft) autoSaveOperation.draft.needsRetry = true;
+                var draft = acknowledgedDrafts.get(autoSaveOperation.editor);
+                if (!draft || draft.noteId !== autoSaveOperation.noteId) {
+                    draft = { noteId: autoSaveOperation.noteId };
+                }
+                draft.needsRetry = true;
+                acknowledgedDrafts.set(autoSaveOperation.editor, draft);
             }
             try { autoSaveXhr.abort(); } catch (ignored) { /* already done */ }
             autoSaveXhr = null;
