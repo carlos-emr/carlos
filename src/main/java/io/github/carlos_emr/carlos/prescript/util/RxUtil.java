@@ -262,8 +262,9 @@ public class RxUtil {
     private static final String ADMINISTRATION_VERB = "(?:take|use|apply|instill|inhale|inject|insert|give)";
     private static final String DOSE_AMOUNT = "(?:" + COUNT + "|[¼½¾]|\\.[0-9]++|half|quarter)"
             + "(?![0-9.]|\\h*+(?:hours?|days?|weeks?|months?|minutes?)\\b)";
+    private static final Pattern NOTE_SEPARATOR = Pattern.compile("(?i)(?:[,;\\r\\n]|\\.(?=\\s)|\\band\\b)\\s*+");
     private static final Pattern DOSE_AFTER_NOTE = Pattern.compile(
-            "(?i)(?:[,;\\r\\n]|\\.(?=\\s)|\\band\\b)\\s*+(?=(?:" + ADMINISTRATION_VERB + "\\h++)?" + DOSE_AMOUNT + ")");
+            "(?i)(?:" + ADMINISTRATION_VERB + "\\h++)?" + DOSE_AMOUNT);
     // "Take with food" and "take your blood pressure" do not introduce another dose.
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
             "(?i)\\b(?:" + ADMINISTRATION_VERB + "|(?:increase|decrease)\\h++to)\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
@@ -1474,7 +1475,7 @@ public class RxUtil {
         if (code != null) {
             int previousEnd = frequency.end();
             while (schedule.find()) {
-                if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd))
+                if (!Ascii.equalsIgnoreCase(code, frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd))
                         || wordsOf(dosing.substring(previousEnd, schedule.start())).contains("and")) {
                     String conflict = hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY;
                     return new DirectionSchedule(route, null, eyeOrOd ? conflict : null);
@@ -1576,9 +1577,17 @@ public class RxUtil {
         if (text.indexOf('(') >= 0) text = withoutMonitoringAsides(text);
         Matcher note = LEADING_NOTE.matcher(text);
         if (note.find() && !hasSchedule(text.substring(0, note.start()))) {
+            // A counted monitoring rate ("check BP, 3 times daily") is not a dose.
+            Matcher separator = NOTE_SEPARATOR.matcher(text).region(note.end(), text.length());
             Matcher dose = DOSE_AFTER_NOTE.matcher(text);
-            if (dose.find(note.end()) && hasSchedule(text.substring(dose.end()))) {
-                text = text.substring(dose.end());
+            Matcher rate = WRITTEN_FREQUENCY.matcher(text);
+            while (separator.find()) {
+                int start = separator.end();
+                if (dose.region(start, text.length()).lookingAt() && !rate.region(start, text.length()).lookingAt()) {
+                    String remaining = text.substring(start);
+                    if (hasSchedule(remaining)) text = remaining;
+                    break;
+                }
             }
         }
         Matcher supply = DISPENSING_SCHEDULE.matcher(text);
