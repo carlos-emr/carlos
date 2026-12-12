@@ -125,6 +125,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                     .isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> dao.findForCorrection(123, 61)).isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> dao.isArchived(123, 61)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> dao.findArchivedForRetry(new Measurement())).isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
@@ -685,6 +686,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             var order = inOrder(mockDemographicDao, mockMeasurementDao);
             order.verify(mockDemographicDao).findForUpdate(4321);
             order.verify(mockMeasurementDao).find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class));
+            order.verify(mockMeasurementDao).findArchivedForRetry(measurement);
             order.verify(mockMeasurementDao).persist(measurement);
             assertThat(result).isSameAs(measurement);
         }
@@ -712,6 +714,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
 
             assertThat(result).isSameAs(stored);
+            verify(mockMeasurementDao, never()).findArchivedForRetry(any());
             verify(mockMeasurementDao, never()).persist(any());
             logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
                     mockLoggedInInfo, io.github.carlos_emr.carlos.log.LogConst.READ, "measurement",

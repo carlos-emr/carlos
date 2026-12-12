@@ -5787,7 +5787,7 @@
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 6,
-        "MeasurementServiceWriteReadIntegrationTest": 10,
+        "MeasurementServiceWriteReadIntegrationTest": 12,
         "EFormInstanceServiceIntegrationTest": 8,
         "ConsultDocsDaoIntegrationTest": 9
       },

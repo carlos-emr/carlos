@@ -1103,6 +1103,35 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseBeforeFiling_whenNumericDefaultConflictsWithCarriedDose() {
+            String template = "<form><input type=number name=dose value=1></form>"
+                    + "<!-- <template><prevention><type>MMR</type><dose>$t{dose}</dose></prevention></template> -->";
+            EFormData previous = storedChoice("dose", "2", "<form><input name=dose value=2></form>", template);
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+            assertThat(echo).containsEntry("dose", "2");
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                for (Map<String, String> values : List.of(echo, NO_VALUES)) {
+                    assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                            .isInstanceOf(EFormInstanceException.class)
+                            .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.VALUE_CONFLICT);
+                }
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(),
+                        nullable(String.class), anyString()), never());
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @Test
+        void shouldKeepDose_whenNumericDefaultMatchesCarriedValue() {
+            storedChoice("dose", "2", "<input name=dose value=2>", "<input type=number name=dose value=2>");
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("dose", "2"), CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("input[name=dose]").val()).isEqualTo("2");
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("2");
+        }
+
+        @Test
         void shouldKeepSourceCurrent_whenAStoredRouteWouldFallBackToAnotherRoute() {
             EFormData previous = storedChoice("route", "IV", "<select name=route><option selected>IV</option></select>",
                     "<select name=route><option disabled>Other</option><option>PO</option><option>IM</option></select>");

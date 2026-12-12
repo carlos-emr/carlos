@@ -69,8 +69,9 @@ the type and instruction. `dateObserved` (epoch milliseconds) defaults to the
 time of the request and is stored to the second. A `dateObserved` more than five
 minutes ahead of the server clock is refused with `DATE_OBSERVED_IN_FUTURE`,
 because the latest reading is shown as the patient's current one. The same provider repeating a request with the same `dateObserved` and
-values returns the reading already stored instead of saving a second one, so a
-client that sends `dateObserved` can retry safely. Validation failures return HTTP 400 with a
+values returns the matching active reading. If the only exact match is archived, the
+server returns HTTP 409 with code `MEASUREMENT_ARCHIVED` and leaves the correction intact.
+Reload the patient's measurement history before acting. Validation failures return HTTP 400 with a
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,
@@ -113,7 +114,8 @@ return 400. The historical spelling of `checkProvAvali` is part of the path.
 The response contains only `{"available":true}` or `{"available":false}`.
 The provider must be active and working for the whole interval. Holidays,
 missing or closed schedules and overlapping bookings block availability.
-Cancelled appointments do not block a slot. The check does not reserve time.
+Cancelled appointments (`C`, `CS`, `CV`) do not block a slot. The lowercase custom
+status `c` still blocks it. The check does not reserve time.
 
 ### Lab upload verification
 

@@ -307,6 +307,41 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection() {
+        String type = "Q742";
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading(type));
+        try {
+            int id = createReading(type);
+            var replacement = service.correctMeasurement(correction(id), patient).measurement();
+            var conflict = catchThrowableOfType(() -> createReading(type), WebApplicationException.class);
+            assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+            tx.executeWithoutResult(status -> {
+                assertThat(archived(id)).extracting(MeasurementsDeleted::getDataField).containsExactly("122/80");
+                assertThat(measurementDao.findByType(patient, List.of(type))).singleElement().satisfies(active -> {
+                    assertThat(active.getId()).isEqualTo(replacement.getId());
+                    assertThat(active.getDataField()).isEqualTo("123/81");
+                });
+            });
+        } finally {
+            cleanup(tx);
+        }
+    }
+
+    @Test
+    void shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime() {
+        prepareReading("BP");
+        int id = createReading("BP");
+        service.correctMeasurement(correction(id), patient);
+        var distinct = service.addMeasurement(mapper.createObjectNode().put("type", "BP").put("dataField", "122/80")
+                .put("measuringInstruction", "sitting position").put("comments", "FAKE ORIGINAL")
+                .put("dateObserved", 1_770_000_000_000L), patient);
+        assertThat(distinct.getId()).isNotEqualTo(id);
+        assertThat(measurementDao.findByType(patient, List.of("BP"))).hasSize(2);
+    }
+
+    @Test
     void shouldPreserveOriginal_whenReplacementInvalid() {
         prepareReading("BP");
         int id = createReading("BP");

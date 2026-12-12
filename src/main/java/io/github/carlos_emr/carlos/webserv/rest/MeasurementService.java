@@ -281,17 +281,17 @@ public class MeasurementService extends AbstractServiceImpl {
      * A value more than five minutes ahead of the server clock is refused with
      * {@code DATE_OBSERVED_IN_FUTURE}, since it would rank as the current reading until that time.
      * It is stored to the whole second, the precision of its column. A request that repeats a
-     * reading already stored with the same patient, type, instruction, value, comments and
-     * {@code dateObserved} returns that reading instead of storing it twice, so a client that sends
-     * {@code dateObserved} can safely retry.</p>
+     * reading with the same patient, provider, type, instruction, value, comments and
+     * {@code dateObserved} returns the active reading. A match found only in the archive
+     * returns HTTP 409 with the JSON code {@code MEASUREMENT_ARCHIVED}.</p>
      *
      * <p>An optional field sent as JSON {@code null} is treated as left out. {@code type} and
      * {@code dataField} are required and are refused when {@code null}.</p>
      *
-     * <p>A 400 refusal is answered with a JSON body {@code {"code": ..., "message": ...}}. The other
-     * refusals do not use that shape: 403 (privilege, patient access or provider identity), 404
-     * (patient) and 500 (invalid validation configuration) use the server's standard error response,
-     * and 409 (the patient's structured care cannot be projected) a plain-text explanation.</p>
+     * <p>A 400 refusal or archived retry has a JSON body {@code {"code": ..., "message": ...}}.
+     * HTTP 403 (privilege, patient access or provider identity), 404 (patient) and 500
+     * (invalid validation configuration) use the server's standard error response.
+     * A structured care projection conflict returns HTTP 409 with a plain-text explanation.</p>
      *
      * @param json measurement fields: required {@code type} and {@code dataField}, and optional
      *             {@code comments}, {@code measuringInstruction}, and epoch-millisecond
@@ -321,9 +321,16 @@ public class MeasurementService extends AbstractServiceImpl {
         // A retry of a request whose response was lost repeats its dateObserved, so only a dated
         // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
         // overlapping identical requests still store one reading.
-        Measurement saved = observedAt == null
-                ? measurementManager.addMeasurement(loggedInInfo, measurement)
-                : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
+        Measurement saved;
+        try {
+            saved = observedAt == null
+                    ? measurementManager.addMeasurement(loggedInInfo, measurement)
+                    : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
+        } catch (MeasurementManager.ArchivedReadingConflict conflict) {
+            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "MEASUREMENT_ARCHIVED",
+                            "message", "This reading has been archived. Reload the measurement history.")).build());
+        }
         return EmbeddedRecordSnapshots.measurement(loggedInInfo, saved);
     }
 

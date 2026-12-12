@@ -585,17 +585,18 @@ public class EFormInstanceService {
             }
             String value = effectiveControlValue(control);
             if (StringUtils.isNotBlank(value)) {
-                if (CONTROL_SELECT.equals(control.normalName())) {
-                    boolean restored = plan.carried().containsKey(name) || plan.submittedSelections().containsKey(name);
-                    if (restored && !value.equals(stored.get(name))) {
-                        // A missing first choice may be retained as history on a form without
-                        // chart actions. Never file a different route, including after reordering.
-                        if (!control.hasAttr("multiple") || !plan.carried().containsKey(name)
-                                || StringUtils.isNotBlank(form.getTemplate())) {
-                            throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
-                        }
-                        continue;
+                boolean carried = plan.carried().containsKey(name);
+                if ((carried || plan.submittedSelections().containsKey(name)) && !value.equals(stored.get(name))) {
+                    // A control the renderer cannot fill (e.g. type=number) keeps its template
+                    // default. Never show or file that default alongside a different saved answer.
+                    if (!CONTROL_SELECT.equals(control.normalName())) {
+                        throw new EFormInstanceException(EFormInstanceException.Reason.VALUE_CONFLICT);
                     }
+                    // A multiple select may retain a missing first choice as history without chart actions.
+                    if (!control.hasAttr("multiple") || !carried || StringUtils.isNotBlank(form.getTemplate())) {
+                        throw new EFormInstanceException(EFormInstanceException.Reason.SELECT_CONFLICT);
+                    }
+                    continue;
                 }
                 effective.put(name, value);
             }
@@ -1191,6 +1192,8 @@ public class EFormInstanceService {
             AMBIGUOUS_CHECKBOXES("The previous checkbox selection cannot be identified on the current template; revise in the chart"),
             /** The browser would substitute a different nonblank option for a carried value. */
             SELECT_CONFLICT("The previous selection cannot be preserved on the current template; revise in the chart"),
+            /** An unrendered historical answer disagrees with the current template's value. */
+            VALUE_CONFLICT("The current template would display a different saved answer. Revise the form in the chart."),
             /** A signature or rich-text letter requires a clinician to revise the form in the chart. */
             CHART_REVISION_REQUIRED("Revise this signed form or rich-text letter in the chart"),
             /** A template chart write could not be completed. */

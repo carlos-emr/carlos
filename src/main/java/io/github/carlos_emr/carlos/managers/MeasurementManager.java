@@ -163,7 +163,7 @@ public interface MeasurementManager {
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
     /**
-     * Adds the measurement unless the patient already has an identical reading: the same type,
+     * Adds the measurement unless the patient already has an identical reading: the same provider, type,
      * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
      * reading and adds nothing. The lookup and the insert run in one transaction under the patient's
      * row lock, so overlapping identical requests (a client retrying a request whose response it lost)
@@ -174,8 +174,14 @@ public interface MeasurementManager {
      *                    (whole-second) precision so the lookup can match it
      * @return the added measurement, or the identical one already stored
      * @throws IllegalArgumentException when the measurement's patient does not exist
+     * @throws ArchivedReadingConflict when the identical reading exists only in the archive
      */
     public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /** A dated retry must not recreate a retired reading. */
+    final class ArchivedReadingConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
 
     /** The requested reading was already archived or has associated data requiring source-specific correction. */
     final class CorrectionConflict extends RuntimeException {

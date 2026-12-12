@@ -345,8 +345,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.EnumSource(value = EFormInstanceException.Reason.class,
-                names = {"SELECT_CONFLICT", "AMBIGUOUS_CHECKBOXES"})
-        void shouldReturn409_whenTheTemplateCannotPreserveAChoice(EFormInstanceException.Reason reason) {
+                names = {"SELECT_CONFLICT", "AMBIGUOUS_CHECKBOXES", "VALUE_CONFLICT"})
+        void shouldReturn409_whenTheTemplateCannotPreserveAnAnswer(EFormInstanceException.Reason reason) {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any()))
                     .thenThrow(new EFormInstanceException(reason));
 

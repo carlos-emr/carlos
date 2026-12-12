@@ -70,9 +70,10 @@ even if a later template restores that choice as a default. When the only checke
 with the stored value, the API refuses the echo with **409**.
 
 PUT returns **409** when the checked boxes can no longer be identified, when reordering them
-would change the first submitted answer, or when a removed dropdown option would make the
-browser display a different nonblank choice. This dropdown check applies even
-if the caller omits the stored value. The source stays current and no chart entry is written.
+would change the first submitted answer, or when the current template would display a different
+nonblank answer for a carried value. For example, changing a text field to a numeric input
+with a default of `1` cannot replace a saved dose of `2`. This check also applies to removed
+dropdown options and to values the caller omits. The source stays current and no chart entry is written.
 Review the form in the chart or explicitly submit an available choice.
 
 ## What a save does
@@ -114,7 +115,7 @@ A save through the API does what the browser save does, apart from the handoffs 
 
 ### Database upgrade
 
-Apply the common Flyway migration `V1.0.59.71` before running this version. It adds a nullable
+Apply the common Flyway migration `V1.0.59.73` before running this version. It adds a nullable
 `eform_data.replaced_by_fdid` column. The migration can retry if the column was already added
 before an interruption. PUT records the successor there within the revision
 transaction. Existing rows retain a null value because a historical deletion alone cannot
@@ -181,7 +182,7 @@ The authentication layer and the instance service can return these HTTP errors.
 | **401** | authentication is missing or invalid |
 | **403** | the OAuth client lacks the required scope (`insufficient_scope`) or the endpoint requires scoped mode (`restricted_endpoint`) |
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter, ambiguous checkbox group or conflicting selection requires revision in the chart |
+| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter, ambiguous checkbox group or conflicting field value requires revision in the chart |
 
 The instance service also returns HTTP **200** with `"status": "ERROR"` and a message for
 `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons

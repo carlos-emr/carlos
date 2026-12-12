@@ -587,7 +587,8 @@ public class EFormService extends AbstractServiceImpl {
 	private <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
 		Response.Status status = switch (e.getReason()) {
 			case NOT_FOUND -> Response.Status.NOT_FOUND;
-			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
+			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT,
+					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
 			default -> null;
 		};
 		if (status == null) {

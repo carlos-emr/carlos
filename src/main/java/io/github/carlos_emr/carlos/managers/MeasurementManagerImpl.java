@@ -199,14 +199,22 @@ public class MeasurementManagerImpl implements MeasurementManager {
         criteria.setMeasuringInstrc(measurement.getMeasuringInstruction());
         criteria.setComments(measurement.getComments());
         criteria.setDateObserved(measurement.getDateObserved());
+        ReadingText submitted = new ReadingText(measurement);
         List<Measurement> stored = measurementDao.find(criteria);
         if (stored != null) {
             for (Measurement existing : stored) {
-                if (sameReadingText(existing, measurement)) {
+                if (submitted.equals(new ReadingText(existing))) {
                     LogAction.addLogStrict(loggedInInfo, LogConst.READ, "measurement", String.valueOf(existing.getId()),
                             String.valueOf(measurement.getDemographicId()), null);
                     return existing;
                 }
+            }
+        }
+        // A correction locks the same patient and moves the original out of the active table.
+        // Prefer an active match, but never recreate an archived reading on a delayed retry.
+        for (MeasurementsDeleted archived : measurementDao.findArchivedForRetry(measurement)) {
+            if (submitted.equals(new ReadingText(archived))) {
+                throw new ArchivedReadingConflict();
             }
         }
         return addMeasurement(loggedInInfo, measurement);
@@ -245,12 +253,14 @@ public class MeasurementManagerImpl implements MeasurementManager {
      * collations (such as MariaDB {@code utf8mb4_general_ci}) do not treat readings differing
      * only in case or trailing whitespace as retries of one another.
      */
-    private static boolean sameReadingText(Measurement existing, Measurement candidate) {
-        return Objects.equals(existing.getProviderNo(), candidate.getProviderNo())
-                && Objects.equals(existing.getType(), candidate.getType())
-                && Objects.equals(existing.getDataField(), candidate.getDataField())
-                && Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
-                && Objects.equals(existing.getComments(), candidate.getComments());
+    private record ReadingText(String provider, String type, String data, String instruction, String comments) {
+        ReadingText(Measurement row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
+        }
+
+        ReadingText(MeasurementsDeleted row) {
+            this(row.getProviderNo(), row.getType(), row.getDataField(), row.getMeasuringInstruction(), row.getComments());
+        }
     }
 
     /**

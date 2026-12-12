@@ -174,9 +174,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public boolean hasBooking(String providerNo, Date day, Date start, Date end) {
         // CARLOS stores the last occupied minute, e.g. 09:29 for a 09:00–09:30 booking.
+        // The first character is the status. Signed and verified cancellations are CS and CV.
         // Include unclassified rows. Do not load patient records to answer a free/busy query.
         return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
-                        + "and a.appointmentDate = :day and (a.status is null or a.status <> :cancelled) "
+                        + "and a.appointmentDate = :day and (a.status is null or substring(a.status, 1, 1) <> :cancelled) "
                         + "and (a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
                 .setParameter("provider", providerNo).setParameter("day", day)
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)

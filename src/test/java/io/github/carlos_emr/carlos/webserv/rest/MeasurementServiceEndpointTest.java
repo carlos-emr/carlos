@@ -1023,6 +1023,20 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        void shouldReturnConflict_whenDatedRetryMatchesOnlyAnArchivedReading() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(), any()))
+                    .thenThrow(new MeasurementManager.ArchivedReadingConflict());
+            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                    + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}")) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(responseJson(response).at("/code").textValue()).isEqualTo("MEASUREMENT_ARCHIVED");
+                verify(mockMeasurementManager, never()).addMeasurement(any(), any());
+            }
+        }
+
+        @Test
         @DisplayName("should return the stored reading without saving again when a dated request is repeated")
         void shouldReturnStoredReading_whenRequestIsRetried() {
             allowWriteToExistingPatient();

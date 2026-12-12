@@ -274,13 +274,15 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
         self.seed()
         for family, count, method in (
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldStoreOneReading_whenDatedRequestsOverlap"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldArchiveAndAuditOriginal_whenCorrected"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldPreserveOriginal_whenReplacementInvalid"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldHideReadingsForOtherPatients_whenCorrecting"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldPreserveLabProvenance_whenExtensionsPresent"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldRollbackCorrection_whenAuditFails"),
-                ("MeasurementServiceWriteReadIntegrationTest", 10, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
+                ("MeasurementServiceWriteReadIntegrationTest", 12, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
                 ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
                 ("EFormInstanceServiceIntegrationTest", 8,
