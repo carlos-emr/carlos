@@ -46,7 +46,7 @@ class CumulativeLabGridRenderIntegrationTest {
     @Test
     void shouldRenderCompleteEscapedObservationsInLatestAndDatedCells(@TempDir Path directory) throws Exception {
         String grid = "/WEB-INF/jsp/lab/CumulativeLabValues3.jsp";
-        String latest = "FAKE observation <follow-up> & review after the next scheduled appointment";
+        String latest = "No result available <follow-up> & review after the next scheduled appointment";
         int patient = 1001;
         var measurements = mock(MeasurementDao.class);
         when(measurements.findMeasurementsByDemographicIdAndLocationCode(patient, "14647-2")).thenReturn(List.of(

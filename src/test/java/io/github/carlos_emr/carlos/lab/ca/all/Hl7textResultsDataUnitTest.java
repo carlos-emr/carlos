@@ -1209,7 +1209,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
         when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
         if (textResultsSwitch != null) {
-            when(properties.getProperty("HL7_LAB_FILE_TEXT_RESULTS", "true")).thenReturn(textResultsSwitch);
+            when(properties.getProperty("HL7_LAB_FILE_TEXT_RESULTS", "")).thenReturn(textResultsSwitch);
         }
         Calendar entryCalendar = GregorianCalendar.from(entryTimestamp.atZone(ZoneId.systemDefault()));
 
@@ -1453,8 +1453,24 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             verify(measurementDao, never()).persist(any(Measurement.class));
         }
 
-        // HL7_LAB_FILE_TEXT_RESULTS (the operator's switch, #6122): absent or anything but false/no/off files
-        // the word as the PR does; off is exactly the filing from before #6122.
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.NullSource
+        @ValueSource(strings = {"", " ", "unexpected", "false", "off", "NO"})
+        void shouldRespectClinicExclusions_whenTextFilingIsNotExplicitlyEnabled(String setting) {
+            textResultsSwitch = setting;
+            assertThat(fileResult("No organisms seen", "^[0-9.]+$", OBSERVED, ENTERED, "F")).isNull();
+            verify(measurementDao, never()).persist(any(Measurement.class));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"true", " YES ", "On"})
+        void shouldFileUnmatchedTextWithCustomFilter_whenClinicEnablesIt(String setting) {
+            textResultsSwitch = setting;
+            Measurement result = fileResult("No organisms seen", "^[0-9.]+$", OBSERVED, ENTERED, "C");
+            assertThat(result.getDataField()).isEqualTo("No organisms seen");
+            assertThat(filedExtensions()).filteredOn(Hl7textResultsDataUnitTest::isTextMarker).hasSize(1);
+        }
+
         @ParameterizedTest(name = "switch [{0}] still files a final word the filter does not match")
         @ValueSource(strings = {"true", "TRUE", "yes", "on", "", "  ", "banana"})
         void shouldFileTheWordAsText_whenTheSwitchIsOnOrNotUnderstood(String value) throws IOException {

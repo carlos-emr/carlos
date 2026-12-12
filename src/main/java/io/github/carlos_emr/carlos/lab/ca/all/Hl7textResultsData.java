@@ -48,6 +48,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -81,7 +82,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class Hl7textResultsData {
 
-    /** Property: file final word results the result filter does not match (default on; see {@link #fileTextResults()}). */
+    /** Property: file final word results the result filter does not match (see {@link #fileTextResults()}). */
     static final String FILE_TEXT_RESULTS_PROPERTY = "HL7_LAB_FILE_TEXT_RESULTS";
 
     private static Logger logger = MiscUtils.getLogger();
@@ -640,22 +641,23 @@ public class Hl7textResultsData {
         return !measurementFilter(filterInput(result).toLowerCase(Locale.ROOT)).find();
     }
 
-    /**
-     * The operator's switch for filing final word results the filter does not match (#6122): the property
-     * {@value #FILE_TEXT_RESULTS_PROPERTY}. On unless it is set to {@code false}, {@code no} or {@code off}, so an
-     * install that never sets it, or sets something else, files them. Off keeps exactly the filing from before
-     * #6122: only what {@code HL7_LAB_MEASUREMENT_FILTER} matches becomes a measurement.
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an operator's on/off word in the properties file; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Case-insensitive comparison of an operator's on/off word in the properties file; not a security or authorization decision")
+    // SHA-256 of the effective Java Properties value, verified against the packaged filter by
+    // the shipped-filter tests. An edited filter must never silently start filing excluded values.
+    private static final String STOCK_FILTER_SHA256 =
+            "b5d6270aa490a97576eaab95994a87c2fd8f9f4a88eb9bb54d2577d5f81991f8";
+
+    /** Only the reviewed stock filter opts in by default. A clinic can override either policy. */
     static boolean fileTextResults() {
-        String configured = CarlosProperties.getInstance().getProperty(FILE_TEXT_RESULTS_PROPERTY, "true");
-        if (configured == null) {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String value = StringUtils.trimToEmpty(properties.getProperty(FILE_TEXT_RESULTS_PROPERTY, ""));
+        if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("on")) {
             return true;
         }
-        String value = configured.trim();
-        return !(value.equalsIgnoreCase("false") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("off"));
+        if (value.equalsIgnoreCase("false") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("off")) {
+            return false;
+        }
+        String configured = properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", NO_FILTER);
+        return STOCK_FILTER_SHA256.equals(DigestUtils.sha256Hex(java.util.Objects.toString(configured, "")));
     }
 
     /**

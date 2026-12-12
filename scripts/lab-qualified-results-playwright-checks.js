@@ -16,7 +16,7 @@ const {requireEnglishOcr}=require('./lib/ocr-preflight');
 const graph=require('./lib/pdf-graph'),q=h.sqlString;
 // This final Pending stays in its original report. A different final word still files as labelled text.
 const isUnfiledPending = test => test.code === '3007' && test.value === 'Pending';
-const isTextLiteral = test => test.code === '3120' && test.value === 'Not detected';
+const isTextLiteral = test => test.code === '3120' && ['Not detected', 'No result available'].includes(test.value);
 // Each page callback below reads a cell's text without its text label, and whether it has one, since the
 // label is in the page's language. The helper is written inline: a page's script policy may refuse eval.
 const HGB={code:'2010',name:'HEMOGLOBIN',unit:'g/L',low:'120',high:'160',flag:'N'};
@@ -50,7 +50,7 @@ async function workflow(s){
   control=createOwnedPatient(sql,{marker:controlMarker,provider});
   const stamp=crypto.randomBytes(6).toString('hex').toUpperCase(),labs=[
     {date:'2021-01-01',tests:PANEL},
-    {date:'2022-05-07',tests:[{...HGB,value:'Negative'}]},
+    {date:'2022-05-07',tests:[{...HGB,value:'Negative'},{...CHOL,value:'No result available'}]},
     {date:'2023-12-29',tests:[{...HGB,value:'137'},{...CHOL,value:'Not detected'}]},
     {date:'2025-10-02',tests:[{...HGB,value:'>100',plotValue:'100',flag:'A'}]},
     {date:'2026-11-01',tests:[{...HGB,value:'145'},{...CHOL,value:'6.2'},{...HCT,value:'0.42'}]},

@@ -90,6 +90,7 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
     private Integer otherPatient;
     private String accession;
     private String oldFilter;
+    private String oldTextSetting;
 
     @BeforeEach
     void prepareFixtures() throws Exception {
@@ -103,6 +104,8 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
                 field.set(null, applicationContext.getBean(field.getType()));
             }
         }
+        oldTextSetting = CarlosProperties.getInstance().getProperty("HL7_LAB_FILE_TEXT_RESULTS");
+        CarlosProperties.getInstance().remove("HL7_LAB_FILE_TEXT_RESULTS");
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         accession = "CML-FILING-" + UUID.randomUUID();
@@ -157,6 +160,8 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
                 }
             });
         } finally {
+            if (oldTextSetting == null) CarlosProperties.getInstance().remove("HL7_LAB_FILE_TEXT_RESULTS");
+            else CarlosProperties.getInstance().setProperty("HL7_LAB_FILE_TEXT_RESULTS", oldTextSetting);
             if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
             else CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", oldFilter);
             for (var entry : saved.entrySet()) entry.getKey().set(null, entry.getValue());
@@ -234,10 +239,20 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
                 .setParameter(1, patient).getSingleResult());
     }
 
+    @Test
+    void shouldKeepUnmatchedTextInTheSource_whenAClinicConfiguredANumericFilter() {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+$");
+        int report = ingest("20260310080000", "F", "7010=No organisms seen", "7010=5.7");
+        assertThat(filed()).containsExactly("5.7");
+        tx.executeWithoutResult(transaction -> assertThat(Factory.getHandler(Integer.toString(report))
+                .getOBXResult(0, 0)).isEqualTo("No organisms seen"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"F", "C"})
     void shouldKeepPendingInItsSourceAndNoticeButNotHistory_whenTheSameCodeAlsoFilesText(String status) {
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+$");
+        CarlosProperties.getInstance().setProperty("HL7_LAB_FILE_TEXT_RESULTS", "true");
         int report = ingest("20260310080000", status, "7010=Pending", "7010=Not detected", "7010=5.7");
         assertThat(filed()).containsExactly("5.7", "Not detected");
         int other = anotherPatient();

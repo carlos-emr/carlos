@@ -677,8 +677,9 @@ Lab and measurement graphs leave text results out and say how many results they 
 result the filter matches is filed as before. With the stricter stock filter that takes a word
 only as the whole result ([#6121](https://github.com/carlos-emr/carlos/issues/6121)), a final result
 it no longer matches, such as `No organisms seen` or `Negative.`, is filed whole as text by this rule
-instead of being left out. Set `HL7_LAB_FILE_TEXT_RESULTS=false` to file only what the filter
-matches; that does not remove text results already filed. A standalone final or corrected `Pending` stays
+instead of being left out. Custom expressions continue to exclude unmatched results unless the clinic
+sets `HL7_LAB_FILE_TEXT_RESULTS=true` (also accepts `yes` or `on`). Set the switch to `false`, `no` or
+`off` to file only matches. Existing measurements are unchanged. A standalone final or corrected `Pending` stays
 in the source report. Cumulative Row Display identifies the observation when no measurement was filed.
 
 ## Fixed Jasper report downloads
@@ -1319,21 +1320,16 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   when rendering is unavailable. Check that service in standalone deployments.
   Restored upstream Chart.js defaults also show gridlines on Dashboard, Growth
   Chart and Health Tracker charts.
-- The stock `HL7_LAB_MEASUREMENT_FILTER` files a listed word or a date only when it is the
-  whole lab result ([#6121](https://github.com/carlos-emr/carlos/issues/6121)): `No organisms seen`,
-  `N/A` and the blood group `A positive` are no longer filed as `No`, `N` and `A`, and
-  `Negative 2026-10-09` or `Collected 2026-10-09` no longer as the date. A result that starts
-  with a date in 19xx or 20xx and goes on (`2026-10-09 repeat`, `12/05/2026 see note`) is not
-  filed either, nor a date written with spaces or a month name that the stock date forms do not
-  take (`10 12 2026`, `09-Oct-2026`), which was filed as its first part.
-  - Other numbers (`6.5 2026-10-09` is still filed as `6.5`), and a whole date written with `-`,
-    `/` or `.`, are filed as before. The exception is a few date-shaped runs with more after them,
-    such as `1500 12 10^9/L`: it was filed as `1500 12 10` and is now filed as `1500`. When the
-    count itself reads as a year in 19xx or 20xx (`2000 12 10^9/L`, `1950 3 4 cells`), the result
-    is not filed at all (it was filed as `2000 12 10`, also wrong).
-  - A listed word with anything after it is not filed, punctuation included: `Negative.`, `neg.`
-    and `Trace.` were filed as the word and now are not, and `lrg++++` (filed as `lrg+++`) is not
-    filed. If your lab ends result words with a period, these results no longer reach flowsheets.
+- The stock `HL7_LAB_MEASUREMENT_FILTER` matches a listed word or a date only as a whole result
+  ([#6121](https://github.com/carlos-emr/carlos/issues/6121)). For example, `No organisms seen`,
+  `N/A` and `A positive` used to produce `No`, `N` and `A`. The stock text policy now retains those
+  complete final or corrected values as labelled text. A standalone final or corrected `Pending`
+  stays in the source report.
+  - The filter also rejects partial matches such as `Negative.`, `Collected 2026-10-09` and
+    `2026-10-09 repeat`. Clinics that disable text filing should review the effects on flowsheets.
+    Ordinary numeric extraction remains available, including `6.5` from `6.5 2026-10-09`. Date-shaped
+    values need special care. The filter extracts `1500` from `1500 12 10^9/L` and declines
+    `2000 12 10^9/L` because the latter looks like a year followed by a month and day.
   - Other date forms are filed as their leading run, as before, which can be a fragment: a
     two-digit year (`10/09/26 repeat` as `10/09/26`, `09-Oct-26` as `09-`), `2026-Oct-09` (as
     `2026-`), and `9 Sept. 2026` or `9 mai 2026` (as `9`).
