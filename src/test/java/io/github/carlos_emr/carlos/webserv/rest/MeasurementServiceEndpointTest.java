@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -1275,6 +1276,25 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should refuse missing or interrupted request streams before looking up the patient")
+        void shouldReturnBadRequest_whenRequestStreamIsMissingOrFails() {
+            java.io.InputStream interrupted = new java.io.InputStream() {
+                @Override
+                public int read() throws java.io.IOException {
+                    throw new java.io.IOException("interrupted stream");
+                }
+            };
+            for (java.io.InputStream input : new java.io.InputStream[] {null, interrupted}) {
+                assertThatThrownBy(() -> measurementService.addMeasurement(input, 123))
+                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getEntity())
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .containsEntry("code", "INVALID_REQUEST"));
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+        }
+
+        @Test
         @DisplayName("should reject malformed JSON, empty bodies, duplicate keys, and trailing tokens with HTTP 400 INVALID_REQUEST")
         void shouldRejectMalformedDuplicateKeyAndTrailingTokenJson_withHttp400InvalidRequest() {
             for (String malformedBody : List.of(
@@ -1425,6 +1445,21 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should report unexpected dated write failures as server errors without retrying the insert")
+        void shouldReturn500_whenDatedWriteFailsForAnotherReason() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            IllegalArgumentException failure = new IllegalArgumentException("unexpected persistence failure");
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenThrow(failure);
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
+            assertThat(response.getStatus()).isEqualTo(500);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(), any());
+            verify(mockMeasurementManager, never()).addMeasurement(any(), any());
+        }
+
+        @Test
         @DisplayName("should answer 404 when the patient disappears before the locked retry insert")
         void shouldReturn404_whenPatientDisappearsBeforeLockedInsert() {
             allowWriteToExistingPatient();
@@ -1499,6 +1534,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(miscCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
 
                 for (String rejectedBp : List.of(
+                        "120/",
+                        "/80",
                         "-50/-100",
                         "+120/+80",
                         "120\\r\\nFORGED/80",
