@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -49,6 +50,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,6 +58,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -239,6 +242,74 @@ class ScheduleOfBenefitsActionsUnitTest {
     }
 
     @Test
+    void shouldNameTheUnreadableLine_whenTheFileHasABadTerminationDate() throws Exception {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        writeGoodAndBadLines();
+        request.setParameter("showNewCodes", "on");
+
+        ScheduleOfBenefitsUpload2Action action =
+                new ScheduleOfBenefitsUpload2Action(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
+        attachUpload(action);
+
+        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+        assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of(
+                Map.of("line", "2", "reason", "The termination date 20261301 is not a yyyyMMdd date")));
+    }
+
+    @Test
+    void shouldApplyNothing_whenForceUpdateMeetsAnUnreadableLine() throws Exception {
+        // Force update forwards straight to the apply step; a file with an unreadable line must
+        // not be applied without it while the page says nothing.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        writeGoodAndBadLines();
+        request.setParameter("forceUpdate", "on");
+
+        ScheduleOfBenefitsUpload2Action action =
+                new ScheduleOfBenefitsUpload2Action(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
+        attachUpload(action);
+
+        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(request.getAttribute("forceUpdate")).isEqualTo(false);
+        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+        assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of(
+                Map.of("line", "2", "reason", "The termination date 20261301 is not a yyyyMMdd date")));
+        verify(billingServiceDao, never()).persist(any());
+        verify(billingServiceDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldForwardForceUpdate_whenTheFileHasNoUnreadableLine() throws Exception {
+        uploadFile = Files.createTempFile("schedule-of-benefits-force", ".txt");
+        Files.writeString(uploadFile, "ok");
+        request.setParameter("forceUpdate", "on");
+        when(feeScheduleImportService.preview(any(), any()))
+                .thenReturn(new FeeScheduleImportResult(Collections.emptyList(), Collections.emptyList(), true));
+
+        ScheduleOfBenefitsUpload2Action action =
+                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        attachUpload(action);
+
+        assertThat(action.execute()).isEqualTo("forceUpdate");
+        assertThat(request.getAttribute("forceUpdate")).isEqualTo(true);
+        assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of());
+    }
+
+    @Test
+    void shouldGiveLineNumbersAsText_whenThePreviewNamesLines() {
+        List<Map<String, String>> views = ScheduleOfBenefitsUpload2Action.lineErrorViews(List.of(
+                new FeeScheduleValidationError(0, "", "stream", "file could not be read"),
+                new FeeScheduleValidationError(1186, "raw", "line", "bad fee"),
+                new FeeScheduleValidationError(5, "raw", "line", null)));
+
+        // The unreadable-file error has no line and stays with the generic banner; numbers are
+        // text so fmt:param never shows "1,186".
+        assertThat(views).containsExactly(
+                Map.of("line", "1186", "reason", "bad fee"),
+                Map.of("line", "5", "reason", ""));
+    }
+
+    @Test
     void shouldRouteUploadGetToView_whenLegacyUrlIsOpened() throws Exception {
         request.setMethod("GET");
 
@@ -309,6 +380,16 @@ class ScheduleOfBenefitsActionsUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applyAll(any());
+    }
+
+    /** Line 1 is a readable new code; line 2 ends on a date with month 13. */
+    private void writeGoodAndBadLines() throws java.io.IOException {
+        uploadFile = Files.createTempFile("schedule-of-benefits-bad-date", ".txt");
+        Files.writeString(uploadFile,
+                "A001" + "20260428" + "99999999" + "00000337000" + "00000000000" + "00000000000"
+                        + "00000000000" + "00000000000" + "\n"
+                        + "A002" + "20260428" + "20261301" + "00000337000" + "00000000000" + "00000000000"
+                        + "00000000000" + "00000000000" + "\n");
     }
 
     private void attachUpload(ScheduleOfBenefitsUpload2Action action) {

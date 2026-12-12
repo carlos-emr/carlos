@@ -79,6 +79,14 @@ class BillingErrorPageNavigationUnitTest {
                 JSP_ROOT.resolve("billing/CA/ON/billingValidationError.jsp"));
     }
 
+    @Test
+    void shouldOfferLoadFailureWording_whenFailureIsNotClaimFileGeneration() throws Exception {
+        String jsp = readJsp(JSP_ROOT.resolve("billing/CA/ON/billingFileWriteError.jsp"));
+
+        assertThat(jsp).contains("duringClaimFileGeneration()", "Billing data could not be loaded",
+                "OHIP claim file generation failed");
+    }
+
     private static String readJsp(Path jspPath) throws Exception {
         File validatedJsp = PathValidationUtils.validateExistingPath(
                 jspPath.toFile(), JSP_ROOT.toFile());

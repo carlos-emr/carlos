@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/OpenEFormByName2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "871851f5ad2b8edf10eabb9fe66e0f9ff57a9112"
+  },
+  "evidenceSha256": "c6ef3426be92f9e93ddf5344ce6c41aadd81a726dfd98bcd78913f1ced3c6cd1"
+}

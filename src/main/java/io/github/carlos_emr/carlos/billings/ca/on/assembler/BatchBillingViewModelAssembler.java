@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -54,6 +55,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @org.springframework.stereotype.Service
 public final class BatchBillingViewModelAssembler {
+
+    public static final String REMOVED_ROW_LABEL_KEY = "billing.batchbilling.rowRemoved";
 
     private final BatchBillingDAO batchBillingDao;
     private final ProviderDao providerDao;
@@ -87,14 +90,14 @@ public final class BatchBillingViewModelAssembler {
      * checkbox, and what the page says about them.
      *
      * @param message            why the batch was refused; names rows by count only, never by patient or fee code
-     * @param selected           every row ticked in the refused batch
+     * @param selected           submitted checkbox values in order, including any repeated value
      * @param refused            the rows it was refused for, marked and left unticked; empty when it was refused
      *                           as a whole
      * @param refusedRowLabelKey the message key of the label beside each refused row; {@code null} when none are
      */
-    public record Refusal(String message, Set<String> selected, Set<String> refused, String refusedRowLabelKey) {
+    public record Refusal(String message, List<String> selected, Set<String> refused, String refusedRowLabelKey) {
         public Refusal {
-            selected = Set.copyOf(selected);
+            selected = List.copyOf(selected);
             refused = Set.copyOf(refused);
         }
     }
@@ -200,6 +203,7 @@ public final class BatchBillingViewModelAssembler {
         }
         b.filterApplied(filterApplied);
 
+        Set<String> selected = refusal == null ? Set.of() : Set.copyOf(refusal.selected());
         List<BatchBillingViewModel.Row> rows = new ArrayList<>();
         if (batchBillings != null) {
             for (BatchBilling bb : batchBillings) {
@@ -226,16 +230,33 @@ public final class BatchBillingViewModelAssembler {
                         billingAmount,
                         bb.getDxcode(),
                         billDate,
-                        refusal != null && refusal.selected().contains(checkboxValue),
+                        selected.contains(checkboxValue),
                         refusal != null && refusal.refused().contains(checkboxValue)));
             }
         }
-        b.rows(rows).rowsAvailable(!rows.isEmpty());
         if (refusal != null) {
+            addRemovedSelections(rows, refusal);
             b.refusalMessage(refusal.message()).refusedRowLabelKey(refusal.refusedRowLabelKey());
         }
-
+        b.rows(rows).rowsAvailable(!rows.isEmpty());
         return b.build();
+    }
+
+    private static void addRemovedSelections(List<BatchBillingViewModel.Row> rows, Refusal refusal) {
+        if (!REMOVED_ROW_LABEL_KEY.equals(refusal.refusedRowLabelKey())) {
+            return;
+        }
+        Set<String> visible = new HashSet<>();
+        for (BatchBillingViewModel.Row row : rows) {
+            visible.add(row.getCheckboxValue());
+        }
+        int selectionNumber = 0;
+        for (String selected : refusal.selected()) {
+            selectionNumber++;
+            if (refusal.refused().contains(selected) && !visible.contains(selected)) {
+                rows.add(BatchBillingViewModel.Row.removedSelection(selected, selectionNumber));
+            }
+        }
     }
 
     /** A row checkbox's fields: service code, diagnosis code, patient and billing provider, separated by ';'. */
@@ -247,7 +268,7 @@ public final class BatchBillingViewModelAssembler {
      * {@code selected}, by field {@code field} of their checkbox value. A value that is not a row's checkbox value
      * matches no row whatever the filter, so it is passed over.
      */
-    private static boolean filterShowsEveryRow(String filter, Set<String> selected, int field) {
+    private static boolean filterShowsEveryRow(String filter, List<String> selected, int field) {
         if ("all".equals(filter)) return true;
         for (String row : selected) {
             String[] fields = row.split(";", -1);

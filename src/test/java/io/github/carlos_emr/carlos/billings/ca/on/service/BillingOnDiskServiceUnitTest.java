@@ -288,6 +288,55 @@ class BillingOnDiskServiceUnitTest {
         return request;
     }
 
+    private void givenNewSoloDiskWithBatchBreakingError() {
+        BillingProviderDto provider = provider("999998", "0000");
+        when(diskCreationService.getProviderObj("999998")).thenReturn(provider);
+        when(diskCreationService.createNewSoloDiskName("999998", "999998")).thenReturn(12);
+        when(diskCreationService.createBatchHeader(provider, "12", "4", "1", "999998")).thenReturn(34);
+        when(diskCreationService.getOhipfilename(12)).thenReturn("ohip.txt");
+        when(diskCreationService.getHtmlfilename(12, "999998")).thenReturn("ohip.html");
+        when(claimFileService.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");
+    }
+
+    @Test
+    void shouldRetireNewSoloDisk_whenClaimFileHasBatchBreakingError() {
+        MockHttpServletRequest request = newDiskRequest("999998");
+        givenNewSoloDiskWithBatchBreakingError();
+
+        assertThatThrownBy(() -> service.generateNewDisk(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
+
+        verify(transactionService).retireUnpublishedDisk(12);
+    }
+
+    @Test
+    void shouldKeepValidationError_whenRetiringTheDiskFails() {
+        MockHttpServletRequest request = newDiskRequest("999998");
+        givenNewSoloDiskWithBatchBreakingError();
+        doThrow(new IllegalStateException("fixture retirement failed")).when(transactionService).retireUnpublishedDisk(12);
+
+        assertThatThrownBy(() -> service.generateNewDisk(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).hasAtLeastOneElementOfType(IllegalStateException.class));
+    }
+
+    @Test
+    void shouldNotRetireDisk_whenRegenerationFailsValidation() {
+        MockHttpServletRequest request = regenerateRequest("55");
+        BillingProviderDto provider = provider("999998", "0000");
+        when(diskLoader.getDiskCreateDate("55")).thenReturn("2026-04-30");
+        when(diskCreationService.getProvider("55")).thenReturn(List.of(provider));
+        when(diskCreationService.prepareBatchHeader(provider, "55", "4", "1", "999998")).thenReturn(preparedHeader(78));
+        when(diskCreationService.getOhipfilename(55)).thenReturn("regen.txt");
+        when(diskCreationService.getHtmlfilename(55, "999998")).thenReturn("regen.html");
+        when(claimFileService.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");
+
+        assertThatThrownBy(() -> service.regenerateDisk(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
+
+        verify(transactionService, never()).retireUnpublishedDisk(org.mockito.ArgumentMatchers.anyInt());
+    }
+
     @Test
     void shouldPropagatePermissionFailure_whenRegeneratedHtmlWriteFails() {
         MockHttpServletRequest request = regenerateRequest("55");

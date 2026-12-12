@@ -22,7 +22,7 @@ gets one of these outcomes:
 | `UNCONFIRMED` | The first submission may have saved but recorded no result | Writes nothing; HTTP 409 asking the user to check the record |
 | `IN_PROGRESS` | The first submission is still saving after a 20 s wait | Writes nothing; HTTP 409 |
 | `STALE` | Not a token this session issued for this scope and binding, or it was evicted | Writes nothing; HTTP 409 |
-| `ABSENT` | No token was posted | Keeps the endpoint's previous behaviour |
+| `ABSENT` | No token was posted | Keeps the endpoint's previous behaviour, except where every page that posts there issues a token (`Add3rdPartyPayment`, the BC correction and BC Save Bill refuse it as `STALE`) |
 
 The browser keeps whichever response arrived last, often the repeat's. That is why
 `ALREADY_SAVED` answers with the same page the first save would have shown: the popup closes, the
@@ -103,9 +103,73 @@ token for the next payment.
 
 `billing/CA/ON/Add3rdPartyPayment` records one payment or refund against an invoice and has no
 page that posts to it yet. It uses `BILLING_ON_THIRD_PARTY_PAYMENT`, bound to `billing_no`, and is
-the one guarded endpoint that refuses `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
+the first guarded endpoint to refuse `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
 post to, a retried request could not be told from a new payment. A page that posts there must
 issue the token. A repeat of a recorded rendering ends on the correction page without writing.
+
+The BC billing correction (`billing/CA/BC/BillingCorrectionSubmit`, issue #7114) uses
+`BILLING_BC_CORRECTION`, bound to the correction's `BcCorrectionStaging` key. The validation step
+stages each correction under its own key instead of the login-wide session, so a second window's
+correction can no longer replace the first's before it is submitted. The review gate issues the
+token, and the review page posts it with the key. Like `Add3rdPartyPayment`, the submit refuses
+`ABSENT` as `STALE`: every review page carries a token. A repeat of a submitted review ends on the
+success page without writing. Because a correction is an edit, the submit also checks the stored
+invoice: the entry page records a digest of the invoice header and its detail rows
+(`BillingCorrectionSubmitService.rowState`, covering every field of each detail row, so an edit
+made to a row in place counts too), and the submit locks the invoice row and refuses the
+correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
+
+The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection`, #7154 A18) checks the
+stored bill the same way, without a submission token. The correction page posts
+`correctionVersion`, a digest computed by `BillingOnCorrectionVersion` when the page renders:
+the header fields the save writes, every line of the bill (deleted lines included, in id order)
+and its bill-to, due-date and use-bill-to rows. `BillingCorrectionService.updateInvoice` computes
+it again under the bill's row lock, right after it finds the bill, and when the two differ it
+refuses the save with HTTP 409 on `billingCorrectionRefused.jsp` (reason `STALE`) before anything
+is read from the posted rows or written. A second click of Save is answered the same way, because
+the first save changed the bill. `paid` is left out of the digest, as are payment rows and the
+payment extension rows, so a payment recorded in the Payments window while the page is open is
+not a conflict. A post with no `correctionVersion` (a page opened before the check existed) is
+saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
+
+INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
+#7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
+for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both generate
+actions refuse `GET`/`HEAD` before they claim it, and refuse `ABSENT` as `STALE` (HTTP 409), since
+every rendering carries a token. A repeat of a billed rendering bills nothing and ends as the first
+post did: the legacy action closes the window, the Ontario claim action redirects to the report.
+The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
+commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
+in ascending id order, so two runs over the same rows queue rather than deadlock.
+Each successful run records the INR source row and service date in the same transaction as the bills. Both generation routes check these receipts and the
+row's recorded Last Bill Date. If any row was already billed for the requested date, the
+whole batch is refused: nothing is written, the response is HTTP 409,
+and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
+A post without a readable service date is refused the same way (`billing.inr.serviceDateMissing`).
+A confirmed rollback frees the submission token. A source can be billed on a different,
+previously unbilled day, including an earlier service day. Billing another day preserves
+the recorded days. For pre-existing rows, only the Last Bill Date of an already-billed row
+can be carried forward from the legacy data.
+
+BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
+bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
+saved review ends where the first save ended, without writing: the saved page, the bill form for
+"Another Bill", or a receipt for the invoices the first save stored. `ABSENT` is refused with
+HTTP 409, as for the correction, because every review page issues a token. Two reviews of one
+bill (two windows, or the review reloaded) hold different tokens, so the bill itself is taken for
+each save: `BcBillStaging.beginSave` lets one request at a time save it, and `endSave` releases it
+in a `finally`. Every store of the bill gives it a new revision, which the review page posts as
+`billRevision`. A save while another save of the bill runs is refused as in progress. A review
+older than the bill's last change is refused as stale (HTTP 409); that covers another review of it
+already saved with "Another Bill", and a review left open while Continue was pressed again. A
+final save (anything but "Another Bill") removes the bill from `BcBillStaging`; pressing Back and
+saving the bill form again is refused as an expired bill (HTTP 400) and bills nothing. The
+appointment status, every line's invoice header and claim line, their archive rows and the notes
+are written in one `TransactionTemplate` that calls `claim.storageStarted()` first.
+`BillingmasterDAO.save(Billing)` and `save(Billingmaster)` are `MANDATORY`, so they join that
+transaction instead of committing alone. A failure on a later line rolls back the earlier lines
+and leaves the token free, so the corrected review can be submitted again without billing a
+line twice.
 
 ### When a token is freed for a retry
 

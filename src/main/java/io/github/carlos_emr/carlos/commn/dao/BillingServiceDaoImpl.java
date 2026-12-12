@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.sql.Connection;
 import java.text.DateFormat;
 import java.text.ParseException;
 
@@ -34,10 +35,12 @@ import java.util.List;
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
 
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.SecObjectName;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -156,9 +159,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         }
         // This seeded object is a stable coordination row even before the first private code exists.
         // Its database lock spans the lookup, insert and commit, including on other application servers.
-        if (entityManager.find(SecObjectName.class, "_admin.billing", LockModeType.PESSIMISTIC_WRITE) == null) {
-            throw new IllegalStateException("Private billing code coordination row is missing");
-        }
+        lockBillingAdministration("Private billing code coordination row is missing");
         // Use a current locking read. A stale-snapshot refusal propagates for rollback and HTTP 409.
         boolean exists = !entityManager.createQuery(
                         "SELECT b FROM BillingService b WHERE b.serviceCode = :code", BillingService.class)
@@ -167,6 +168,24 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         if (exists) return false;
         persist(code);
         return true;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForDatedFeeWrite() {
+        int isolation = entityManager.unwrap(Session.class).doReturningWork(Connection::getTransactionIsolation);
+        if (isolation != Connection.TRANSACTION_READ_COMMITTED) {
+            throw new BillingValidationException(
+                    "The fee change could not obtain a current view of the service code. Nothing was saved.");
+        }
+        lockBillingAdministration("Dated billing code coordination row is missing");
+    }
+
+    private void lockBillingAdministration(String missingMessage) {
+        if (entityManager.find(SecObjectName.class, "_admin.billing", LockModeType.PESSIMISTIC_WRITE) == null) {
+            throw new IllegalStateException(missingMessage);
+        }
     }
 
     public List<BillingService> findByServiceCodeAndDate(String code, Date date) {

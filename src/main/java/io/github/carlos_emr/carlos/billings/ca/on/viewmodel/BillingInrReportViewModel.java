@@ -78,6 +78,8 @@ public final class BillingInrReportViewModel {
     private final List<ProviderOption> providers;
     private final List<ClinicLocationOption> clinicLocations;
     private final List<BillRow> billRows;
+    private final String formSubmissionToken;
+    private final String refusalMessage;
 
     private BillingInrReportViewModel(Builder b) {
         this.userNo = BillingViewStrings.nullToEmpty(b.userNo);
@@ -95,6 +97,8 @@ public final class BillingInrReportViewModel {
         this.clinicLocations = b.clinicLocations == null
                 ? Collections.emptyList() : List.copyOf(b.clinicLocations);
         this.billRows = b.billRows == null ? Collections.emptyList() : List.copyOf(b.billRows);
+        this.formSubmissionToken = BillingViewStrings.nullToEmpty(b.formSubmissionToken);
+        this.refusalMessage = BillingViewStrings.nullToEmpty(b.refusalMessage);
     }
 
     public static Builder builder() { return new Builder(); }
@@ -115,6 +119,10 @@ public final class BillingInrReportViewModel {
     public List<BillRow> getBillRows() { return billRows; }
     public int getRowCount() { return billRows.size(); }
     public boolean isAllProvidersSelected() { return "all".equals(providerView); }
+    /** The {@code carlosFormSubmission} token of this rendering ({@code FormSubmissionGuard.Scope.INR_BATCH}). */
+    public String getFormSubmissionToken() { return formSubmissionToken; }
+    /** Why the last batch was refused and nothing billed; empty when the page was not reached by a refusal. */
+    public String getRefusalMessage() { return refusalMessage; }
 
     public static final class Builder {
         private String userNo;
@@ -131,6 +139,8 @@ public final class BillingInrReportViewModel {
         private List<ProviderOption> providers;
         private List<ClinicLocationOption> clinicLocations;
         private List<BillRow> billRows;
+        private String formSubmissionToken;
+        private String refusalMessage;
 
         public Builder userNo(String v) { this.userNo = v; return this; }
         public Builder providerView(String v) { this.providerView = v; return this; }
@@ -152,6 +162,8 @@ public final class BillingInrReportViewModel {
         public Builder billRows(List<BillRow> v) {
             this.billRows = v == null ? null : List.copyOf(v); return this;
         }
+        public Builder formSubmissionToken(String v) { this.formSubmissionToken = v; return this; }
+        public Builder refusalMessage(String v) { this.refusalMessage = v; return this; }
 
         public BillingInrReportViewModel build() {
             return new BillingInrReportViewModel(this);

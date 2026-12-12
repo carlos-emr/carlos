@@ -178,28 +178,62 @@ test('admin actual caller guards every child under the default finalizer when br
   assert(!c.events.some(x=>['claim-cleanup','config-cleanup','physician-cleanup','patient-cleanup'].includes(x)));
 });
 
-function reportFrame({foreign=false,duplicate=false,disabled=false}={}) {
+const REPORT_TYPES=['HCP','RMB','WCB','NOT','PAT','OCF','ODS','CPP','STD','IFH'];
+function reportFrame({foreign=false,duplicate=false,disabled=false,omitSubmittedType,firstWcbId}={}) {
   const state={site:'none',provider:'',options:[],start:'2026-01-01',end:'2026-10-20',fields:{},all:true,autoSubmits:0,submitted:null,events:[]};
   const option=value=>typeof value==='string'?{value,disabled:false,closest:()=>null}:({...value,closest:()=>null});
   const providers={waitFor:async()=>{},count:async()=>1,last(){return this;},locator:()=>({evaluateAll:async fn=>fn(state.options.map(option))}),inputValue:async()=>state.provider,
     selectOption:async value=>{state.events.push('provider');state.provider=value;if(state.start&&state.end)state.autoSubmits++;}};
   const sites={count:async()=>1,locator:()=>({evaluateAll:async fn=>fn(['none',OWNED.clinic].map(option))}),inputValue:async()=>state.site,
     selectOption:async value=>{state.events.push('site');state.site=value;state.options=foreign?['all','999998']:[{value:OWNED.providerNo,disabled},...(duplicate?[OWNED.providerNo]:[])];}};
-  return {state,waitForLoadState:async()=>{},locator(selector){
+  const checkedTypes=new Set(REPORT_TYPES);
+  const sentTypes=[];
+  let requestListener;
+  const frame={state,sentTypes,waitForLoadState:async()=>{},waitForRequest(predicate){
+    return new Promise(resolve=>{requestListener=request=>{assert(predicate(request));resolve(request);};});
+  },locator(selector){
     if(selector.includes('providerview'))return providers;
     if(selector==='select[name="site"]')return sites;
     if(selector==='#xml_vdate'||selector==='#xml_appointment_date'){
       const key=selector==='#xml_vdate'?'start':'end';return{fill:async value=>{state.events.push(key+':'+value);state[key]=value;},inputValue:async()=>state[key]};
     }
     if(selector==='body')return{click:async()=>{}};
-    if(selector==='#ALL')return{isChecked:async()=>state.all,click:async()=>{state.all=!state.all;}};
-    if(selector.includes('Create Report'))return{click:async()=>{state.submitted={...state,fields:{...state.fields}};throw STOP_REPORT;}};
+    if(selector==='#ALL')return {
+      uncheck:async()=>{if(state.all)checkedTypes.clear();state.all=false;},
+      check:async()=>{for(const type of REPORT_TYPES)checkedTypes.add(type);state.all=true;},
+    };
+    if(selector==='form[name="serviceform"] input[name="billType"]')return {
+      evaluateAll:async fn=>fn(REPORT_TYPES.map(value=>({value}))),
+      all:async()=>REPORT_TYPES.map(type=>({uncheck:async()=>{checkedTypes.delete(type);}})),
+    };
+    if(selector.startsWith('#billType_'))return {check:async()=>checkedTypes.add(selector.slice('#billType_'.length))};
+    if(selector.includes('Create Report'))return{click:async()=>{
+      const url=new URL('https://fixture.invalid/billing/CA/ON/ViewBillingONStatus');
+      url.searchParams.set('site',state.site);
+      url.searchParams.set('providerview',state.provider);
+      for(const type of REPORT_TYPES)if(checkedTypes.has(type)&&type!==omitSubmittedType)url.searchParams.append('billType',type);
+      sentTypes.push(url.searchParams.getAll('billType'));
+      state.submitted={url,fields:{...state.fields}};
+      assert(requestListener,'report request must be observed before the native submit');
+      requestListener({method:()=>'GET',url:()=>url.href,frame:()=>frame,isNavigationRequest:()=>true});
+    }};
+    if(selector==='#bListTable')return {waitFor:async()=>{
+      state.events.push('read-rows');
+      if(!firstWcbId||sentTypes.length!==1)throw STOP_REPORT;
+    }};
+    if(selector==='#bListTable tbody tr'&&firstWcbId)return {evaluateAll:async fn=>{
+      const cells=Array.from({length:13},(_,index)=>({innerText:index===12?firstWcbId():''}));
+      return fn([{querySelectorAll:()=>cells}]);
+    }};
     return {fill:async value=>{state.fields[selector]=value;},check:async()=>{state.fields[selector]=true;},selectOption:async value=>{state.fields[selector]=value;}};
   }};
+  return frame;
 }
 
 async function filtersRun(t, options={}) {
-  const c=browserSession(t,options), page=invoice(options), frame=reportFrame(options.reportOptions||{});
+  const c=browserSession(t,options), page=invoice(options);
+  const frame=reportFrame({...options.reportOptions,
+    firstWcbId:options.subsetSequence?()=>[...c.headers.keys()][2]:undefined});
   const actualShared=shared();
   const fixture=load('billing-on-ohip-simulation-report-playwright-checks.js',{
     'node:crypto':{randomInt:()=>1},'./lib/billing-site-context':siteApi,
@@ -211,10 +245,13 @@ async function filtersRun(t, options={}) {
     './billing-on-invoice-third-party-playwright-checks':actualShared,
     './lib/billing-report-context':reportApi,
     './billing-on-ohip-simulation-report-playwright-checks':{...fixture,
-      openAdministration:async()=>({waitForEvent:async()=>{}}),openAdminFrame:async()=>frame},
+      openAdministration:async()=>({waitForEvent:async()=>{},waitForRequest:predicate=>frame.waitForRequest(predicate)}),openAdminFrame:async()=>frame},
   },{entry:true});
   c.s.popup=async()=>{c.events.push('native-invoice');return page;};
-  c.s.step=async(label,body)=>{if(label.startsWith('the native invoice')||label.startsWith('the report lists each owned claim'))await body();};
+  c.s.step=async(label,body)=>{
+    const reportStep=options.subsetSequence?'bill type, service code':'the report lists each owned claim';
+    if(label.startsWith('the native invoice')||label.startsWith(reportStep))await body();
+  };
   let error;try{await module.api.workflow(c.s);}catch(e){error=e;}
   return Object.assign(c,{error,page,frame,runOptions});
 }
@@ -238,6 +275,9 @@ test('actual report callback selects exact context before restoring dates and al
   const c=await filtersRun(t);assert.equal(c.error,STOP_REPORT);
   const state=c.frame.state;assert.equal(state.autoSubmits,0);assert(state.submitted);
   assert.equal(state.site,OWNED.clinic);assert.equal(state.provider,OWNED.providerNo);
+  assert.equal(state.submitted.url.searchParams.get('site'),OWNED.clinic);
+  assert.equal(state.submitted.url.searchParams.get('providerview'),OWNED.providerNo);
+  assert.deepEqual(state.submitted.url.searchParams.getAll('billType'),REPORT_TYPES);
   assert.equal(state.start,state.end);assert.match(state.start,/^\d{4}-\d{2}-\d{2}$/);
   assert(state.events.indexOf('provider')<state.events.indexOf('start:'+state.start));
   assert.equal(state.fields['form[name="serviceform"] input[name="demographicNo"]'],'777');
@@ -247,6 +287,18 @@ test('actual report callback selects exact context before restoring dates and al
   assert.equal(state.fields['form[name="serviceform"] input[name="claimNo"]'],'');
   assert.equal(state.fields['form[name="serviceform"] select[name="visitType"]'],'-');
   assert.equal(state.fields['#statusTypeSubmittedOHIP'],true);assert.equal(state.all,true);await c.finish();
+});
+test('successive native GETs discard WCB when switching the report to HCP and NOT',async t=>{
+  const c=await filtersRun(t,{subsetSequence:true});
+  assert.equal(c.error,STOP_REPORT);
+  assert.deepEqual(c.frame.sentTypes,[['WCB'],['HCP','NOT']]);
+  await c.finish();
+});
+test('the actual report callback refuses an incomplete native GET before reading any result rows',async t=>{
+  const c=await filtersRun(t,{reportOptions:{omitSubmittedType:'WCB'}});
+  assert.match(c.error?.message||'',/did not carry the exact selected bill types/);
+  assert(!c.frame.state.events.includes('read-rows'));
+  await c.finish();
 });
 for(const [label,option] of [['foreign',{foreign:true}],['duplicate',{duplicate:true}],['disabled',{disabled:true}]]) {
   test('report-filter actual callback refuses '+label+' physician options without All fallback or submission',async t=>{

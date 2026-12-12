@@ -204,11 +204,12 @@
                     </button>
                 </div>
                 <br/>
-                <c:if test="${fn:length(addEditModel.codes) > 1}">
+                <%-- Shown for a single row too, so the edit always posts the chosen row's id. --%>
+                <c:if test="${fn:length(addEditModel.codes) > 0}">
                 Edit Entry<br>
                 <select name="billingservice_no" onchange="fetchBillService(this.options[this.selectedIndex].value);">
                     <c:forEach var="__c" items="${addEditModel.codes}">
-                    <option value="<carlos:encode value='${__c.value}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_date'] == __c.key}">selected</c:if>><carlos:encode value="${__c.key}" context="html"/></option>
+                    <option value="<carlos:encode value='${__c.key}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_no'] == __c.key}">selected</c:if>><carlos:encode value="${__c.value}" context="html"/> (#<carlos:encode value="${__c.key}" context="html"/>)</option>
                     </c:forEach>
                 </select>
                 </c:if>
@@ -247,22 +248,26 @@
             </div>
 
             <div class="col-md-2">
-                <label>Issued Date</label>
+                <label for="billingservice_date">Issued Date</label>
                 <div class="input-group">
                     <input type="text" name="billingservice_date" id="billingservice_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.prop['billingservice_date']}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
-                    <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
+                    <input type="hidden" hidden id="issued-date-picker"/>
+                    <button type="button" id="open-issued-date-picker" class="input-group-text"
+                            aria-label="Choose issued date"><i class="fa-solid fa-calendar"></i></button>
                 </div>
             </div>
 
             <div class="col-md-2">
-                <label>Termination Date</label>
+                <label for="termination_date">Termination Date</label>
                 <div class="input-group">
                     <input type="text" name="termination_date" id="termination_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.terminationDateOrDefault}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
-                    <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
+                    <input type="hidden" hidden id="termination-date-picker"/>
+                    <button type="button" id="open-termination-date-picker" class="input-group-text"
+                            aria-label="Choose termination date"><i class="fa-solid fa-calendar"></i></button>
                 </div>
             </div>
 
@@ -288,8 +293,33 @@
         </form>
     </div>
     <script type="text/javascript">
-        flatpickr("#billingservice_date", {dateFormat: "Y-m-d", allowInput: true});
-        flatpickr("#termination_date", {dateFormat: "Y-m-d", allowInput: true});
+        // Flatpickr normalizes impossible typed dates on blur. Keep its calendar separate
+        // from the posted field so a refusal displays exactly what the user entered.
+        function attachDatePicker(fieldId, calendarId, buttonId) {
+            const field = document.getElementById(fieldId);
+            const button = document.getElementById(buttonId);
+            const picker = flatpickr(document.getElementById(calendarId), {
+                dateFormat: "Y-m-d",
+                disableMobile: true,
+                clickOpens: false,
+                positionElement: field,
+                ignoredFocusElements: [field, button],
+                onChange: function (dates, value) {
+                    field.value = value;
+                }
+            });
+            function openPicker() {
+                const raw = field.value;
+                const day = new Date(raw + "T00:00:00Z");
+                const valid = !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw;
+                picker.setDate(valid ? raw : null, false);
+                picker.open();
+            }
+            field.addEventListener("click", openPicker);
+            button.addEventListener("click", openPicker);
+        }
+        attachDatePicker("billingservice_date", "issued-date-picker", "open-issued-date-picker");
+        attachDatePicker("termination_date", "termination-date-picker", "open-termination-date-picker");
     </script>
 
     </body>

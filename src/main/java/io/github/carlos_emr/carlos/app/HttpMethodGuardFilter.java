@@ -144,7 +144,13 @@ public class HttpMethodGuardFilter implements Filter {
             "mergerecords",
             "unlinkdemographic",
             "clientimage",
-            "seteligibility"
+            "seteligibility",
+            // Ontario invoice prints (#7154 F8): every print appends a "Printed" note to the bill's
+            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoice2Action
+            // refuses non-POST itself as well.
+            "billinginvoiceprint",
+            "billinginvoicelistprint",
+            "billinginvoice"
     );
 
     /**
@@ -215,6 +221,9 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
+            Map.entry("/EditFaxNum", Set.of("faxNumber")),
+            Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),

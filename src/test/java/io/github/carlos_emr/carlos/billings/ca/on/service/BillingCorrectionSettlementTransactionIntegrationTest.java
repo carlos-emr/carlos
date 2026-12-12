@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException.Reason;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -38,7 +39,9 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONRepoDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -152,6 +155,108 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         }
     }
 
+    @Test
+    void shouldRollBackTheWholeCorrection_whenTheCorrectedTotalIsBelowWhatWasPaid() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        int id = tx.execute(status -> createThirdPartyInvoiceWithItem());
+        Integer paymentType = tx.execute(status -> {
+            BillingPaymentType type = new BillingPaymentType();
+            type.setPaymentType("CASH-A1");
+            entityManager.persist(type);
+            return type.getId();
+        });
+        try {
+            BillingCorrectionService service = transactionalService(payments);
+            MockHttpServletRequest payment = new MockHttpServletRequest();
+            payment.setParameter("billing_no", String.valueOf(id));
+            payment.setParameter("amtPaid", "80.00");
+            payment.setParameter("payMethod", String.valueOf(paymentType));
+            payment.setParameter("payType", "P");
+            service.addThirdPartyPayment(operator(), payment);
+            // The line is corrected from $100.00 to $60.00 and the bill settled: $80.00 is already paid.
+            MockHttpServletRequest correction = request(id);
+            correction.setParameter("payProgram", "PAT");
+            correction.setParameter("oldStatus", "thirdParty");
+            correction.setParameter("xml_diagnostic_detail", "250");
+            correction.setParameter("xml_service_code1", "A007A");
+            correction.setParameter("xml_billing_unit1", "1");
+            correction.setParameter("xml_billing_amount1", "100.00");
+            correction.setParameter("servicecode0", "A007A");
+            correction.setParameter("billingunit0", "1");
+            correction.setParameter("billingamount0", "60.00");
+            var loggedInOperator = operator();
+
+            assertThatThrownBy(() -> service.updateInvoice(loggedInOperator, correction))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                            refused -> assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL));
+
+            tx.executeWithoutResult(status -> {
+                BillingONCHeader1 bill = headers.findWithItems(id);
+                assertThat(bill.getStatus()).isEqualTo("O");
+                assertThat(bill.getTotal()).isEqualByComparingTo("100.00");
+                assertThat(bill.getPaid()).isEqualByComparingTo("80.00");
+                assertThat(bill.getBillingItems()).singleElement()
+                        .satisfies(item -> assertThat(item.getFee()).isEqualTo("100.00"));
+                assertThat(payments.listPaymentsByBillingNo(id)).singleElement()
+                        .satisfies(row -> assertThat(row.getTotal_payment()).isEqualByComparingTo("80.00"));
+                assertThat(extensions.getAccountVal(id, BillingONExtDao.KEY_PAYMENT)).isEqualByComparingTo("80.00");
+            });
+        } finally {
+            tx.executeWithoutResult(status -> {
+                deleteInvoice(id);
+                entityManager.remove(entityManager.find(BillingPaymentType.class, paymentType));
+            });
+        }
+    }
+
+    @Test
+    void shouldRollBackTheHeaderChange_whenALineHasNoFeeToTake() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        int id = tx.execute(status -> createThirdPartyInvoiceWithItem());
+        try {
+            BillingCorrectionService service = transactionalService(payments);
+            // The post changes the header (status S and a comment) and adds a Z999Z row with a
+            // blank amount and no fee in the schedule, so the whole save is refused and nothing,
+            // header included, is committed.
+            MockHttpServletRequest correction = request(id);
+            correction.setParameter("payProgram", "PAT");
+            correction.setParameter("oldStatus", "thirdParty");
+            correction.setParameter("comment", "corrected");
+            correction.setParameter("xml_diagnostic_detail", "250");
+            correction.setParameter("xml_service_code1", "A007A");
+            correction.setParameter("xml_billing_unit1", "1");
+            correction.setParameter("xml_billing_amount1", "100.00");
+            correction.setParameter("servicecode0", "A007A");
+            correction.setParameter("billingunit0", "1");
+            correction.setParameter("billingamount0", "100.00");
+            correction.setParameter("servicecode1", "Z999Z");
+            correction.setParameter("billingunit1", "1");
+            correction.setParameter("billingamount1", "");
+            var loggedInOperator = operator();
+
+            assertThatThrownBy(() -> service.updateInvoice(loggedInOperator, correction))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
+                        assertThat(refused.reason()).isEqualTo(Reason.ITEM_FEE_UNAVAILABLE);
+                        assertThat(refused.argument()).isEqualTo("Z999Z");
+                    });
+
+            tx.executeWithoutResult(status -> {
+                BillingONCHeader1 bill = headers.findWithItems(id);
+                assertThat(bill.getStatus()).isEqualTo("O");
+                assertThat(bill.getComment()).isNull();
+                assertThat(bill.getTotal()).isEqualByComparingTo("100.00");
+                assertThat(bill.getPaid()).isEqualByComparingTo(BigDecimal.ZERO);
+                assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
+                    assertThat(item.getServiceCode()).isEqualTo("A007A");
+                    assertThat(item.getStatus()).isEqualTo("O");
+                });
+                assertThat(payments.listPaymentsByBillingNo(id)).isEmpty();
+            });
+        } finally {
+            tx.executeWithoutResult(status -> deleteInvoice(id));
+        }
+    }
+
     private BillingCorrectionService transactionalService(BillingONPaymentDao paymentDao) {
         return transactionalService(paymentDao, extensions);
     }
@@ -194,7 +299,27 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         return bill.getId();
     }
 
+    /** A patient-billed invoice of $100.00 with one A007A line, nothing paid. */
+    private int createThirdPartyInvoiceWithItem() {
+        int id = createInvoice();
+        BillingONCHeader1 bill = entityManager.find(BillingONCHeader1.class, id);
+        bill.setTotal(new BigDecimal("100.00"));
+        bill.setPayProgram("PAT");
+        BillingONItem item = new BillingONItem();
+        item.setCh1Id(id);
+        item.setServiceCode("A007A");
+        item.setServiceCount("1");
+        item.setFee("100.00");
+        item.setDx("250");
+        item.setServiceDate(java.sql.Date.valueOf("2026-03-04"));
+        item.setStatus("O");
+        bill.addBillingItem(item);
+        entityManager.flush();
+        return id;
+    }
+
     private void deleteInvoice(int id) {
+        entityManager.createQuery("DELETE FROM BillingONItem i WHERE i.ch1Id = :id").setParameter("id", id).executeUpdate();
         entityManager.createQuery("DELETE FROM BillingONExt e WHERE e.billingNo = :id").setParameter("id", id).executeUpdate();
         entityManager.createQuery("DELETE FROM BillingONPayment p WHERE p.billingNo = :id").setParameter("id", id).executeUpdate();
         entityManager.createQuery("DELETE FROM BillingONCHeader1 h WHERE h.id = :id").setParameter("id", id).executeUpdate();

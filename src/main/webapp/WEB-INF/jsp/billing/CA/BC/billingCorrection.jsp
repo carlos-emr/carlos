@@ -239,6 +239,8 @@
                                                  name="xml_billing_no" value="<carlos:encode value='<%= billNo %>' context="htmlAttribute"/>"><input type="hidden"
                                                                                                   name="update_date"
                                                                                                   value="<carlos:encode value='<%= UpdateDate %>' context="htmlAttribute"/>">
+    <%-- The invoice's state as this page read it (issue #7114); the submit refuses the correction if it changes. --%>
+    <input type="hidden" name="correctionRowState" value="<carlos:encode value='${correctionRowState}' context='htmlAttribute'/>">
     <table width="600" border="0">
         <tr bgcolor="#CCCCFF">
             <td height="21" colspan="2"><font size="2"

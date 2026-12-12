@@ -8249,6 +8249,114 @@
       "fixtures": "runWorkflow FAKE- Ontario patient; the one hospital claim it saves (header, item, ext and transaction rows) is removed by id in cleanup."
     },
     {
+      "name": "billing-on-7154-claims",
+      "script": "scripts/billing-on-7154-claims-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 1200,
+      "env": [
+        "OHIP_DISK_DIR",
+        "ON_BILLING_PROPERTIES"
+      ],
+      "notes": "Checks Ontario bill entry, corrections, batch and INR, provider claim files and creator attribution against committed synthetic rows and the generated and regenerated file bytes. The installation enables onBillingSingleClick=yes.",
+      "fixtures": "Owned FAKE- patients, billers, a private two-provider billing team and throwaway login, fee codes, claims and two-member OHIP disk. Requires an exclusive disposable installed ON host (EXCLUSIVE=1). No submission to MOH or MCEDT."
+    },
+    {
+      "name": "billing-on-7154-remittance",
+      "script": "scripts/billing-on-7154-remittance-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "CARLOS_PROPERTIES_FILE",
+        "DOCUMENT_DIR",
+        "ONEDT_OUTBOX",
+        "RA_DOCUMENT_DIR",
+        "RA_EDT_INBOX"
+      ],
+      "mutates": [
+        "appointment",
+        "billingservice",
+        "file:mcedt-outbox",
+        "file:obec-report-file"
+      ],
+      "notes": "Checks RA import and replay, MOH report file storage, fee schedule preview and apply, OBEC response handling and the issued OBEC export through Administration.",
+      "fixtures": "FAKE- patients, synthetic billers, remittance records, isolated fee rows and four boundary appointments. The check tracks individual input, report and outbox files and must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "billing-on-7154-payments",
+      "script": "scripts/billing-on-7154-payments-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 1020,
+      "env": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "INVOICE_DIR"
+      ],
+      "mutates": [
+        "file:ontario-invoice-output"
+      ],
+      "notes": "Issue #7154 C1-C3, C5, C8, F1-F3, F6 and F8. Checks refund order, invoice PDFs and HTTP method declarations, report totals and filters, payment type refusals, payment settlement guards and deletion audit, plus the 101-item rejection and 100-item acceptance print boundaries.",
+      "fixtures": "Owned FAKE patient and physician, a private service code and payment type, synthetic Ontario bills and payment records, RA and EA rows, and PDFs written only for owned invoices. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Owned rows and files are removed by verified identity."
+    },
+    {
+      "name": "billing-on-7154-setup",
+      "script": "scripts/billing-on-7154-setup-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [],
+      "mutates": [
+        "gstControl"
+      ],
+      "notes": "Eleven Ontario billing regression steps: GST report, All Providers EA, Visit Report and Larry Kain, private code GST, Manage Billing Form, GST rates, service fee editing, premium codes, shipped bonus indicators, disease registry refusal and shared favourites.",
+      "fixtures": "Runs against a disposable installed ON instance with FAKE patients, providers, billing rows, settings, dashboard and favourites. Snapshots and restores clinic-wide GST rates. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No Ministry transmission. Cleans up and verifies owned fixture rows. Uses the installed WAR's indicator template bytes."
+    },
+    {
+      "name": "billing-on-issue-7141",
+      "script": "scripts/billing-on-issue-7141-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "GROUP_DISK_SERVICE_DATE",
+        "OHIP_DISK_DIR",
+        "RA_DOCUMENT_DIR",
+        "RA_EDT_INBOX"
+      ],
+      "mutates": [
+        "gstControl"
+      ],
+      "notes": "One step per #7141 fix carried from #7166, named 7141-<item>: A4 shortcut Confirmation SLI code, A5 a rejected claim file releases its batch number, A11 INR update error keeps the popup open, A12 batch billing names a missing patient record and bills nothing, A13 a stale batch removal is explained, B3 an RA file that repeats a payment date keeps every group, C7 Payments Received under the context path, C9 status report by visit location, C11 third-party payments note wording, D5 GST control explains a refused percent. An ordinary failure lists each failed step. An unacknowledged write stops the check and retains its fixtures for reconciliation.",
+      "fixtures": "Snapshots and restores the clinic-wide gstControl, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). runWorkflow FAKE- patient; two FAKE- billing providers with their claims (A5, B3); a FAKE- INR billing row; per batch step a FAKE- provider, two FAKE- patients and their batch rows; owned bills with payment rows (C9, C11); the synthetic RA file, its raheader/radetail rows and stored copies; any disk rows a rejected claim file left. All removed and re-checked. Nothing is sent to MOH/MCEDT."
+    },
+    {
       "name": "encoder-null-document-review",
       "script": "scripts/encoder-null-document-review-playwright-checks.js",
       "tiers": [

@@ -22,10 +22,14 @@
 package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest.ExposedByteArrayOutputStream;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -38,13 +42,19 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.withSettings;
 
 /**
  * Unit tests for {@link MultiReadHttpServletRequest}.
@@ -1012,5 +1022,110 @@ class MultiReadHttpServletRequestUnitTest {
             public void setReadListener(ReadListener listener) {
             }
         };
+    }
+
+    // ------------------------------------------------------------------
+    // deleteParts
+    // ------------------------------------------------------------------
+
+    /** Covers the end-of-request removal of multipart parts spooled to disk. */
+    @Nested
+    @DisplayName("deleteParts")
+    class DeletePartsTest {
+
+        private static final String BOUNDARY = "----DeletePartsBoundary";
+        private static final int FIRST_SPOOLED_SIZE = 1_048_577;
+
+        /** A part of 1 MB + 1 byte, one over the 1 MB threshold that sends a part to disk. */
+        private MultiReadHttpServletRequest wrapperWithSpooledPart() throws IOException {
+            return wrapperWithSpooledParts("file");
+        }
+
+        private MultiReadHttpServletRequest wrapperWithSpooledParts(String... fields) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            for (int i = 0; i < fields.length; i++) {
+                out.write(("--" + BOUNDARY + "\r\n"
+                        + "Content-Disposition: form-data; name=\"" + fields[i] + "\"; filename=\"big.bin\"\r\n"
+                        + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                byte[] data = new byte[FIRST_SPOOLED_SIZE + i];
+                Arrays.fill(data, (byte) 'a');
+                out.write(data);
+                out.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
+            }
+            out.write(("--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            mock.setContent(out.toByteArray());
+            return new MultiReadHttpServletRequest(mock);
+        }
+
+        @Test
+        @DisplayName("should delete a spooled part when deleteParts is called")
+        void shouldDeleteSpooledPart_whenDeletePartsCalled() throws Exception {
+            MultiReadHttpServletRequest wrapper = wrapperWithSpooledPart();
+            Part big = wrapper.getPart("file");
+            big.getInputStream().close();
+
+            wrapper.deleteParts();
+
+            assertThatThrownBy(big::getInputStream).isInstanceOf(IOException.class);
+        }
+
+        @Test
+        @DisplayName("should do nothing when parts were never parsed or are already deleted")
+        void shouldDoNothing_whenPartsWereNeverParsedOrAlreadyDeleted() throws Exception {
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            MultiReadHttpServletRequest neverParsed = new MultiReadHttpServletRequest(mock);
+            assertThatCode(() -> {
+                neverParsed.deleteParts();
+                neverParsed.deleteParts();
+            }).doesNotThrowAnyException();
+
+            MultiReadHttpServletRequest parsed = wrapperWithSpooledPart();
+            parsed.getParts();
+            assertThatCode(() -> {
+                parsed.deleteParts();
+                parsed.deleteParts();
+            }).doesNotThrowAnyException();
+        }
+
+        @Test
+        void shouldContinueDeletingOtherPartsAndLogOnlyTheCount_whenOneSpoolDeletionFails(@TempDir Path spool) throws Exception {
+            DiskFileItemFactory factory = new DiskFileItemFactory();
+            factory.setRepository(spool.toFile());
+            MultiReadHttpServletRequest wrapper = wrapperWithSpooledParts("file", "other");
+            List<Part> parts;
+            try (var ignored = mockConstruction(DiskFileItemFactory.class, withSettings().defaultAnswer(delegatesTo(factory)))) {
+                parts = List.copyOf(wrapper.getParts());
+            }
+            assertThat(parts).extracting(Part::getName).containsExactly("file", "other");
+            List<Path> files;
+            try (var paths = Files.list(spool)) {
+                files = paths.toList();
+            }
+            assertThat(files).hasSize(2);
+            Path blocked = Files.size(files.getFirst()) == FIRST_SPOOLED_SIZE ? files.getFirst() : files.getLast();
+            Path removable = blocked.equals(files.getFirst()) ? files.getLast() : files.getFirst();
+            assertThat(Files.size(blocked)).isEqualTo(FIRST_SPOOLED_SIZE);
+            assertThat(Files.size(removable)).isEqualTo(FIRST_SPOOLED_SIZE + 1);
+            Files.delete(blocked);
+            Files.createDirectory(blocked);
+            Path marker = Files.writeString(blocked.resolve("fixture-marker"), "FAKE cleanup sentinel");
+            assertThatThrownBy(parts.getFirst()::delete).isInstanceOf(IOException.class);
+
+            try (LogCapture logs = LogCapture.forLogger(MultiReadHttpServletRequest.class)) {
+                wrapper.deleteParts();
+
+                assertThat(Files.readString(marker)).isEqualTo("FAKE cleanup sentinel");
+                assertThat(removable).doesNotExist();
+                assertThat(logs.events()).singleElement().satisfies(event -> {
+                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                    assertThat(event.getMessage().getFormattedMessage())
+                            .isEqualTo("Could not delete 1 multipart temporary file(s) at the end of the request");
+                    assertThat(event.getThrown()).isNull();
+                });
+            }
+        }
     }
 }

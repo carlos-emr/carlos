@@ -25,8 +25,11 @@
  */
 package io.github.carlos_emr.carlos.lab.service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -48,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.lab.ForwardingRules;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -308,7 +312,16 @@ public class MrpRoutingService {
         return isRoutableProvider(mrp) ? mrp : null;
     }
 
-    boolean isRoutableProvider(String providerNo) {
+    /**
+     * Whether a report may be routed to this provider: a real provider number (not the unassigned
+     * {@code 0} or the unclaimed HRM queue) whose provider record is active. Uploaded labs judge the
+     * providers matched from the message by {@link #reachesActiveInbox}, which also follows their
+     * forwarding rules (#7112).
+     *
+     * @param providerNo the candidate provider number, may be {@code null}
+     * @return {@code true} when the provider exists and is active
+     */
+    public boolean isRoutableProvider(String providerNo) {
         String candidate = StringUtils.trimToNull(providerNo);
         if (candidate == null || NO_PROVIDER.equals(candidate)
                 || HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(candidate)) {
@@ -316,6 +329,42 @@ public class MrpRoutingService {
         }
         Provider provider = providerDao.getProvider(candidate);
         return provider != null && ACTIVE_STATUS.equals(provider.getStatus());
+    }
+
+    /**
+     * Whether routing a report to this provider puts it in an inbox someone opens: the provider is
+     * {@linkplain #isRoutableProvider routable}, or their forwarding rules for this report type lead,
+     * directly or through other providers, to one who is.
+     *
+     * <p>Uploaded labs use this for the providers matched from the message (#7112). Checking only
+     * the matched provider's own status is not enough: a clinic deactivates a departed physician
+     * and keeps a forwarding rule that sends their results to the covering physician, and
+     * {@code ProviderLabRouting.route} follows that rule only when the lab is routed to the departed
+     * physician. Leaving them out would send the result to the MRP or the unassigned inbox instead,
+     * or, when another active provider also matched, nowhere the covering physician sees it.</p>
+     *
+     * @param providerNo the matched provider number, may be {@code null}
+     * @param labType the report's routing type, as passed to {@code ProviderLabRouting.route}
+     * @return {@code true} when the provider or a forwarding recipient is routable
+     */
+    public boolean reachesActiveInbox(String providerNo, String labType) {
+        return reachesActiveInbox(StringUtils.trimToNull(providerNo), labType, new HashSet<>());
+    }
+
+    private boolean reachesActiveInbox(String providerNo, String labType, Set<String> visited) {
+        // Forwarding rules can form a cycle; each provider is looked at once.
+        if (providerNo == null || !visited.add(providerNo)) {
+            return false;
+        }
+        if (isRoutableProvider(providerNo)) {
+            return true;
+        }
+        for (ArrayList<String> recipient : new ForwardingRules().getProviders(providerNo, labType)) {
+            if (reachesActiveInbox(StringUtils.trimToNull(recipient.get(0)), labType, visited)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void audit(String actorProviderNo, String type, String reportId, String mrp, Integer demographicNo) {

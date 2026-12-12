@@ -323,6 +323,194 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
         verify(bCh1Dao, times(1)).merge(ch1);
     }
 
+    private static BillingPaymentSaveService.Command statusCommand(String newStatus) {
+        return new BillingPaymentSaveService.Command(
+                101, new Date(), "999998", 1, "1",
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                newStatus, List.of());
+    }
+
+    private static BillingPaymentSaveService.Command paidCommand(String newStatus) {
+        return new BillingPaymentSaveService.Command(
+                101, new Date(), "999998", 1, "1",
+                new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                newStatus, List.of());
+    }
+
+    private BillingONCHeader1 billWith(String status, String payProgram) {
+        BillingONCHeader1 ch1 = headerWithPaidAndDemo(BigDecimal.ZERO, 7);
+        ch1.setStatus(status);
+        ch1.setPayProgram(payProgram);
+        when(bCh1Dao.findForUpdate(101)).thenReturn(ch1);
+        return ch1;
+    }
+
+    @Test
+    void shouldRefuseStatus_whenPostedStatusIsNotSettle() {
+        BillingONCHeader1 ch1 = billWith("O", "PAT");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(statusCommand("D")))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Only Settle");
+
+        assertThat(ch1.getStatus()).isEqualTo("O");
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseSettle_whenBillStatusIsBilled() {
+        BillingONCHeader1 ch1 = billWith("B", "PAT");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(statusCommand("S")))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("cannot be settled");
+
+        assertThat(ch1.getStatus()).isEqualTo("B");
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseSettle_whenBillIsBadDebt() {
+        BillingONCHeader1 ch1 = billWith("X", "PAT");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(statusCommand("S")))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("cannot be settled");
+
+        assertThat(ch1.getStatus()).isEqualTo("X");
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldSettle_whenBillIsPatientBilled() {
+        BillingONCHeader1 ch1 = billWith("P", "PAT");
+
+        svc.saveThirdPartyPayment(statusCommand("S"));
+
+        assertThat(ch1.getStatus()).isEqualTo("S");
+        verify(bCh1Dao, times(1)).merge(ch1);
+    }
+
+    @Test
+    void shouldSettle_whenBillHasNoStatus() {
+        BillingONCHeader1 ch1 = billWith(null, "PAT");
+
+        svc.saveThirdPartyPayment(statusCommand("S"));
+
+        assertThat(ch1.getStatus()).isEqualTo("S");
+    }
+
+    @Test
+    void shouldSettle_whenBillStatusIsBlank() {
+        BillingONCHeader1 ch1 = billWith("", "PAT");
+
+        svc.saveThirdPartyPayment(statusCommand("S"));
+
+        assertThat(ch1.getStatus()).isEqualTo("S");
+    }
+
+    @Test
+    void shouldRefuseWholeSave_whenSettleRefused() {
+        BillingONCHeader1 ch1 = billWith("B", "PAT");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(paidCommand("S")))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("cannot be settled");
+
+        verify(bPaymentDao, never()).persist(any(BillingONPayment.class));
+        assertThat(ch1.getStatus()).isEqualTo("B");
+    }
+
+    @Test
+    void shouldRefusePayment_whenBillIsOhip() {
+        billWith("O", "HCP");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(paidCommand(null)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("third-party");
+
+        verify(bPaymentDao, never()).persist(any(BillingONPayment.class));
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefusePayment_whenBillIsWcb() {
+        billWith("O", "WCB");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(paidCommand(null)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("third-party");
+
+        verify(bPaymentDao, never()).persist(any(BillingONPayment.class));
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefusePayment_whenBillIsDeleted() {
+        billWith("D", "PAT");
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(paidCommand(null)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("third-party");
+
+        verify(bPaymentDao, never()).persist(any(BillingONPayment.class));
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseStatusOnly_whenBillIsRmb() {
+        billWith("O", "RMB");
+
+        assertThatThrownBy(() -> svc.updateStatusOnly(101, "S"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("third-party")
+                .hasMessageContaining("status not updated");
+
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseStatusOnly_whenBillIsBilled() {
+        BillingONCHeader1 ch1 = billWith("B", "PAT");
+
+        assertThatThrownBy(() -> svc.updateStatusOnly(101, "S"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("cannot be settled");
+
+        assertThat(ch1.getStatus()).isEqualTo("B");
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseStatusOnly_whenPostedStatusIsNotSettle() {
+        billWith("O", "PAT");
+
+        assertThatThrownBy(() -> svc.updateStatusOnly(101, "D"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Only Settle");
+
+        verify(bCh1Dao, never()).merge(any());
+    }
+
+    @Test
+    void shouldSettleOpenBill_whenStatusOnlySettleRequested() {
+        BillingONCHeader1 ch1 = billWith("O", "PAT");
+
+        svc.updateStatusOnly(101, "S");
+
+        assertThat(ch1.getStatus()).isEqualTo("S");
+        verify(bCh1Dao, times(1)).merge(ch1);
+    }
+
+    @Test
+    void shouldDoNothing_whenStatusOnlyRepeatsCurrentStatusOnThirdPartyBill() {
+        billWith("S", "PAT");
+
+        svc.updateStatusOnly(101, "S");
+
+        verify(bCh1Dao, never()).merge(any());
+    }
+
     @Test
     void shouldReduceHeaderPaid_whenRefundIsSaved() {
         BillingONCHeader1 ch1 = headerWithPaidAndDemo(new BigDecimal("100.00"), 7);
@@ -394,6 +582,7 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
             throw new AssertionError("BillingONCHeader1.paid field structure changed?", e);
         }
         h.setDemographicNo(demoNo);
+        h.setPayProgram("PAT");
         return h;
     }
 

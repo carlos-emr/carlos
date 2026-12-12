@@ -106,6 +106,16 @@ public final class FormSubmissionGuard {
          * without one.
          */
         BILLING_ON_THIRD_PARTY_PAYMENT,
+        /**
+         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
+         * to the staged correction's key.
+         */
+        BILLING_BC_CORRECTION,
+        /**
+         * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
+         * bound to the bill's {@code BcBillStaging} key.
+         */
+        BILLING_BC_SAVE,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
@@ -120,7 +130,12 @@ public final class FormSubmissionGuard {
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
-        FLOWSHEET_CREATE
+        FLOWSHEET_CREATE,
+        /**
+         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         */
+        INR_BATCH
     }
 
     private enum State { ISSUED, SAVING, SAVED }

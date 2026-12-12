@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/GrowthGraphUnavailableException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0b77a3fb41fbbb7a58acfdcf40d9e17d10b7d5ef"
+  },
+  "evidenceSha256": "7383929abf93f8b30a43b149d69fb7c7aa3ab23c15cad2568ec29ce9226de9da"
+}

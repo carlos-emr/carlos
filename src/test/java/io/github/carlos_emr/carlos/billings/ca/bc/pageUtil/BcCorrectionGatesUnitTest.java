@@ -1,0 +1,215 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import io.github.carlos_emr.BillingBean;
+import io.github.carlos_emr.BillingDataBean;
+import io.github.carlos_emr.BillingPatientDataBean;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * The BC correction's entry, validation and review gates carry the per-window correction and the
+ * state of the invoice it started from (issue #7114).
+ *
+ * @since 2026-12-09
+ */
+@DisplayName("BC billing correction gates")
+@Tag("unit")
+@Tag("billing")
+class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
+
+    private static final String STATE = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private AutoCloseable mockitoCloseable;
+
+    @Mock private SecurityInfoManager securityInfoManager;
+    @Mock private BillingCorrectionSubmitService submitService;
+    @Mock private LoggedInInfo loggedInInfo;
+
+    private final MockHttpSession session = new MockHttpSession();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+
+    @BeforeEach
+    void setUp() {
+        mockitoCloseable = MockitoAnnotations.openMocks(this);
+        request.setSession(session);
+        servletActionContextMock = mockStatic(ServletActionContext.class);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        loggedInInfoMock = mockStatic(LoggedInInfo.class);
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(loggedInInfo);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        loggedInInfoMock.close();
+        servletActionContextMock.close();
+        mockitoCloseable.close();
+    }
+
+    @Test
+    void shouldHandTheEntryPageTheInvoiceState_whenItShowsAnInvoice() throws Exception {
+        request.setParameter("billing_no", "4242");
+        when(submitService.rowState(4242)).thenReturn(STATE);
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+    }
+
+    @Test
+    void shouldHandTheEntryPageTheInvoiceState_whenTheInvoiceNumberHasTenDigits() throws Exception {
+        request.setParameter("billing_no", " 2147483647 ");
+        when(submitService.rowState(Integer.MAX_VALUE)).thenReturn(STATE);
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+    }
+
+    @Test
+    void shouldReadNoInvoice_whenTheNumberIsPastTheLargestInvoiceNumber() throws Exception {
+        request.setParameter("billing_no", "2147483648");
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        verify(submitService, never()).rowState(anyInt());
+    }
+
+    @Test
+    void shouldReadNoInvoice_whenTheEntryPageOnlySearches() throws Exception {
+        request.setParameter("billing_no", "");
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(submitService, never()).rowState(anyInt());
+    }
+
+    @Test
+    void shouldRefuseTheValidation_whenNotPosted() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(submitService);
+    }
+
+    @Test
+    void shouldKeepTheStateTheEntryPageRead_whenTheValidationIsPosted() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "4242");
+        request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
+
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        verify(submitService, never()).rowState(anyInt());
+    }
+
+    @Test
+    void shouldRecordNoState_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "FAKE-NUMBER");
+
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // No state: the submit refuses the correction as stale instead of applying it unchecked.
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
+        verify(submitService, never()).rowState(anyInt());
+    }
+
+    @Test
+    void shouldReadTheStateNow_whenThePostedPageCarriedNone() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "4242");
+        request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, "<not a state>");
+        when(submitService.rowState(4242)).thenReturn(STATE);
+
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+    }
+
+    @Test
+    void shouldShowTheStagedCorrection_whenTheReviewNamesItsKey() throws Exception {
+        BillingDataBean data = new BillingDataBean();
+        data.setBilling_no("4242");
+        BillingBean lines = new BillingBean();
+        BillingPatientDataBean patient = new BillingPatientDataBean();
+        String key = BcCorrectionStaging.stage(request,
+                new BcCorrectionStaging.StagedCorrection(lines, data, patient, STATE));
+        request.setParameter(BcCorrectionStaging.KEY_PARAMETER, key);
+
+        assertThat(new ViewBillingCorrectionReview2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("billingDataBean")).isSameAs(data);
+        assertThat(request.getAttribute("billing")).isSameAs(lines);
+        assertThat(request.getAttribute("billingPatientDataBean")).isSameAs(patient);
+        assertThat(request.getAttribute(BcCorrectionStaging.KEY_PARAMETER)).isEqualTo(key);
+        assertThat(session.getAttribute("billingDataBean")).isNull();
+        // The page's token claims for exactly this correction.
+        String token = (String) request.getAttribute("formSubmissionToken");
+        assertThat(FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.BILLING_BC_CORRECTION, key, 0)
+                .verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
+    }
+
+    @Test
+    void shouldReportAnExpiredCorrection_whenTheReviewKeyNamesNothingStaged() throws Exception {
+        request.setParameter(BcCorrectionStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
+
+        assertThat(new ViewBillingCorrectionReview2Action().execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(request.getAttribute(BillingCorrectionSubmit2Action.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("billingDataBean")).isNull();
+    }
+}

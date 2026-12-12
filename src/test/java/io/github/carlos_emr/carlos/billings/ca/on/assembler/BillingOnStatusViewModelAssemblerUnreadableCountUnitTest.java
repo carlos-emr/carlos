@@ -44,10 +44,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -133,6 +135,24 @@ class BillingOnStatusViewModelAssemblerUnreadableCountUnitTest {
                 .as("AmountPaidResult.unreadableCount must propagate to view model")
                 .isEqualTo(2);
         assertThat(vm.isPartialTotal()).isTrue();
+    }
+
+    @Test
+    void shouldCountOnlyRowsMatchingRaCode_whenRaCodeFilterApplied() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("billType", "OHIP");
+        req.setParameter("raCode", "33");
+
+        BillingClaimHeaderDto shown = headerWithTotal("10.00");
+        BillingClaimHeaderDto hidden = headerWithTotal("10.00").withId("124");
+        when(statusPrep.getBills(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(shown, hidden));
+        when(raLookupService.findBillingNosWithErrorCode(any(), eq("33"))).thenReturn(Set.of("123"));
+        when(raLookupService.getRADataInternBatch(any())).thenReturn(Map.of());
+
+        BillingOnStatusViewModel vm = assembler.assemble(req, loggedInInfo);
+
+        assertThat(vm.getPatientCount()).isEqualTo(1);
     }
 
     @Test
