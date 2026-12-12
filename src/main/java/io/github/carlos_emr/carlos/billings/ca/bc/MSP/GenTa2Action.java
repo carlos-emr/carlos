@@ -121,6 +121,12 @@ public class GenTa2Action extends ActionSupport {
             });
         } catch (UncheckedIOException failed) {
             throw failed.getCause();
+        } catch (TeleplanRemittanceFields.IncompleteSplitException incomplete) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.teleplanSplit",
+                    "No records from this file were imported. A stored payment has fewer summaries than this file. "
+                    + "Review the split summaries and adjustments before retrying.");
+            return NONE;
         } catch (TeleplanS00Dao.DuplicateDetailException duplicate) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanPayment",
@@ -172,11 +178,10 @@ public class GenTa2Action extends ActionSupport {
 
                 // Equal payment dates have no defined SQL order. IDs reflect the order of
                 // insertion, so replay can recover a C12 under its original split summary.
-                List<Integer> savedIds = s21Dao.findByFilenamePaymentPayeeNo(
-                                filename, s21.getT_payment(), s21.getT_payeeno()).stream()
-                        .map(TeleplanS21::getId).sorted().toList();
-                int index = summaries.nextIndex(s21.getT_payment(), s21.getT_payeeno());
-                importDetails = index >= savedIds.size();
+                Integer previous = summaries.nextHeader(s21.getT_payment(), s21.getT_payeeno(),
+                        () -> s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno())
+                                .stream().map(TeleplanS21::getId).sorted().toList());
+                importDetails = previous == null;
                 if (importDetails) {
                     TeleplanS21 t = new TeleplanS21();
                     t.setFileName(filename);
@@ -197,7 +202,7 @@ public class GenTa2Action extends ActionSupport {
                     s21Dao.persist(t);
                     summaryId = t.getId();
                 } else {
-                    summaryId = savedIds.get(index);
+                    summaryId = previous;
                 }
                 refusalHeaders.put(s21.getT_payeeno(), summaryId);
             } else if (header.equals("S01")) {

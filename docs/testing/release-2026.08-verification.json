@@ -1919,6 +1919,10 @@
               "container": ""
             },
             {
+              "name": "shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries",
+              "container": ""
+            },
+            {
               "name": "shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments",
               "container": ""
             },
@@ -5903,7 +5907,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 40,
+        "BcBillingNativeMariaDbIntegrationTest": 41,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,

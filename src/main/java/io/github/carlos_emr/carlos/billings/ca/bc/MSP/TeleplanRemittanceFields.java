@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** Fields shared by the upload page and the remittance action. */
 public final class TeleplanRemittanceFields {
@@ -17,12 +19,30 @@ public final class TeleplanRemittanceFields {
      * Count occurrences within one input file so a replay skips each previously stored summary.
      */
     public static final class Summaries {
+        private final Map<String, List<Integer>> previous = new HashMap<>();
         private final Map<String, Integer> occurrences = new HashMap<>();
 
-        /** Payment and payee are fixed-width fields of eight and five characters. */
-        public int nextIndex(String payment, String payee) {
-            return occurrences.merge(payment + payee, 1, Integer::sum) - 1;
+        /**
+         * Return the corresponding stored ID, or null for a fresh group. Snapshot each
+         * group before its first insert so this transaction's own headers never look
+         * like a partial replay. Payment and payee have fixed widths of eight and five.
+         */
+        public Integer nextHeader(String payment, String payee, Supplier<List<Integer>> lookup) {
+            String key = payment + payee;
+            List<Integer> ids = previous.computeIfAbsent(key, ignored -> lookup.get());
+            if (ids.isEmpty()) return null;
+
+            int index = occurrences.merge(key, 1, Integer::sum) - 1;
+            // Earlier versions could attach every split's adjustments to the first
+            // header. A missing header on replay does not prove its details are new.
+            if (index >= ids.size()) throw new IncompleteSplitException();
+            return ids.get(index);
         }
+    }
+
+    /** An existing remittance has fewer S21 records than this payment group. */
+    public static final class IncompleteSplitException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 
     /**

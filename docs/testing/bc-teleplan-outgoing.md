@@ -114,6 +114,18 @@ processor of the same file gets HTTP 409 while the first transaction is
 open, even for a file containing only S21 summaries and S23/S24 adjustments.
 Reprocessing it after commit preserves the original split summaries once.
 
+The importer reads each payment and payee’s saved S21 IDs once, before
+adding any headers for that group. Older imports could put two groups of
+S23/S24 adjustments under a single S21. If the file contains more split
+summaries than were stored for an existing group, the whole file rolls
+back with HTTP 409. Compare all summaries and adjustments with the original
+remittance before retrying. Renaming the file can duplicate adjustments.
+
+The mixed-file rollback test writes a valid C12 and its receipt before
+a second C12 causes a conflict. It checks both receipt IDs directly after
+rollback, along with both refusal rows, the payment, header and history
+for every folio in the file.
+
 Before a new rejection, the importer compares the matching C02 with the
 latest C02 logged for the local claim. Log IDs order the transmissions
 even across sequence rollover. A later N01 note does not supersede a C02.

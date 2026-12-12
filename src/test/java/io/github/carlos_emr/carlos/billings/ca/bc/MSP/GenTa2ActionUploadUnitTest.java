@@ -314,6 +314,26 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStopWithoutAddingAnotherHeader_whenALegacySplitHasOnlyOneStoredSummary() throws Exception {
+        var original = new TeleplanS21();
+        original.setId(51);
+        when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(original));
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        String next = s21Line().replace("000012345", "000000001");
+
+        assertThat(upload(s21Line(), next, REFUSAL)).isEqualTo(GenTa2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanSplit");
+        assertThat(response.getErrorMessage()).contains("No records", "Review the split summaries");
+        verify(s21Dao).findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE);
+        verify(s21Dao, never()).persist(any(TeleplanS21.class));
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        verifyNoInteractions(c12Dao);
+    }
+
+    @Test
     void shouldRollBackTheFileAndExplainHowToRetry_whenAnotherImportOwnsTheFolio() throws Exception {
         trackSummaries();
         var response = new org.springframework.mock.web.MockHttpServletResponse();

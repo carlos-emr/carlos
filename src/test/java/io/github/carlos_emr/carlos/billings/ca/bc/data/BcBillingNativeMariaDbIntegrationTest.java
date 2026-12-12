@@ -336,18 +336,36 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     void shouldRollBackHeadersPaymentsAndHistory_whenARefusalInterruptsAMixedUpload() throws Exception {
         jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER);
         master(MASTER + 1, "O", "20261015", "10.00");
-        refusals.persist(refusal(MASTER + 1, "0000005"));
+        master(MASTER + 3, "O", "20261015", "10.00");
+        jdbc.update("UPDATE billingmaster SET paymentMethod='1' WHERE billingmaster_no=?", MASTER + 3);
+        var legacy = refusal(MASTER + 1, "0000005");
+        refusals.persist(legacy);
+        String accepted = "C12T999900000038123491234HADRFXABCDXYZZ" + (MASTER + 3) + " ".repeat(24);
         String detail = payment(MASTER);
         String conflict = "C12T999900000058123491234HADRFXABCDXYZZ" + (MASTER + 1) + " ".repeat(24);
-        var response = processFile("mixed.txt", summary("81234"), detail, conflict, payment(MASTER + 2));
+        var response = processFile("mixed.txt", summary("81234"), detail, accepted, conflict, payment(MASTER + 2));
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getErrorMessage()).contains("No records from this file");
         new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(status.isRollbackOnly()).isTrue());
+        // Prove the first C12 and its receipt were actually written before the later conflict.
+        int acceptedId = jdbc.queryForObject("SELECT c12_id FROM teleplanC12 WHERE filename='mixed.txt'"
+                + " AND t_officefolioclaimno=?", Integer.class, String.valueOf(MASTER + 3));
+        String acceptedReceipt = "C12:" + acceptedId;
+        assertThat(jdbc.queryForObject("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, acceptedReceipt)).isEqualTo("C12_RECORDED");
+        assertThat(dao.findBillStatus(String.valueOf(MASTER + 3))).isEqualTo(MSPReconcile.REJECTED);
+        String conflictReceipt = "C12:" + legacy.getId();
         TestTransaction.end();
         TestTransaction.start();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='mixed.txt'", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS00 WHERE filename='mixed.txt'", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?", Integer.class, MASTER)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanC12 WHERE t_officefolioclaimno IN (?,?)",
+                Integer.class, String.valueOf(MASTER + 1), String.valueOf(MASTER + 3))).isZero();
+        // Check the saved receipt IDs directly so an orphan would also fail the test.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplan_response_log WHERE transaction_no IN (?,?)",
+                Integer.class, acceptedReceipt, conflictReceipt)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no BETWEEN ? AND ?",
+                Integer.class, MASTER, MASTER + 3)).isZero();
 
         // Model an operator reconciling the ambiguous detail, then retrying under a fresh name.
         seedOwnedBcRows();
@@ -459,16 +477,36 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
     }
 
-    @Test
-    void shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments() throws Exception {
-        TestTransaction.end();
-        String filename = "parallel-summary.txt";
+    private static String[] splitAdjustments() {
         String first = summary("81234");
         String second = first.substring(0, 8) + "0000002" + first.substring(15);
         String amounts = "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
                 + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
-        String[] records = {first, "S23T9999000000320261016A8123412345605123456789012" + amounts,
+        return new String[]{first, "S23T9999000000320261016A8123412345605123456789012" + amounts,
                 second, "S24T9999000000420261016S8123412345606999999999999" + amounts};
+    }
+
+    @Test
+    void shouldStopBeforeRepostingAdjustments_whenAnOlderImportCombinedSplitSummaries() throws Exception {
+        String filename = "legacy-adjustments.txt";
+        String[] records = splitAdjustments();
+        // Previously the importer reused the first header and kept writing both groups.
+        assertThat(processFile(filename, records[0], records[1], records[3]).getStatus()).isEqualTo(200);
+        jdbc.update("UPDATE teleplanS23 SET t_payeeno=NULL WHERE filename=?", filename);
+        var response = processFile(filename, records);
+        assertThat(jdbc.queryForList("SELECT t_s23type FROM teleplanS23 WHERE filename=? ORDER BY s23_id",
+                String.class, filename)).containsExactly("S23", "S24");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename=?",
+                Integer.class, filename)).isOne();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("Review the split summaries");
+    }
+
+    @Test
+    void shouldSerializeSplitSummaries_whenConcurrentImportsHaveOnlyAdjustments() throws Exception {
+        TestTransaction.end();
+        String filename = "parallel-summary.txt";
+        String[] records = splitAdjustments();
         var writer = new TransactionTemplate(transactions);
         writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
         try {
