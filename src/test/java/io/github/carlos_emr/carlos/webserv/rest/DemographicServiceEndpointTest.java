@@ -158,6 +158,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @BeforeEach
     void setUpSecurityDefaults() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         var existing = createTestDemographic(42, "Existing", "Patient");
         existing.setSin("FAKE-SIN"); existing.setHin("FAKE-HIN");
         org.mockito.Mockito.lenient().when(updateRecords.findForUpdate(42)).thenReturn(existing);
@@ -201,6 +202,32 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setDobMonth("06");
             data.setDobDay("15");
             return data;
+        }
+
+        @Test
+        void shouldArchiveCreatedPhoneAndCellUsingAssignedPhysicalKeys() {
+            var dto = payload("POST");
+            dto.setPhone("604=555-0101");
+            dto.setCellPhone("416-555-0102 (mom)*");
+            dto.setPhoneComment("Existing");
+            var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+            org.mockito.Mockito.doAnswer(inv -> {
+                Demographic patient = inv.getArgument(1);
+                patient.setDemographicNo(71);
+                int id = 101;
+                for (var extra : patient.getExtras()) extra.setId(id++);
+                return null;
+            }).when(mockDemographicManager).createDemographic(any(), any(), eq(null));
+            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = responseJson(response);
+                assertThat(json.path("cellPhone").asText()).isEqualTo("416-555-0102");
+                assertThat(json.path("phoneComment").asText()).contains("Existing", "mom");
+            }
+            verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 3
+                    && rows.stream().allMatch(row -> "rest".equals(row.route()))
+                    && "71".equals(rows.getFirst().rowKey()) && "101".equals(rows.get(1).rowKey())
+                    && "102".equals(rows.getLast().rowKey())), eq("71"));
         }
 
         @ParameterizedTest
@@ -406,7 +433,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldStoreAMarkedRestNumberAndItsPreference_togetherThroughTheUpdateCommand() {
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("u"), eq(42)))
                 .thenReturn(true);

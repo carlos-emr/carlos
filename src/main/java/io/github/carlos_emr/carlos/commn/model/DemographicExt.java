@@ -234,6 +234,13 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
         return value;
     }
 
+    /** Preserve an unchanged physical value on a detached replacement, even for legacy data. */
+    public void keepStoredValue(DemographicExt previous) {
+        if (!Objects.equals(id, previous.id) || !Objects.equals(demographicNo, previous.demographicNo)
+                || !Objects.equals(key, previous.key)) throw new IllegalArgumentException("Different chart property");
+        value = previous.value;
+    }
+
     private void assign(String key, String typed) {
         String current = Objects.equals(this.key, key) ? this.value : null;
         this.key = key;

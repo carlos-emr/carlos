@@ -304,6 +304,11 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
         this.annotation = StringUtils.trimToNull(annotation);
     }
 
+    /** Preserve both existing whitespace and the exact annotation appended by a machine import. */
+    public void setAnnotationFromIntake(String annotation) {
+        this.annotation = annotation;
+    }
+
     public void setReferralNo(String referralNo) {
         this.referralNo = referralNo;
     }

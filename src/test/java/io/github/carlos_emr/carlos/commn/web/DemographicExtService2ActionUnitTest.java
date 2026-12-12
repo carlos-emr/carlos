@@ -329,11 +329,18 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRetainUnparsedCellText_whenMachineReadingRefusesIt() throws Exception {
+    void shouldMoveUnparsedCellTextToTheCommentAndArchiveBothPhysicalRows() throws Exception {
         var cell = postCell("contact via office");
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        var note = new DemographicExt(12, PROVIDER, 42, "phoneComment", "Existing");
+        when(dao.getLatestDemographicExt(42, "phoneComment")).thenReturn(note);
         new DemographicExtService2Action().execute();
-        assertThat(cell.storedValue()).isEqualTo("contact via office");
-        verify(dao, never()).saveEntity(any(DemographicExt.class));
+        assertThat(cell.storedValue()).isEmpty();
+        assertThat(note.getValue()).isEqualTo("Existing\nCell phone: contact via office");
+        verify(dao).saveEntity(note);
+        verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 2
+                && "7".equals(rows.getFirst().rowKey()) && "12".equals(rows.getLast().rowKey())),
+                org.mockito.ArgumentMatchers.eq("7"));
     }
 
     private DemographicExt postCell(String typed) {

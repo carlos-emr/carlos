@@ -102,7 +102,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
         }
 
         Query query = entityManager
-                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated");
+                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated, d.id");
         query.setParameter(1, demographicNo);
 
         @SuppressWarnings("unchecked")
@@ -132,7 +132,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
         }
 
         Query query = entityManager.createQuery(
-                "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC");
+                "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, demographicNo);
         query.setParameter(2, key);
 
@@ -159,7 +159,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
     public List<DemographicExt> getDemographicExtByKeyAndValue(String key, String value) {
 
         Query query = entityManager.createQuery(
-                "SELECT d from DemographicExt d where d.key = ?1 and d.value=?2 order by d.dateCreated DESC");
+                "SELECT d from DemographicExt d where d.key = ?1 and d.value=?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, key);
         query.setParameter(2, value);
         return query.getResultList();
@@ -264,7 +264,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
     public Map<String, String> getAllValuesForDemo(Integer demo) {
         Map<String, String> retval = new HashMap<String, String>();
         Query query = entityManager
-                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated");
+                .createQuery("SELECT d from DemographicExt d where d.demographicNo=?1 order by d.dateCreated, d.id");
         query.setParameter(1, demo);
 
         @SuppressWarnings("unchecked")

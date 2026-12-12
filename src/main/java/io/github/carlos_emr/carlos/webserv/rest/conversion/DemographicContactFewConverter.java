@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
@@ -59,20 +61,15 @@ public class DemographicContactFewConverter {
 
             String home = demographic.getPhone();
             String work = demographic.getPhone2();
+            preferred = PhoneWire.preferred(preferred, home, work, cell);
             String selected = switch (preferred == null ? "" : preferred) {
                 case "home" -> home;
                 case "work" -> work;
                 case "cell" -> cell;
                 default -> null;
             };
-            if (!hasPhone(selected)) {
-                if (preferred == null && markedNumber(home) != null) selected = home;
-                else if (preferred == null && markedNumber(work) != null) selected = work;
-                else if (preferred == null && markedNumber(cell) != null) selected = cell;
-                else selected = hasPhone(home) ? home : hasPhone(work) ? work : cell;
-            }
-            String unmarked = markedNumber(selected);
-            t.setPhone(unmarked != null ? unmarked : selected == null ? "" : selected);
+            if (!hasPhone(selected)) selected = hasPhone(home) ? home : hasPhone(work) ? work : cell;
+            t.setPhone(selected == null ? "" : PhoneWire.shown(selected));
         } else if (d.getType() == DemographicContact.TYPE_PROVIDER) {
             Provider provider = (Provider) obj;
             t.setFirstName(provider.getFirstName());
@@ -96,14 +93,5 @@ public class DemographicContactFewConverter {
 
     private static boolean hasPhone(String phone) {
         return phone != null && !phone.isBlank();
-    }
-
-    private static String markedNumber(String phone) {
-        if (!hasPhone(phone) || phone.indexOf('*') < 0) return null;
-        var reading = io.github.carlos_emr.carlos.phone.PhoneNumberParser.read(phone,
-                io.github.carlos_emr.carlos.phone.PhoneReadContext.of(
-                        io.github.carlos_emr.carlos.phone.PhoneFieldKind.PATIENT_PHONE,
-                        io.github.carlos_emr.carlos.phone.PhoneRoute.FORM));
-        return reading.markedPreferred() ? reading.number().toString() : null;
     }
 }
