@@ -208,7 +208,7 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
                     "value_before | mediumtext | YES",
                     "value_after | mediumtext | YES",
                     "fix | char(1) | YES",
-                    "detail | text | YES",
+                    "detail | longtext | YES",
                     "created_at | datetime | NO");
             assertThat(scalar(connection, "SELECT EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                     + " AND TABLE_NAME = 'phone_number_original' AND COLUMN_NAME = 'id'")).isEqualTo("auto_increment");

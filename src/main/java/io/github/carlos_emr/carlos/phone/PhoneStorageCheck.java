@@ -145,7 +145,7 @@ public final class PhoneStorageCheck {
     }
 
     /** @return the column that holds the key of a key/value table on the field list */
-    static String keyColumn(String table) {
+    public static String keyColumn(String table) {
         String column = KEY_COLUMNS.get(table);
         if (column == null) {
             throw new IllegalStateException("no key column known for the key/value table " + table);
@@ -154,7 +154,7 @@ public final class PhoneStorageCheck {
     }
 
     /** @return true when a value is not null, not blank and not of the field's stored shape */
-    static boolean notStoredValue(String value, PhoneField field) {
+    public static boolean notStoredValue(String value, PhoneField field) {
         if (value == null || BLANK_VALUE.matcher(value).matches()) {
             return false;
         }
@@ -166,7 +166,7 @@ public final class PhoneStorageCheck {
      * The text between the first {@code <tag>} and the first {@code </tag>} after it, as the
      * provider forms read it; null when the tag is absent or not closed.
      */
-    static String tagText(String xml, String tag) {
+    public static String tagText(String xml, String tag) {
         String open = "<" + tag + ">";
         int start = xml.indexOf(open);
         if (start < 0) {
@@ -243,13 +243,24 @@ public final class PhoneStorageCheck {
                         count++;
                     }
                 } else {
-                    for (String entry : text.split("\\|", -1)) {
-                        if (notStoredValue(entry, field)) {
-                            count++;
-                        }
-                    }
+                    count += countList(text, field);
                 }
             }
+        }
+        return count;
+    }
+
+    /** Count noncanonical list entries without allocating a string for every empty position. */
+    public static long countList(String text, PhoneField field) {
+        long count = 0;
+        int start = 0;
+        while (start < text.length()) {
+            int separator = text.indexOf('|', start);
+            int end = separator < 0 ? text.length() : separator;
+            if (start < end && notStoredValue(text.substring(start, end), field)) {
+                count++;
+            }
+            start = end + 1;
         }
         return count;
     }

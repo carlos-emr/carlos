@@ -34,7 +34,9 @@ public final class PhoneOriginalWriter {
             statement.setString(8, row.after());
             statement.setString(9, row.fix());
             statement.setString(10, row.detailJson());
-            statement.executeUpdate();
+            if (statement.executeUpdate() != 1 || statement.getWarnings() != null) {
+                throw new SQLException("Phone archive write was not lossless");
+            }
         }
     }
 
@@ -45,7 +47,9 @@ public final class PhoneOriginalWriter {
                 VALUES (?, 'run', '*', '*', '*', CURRENT_TIMESTAMP)
                 """, Statement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, route);
-            statement.executeUpdate();
+            if (statement.executeUpdate() != 1 || statement.getWarnings() != null) {
+                throw new SQLException("Phone archive write was not lossless");
+            }
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 if (keys.next()) {
                     return keys.getLong(1);
@@ -62,7 +66,7 @@ public final class PhoneOriginalWriter {
                 "UPDATE phone_number_original SET detail=? WHERE id=? AND kind='run' AND detail IS NULL")) {
             statement.setString(1, reportJson);
             statement.setLong(2, runId);
-            if (statement.executeUpdate() != 1) {
+            if (statement.executeUpdate() != 1 || statement.getWarnings() != null) {
                 throw new SQLException("Phone archive run marker was not updated");
             }
         }
