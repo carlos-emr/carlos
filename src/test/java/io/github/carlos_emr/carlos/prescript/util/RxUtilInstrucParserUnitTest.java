@@ -1319,6 +1319,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
             "Take 1 tab twice a week for 4 weeks | 2 times weekly | 8",
             "Take 1 tab BID x1.5w | BID | 21",
+            "Take 1 tab 3x day x 2 days | TID | 6",
+            "Take 1 tab 4x day for .5 weeks | QID | 14",
             "Take 1 tab BID for .5 days | BID | 1",
             "Take 1 tab five times a day x 2 days | 5 times daily | 10",
             "Take 1 tab 2x weekly x 14 days | 2 times weekly | 4",
@@ -1334,6 +1336,16 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getSpecial()).isEqualTo(directions);
             assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
             assertThat(rx.getQuantity()).isEqualTo(amount);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"3x day,TID", "4x day,QID", "2x week,2 times weekly", "5 times daily,5 times daily"})
+        void shouldLeaveCourseUnspecified_whenOnlyAFrequencyIsWritten(String schedule, String code) {
+            var rx = prescriptionWithSpecial("Take 1 tablet " + schedule);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEqualTo(code);
+            assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+            assertThat(rx.getQuantity()).isEqualTo("0");
         }
 
         @Test

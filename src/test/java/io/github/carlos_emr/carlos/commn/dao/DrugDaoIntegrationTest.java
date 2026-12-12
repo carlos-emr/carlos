@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +103,23 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         cal.setTime(today);
         cal.add(Calendar.DAY_OF_MONTH, 7);
         nextWeek = cal.getTime();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"twice weekly,2 times weekly", "5 times daily,5 times daily"})
+    void shouldRoundTripTheCountedSchedule_whenPersistingDirections(String schedule, String expected) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", DEMO_NO);
+        rx.setSpecial("Take 1 tablet " + schedule + " for 2 weeks");
+        RxUtil.instrucParser(rx);
+        Drug drug = createAndPersist(DEMO_NO, "Synthetic product", "", false);
+        drug.setFreqCode(rx.getFrequencyCode());
+        drug.setSpecial(rx.getSpecial());
+        entityManager.flush();
+        entityManager.clear();
+
+        Drug stored = drugDao.find(drug.getId());
+        assertThat(stored.getFreqCode()).isEqualTo(expected);
+        assertThat(stored.getSpecial()).isEqualTo(rx.getSpecial());
     }
 
     @org.junit.jupiter.params.ParameterizedTest

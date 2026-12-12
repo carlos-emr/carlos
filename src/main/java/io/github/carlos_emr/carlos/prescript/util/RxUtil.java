@@ -167,8 +167,9 @@ public class RxUtil {
      * Keep the decimal and unit together, including compact "x1.5w". Never restart in the middle
      * of a decimal, fraction or frequency code such as Q2Week.
      */
-    private static final Pattern COURSE_DURATION = Pattern.compile(
-            "(?i)(?<![\\w.,/])x?([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\s*+(days?|weeks?|months?|mo|[dwm])(?![a-z/])");
+    private static final Pattern COURSE_START = Pattern.compile("(?i)(?<![\\w.,/])x?(?=[0-9.])");
+    private static final Pattern COURSE_UNIT = Pattern.compile("(?i)(days?|weeks?|months?|mo|[dwm])(?![a-z/])");
+
     /**
      * The shorthand n/7, n/52 and n/12: a duration in days, weeks or months, optionally introduced by
      * "x" or "for" ("BID x 5/7", "daily for 3/12", "bid 5/7").
@@ -662,7 +663,7 @@ public class RxUtil {
 
     private static BigDecimal courseDays(RxPrescriptionData.Prescription rx) {
         String duration = StringUtils.trimToEmpty(rx.getDuration());
-        if (!duration.matches("(?:[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)")) {
+        if (!isStringToNumber(duration)) {
             return BigDecimal.ZERO;
         }
         int daysPerUnit = (int) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
@@ -1380,11 +1381,18 @@ public class RxUtil {
             takeMax = amountFrequency;
         }
 
-        Matcher course = COURSE_DURATION.matcher(instructions);
-        if (course.find()) {
-            duration = course.group(1);
-            if (duration.startsWith(".")) duration = "0" + duration;
-            durationUnitSpec = course.group(2);
+        // Read one decimal token, then require a course unit immediately after it.
+        // Never reuse the count of an administration schedule as its duration.
+        Matcher start = COURSE_START.matcher(instructions);
+        Matcher unit = COURSE_UNIT.matcher(instructions);
+        while (start.find()) {
+            if (start.start() >= frequencyStart && start.start() < frequencyEnd) continue;
+            NumberToken amount = findDecimalAt(instructions, start.end());
+            if (amount != null && unit.region(skipWhitespaceForward(instructions, amount.end), instructions.length()).lookingAt()) {
+                duration = amount.value.startsWith(".") ? "0" + amount.value : amount.value;
+                durationUnitSpec = unit.group(1);
+                break;
+            }
         }
 
         // n/7, n/52 and n/12 state a duration in days, weeks or months. The shorthand is read only
