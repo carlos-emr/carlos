@@ -94,6 +94,64 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExcludeOnlyIntervalsCrossingTheGap_whenOfferingSpringAppointments() {
+        var original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+            when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+            when(demographic.getProviderNo()).thenReturn("111");
+            when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                    .thenReturn(Map.of(provider, new Character[]{'A'}));
+            when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+            when(provider.getProviderNo()).thenReturn("200");
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30);
+            for (int day : List.of(7, 8)) {
+                var midnight = new java.util.GregorianCalendar(2026, Calendar.MARCH, day);
+                DayWorkSchedule schedule = new DayWorkSchedule();
+                var slots = new TreeMap<Calendar, Character>();
+                for (int minutes : List.of(90, 105, 120, 135)) {
+                    Calendar slot = (Calendar) midnight.clone();
+                    slot.add(Calendar.MINUTE, minutes);
+                    slots.put(slot, 'A');
+                }
+                schedule.setTimeSlots(slots);
+                when(scheduleManager.getDayWorkSchedule("200", midnight)).thenReturn(schedule);
+                var offered = appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, midnight);
+                org.assertj.core.api.Assertions.assertThat(offered)
+                        .extracting(slot -> slot.getAvailableApptTime().get(Calendar.MINUTE))
+                        .containsExactlyElementsOf(day == 7 ? List.of(30, 45, 0, 15) : List.of(30, 0, 15));
+            }
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    void shouldReportBadDurationsAndOmitCrossDayOffers_whenPreparingLateAppointments() {
+        var start = new java.util.GregorianCalendar(2026, Calendar.MARCH, 7, 23, 45);
+        var schedule = new DayWorkSchedule();
+        schedule.setTimeSlots(new TreeMap<>(Map.of(start, 'A')));
+        when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
+        when(demographic.getProviderNo()).thenReturn("111");
+        when(searchConfig.getProvidersForAppointmentType(123, 456L, "111"))
+                .thenReturn(Map.of(provider, new Character[]{'A'}));
+        when(searchConfig.getDaysToSearchAheadLimit()).thenReturn(1);
+        when(provider.getProviderNo()).thenReturn("200");
+        when(scheduleManager.getDayWorkSchedule("200", start)).thenReturn(schedule);
+        for (Integer duration : java.util.Arrays.asList(null, 0, 1441)) {
+            when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(duration);
+            assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, start))
+                    .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
+                    .hasMessage("Invalid appointment duration");
+        }
+        when(searchConfig.getAppointmentDuration("111", "200", 456L, 'A')).thenReturn(30, 15);
+        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, start)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(appointmentSearchManager.findAppointment(
+                loggedInInfo, searchConfig, 123, 456L, start)).hasSize(1);
+    }
+
+    @Test
     void shouldSkipEmptySchedules_whenPreparingToInvokeFilters() {
         when(demographicManager.getDemographic(loggedInInfo, 123)).thenReturn(demographic);
         when(demographic.getProviderNo()).thenReturn("111");

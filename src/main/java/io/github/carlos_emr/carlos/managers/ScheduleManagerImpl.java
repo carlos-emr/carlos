@@ -226,7 +226,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
                 && !crossesClockGap(day.atTime(start), day.atTime(end));
     }
 
-    private static boolean crossesClockGap(LocalDateTime start, LocalDateTime end) {
+    static boolean crossesClockGap(LocalDateTime start, LocalDateTime end) {
         ZoneId zone = ZoneId.systemDefault();
         if (zone.getRules().getValidOffsets(start).isEmpty()) return true;
         var next = zone.getRules().nextTransition(start.atZone(zone).toInstant());

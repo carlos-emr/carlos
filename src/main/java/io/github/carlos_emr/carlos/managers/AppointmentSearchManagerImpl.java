@@ -175,7 +175,20 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                         }
                     }
                 }
-                appointments.addAll(providerAppointments);
+                // Clinics can omit the contiguous-time filter. Apply the same care-team duration
+                // and clock-gap policy as BookingWs even when no filters are configured.
+                for (TimeSlot slot : providerAppointments) {
+                    Integer duration = config.getAppointmentDuration(mrp, provider.getProviderNo(), appointmentTypeId, slot.getCode());
+                    if (duration == null || duration < 1 || duration > 24 * 60) {
+                        throw new AppointmentSearchManager.AppointmentSearchException("Invalid appointment duration");
+                    }
+                    var start = slot.getAvailableApptTime().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+                    var end = start.plusMinutes(duration);
+                    if (!end.isAfter(start.toLocalDate().plusDays(1).atStartOfDay())
+                            && !ScheduleManagerImpl.crossesClockGap(start, end)) {
+                        appointments.add(slot);
+                    }
+                }
             }
             if (appointments.size() > config.getNumberOfAppointmentOptionsToReturn()) {
                 break;
