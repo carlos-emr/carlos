@@ -96,6 +96,11 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye BID x 4/52; use within 28 days of opening | 112",
             "Instill 1 drop in each eye twice daily x 1 week then discard after 28 days | 28",
             "Instill 1 drop (dispense 28 drops total) in each eye BID for 1 week | 28",
+            "Instill 1 drop OS in the left eye BID for 7 days | 14",
+            "1 drop in each eye BID x 7 days then 1 drop daily in the left for 7 days | 35",
+            "1 drop in each eye BID x 7 days then 1 drop daily in the left, for 7 days | 35",
+            "1 drop in each eye BID x 7 days then 1 drop daily in the left 7 days | 35",
+            "1 drop in each eye BID x 7 days then 1 drop daily for 7 days in the left | 35",
             "Q6H instill 1 drop right eye for 2 weeks | 56",
             "Instill 1 drop OS BID for .5 weeks | 7",
             "Instill 1 drop OS BID for 1.5 weeks | 21",
@@ -128,6 +133,12 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {
             "Instill 1 drop OS in the right eye BID for 7 days",
             "Instill 1 drop OU in the L eye BID for 7 days",
+            "Instill 1 drop OD BID,TID x 7 days",
+            "Instill 1 drop OD every hour while awake x 7 days",
+            "Instill 1 drop in each eye once daily in morning and once daily at night for 7 days",
+            "Instill 1 drop in each eye BID x 7 days then 1 drop in the treated eye daily x 7 days",
+            "Instill 1 drop in each eye BID x 7 days then 1 drop in the operated eye daily x 7 days",
+            "Instill 1 drop in each eye BID x 7 days. Do not use in OD",
             "Instill 1 drop in each eye BID,QID for 7 days",
             "Instill 1 drop in each eye twice every 2 weeks for 6 weeks",
             "Instill 1 drop in each eye 2 to 3 times daily for 7 days",
@@ -149,5 +160,20 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         var rx = parse("Instill 1 drop in each eye BID" + suffix);
         assertThat(rx.isDurationSpecifiedByUser()).isFalse();
         assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " x 1 week", " x 1.5 weeks", " x 1 week. Discard after 28 days"})
+    void shouldKeepDropCountsOutOfPackageQuantities_whenDispensingByBottle(String course) {
+        var rx = new Prescription(0, "999998", 0);
+        rx.setSpecial("Instill 1 drop in each eye BID" + course);
+        rx.setDrugForm(FORM);
+        rx.setUnitName("bottle");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getUnitName()).isEqualTo("bottle");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getTakeMax()).isEqualTo(1f);
+        assertThat(rx.isDurationSpecifiedByUser()).isEqualTo(!course.isEmpty());
     }
 }

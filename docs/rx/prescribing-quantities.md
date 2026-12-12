@@ -28,10 +28,21 @@ All four examples below use the same schedule of twice weekly for four weeks, or
 
 If the two eyes need different doses, use separate directions for each eye. For a taper, write the dose, frequency and duration of each step, joined by “then.” Review the entire course before issuing it.
 
+## Checking the calculation
+
+| Written directions | What to check |
+| --- | --- |
+| Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening. | The course uses 28 drops. The discard date belongs to the bottle. |
+| Instill 1 drop in each eye twice daily for 7 days then 1 drop in R eye daily for 7 days. | The first week uses 28 drops. The right eye alone uses 7 more, for 35 total. |
+| Take 1 to 2 tablets twice daily for 5 days. | The suggested supply covers the upper dose of 2 tablets, for 20 total. |
+| Take 30 to 60 minutes before breakfast 1 tablet daily for 7 days. | The dose is 1 tablet. The course uses 7 tablets. |
+
+Check any daily maximum and restrictions such as “while awake” against the intended supply. If a maximum conflicts with the calculated daily amount or a schedule varies, confirm the intended quantity manually. Use a decimal point for fractional amounts. A comma between digits can be ambiguous.
+
 ## Reopening a prescription in the full-page editor
 
 - **Quantity** is the amount to dispense. **Calculated** shows the suggestion. Opening the editor preserves the stored quantity and directions.
-- **auto** lets changes to dosing fields update the quantity. The **`<<`** button copies the suggested maximum into Quantity. Check the unit alongside it.
+- **auto** lets changes to dosing fields update the quantity. The **`<<`** button copies the suggested maximum into Quantity. The editor disables the suggestion if the units differ, for example when the dose is in drops and the quantity is in bottles.
 - **RD** redraws the directions from the selected fields. Read the resulting text, especially any site, taper or monitoring instructions that were entered by hand.
 - A taper, a manual change to the directions or a change away from a per-eye route can leave **Calculated** blank and turn off **auto**. Review the existing quantity and enter the intended amount. A blank suggestion does not mean zero.
 - Before **Update, Print and Save**, compare the final directions, quantity, dispensing unit and repeats on every prescription being submitted. If the editor cannot reconcile a change, correct the text to match the fields.

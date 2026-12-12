@@ -72,7 +72,7 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"0.5, Week", "1.0, Week", "1.5, Weeks", "2.5, Weeks"})
+    @CsvSource({"null, Week", "0.5, Week", "1.0, Week", "1.5, Weeks", "2.5, Weeks"})
     void shouldDisplayFractionalDuration_whenTheCourseIsWrittenInWeeks(String duration, String unit) {
         var rx = prescription(1f, 1f);
         rx.setDuration(duration);

@@ -375,11 +375,54 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet every day x 7 days | 1 | 1 | 7",
+            "Take 1 tablet every 7 days for 2 weeks | 1 | 1 | 2",
+            "Take 1 tablet every month for 3 months | 1 | 1 | 3",
+            "Take 1 tablet every 3 months for 6 months | 1 | 1 | 2",
+            "Take 1 tablet every 5 hours x 7 days | 1 | 1 | 0",
+            "Take 1 tablet every 2 days x 7 days | 1 | 1 | 0",
+            "Take 1 tablet every 3 weeks x 6 weeks | 1 | 1 | 0",
+            "Take 1 tablet every 2 months x 6 months | 1 | 1 | 0",
+            "Take 1 tablet BID (twice daily) x 7 days | 1 | 1 | 14",
+            "Take 1 tablet BID, QID x 7 days | 1 | 1 | 0",
+            "for 7 days take 1 tablet twice daily | 1 | 1 | 14",
+            "Take 1 tab PO 3/7 BID | 1 | 1 | 0",
+            "Take 1 tablet BID in 2/52 | 1 | 1 | 0",
+            "Take 1 tablet BID max 3 daily | 1 | 1 | 0",
+            "Take 1 to 2 times daily x 7 days | 0 | 0 | 0",
+            // As for "1tablet", keep the no-whitespace count manual. Attached mL is supported.
+            "Take 1-2tabs PO daily x 7 days | 0 | 0 | 0",
+            "Take 1-2mL PO daily x 7 days | 1 | 2 | 14",
+            "Take 1-2unknown PO daily x 7 days | 0 | 0 | 0",
+            "Take 1 to relieve pain BID x 7 days | 1 | 1 | 14",
+            "Inhale 1 to 2 puffs every 4 hours for 7 days | 1 | 2 | 84",
+            "Inhale 2 puffs via spacer q6h x 10 days | 2 | 2 | 80",
+            "Inhale one puff BID x 14 days | 1 | 1 | 28",
+            "2 puffs INH q6h x 10 days | 2 | 2 | 80",
+            "Apply 1 patch every twenty-four hours x 2 weeks | 1 | 1 | 14",
+            "Apply 2 grams topically twice daily for 7 days | 2 | 2 | 28",
+            "10 units SC BID x 14 days | 10 | 10 | 280",
+            "Use 1 test strip daily x 30 days | 1 | 1 | 30",
+            "Insert 1 suppository PR daily for 7 days | 1 | 1 | 7",
+            "Instill 3 drops in left ear twice daily for 7 days | 3 | 3 | 42",
+            "Instill 3 drops in each ear twice daily for 7 days | 3 | 3 | 0",
+            "Use 1 spray in each nostril BID x 7 days | 1 | 1 | 0",
+            "Use 1 bottle daily x 7 days | 0 | 0 | 0",
+            "Take 30 to 60 minutes before breakfast 1 tablet daily for 7 days | 1 | 1 | 7",
+            "Take 15-30 minutes before food daily for 7 days | 0 | 0 | 0"
+        })
+        void shouldCountExplicitAdministeredUnits_whenRoutesAndTimingVary(String text,
+                float minimum, float maximum, String quantity) {
+            assertParsedDose(text, minimum, maximum, quantity);
+        }
+
         /**
          * A whole number written before a fraction is one mixed amount: "1 1/2" is one and a
          * half units, so the fraction found just before the frequency must not drop the whole
-         * part. A whole number that ends a range ("1-1 1/2") is not read as a mixed number; the
-         * leading range is kept instead of the trailing half. A fraction written as a schedule or
+         * part. In a range such as "1-1 1/2", the fraction belongs to the upper bound, just as
+         * it does after an explicit product strength. A fraction written as a schedule or
          * a ratio ("x 3/7", "140/90") never replaces an explicit leading count, and after a strength a
          * date or a comparison ("starting 3/15", "on 1/4", "> 90/140") is not the dose either, whether
          * the route is written before it or right after it ("starting 3/15 PO"), a hyphenated date
@@ -396,7 +439,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg po 1 1/2 tid x 10 days | 1.5 | 1.5 | 45",
             "Take 1/2 TID x 10 days | 0.5 | 0.5 | 15",
             "1 1/4 BID x 30 days | 1.25 | 1.25 | 75",
-            "Take 1-1 1/2 TID x 10 days | 1 | 1 | 30",
+            "Take 1-1 1/2 TID x 10 days | 1 | 1.5 | 45",
             "Take 1 tab x 3/7 BID x 3 days | 1 | 1 | 6",
             "1 tab po for 3/7 bid x 3 days | 1 | 1 | 6",
             "Take 6 tabs po 1/7 weekly x 12 weeks | 6 | 6 | 72",
@@ -425,7 +468,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg po if BP over 140 bid x 30 days | 1 | 1 | 60",
             "1000 mg if glucose above 10 PO bid x 30 days | 1 | 1 | 60",
             "Take 1 tab po if HR below 60 daily x 30 days | 1 | 1 | 30",
-            "Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days | 1 | 2 | 60",
+            // Twelve per day at the maximum would exceed the written limit of eight.
+            "Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days | 1 | 2 | 0",
             "Take 1 tab po q4h prn max 6 daily x 5 days | 1 | 1 | 30",
             "1000 mg = 2 tabs po bid x 7 days | 2 | 2 | 28",
             "Take 1000 mg (= 2 tabs) po bid x 7 days | 2 | 2 | 28",

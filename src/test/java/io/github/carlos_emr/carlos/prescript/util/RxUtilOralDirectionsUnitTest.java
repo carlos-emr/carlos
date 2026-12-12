@@ -72,6 +72,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take ¼ tablet PO                      | 100 mg        | TABLET     | 1  | 1  | 4",
             "Take 1¾ tablets PO                    | 100 mg        | TABLET     | 7  | 7  | 4",
             "Take 2 ½ tablets PO                | 100 mg        | TABLET     | 5  | 5  | 2",
+            "Take half a tablet PO                 | 100 mg        | TABLET     | 1  | 1  | 2",
+            "Take one half tablet PO               | 100 mg        | TABLET     | 1  | 1  | 2",
+            "Take a quarter tablet PO              | 100 mg        | TABLET     | 1  | 1  | 4",
+            "Take 1½ to 2 tablets PO               | 100 mg        | TABLET     | 3  | 4  | 2",
+            "Take 1/2 to 1 1/2 tablets PO          | 100 mg        | TABLET     | 1  | 3  | 2",
+            "Take 30 to 60 min before food 1 tab PO | 100 mg        | TABLET     | 1  | 1  | 1",
+            "Take 1 to 2 hours before meals 2 tabs | 100 mg        | TABLET     | 2  | 2  | 1",
             "Take 1/2 to 2 tablets PO           | 100 mg        | TABLET     | 1  | 4  | 2",
             "Take 1/2 or 1 tablet PO            | 100 mg        | TABLET     | 1  | 2  | 2",
             "Take 1-2 tablets PO                | 100 mg        | TABLET     | 1  | 2  | 1",
@@ -162,6 +169,30 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getTakeMin()).isZero();
         assertThat(rx.getTakeMax()).isZero();
         assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.wholeDurationUnits("14", rx, "D")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 0",
+            "Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days | 42",
+            "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day) | 0",
+            "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day) | 0",
+            "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
+            "Take 1 tablet PO every 6 hours for 7 days (maximum 500 mg daily) | 0",
+            "Take 1 tablet PO every day except Sunday for 7 days | 0",
+            "Take 1 tablet in the morning and 2 tablets at night every day for 7 days | 0",
+            "Take 1 tablet PO daily weekdays only for 14 days | 0",
+            "Take 1 tablet BID for 7 to 10 days | 0",
+            "Take 1 tablet BID for 7 days or 14 days | 0",
+            "Take 1 tablet BID for 7-10 days | 0"
+    })
+    void shouldRespectDailyLimitsAndDisableSimpleRecalculation_whenTheCourseHasConditions(String text, String quantity) {
+        var rx = prescription(text, "100 mg", "TABLET");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         assertThat(RxUtil.wholeDurationUnits("14", rx, "D")).isNull();
     }
 }
