@@ -314,6 +314,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
             "Instill 1 drop in each eye twice daily every other day for 14 days",
+            "Instill 1 drop in each eye twice daily, 5 days per week for 10 days",
             "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
@@ -380,6 +381,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in both eyes twice daily for 7 days | 28",
             "Instill 1 drop OU twice daily for 7 days | 28",
             "Instill 2 drops (split between both eyes) twice daily for 7 days | 28",
+            "Instill 2 drops for both eyes in total twice daily for 7 days | 28",
+            "Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks | 80",
             "Instill 1 drop OD twice daily x7 days (14 drops total) | 14",
             "Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks. | 28"})
     void shouldSaveTheCalculatedDropCount_whenAnEyeCourseIsComplete(String directions, String drops) throws Exception {

@@ -76,6 +76,9 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "2 drops (split between both eyes)     | OU | 2 | 2 | 1",
             "2 drops (total for both eyes)         | OU | 2 | 2 | 1",
             "2 drops total OU                      | OU | 2 | 2 | 1",
+            "2 drops OU (in total)                 | OU | 2 | 2 | 1",
+            "2 drops for both eyes in total        | OU | 2 | 2 | 1",
+            "2 drops divided equally into both eyes| OU | 2 | 2 | 1",
             "one to two drops in each eye          | OU | 1 | 2 | 2",
             "1–2 drops in the left eye             | OS | 1 | 2 | 1",
             "1 drop right eye and 1 drop left eye  | OU | 1 | 1 | 2",
@@ -149,6 +152,34 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks | 80",
+            "Instill 2 drops for both eyes in total BID five days a week for 4 weeks | 80",
+            "Instill 1 drop OD daily 3 days/week x4 weeks | 12",
+            "Instill 1 drop OU BID 5 days every week ×4 weeks | 80",
+            "Instill 1 drop OU BID 5d/wk x4w | 80",
+            "Instill 1 drop OU BID for 1 day each week for 4 weeks. Monitor pressure daily. | 16",
+            "Instill 1 drop OU BID 7 days per week for 4 weeks | 112"
+    })
+    void shouldCountOnlyDosingDays_whenTheCourseHasCompleteWeeks(String text, String quantity) {
+        var rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+        assertThat(rx.getDuration()).isEqualTo("4");
+        assertThat(rx.getDurationUnit()).isEqualTo("W");
+        assertThat(rx.isDurationSpecifiedByUser()).isTrue();
+        assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNull();
+        // A simple daily rate cannot reproduce the weekly restriction on a quantity edit.
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        assertThat(RxUtil.wholeDurationUnits(quantity, rx, "D")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1 OU BID 5 days per week for 10 days", "Take 1 tablet PO OD 5 days per week for 10 days"})
+    void shouldClarifyPartialWeeks_whenAnAbbreviationIsUsedWithoutADrugForm(String text) {
+        assertThat(RxUtil.eyeDirectionClarification(text, null)).isNotBlank();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"R eye", "L eye", "Rt. eye", "Lt. eye", "the left", "the right", "the right eye", "the left eye"})
     void shouldRetainTheChangedSite_whenOnlyTheMiddleStepNamesIt(String side) {
         String text = "Instill 1 drop in each eye twice daily for 7 days then 1 drop in " + side + " daily for 7 days";
@@ -181,6 +212,20 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill 1 drop in each eye BID every-other-day for 14 days",
             "Instill 1 drop in each eye BID every second day for 14 days",
+            "Instill 1 drop OU twice daily on alternating days for 14 days",
+            "Instill 1 drop OU BID every third day for 21 days",
+            "Instill 1 drop OU BID every 3rd day for 21 days",
+            "Instill 1 drop OU BID on days 1 and 2 of each week for 4 weeks",
+            "Instill 1 drop OU BID 5 days per week for 10 days",
+            "Instill 1 drop OU for 7 days BID 5 days per week for 4 weeks",
+            "Instill 1 drop OU BID 5 days per week for 1.5 weeks",
+            "Instill 1 drop OU BID 5 days per week",
+            "Instill 1 drop OU BID 4 to 5 days per week for 4 weeks",
+            "Instill 1 drop OU BID 8 days per week for 4 weeks",
+            "Instill 1 drop OU twice weekly 5 days per week for 4 weeks",
+            "Instill 1 drop OD 5 days per week for 4 weeks",
+            "Instill 1 drop OU 5 days per week for 4 weeks",
+            "Instill 1 drop OU BID 5 days per week except Friday for 4 weeks",
             "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
             "Instill 1 drop OD BID on Monday, Wednesday and Friday for 2 weeks",
             "Instill 1 drop OU BID Mon-Fri x 2 weeks",
@@ -213,7 +258,8 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDeriveTheSameDuration_whenTheBilateralAllocationIsWrittenDifferently() {
         for (String dose : List.of("1 drop OU", "1 drop O.U.", "1 drop in both eyes",
-                "2 drops (split between both eyes)", "2 drops total OU", "2 drops total for both eyes")) {
+                "2 drops (split between both eyes)", "2 drops total OU", "2 drops total for both eyes",
+                "2 drops for both eyes in total", "2 drops OU in total", "2 drops split equally to both eyes")) {
             var rx = parse("Instill " + dose + " twice daily");
             assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).as(dose).isEqualTo("7");
         }

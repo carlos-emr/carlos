@@ -316,6 +316,23 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepTheLowFlagAndItsSource_whenAGenericReportRepeatsObx8() {
+        tx.executeWithoutResult(status -> {
+            int report = store(body("7010=1.2:F").replace("|3-8||||F", "|3-8|N~LL|||F"));
+            patients.persist(new PatientLabRouting(report, "HL7", patient));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
+        });
+        assertThat(filed()).containsExactly("1.2");
+        tx.executeWithoutResult(status -> {
+            var flags = em.createQuery("""
+                    select e.val from MeasurementsExt e join Measurement m on m.id=e.measurementId
+                    where m.demographicId=:patient and e.keyVal in ('abnormal', 'abnormal_source')
+                    """, String.class).setParameter("patient", patient).getResultList();
+            assertThat(flags).containsExactlyInAnyOrder("L", "N~LL");
+        });
+    }
+
+    @Test
     void shouldRetainSourceFlagsAndInterpretations_whenClsResultsAreFiledAndReadByTheCumulativeView() {
         List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED", "low", "N~AA", "LL~N", "N~N", "N~UNLISTED");
         List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U", "L", "A", "L", "N", "U");

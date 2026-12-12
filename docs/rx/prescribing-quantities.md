@@ -28,13 +28,16 @@ All four examples below use the same schedule of twice weekly for four weeks, or
 
 If the two eyes need different doses, use separate directions for each eye. For a taper, write the dose, frequency and duration of each step, joined by “then.” Review the entire course before issuing it.
 
-For eye drops given only on certain days, such as “twice a day on Mondays and Thursdays,” the card asks for clarification before saving. Entering a quantity alone cannot resolve this schedule.
+For a fixed number of treatment days each week, write the daily frequency, days per week and number of full weeks. “Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks” uses 80 drops over 20 treatment days. The course lasts four weeks.
+
+If the directions name weekdays (“twice a day on Mondays and Thursdays”) or end partway through a restricted week (“5 days per week for 10 days”), the card asks for clarification before saving. Entering a quantity alone cannot resolve this schedule.
 
 ## Checking the calculation
 
 | Written directions | What to check |
 | --- | --- |
 | Instill 1 drop in each eye twice daily for 1 week. Discard bottle 28 days after opening. | The course uses 28 drops. The discard date belongs to the bottle. |
+| Instill 2 drops for both eyes in total twice daily for 7 days. | The two eyes share 2 drops per dose, for 28 drops total. |
 | Instill 1 drop in each eye twice daily for 7 days then 1 drop in R eye daily for 7 days. | The first week uses 28 drops. The right eye alone uses 7 more, for 35 total. |
 | Take 1 to 2 tablets twice daily for 5 days. | The suggested supply covers the upper dose of 2 tablets, for 20 total. |
 | Take 30 to 60 minutes before breakfast 1 tablet daily for 7 days. | The dose is 1 tablet. The course uses 7 tablets. |

@@ -215,12 +215,19 @@ public class RxUtil {
             "(?i)\\b(?:(?:while|when)\\s++awake|waking\\s++hours|except|weekdays?|weekends?"
             + "|" + WEEKDAY + "s?|m\\h*+[-–—]\\h*+f|m/?w/?f"
             + "|" + CLOCK_WINDOW
-            + "|alternate[\\s-]++days|every[\\s-]++(?:other|second|2nd)[\\s-]++day"
+            + "|(?:alternate|alternating|odd|even)[\\s-]++(?:days|weeks)|on\\s++days?\\s++[0-9]++"
+            + "|every[\\s-]++(?:other|second|third|fourth|fifth|sixth|seventh|[0-9]++(?:st|nd|rd|th))[\\s-]++day"
             + "|and\\s++(?:take\\s++)?" + COUNT + "\\s*+(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b");
     private static final Pattern NON_EYE_PAIR = Pattern.compile("(?i)\\b(?:per|each)\\s++(?:ear|nostril)\\b");
     private static final Pattern ALTERNATE_DURATION = Pattern.compile(
             "(?i)\\b[0-9]++(?:\\s*+(?:days?|weeks?|months?|[dwm]))?\\s*+(?:to|or|[-–—])\\s*+[0-9]++\\s*+(?:days?|weeks?|months?|[dwm])\\b");
     private static final String TWICE_WEEKLY = "twice weekly";
+    // A count of treatment days in each week is not the length of the course.
+    private static final String WEEKLY_DAY_UNIT = "(?:days?|d)\\h*+(?:(?:a|each|per|every)\\h++|/\\h*+)(?:week|wk)";
+    private static final Pattern DAYS_PER_WEEK = Pattern.compile("(?i)(?<![a-z])" + WEEKLY_DAY_UNIT + "\\b");
+    private static final Pattern WEEKLY_COURSE = Pattern.compile(
+            "(?i)\\s*+[,;]?\\s*+(?:for\\s++)?([1-7]|one|two|three|four|five|six|seven)\\h*+" + WEEKLY_DAY_UNIT
+            + "\\s++(?:for\\s++|[x×]\\s*+)[1-9][0-9]*+\\h*+(?:weeks?|w)[.,;\\s]*+");
     /** OD is resolved separately because it can also name the eye. */
     private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)(?:^|\\s|(?<=[,;:]))(?:" + WRITTEN_FREQUENCY.pattern()
             + "|" + INTERVAL.pattern() + "|" + SHORT_FREQUENCY + "(?=$|[\\s,.;:]))");
@@ -285,7 +292,8 @@ public class RxUtil {
     private static final String ALLOCATION_SEPARATOR = "[\\s,(:;–—-]*+";
     private static final String SHARED_DOSE = "(?:in\\s++)?total"
             + "|(?:(?:to\\s++be\\s++)?(?:split|divided)(?:\\s++(?:evenly|equally))?\\s++)?(?:between|across)"
-            + "|(?:(?:in|into|for|to)\\s++)?" + BOTH_EYES + ALLOCATION_SEPARATOR + "(?:total|combined)";
+            + "|(?:split|divided)\\s++(?:(?:evenly|equally)\\s++)?(?:into|to|for)\\s++" + BOTH_EYES
+            + "|(?:(?:in|into|for|to)\\s++)?" + BOTH_EYES + ALLOCATION_SEPARATOR + "(?:(?:in\\s++)?total|combined)";
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + ALLOCATION_SEPARATOR + "(?:" + SHARED_DOSE + ")\\b"
             + "|total(?:\\s++of)?\\s++" + DROP_COUNT + ")");
@@ -1283,7 +1291,11 @@ public class RxUtil {
         };
     }
 
-    private record DirectionSchedule(String route, MatchResult frequency, String clarification) {}
+    private record DirectionSchedule(String route, MatchResult frequency, String clarification, int daysPerWeek) {
+        DirectionSchedule(String route, MatchResult frequency, String clarification) {
+            this(route, frequency, clarification, 7);
+        }
+    }
 
     private static String readRoute(String routeText) {
         for (String pattern : ROUTE_PATTERNS) {
@@ -1329,6 +1341,28 @@ public class RxUtil {
     /** Only the administered direction can supply a frequency, even for a route without an eye abbreviation. */
     private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
         String dosing = eyeContext ? eyeDoseClause(instructions).text() : dosingClause(instructions);
+        Matcher days = DAYS_PER_WEEK.matcher(dosing);
+        if (!days.find()) return readAdministration(instructions, dosing, eyeContext);
+        // In "5 days every week", the weekly qualifier belongs to the day count.
+        // Preserve the offsets used to check the original text after the daily rate.
+        String withoutDayUnit = days.replaceAll(match -> " ".repeat(match.group().length()));
+        DirectionSchedule schedule = readAdministration(instructions, withoutDayUnit, eyeContext);
+        if (schedule.clarification() != null) return schedule;
+
+        // Count restricted days only for an explicit daily rate followed by one whole-week course.
+        // Without the named days, a partial week has no determinate number of administrations.
+        MatchResult rate = schedule.frequency();
+        Matcher weekly = WEEKLY_COURSE.matcher(dosing);
+        if (rate != null && weekly.region(rate.end(), dosing.length()).matches()
+                && periodicFrequency(frequencyCodeForPhrase(rate.group().trim())) == null
+                && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
+            return new DirectionSchedule(schedule.route(), rate, null, Integer.parseInt(convertWordToNumerical(weekly.group(1))));
+        }
+        boolean clarify = eyeContext || OD_ABBREVIATION.matcher(dosing).find() || isEyeSite(schedule.route());
+        return new DirectionSchedule(schedule.route(), null, clarify ? CLARIFY_FREQUENCY : null);
+    }
+
+    private static DirectionSchedule readAdministration(String instructions, String dosing, boolean eyeContext) {
         EyePair pair = eyeContext ? separateEyeDoses(dosing) : EyePair.NONE;
         if (pair == EyePair.UNSUPPORTED) return new DirectionSchedule("", null, CLARIFY_SEPARATE_EYES);
         // Retain the original character offsets that the dose parser uses for a parenthesized schedule.
@@ -1560,7 +1594,7 @@ public class RxUtil {
         String directions = trimSpecial(rx);
         String dosing = dosingClause(directions);
         if (hasMultipleDosingSteps(directions) || dailyLimits(directions).find()
-                || hasVariableSchedule(dosing) || ALTERNATE_DURATION.matcher(dosing).find()) {
+                || hasVariableSchedule(dosing) || DAYS_PER_WEEK.matcher(dosing).find() || ALTERNATE_DURATION.matcher(dosing).find()) {
             return 0;
         }
         boolean eyeContext = isEyeDirection(directions, rx.getDrugForm());
@@ -1888,6 +1922,7 @@ public class RxUtil {
         Matcher course = COURSE.matcher(dosing);
         while (course.find()) {
             if (course.start() >= frequencyStart && course.start() < frequencyEnd) continue;
+            if (DAYS_PER_WEEK.matcher(dosing).region(course.start(2), dosing.length()).lookingAt()) continue;
             if (isTimingInterval(dosing, course.start())) continue;
             String amount = course.group(1);
             duration = amount.startsWith(".") ? "0" + amount : amount;
@@ -1964,7 +1999,9 @@ public class RxUtil {
             // An explicit course always includes a unit. Reversed dose bounds were rejected above.
             if (!isUnitNameUsed && !minimumDose.isZero() && !frequency.isEmpty()
                     && withinDailyLimit(instructions, dispensePerAdministration, frequency)) {
-                courseTotal = exactDispenseTotal(dispensePerAdministration, duration, durationUnit, frequency);
+                double daysPerUnit = "W".equals(durationUnit) ? schedule.daysPerWeek() : findNDays(durationUnit);
+                BigDecimal dosingDays = new BigDecimal(duration).multiply(BigDecimal.valueOf(daysPerUnit));
+                courseTotal = exactDispenseTotal(dispensePerAdministration, dosingDays, frequency);
                 quantity = courseTotal.ceilingUnits();
             }
 
@@ -2206,6 +2243,10 @@ public class RxUtil {
      */
     private static ExactAmount exactDispenseTotal(ExactAmount maximumDose, String duration, String durationUnit, String frequency) {
         BigDecimal days = new BigDecimal(duration).multiply(BigDecimal.valueOf(findNDays(durationUnit)));
+        return exactDispenseTotal(maximumDose, days, frequency);
+    }
+
+    private static ExactAmount exactDispenseTotal(ExactAmount maximumDose, BigDecimal days, String frequency) {
         PeriodicFrequency period = periodicFrequency(frequency);
         // Weekly and monthly schedules start with a complete administration. A seven-day
         // course at one drop per eye every fourteen days still needs both drops on day one.
