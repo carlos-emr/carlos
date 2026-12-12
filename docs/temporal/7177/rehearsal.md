@@ -4,6 +4,20 @@ The switch is off when `CARLOS_TEMPORAL_REHEARSAL` is absent. Leave it absent on
 
 The migration `V1.0.59.74` adds seven empty InnoDB tables to the ON and BC schemas. They are restricted in the report grants and query builder and classified as operational in the CDS export catalogue. No existing clinical column is converted. The old fields, the physical source, the report sort key and the independent CDS precision rules remain authoritative for their existing uses.
 
+## Evidence by stage
+
+The [plan](plan.md#implementation-sequence) separates seven engineering checkpoints from the [29 release decisions](release-checklist.csv). The checks below use synthetic records. The release checklist stays blocked until the reviewers have evidence from an approved environment.
+
+| Stage | Evidence on disposable data | Remaining decision or exercise |
+| --- | --- | --- |
+| 1. Fields and consumers | The contract check covers 2,601 provincial field candidates, 149 lab access paths and 1,718 reader inventory entries. | Review the meaning of each affected field and the exceptions in the [consumer matrix](pilot.md#consumer-review). |
+| 2. Time semantics | The 16-case oracle checks original tokens, offsets, precision and the UTC value or its absence. The storage matrix includes MariaDB 11.4.14 and 11.8.8. | Confirm the sender rules and retained source quality at each site. |
+| 3. Connections | Tests cover an invalid launcher, stale settings, reborrowed sessions, the CDS pool, unpooled maintenance, reporting and startup refusal. | Check installed roles, reconnects and zone data under the site's launcher and service accounts. |
+| 4. Conversion | The native test interrupts and replays conversion, then rejects a changed key, altered source, missing event and changed timestamp. | Measure the profile, lock waits, storage and recovery window on an approved copy. |
+| 5. Intake and filing | Tests exercise the file adapter, HAPI parser, capture, filing locks, queue revisions, superseded attempts, holds, archive links and rollback. | Repeat the complete authenticated internal, external and REST routes, including concurrent duplicate delivery. |
+| 6. Readers | The comparison view checks authorized report IDs, patient identity, order, incomplete histories, graph ranges, time zone offsets and fractional scale. The existing measurement API and browser tests run separately. | Compare IDs, counts, ordering, permissions and output in every deployed reader, including printed output and CDS. |
+| 7. Recovery and release | A synthetic dump restored into a second database passed read-only reconciliation. The package checks compare CLI modules, the four import manifests and the provincial schema contracts. | Restore site files and keys with the database, confirm the published packages and obtain clinical, privacy, operational and release approval. |
+
 ## Prepare a run
 
 1. Use a disposable database and separate, restricted storage for the snapshot, evidence key and configuration. Keep the application and workers stopped. Apply the release migrations. A database name alone does not establish isolation. Verify the server, database, users, file roots and outbound integrations before using a restored copy.
