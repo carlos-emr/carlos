@@ -92,6 +92,24 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseMessageTimeOnlyForHistory_whenTheIncomingOrderHasNoObservationDate() throws Exception {
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(FIRST)));
+        String incoming = SECOND.replace("|R|20261001100000|20261001100000|", "|R|20261001100000||");
+
+        handler.init(incoming);
+
+        assertThat(handler.getServiceDate()).isEmpty();
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Hemoglobin");
+        assertThat(handler.getTimeStamp(1, 0)).isEqualTo("2026-10-01 11:00:00");
+
+        handler.init(incoming.replace("20261001101500", "20270301101500"));
+        assertThat(handler.getOBRCount()).isOne();
+        handler.init(incoming.replace("20261001101500", ""));
+        assertThat(handler.getOBRCount()).isOne();
+    }
+
+    @Test
     void shouldKeepEachCommentUnderItsOwnResult_whenTheReportSpansTwoMessages() {
         assertThat(handler.getOBXCommentCount(0, 0)).isEqualTo(1);
         assertThat(handler.getOBXComment(0, 0, 0)).isEqualTo("Sample slightly hemolyzed");

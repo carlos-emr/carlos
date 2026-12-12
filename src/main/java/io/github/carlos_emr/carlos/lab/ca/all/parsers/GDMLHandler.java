@@ -898,7 +898,9 @@ public class GDMLHandler implements MessageHandler {
 
 
     private List<String> getMatchingGDMLLabsByAccessionNo(String hl7Body, Integer selectedLab) {
-        Date selectedDate = ObservationTime.parse(getServiceDate());
+        // Match the date MessageUploader stores for grouping. MSH-7 is not a result's collection time.
+        String serviceDate = getServiceDate();
+        Date selectedDate = ObservationTime.parse(serviceDate.isEmpty() ? getMsgDate() : serviceDate);
         if (selectedDate == null) return List.of(hl7Body);
         var history = SpringUtils.getBean(Hl7TextInfoDao.class)
                 .findGdmlHistory(getAccessionNum(), getPatientLocation(), getHealthNum(), selectedLab);

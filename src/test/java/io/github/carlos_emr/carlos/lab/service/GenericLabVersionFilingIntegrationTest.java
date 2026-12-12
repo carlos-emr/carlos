@@ -429,9 +429,30 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         var handler = Factory.getHandler("GDML", body);
         assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler.class);
         int lab = store("GDML", body, handler, handler.getAccessionNum());
-        infos.findLabId(lab).setObrDate(handler.getServiceDate());
+        // MessageUploader stores MSH-7 when the delivering order has no OBR-7.
+        String serviceDate = handler.getServiceDate();
+        infos.findLabId(lab).setObrDate(serviceDate.isEmpty() ? handler.getMsgDate() : serviceDate);
         patients.persist(new PatientLabRouting(lab, "HL7", chart));
         return lab;
+    }
+
+    @Test
+    void shouldKeepEarlierAbnormalResults_whenTheNextDynacarePartHasNoObr7() {
+        ingestDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "12").replace("|3-8|N|", "|3-8|H|"), patient);
+        assertThat(filed()).containsExactly("12");
+
+        String incoming = dynacareReading("SECOND", "QAK^Potassium", "4.3")
+                .replace("panel||20260310080000|20260310080000\r", "panel||20260310080000|\r")
+                .replace("|20260310080000||ORU", "|20260310090000||ORU");
+        int latest = ingestDynacare(incoming, patient);
+
+        assertThat(filed()).containsExactlyInAnyOrder("12", "4.3");
+        assertThat(infos.findLabId(latest).getResultStatus()).isEqualTo("A");
+        tx.executeWithoutResult(status -> {
+            var report = Factory.getHandler(Integer.toString(latest));
+            assertThat(report.getOBRCount()).isEqualTo(2);
+            assertThat(report.getTimeStamp(1, 0)).isEqualTo("2026-03-10 08:00:00");
+        });
     }
 
     @Test

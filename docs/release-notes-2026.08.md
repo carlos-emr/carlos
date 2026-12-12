@@ -437,6 +437,9 @@ corrected by the upgrade.
   status; it used to show an error.
 - An Interior Health report from a department the parser does not list is filed as LAB
   instead of failing its whole upload file.
+- When a later part of a Dynacare report omits the collection date on the order, CARLOS
+  uses the message date to match the parts. Earlier readings and their abnormal flags
+  stay visible. Each reading keeps its own collection time.
 - A Dynacare upload rechecks the abnormal status of the labs it stored, not the clinic's
   oldest labs, and an old lab that no longer parses no longer fails the upload.
 - Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.
