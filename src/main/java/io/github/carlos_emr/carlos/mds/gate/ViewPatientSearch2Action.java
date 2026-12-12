@@ -13,6 +13,8 @@
 package io.github.carlos_emr.carlos.mds.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,6 +49,20 @@ public final class ViewPatientSearch2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
+        String labNo = request.getParameter("labNo");
+        if (labNo != null && !labNo.isEmpty()) {
+            try {
+                var review = SpringUtils.getBean(LabAssignmentReviewService.class)
+                        .review(Integer.parseInt(labNo), request.getParameter("labType"), loggedInInfo);
+                String openedRevision = request.getParameter("assignmentRevision");
+                request.setAttribute("labAssignment", review);
+                request.setAttribute("assignmentRevision", openedRevision == null ? review.matchRevision() : openedRevision);
+                request.setAttribute("assignmentChanged", openedRevision != null && !openedRevision.equals(review.matchRevision()));
+            } catch (IllegalArgumentException invalid) {
+                ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
         return SUCCESS;
     }
 }

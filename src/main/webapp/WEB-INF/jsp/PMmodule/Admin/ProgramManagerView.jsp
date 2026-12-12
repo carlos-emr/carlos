@@ -67,9 +67,6 @@
             <td <c:if test="${selectedTab == 'Teams'}">style="background-color: #555;"</c:if>>
                 <a href="${pageContext.request.contextPath}/PMmodule/ProgramManagerView?id=${carlos:forHtmlAttribute(requestScope.id)}&amp;tab=Teams">Teams</a>
             </td>
-            <td <c:if test="${selectedTab == 'Clients'}">style="background-color: #555;"</c:if>>
-                <a href="${pageContext.request.contextPath}/PMmodule/ProgramManagerView?id=${carlos:forHtmlAttribute(requestScope.id)}&amp;tab=Clients">Clients</a>
-            </td>
             <td <c:if test="${selectedTab == 'Queue'}">style="background-color: #555;"</c:if>>
                 <a href="${pageContext.request.contextPath}/PMmodule/ProgramManagerView?id=${carlos:forHtmlAttribute(requestScope.id)}&amp;tab=Queue">Queue</a>
             </td>
@@ -106,9 +103,6 @@
         </c:when>
         <c:when test="${selectedTab == 'Teams'}">
             <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramView/teams.jsp"/>
-        </c:when>
-        <c:when test="${selectedTab == 'Clients'}">
-            <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramView/clients.jsp"/>
         </c:when>
         <c:when test="${selectedTab == 'Queue'}">
             <jsp:include page="/WEB-INF/jsp/PMmodule/Admin/ProgramView/queue.jsp"/>

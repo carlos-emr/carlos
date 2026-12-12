@@ -32,8 +32,10 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -86,6 +88,7 @@
         for (int k = 0; k < list.size(); k++) {
             // A Map, not a HashMap: BCP results come back as Hashtables, and the cast to HashMap failed the page.
             Map<String, Serializable> hMap = list.get(k);
+            pageContext.setAttribute("measurementFlag", hMap.get("measurementFlag"));
             String labNo = String.valueOf(hMap.get("lab_no"));
             String providerNo = String.valueOf(session.getAttribute("user"));
             String labDisplayLink = "";
@@ -104,7 +107,7 @@
          title="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("result"))) %>] body=[<%= SafeEncode.forTooltipText(String.valueOf(hMap.get("units"))) %> <%= SafeEncode.forTooltipText(String.valueOf(hMap.get("range"))) %>]"
          class="preventionProcedure" id="preventionProcedure<%=""+k+""+ran%>"
          onclick="javascript:popup(660,960,'<carlos:encode value='<%= labDisplayLink %>' context="javaScriptAttribute"/>','labReport')">
-        <p <%=r(hMap.get("abn"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="html"/>
+        <p <%=r(hMap.get("abn"), hMap.get("measurementFlag"))%>><carlos:encode value='<%= String.valueOf(hMap.get("result")) %>' context="html"/><c:if test="${measurementFlag eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if>
             &nbsp;&nbsp;&nbsp; <carlos:encode value='<%= java.util.Objects.toString(hMap.get("collDate"), "") %>' context="html"/>
         </p>
     </div>
@@ -127,15 +130,10 @@
 
 
 <%!
-    String r(Object re) {
-        String ret = "";
-        if (re instanceof java.lang.String) {
-            if (re != null && re.equals("A")) {
-                ret = "style=\"background: #FFDDDD;\"";
-            } else if (re != null && re.equals("2")) {
-                ret = "style=\"background: #FFCC24;\"";
-            }
-        }
-        return ret;
+    String r(Object sourceFlag, Object measurementFlag) {
+        if ("A".equals(measurementFlag) || "L".equals(measurementFlag)
+                || (measurementFlag == null && "A".equals(sourceFlag))) return "style=\"background: #FFDDDD;\"";
+        if (measurementFlag == null && "2".equals(sourceFlag)) return "style=\"background: #FFCC24;\"";
+        return "";
     }
 %>

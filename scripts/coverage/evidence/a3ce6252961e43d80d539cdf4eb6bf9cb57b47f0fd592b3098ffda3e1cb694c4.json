@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0c44ac26f38390465c3d9f0f36162998758a982c",
+  "comparisonSha256": "863a53120b88dc0cc14d4dc85b1a45a1b2a1357ee46007fcf4b2718312e09b3a",
+  "baselineCommit": "2218730b6e4b8b6267e9e86b3b1494ba789a6ec5",
+  "baselineReportSha256": "87aa3e5010979de6b85ba09654eb78cefa3019185fd2c33921cc39b9acbbe5ed",
+  "baselineLane": "Clinical audit, billing and request-authorization regression tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/AdmissionManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "4823ea85c8eb91d2c71917d68f284ab55730514d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/AdmissionManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "229dcd42c8fdab33d0714d91bbcf8e25d3b002da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "386ffa7ab1f5c4389dab797d9b5d224cdaa06af8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/CreateAnonymousClientAction.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "99e978b927f779adc47bb0f4e0bff16abf07ec90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManagerView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        105
+      ],
+      "executableLines": 4,
+      "sourceBlob": "a302705be083bd68520719852e28aa77eb1d5a82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EChartPrint2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "f7500fde3b785e41593d69a59744aa2771c79db6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteAction.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "fec530b1e88fa09556dff497e650fa3788468a69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JointAdmissionDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "28ae416b924b0588c8468b7fe5b36a333bddc036"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JointAdmissionDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "53e767ba61152c91aa7dbc11a83c5890c4296ad1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsentType.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        75
+      ],
+      "executableLines": 1,
+      "sourceBlob": "55e0ae12d7931921571d5051012416753108cd75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "266d52248a650b8450fa022b4776d82363882b80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PatientConsentManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "9b1a3d32be2151f10dd8a257c74c95c75321913b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "087c975977c9b2cd564279afcbc1534a95632c5b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ProgramService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "808d15d8a4f653cb7e9303119beb6b95b535956b"
+    }
+  }
+}
