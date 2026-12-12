@@ -193,7 +193,7 @@ public class FlywaySchemaValidator implements InitializingBean {
             // The rehearsal copy must already be migrated and provisioned offline.
             // The application and CDS pools check every lease, including this one.
             try (var connection = dataSource.getConnection()) {
-                io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().requireDatabase(connection);
+                io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().requireVerifiedRun(connection);
             } catch (java.sql.SQLException failure) {
                 throw new IllegalStateException("Temporal rehearsal startup check failed", failure);
             }

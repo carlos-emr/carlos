@@ -34,11 +34,38 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.temporal.EpsilonEnvelope;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 public class EpsilonHandler implements MessageHandler {
 
     private static Logger logger = MiscUtils.getLogger();
+
+    /** A fallback parser or a missing group must fail before the first clinical write. */
+    public static io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler checkedParser(
+            EpsilonEnvelope.Fragment group) {
+        var parser = Factory.getHandler("EPSILON", group.body());
+        if (!(parser instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler epsilon)
+                || !"EPSILON".equals(epsilon.getMsgType())) {
+            throw new IllegalStateException("Unexpected EPSILON parser");
+        }
+        int index = 0;
+        for (int order = 0; order < epsilon.getOBRCount(); order++) {
+            int count = epsilon.getOBXCount(order);
+            if (count <= 0) throw new IllegalStateException("Empty EPSILON order");
+            for (int obx = 0; obx < count; obx++) {
+                if (index >= group.results().size()) throw new IllegalStateException("Extra EPSILON result");
+                var result = group.results().get(index++);
+                if (result.clock().order() != order + 1 || result.clock().observation() != obx + 1
+                        || !result.identifier().equals(epsilon.getOBXIdentifier(order, obx))) {
+                    throw new IllegalStateException("Inconsistent EPSILON result coordinates");
+                }
+            }
+        }
+        if (index == 0 || index != group.results().size()) throw new IllegalStateException("Lost EPSILON result");
+        return epsilon;
+    }
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
@@ -47,7 +74,7 @@ public class EpsilonHandler implements MessageHandler {
                 var file = io.github.carlos_emr.carlos.utility.PathValidationUtils
                         .validateExistingDocumentPath(fileName).toPath();
                 try (var input = java.nio.file.Files.newInputStream(file)) {
-                    var envelope = io.github.carlos_emr.carlos.temporal.EpsilonEnvelope.read(
+                    var envelope = EpsilonEnvelope.read(
                             input, java.nio.file.Files.size(file));
                     return MessageUploader.routeEpsilon(loggedInInfo, serviceName, envelope, fileId).audit();
                 }

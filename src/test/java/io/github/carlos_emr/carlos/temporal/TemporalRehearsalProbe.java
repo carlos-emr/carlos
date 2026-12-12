@@ -73,7 +73,8 @@ public final class TemporalRehearsalProbe {
     private void exercise(Optional<ZoneId> sender, List<String> inputs) throws Exception {
         byte[] key = new byte[32];
         new java.security.SecureRandom().nextBytes(key);
-        var settings = new TemporalRehearsal(database, UUID.randomUUID(), new byte[32], key,
+        var generation = UUID.randomUUID();
+        var settings = new TemporalRehearsal(database, generation, new byte[32], key,
                 new ClinicZone(TORONTO), 1, sender, "native-probe", "1".repeat(40));
         try (var db = open()) {
             var service = new TemporalConversionService(db, settings);
@@ -86,6 +87,8 @@ public final class TemporalRehearsalProbe {
                 assertThat(service.execute(PROFILE).reports()).isEqualTo(17);
             }
             service.execute(INITIALIZE);
+            assertThatThrownBy(() -> settings.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
+            db.rollback();
             if (sender.isPresent()) {
                 dao.write("UPDATE hl7TextMessage SET message='?' WHERE lab_id=?", lab);
                 db.commit();
@@ -98,6 +101,11 @@ public final class TemporalRehearsalProbe {
             var converted = service.execute(APPLY);
             assertThat(service.execute(APPLY)).isEqualTo(converted);
             assertThat(service.execute(VERIFY)).isEqualTo(converted);
+            settings.requireVerifiedRun(db);
+            var differentKey = new TemporalRehearsal(database, generation, new byte[32], new byte[32],
+                    new ClinicZone(TORONTO), 1, sender, "native-probe", "1".repeat(40));
+            assertThatThrownBy(() -> differentKey.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
+            db.rollback();
             for (var line : inputs) {
                 String[] fields = line.split("\t");
                 if (!sender.map(ZoneId::getId).orElse("-").equals(fields[6])) continue;
@@ -145,6 +153,7 @@ public final class TemporalRehearsalProbe {
             }
             mutations(db, dao, service);
             service.execute(RETIRE);
+            assertThatThrownBy(() -> settings.requireVerifiedRun(db)).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> dao.checkpoint("VERIFIED")).isInstanceOf(SQLException.class);
             db.rollback();
         }
@@ -171,6 +180,8 @@ public final class TemporalRehearsalProbe {
         dao.write("DELETE FROM lab_temporal_event WHERE run_id=? AND lab_no=? LIMIT 1", dao.run, lab);
         assertThatThrownBy(() -> service.execute(RECHECK)).isInstanceOf(SQLException.class);
         dao.write("INSERT INTO labMeasurementFilingQueue(lab_no,patient_no) VALUES(?,2)", lab);
+        assertThat(dao.capturedFor(lab, 2)).isTrue();
+        assertThat(dao.capturedFor(lab, 1)).isFalse();
         long first = dao.enqueue(lab, 2);
         db.commit();
         dao.write("UPDATE labMeasurementFilingQueue SET patient_no=1 WHERE lab_no=?", lab);
@@ -269,7 +280,10 @@ public final class TemporalRehearsalProbe {
             throws Exception {
         dao.write("INSERT INTO fileUploadCheck(id,md5sum,date_time) VALUES(?,?,CURRENT_TIMESTAMP)",
                 id, ContentDigests.md5Hex(new ByteArrayInputStream(file.bytes())));
-        if (claim) dao.claim(file, id);
+        if (claim) {
+            io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler.checkedParser(file.fragments().getFirst());
+            dao.claim(file, id);
+        }
         dao.write("INSERT INTO hl7TextMessage(lab_id,fileUploadCheck_id,message,type,serviceName,created)"
                 + " VALUES(?,?,?,'EPSILON','test',CURRENT_TIMESTAMP)", id, id, base64(file));
         dao.write("INSERT INTO hl7TextInfo(lab_no,report_status) VALUES(?,'F')", id);

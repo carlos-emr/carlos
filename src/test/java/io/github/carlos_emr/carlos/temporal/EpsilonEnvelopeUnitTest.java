@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,6 +27,11 @@ class EpsilonEnvelopeUnitTest {
         var file = EpsilonEnvelope.read(new ByteArrayInputStream(bytes), bytes.length);
         var groups = file.fragments();
         assertThat(groups).hasSize(3);
+        for (var group : groups) assertThat(EpsilonHandler.checkedParser(group).getOBXCount(0)).isEqualTo(1);
+        var first = groups.getFirst();
+        var changed = new EpsilonEnvelope.Fragment(1, 1, first.body().replace("T^Demo", "U^Demo"),
+                first.clocks(), first.results(), false);
+        assertThatThrownBy(() -> EpsilonHandler.checkedParser(changed)).isInstanceOf(IllegalStateException.class);
         assertThat(groups).extracting(EpsilonEnvelope.Fragment::patient).containsExactly(1, 2, 1);
         assertThat(groups).extracting(EpsilonEnvelope.Fragment::message).containsExactly(1, 1, 2);
         assertThat(groups.getFirst().body()).doesNotContain("789");
@@ -91,6 +97,7 @@ class EpsilonEnvelopeUnitTest {
         for (String name : new String[]{"medhealth-general.hl7", "medhealth-pap.hl7"}) {
             byte[] bytes = Files.readAllBytes(Path.of("src/test/resources/labs/HL7-Epsilon", name));
             for (var group : EpsilonEnvelope.parse(bytes).fragments()) {
+                assertThat(EpsilonHandler.checkedParser(group).getOBRCount()).isPositive();
                 for (var row : group.results()) {
                     assertThat(row.clock().raw()).isNullOrEmpty();
                     count++;

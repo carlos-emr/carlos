@@ -136,7 +136,9 @@ public class OscarTrackingBasicDataSource extends BasicDataSource {
         try {
             Properties settings = temporalSettings == null
                     ? io.github.carlos_emr.CarlosProperties.getInstance() : temporalSettings;
-            io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured().verify(connection, settings, false);
+            var rehearsal = io.github.carlos_emr.carlos.temporal.TemporalRehearsal.configured();
+            rehearsal.verify(connection, settings, false);
+            rehearsal.requireVerifiedRun(connection);
             return connection;
         } catch (SQLException | RuntimeException | Error failure) {
             try {

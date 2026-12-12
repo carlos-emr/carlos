@@ -122,11 +122,7 @@ public final class MessageUploader {
             if (fragment.restricted() || report.sourceDate().flatMap(date -> date.exactDate()).isEmpty()) {
                 throw new IllegalStateException("EPSILON report requires intake review");
             }
-            var handler = Factory.getHandler("EPSILON", fragment.body());
-            if (!(handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.EpsilonHandler)
-                    || !"EPSILON".equals(handler.getMsgType())) {
-                throw new IllegalStateException("Unexpected EPSILON parser");
-            }
+            var handler = io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler.checkedParser(fragment);
             var result = new RouteReportResults();
             String line = routeReport(info, service, handler, fragment.body(), fileId, result,
                     "EPSILON", new Capture(file, fragment));

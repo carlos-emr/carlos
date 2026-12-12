@@ -330,6 +330,12 @@ public final class TemporalPilotDao {
                 """, r -> r.getBoolean(1), run, lab, lab);
     }
 
+    /** A rematch cannot silently relabel the original captured patient. */
+    public boolean capturedFor(int lab, int patient) throws SQLException {
+        return one("SELECT patient_no FROM lab_temporal_report WHERE run_id=? AND lab_no=? FOR UPDATE",
+                r -> r.getInt(1), run, lab) == patient;
+    }
+
     public long enqueue(int lab, int patient) throws SQLException {
         checkpoint("VERIFIED");
         var prior = rows("SELECT attempt FROM lab_temporal_attempt WHERE run_id=? AND lab_no=?"

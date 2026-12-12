@@ -61,7 +61,8 @@ public final class TemporalRehearsal {
         this.actor = actor;
         rules = hash(("EPSILON-v1\n" + build + "\n" + clinic.zone().getId() + "\n"
                 + sender.map(ZoneId::getId).orElse("-") + "\n"
-                + java.time.zone.ZoneRulesProvider.getVersions(clinic.zone().getId()).lastKey())
+                + java.time.zone.ZoneRulesProvider.getVersions(clinic.zone().getId()).lastKey() + "\n"
+                + HexFormat.of().formatHex(hash(key)))
                 .getBytes(StandardCharsets.UTF_8));
     }
 
@@ -121,6 +122,26 @@ public final class TemporalRehearsal {
             TemporalSessionValidator.verifyClinical(connection, clinic);
         } else {
             TemporalSessionValidator.verifySite(connection, clinic, revision, launcher, settings);
+        }
+    }
+
+    /** Recheck on application leases. The offline converter alone may open a building generation. */
+    public void requireVerifiedRun(Connection connection) throws SQLException {
+        requireDatabase(connection);
+        try (var query = connection.prepareStatement("""
+                SELECT run_id,snapshot_id,rules_id,site_revision FROM temporal_run
+                WHERE state='VERIFIED' LIMIT 2
+                """)) {
+            query.setQueryTimeout(5);
+            try (var row = query.executeQuery()) {
+                if (!row.next() || !Arrays.equals(row.getBytes(1), generation)
+                        || !Arrays.equals(row.getBytes(2), snapshot)
+                        || !MessageDigest.isEqual(row.getBytes(3), rules)
+                        || row.getLong(4) != revision || row.getWarnings() != null
+                        || row.next() || query.getWarnings() != null) {
+                    throw new SQLException("Temporal rehearsal generation mismatch");
+                }
+            }
         }
     }
 

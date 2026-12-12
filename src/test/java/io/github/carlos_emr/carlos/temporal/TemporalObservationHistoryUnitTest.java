@@ -40,7 +40,10 @@ class TemporalObservationHistoryUnitTest {
         var first = at(1, Instant.parse("2025-11-02T05:30:00Z"), false);
         var second = at(2, Instant.parse("2025-11-02T06:30:00Z"), false);
         var start = at(3, day.start(), false);
-        assertThat(first.display(CLINIC)).endsWith("-04:00");
+        assertThat(first.display(CLINIC)).isEqualTo("2025-11-02T01:30:00-04:00");
+        var fractional = new Observation(7, 1, 1, Status.RESOLVED, Precision.FRACTION_4,
+                Optional.of(Instant.parse("2025-11-02T05:30:00.120Z")), false);
+        assertThat(fractional.display(CLINIC)).isEqualTo("2025-11-02T01:30:00.1200-04:00");
         assertThat(second.display(CLINIC)).endsWith("-05:00");
         var history = new TemporalObservationHistory(List.of(start, first, second, at(4, day.endExclusive(), false),
                 at(5, day.start(), true), new Observation(6, 1, 1, Status.GAP, Precision.SECOND, Optional.empty(), false)));

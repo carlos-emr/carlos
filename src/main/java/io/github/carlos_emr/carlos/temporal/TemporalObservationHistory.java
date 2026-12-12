@@ -26,8 +26,19 @@ public final class TemporalObservationHistory {
         }
 
         public String display(ZoneId clinic) {
-            return instant.map(value -> value.atZone(clinic).toOffsetDateTime().toString())
-                    .orElseGet(status::name);
+            if (instant.isEmpty()) return status.name();
+            int digits = switch (precision) {
+                case SECOND -> 0;
+                case FRACTION_1 -> 1;
+                case FRACTION_2 -> 2;
+                case FRACTION_3 -> 3;
+                case FRACTION_4 -> 4;
+                default -> throw new IllegalStateException("Resolved observation requires at least seconds");
+            };
+            var format = new java.time.format.DateTimeFormatterBuilder().appendPattern("uuuu-MM-dd'T'HH:mm:ss");
+            if (digits > 0) format.appendFraction(java.time.temporal.ChronoField.NANO_OF_SECOND, digits, digits, true);
+            return format.appendOffset("+HH:MM", "+00:00").toFormatter(java.util.Locale.ROOT)
+                    .format(instant.orElseThrow().atZone(clinic));
         }
 
         @Override public String toString() { return "Observation[" + status + "]"; }

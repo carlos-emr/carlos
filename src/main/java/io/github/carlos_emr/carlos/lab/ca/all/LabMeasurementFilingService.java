@@ -264,9 +264,6 @@ public class LabMeasurementFilingService {
     void filedAfterCommit(LabMeasurementFilingDto dto) {
         try {
             Result result = attempts(dto, TransactionDefinition.PROPAGATION_REQUIRES_NEW, true);
-            if (result == Result.HELD) {
-                logger.warn("EPSILON rehearsal held a complete measurement set for review");
-            }
             if (result == Result.LAB_REMOVED) {
                 logger.info("Lab {} was removed before its measurements were filed; nothing was filed",
                         () -> LogSafe.sanitize(dto.labNo()));
@@ -478,6 +475,9 @@ public class LabMeasurementFilingService {
         }
         String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()).trim();
         if (revision != null) {
+            if (!filingQueue.rehearsal(dao -> dao.capturedFor(report, dto.routedPatient()))) {
+                return finish(revision, Result.HELD);
+            }
             if (!labNo.equals(current)) return finish(revision, Result.NOT_CURRENT);
             return fileEpsilon(dto, report, revision, new LinkedHashSet<>(Arrays.asList(patientChain)));
         }
@@ -523,6 +523,9 @@ public class LabMeasurementFilingService {
                 dao.finish(revision, result.name());
                 return null;
             });
+            if (result == Result.HELD) {
+                logger.warn("EPSILON rehearsal held a complete measurement set for review");
+            }
         }
         return result;
     }
