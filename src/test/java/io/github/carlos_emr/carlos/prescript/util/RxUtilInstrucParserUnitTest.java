@@ -283,7 +283,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "50 mcg 1 spray OD x 7 days | 1 | 1 | 7",
             "500 mg PO 1 cap BID x 7 days | 1 | 1 | 14",
             "5 mg TD 2 patches daily x 7 days | 2 | 2 | 14",
-            "5 mg/mL OU 2 drops BID x 7 days | 2 | 2 | 28",
+            "5 mg/mL OU 2 drops BID x 7 days | 2 | 2 | 56",
             "250 mg/5 mL PO 1/2 tablet BID x 8 days | 0.5 | 0.5 | 8",
             "Take 1 sachet in 125 mL BID x 7 days | 1 | 1 | 14",
             "Take 1 tab PO with 250 mL BID x 7 days | 1 | 1 | 14",
@@ -897,7 +897,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OS BID x 7 days | OS | BID | 14",
                 "1 drop OS, BID x 7 days | OS | BID | 14",
                 "1 OS, (BID) x 7 days | OS | BID | 14",
-                "1 drop OU, BID x 7 days | OU | BID | 14",
+                "1 drop OU, BID x 7 days | OU | BID | 28",
                 "Take 1 tablet per os, BID x 7 days | PO | BID | 14",
                 "Instill 1 drop OS BID x 7 days. Monitor glucose OD | OS | BID | 14",
                 "1 drop OS BID x 7 days; dispense a labeled bottle for each eye | OS | BID | 14",
@@ -1724,20 +1724,16 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo("0");
         }
 
-        /**
-         * A unit letter that is not a duration ("M-F", Monday to Friday) sets no duration unit: the
-         * unit of a duration derived from the quantity still follows the frequency.
-         */
         @Test
-        @DisplayName("should not read M-F as a month unit")
-        void shouldKeepFrequencyUnit_whenMondayToFridayIsWritten() {
+        @DisplayName("M-F limits dosing to weekdays and cannot imply a continuous duration")
+        void shouldWithholdDuration_whenMondayToFridayIsWritten() {
             RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid M-F");
             rx.setQuantity("20");
 
             String derived = RxUtil.findDuration(rx);
 
-            assertThat(rx.getDurationUnit()).isEqualTo("D");
-            assertThat(derived).isEqualTo("10");
+            assertThat(rx.getDurationUnit()).isEmpty();
+            assertThat(derived).isNull();
         }
     }
 

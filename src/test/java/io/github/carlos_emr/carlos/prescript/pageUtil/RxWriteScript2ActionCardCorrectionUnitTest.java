@@ -309,6 +309,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"1 drop OD x 7 days",
+            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
             "Instill 1 drop OS in the right eye BID for 7 days",
             "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
             "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
@@ -342,6 +343,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14 | Q6H",
             "7 tablets (1 PO OD) x 7 days | 7 | ''",
             "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4 | ''",
+            "Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks | 16 | ''",
             "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | ''",
             "Take 1 tablet PO 2-3 times daily as needed | 12 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
@@ -376,6 +378,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @CsvSource(delimiter = '|', value = {
             "Instill 1 drop in the right eye 2× daily for 7 days | 14",
             "Instill 1 drop in both eyes twice daily for 7 days | 28",
+            "Instill 1 drop OU twice daily for 7 days | 28",
+            "Instill 2 drops (split between both eyes) twice daily for 7 days | 28",
+            "Instill 1 drop OD twice daily x7 days (14 drops total) | 14",
             "Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks. | 28"})
     void shouldSaveTheCalculatedDropCount_whenAnEyeCourseIsComplete(String directions, String drops) throws Exception {
         card.setDrugForm("OPHTHALMIC SOLUTION");
@@ -414,6 +419,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"1 drop OS BID QID x 7 days", "1 drop OU BID QID x 7 days",
+            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
+            "Instill 1 drop OU BID x7 days (14 drops total)",
             "1 drop OD 5 times daily x 7 days", "1 drop OD x 7 days and check pressure twice daily",
             "1 drop OD x 7 days; recheck pressure daily",
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",

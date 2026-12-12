@@ -69,8 +69,13 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "ONE drop in each eye                  | OU | 1 | 1 | 2",
             "2 drops per eye                       | OU | 2 | 2 | 2",
             "1 drop in both eyes                   | OU | 1 | 1 | 2",
+            "1 drop OU                             | OU | 1 | 1 | 2",
+            "2 gtts O.U.                           | O.U. | 2 | 2 | 2",
             "2 drops total in both eyes            | OU | 2 | 2 | 1",
             "2 drops split between both eyes       | OU | 2 | 2 | 1",
+            "2 drops (split between both eyes)     | OU | 2 | 2 | 1",
+            "2 drops (total for both eyes)         | OU | 2 | 2 | 1",
+            "2 drops total OU                      | OU | 2 | 2 | 1",
             "one to two drops in each eye          | OU | 1 | 2 | 2",
             "1–2 drops in the left eye             | OS | 1 | 2 | 1",
             "1 drop right eye and 1 drop left eye  | OU | 1 | 1 | 2",
@@ -106,6 +111,21 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye twice daily x 1 week then discard after 28 days | 28",
             "Instill 1 drop (dispense 28 drops total) in each eye BID for 1 week | 28",
             "Instill 1 drop OS in the left eye BID for 7 days | 14",
+            "Instill 1 drop OD twice daily x7 days (14 drops total) | 14",
+            "Instill 1 drop OU BID x7 days (28 drops total) | 28",
+            "Instill 2 Drops total for both eyes twice weekly for 4Weeks | 16",
+            "5 mg/mL OU 2 drops total BID x 7 days | 28",
+            "1 OU BID x 7 days | 28",
+            "Instill 2 drops OU (total) twice daily for 7 days | 28",
+            "Instill 2 drops in both eyes combined twice daily for 7 days | 28",
+            "Instill 2 drops to be split between both eyes twice daily for 7 days | 28",
+            "Instill 1 drop OU BID for 7 days. Check pressure on Mondays and Thursdays. | 28",
+            "Instill 1 drop OU BID for 7 days. Avoid sun exposure. | 28",
+            "Instill 1 drop OU BID for 7 days starting Monday. | 28",
+            "Instill 1 drop OU BID for 7 days then 1 drop daily for 7 days | 42",
+            "Instill 2 drops (divided equally between both eyes) BID for 7 days then 1 drop daily for 7 days | 42",
+            "Instill 1 drop OU (2 drops total) BID for 7 days | 28",
+            "Instill 2 drops (1 per eye) OU BID for 7 days | 28",
             "Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks. | 28",
             "Instill 1 drop in both eyes BID for 7 days, then discontinue and check pressure daily | 28",
             "1 drop in each eye BID x 7 days then 1 drop daily in the left for 7 days | 35",
@@ -161,6 +181,14 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill 1 drop in each eye BID every-other-day for 14 days",
             "Instill 1 drop in each eye BID every second day for 14 days",
+            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
+            "Instill 1 drop OD BID on Monday, Wednesday and Friday for 2 weeks",
+            "Instill 1 drop OU BID Mon-Fri x 2 weeks",
+            "Instill 1 drop OU BID Tue/Thu for 4 weeks",
+            "Instill 1 drop OU BID on Sun for 4 weeks",
+            "Instill 1 drop in each eye daily for 1 week then 1 drop daily MWF for 2 weeks",
+            "Instill 1 drop OU BID x7 days (14 drops total)",
+            "Instill 1 drop OU (3 drops total) BID for 7 days",
             "Instill 1 drop OD BID for 7 days then 1 drop BID every other day for 14 days",
             "Instill 1 drop in each eye once daily in morning and once daily at night for 7 days",
             "Instill 1 drop in each eye BID x 7 days then 1 drop in the treated eye daily x 7 days",
@@ -180,6 +208,15 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo("0");
         assertThat(RxUtil.eyeDirectionClarification(text, FORM)).isNotBlank();
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @Test
+    void shouldDeriveTheSameDuration_whenTheBilateralAllocationIsWrittenDifferently() {
+        for (String dose : List.of("1 drop OU", "1 drop O.U.", "1 drop in both eyes",
+                "2 drops (split between both eyes)", "2 drops total OU", "2 drops total for both eyes")) {
+            var rx = parse("Instill " + dose + " twice daily");
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).as(dose).isEqualTo("7");
+        }
     }
 
     @Test
